@@ -47,6 +47,7 @@ import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun BtmoSubPageDetailScreen(
@@ -94,7 +95,7 @@ fun BtmoSubPageDetailScreen(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("btmo_subpage_title")
                 )
                 if (subtitle.isNotBlank()) {
@@ -135,8 +136,8 @@ fun BtmoSubPageDetailScreen(
                         Text(
                             text = page.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         if (page.coverImage.isNotBlank()) {
                             AsyncImage(
@@ -153,7 +154,7 @@ fun BtmoSubPageDetailScreen(
                             Text(
                                 text = page.content,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                     }
@@ -192,7 +193,7 @@ fun BtmoSubPageDetailScreen(
                         .widthIn(max = 760.dp)
                         .height(48.dp)
                 ) {
-                    Text("مشاهده فهرست تالارها و مکان‌های اجرا", color = DarkBrown, fontWeight = FontWeight.Normal)
+                    Text("مشاهده فهرست تالارها و مکان‌های اجرا", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
             "btmo_class_format", "btmo_hybrid_education" -> item {
@@ -204,7 +205,7 @@ fun BtmoSubPageDetailScreen(
                         .widthIn(max = 760.dp)
                         .height(48.dp)
                 ) {
-                    Text("مشاهده برنامه‌ها و کارگاه‌های فعال", color = DarkBrown, fontWeight = FontWeight.Normal)
+                    Text("مشاهده برنامه‌ها و کارگاه‌های فعال", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
         }

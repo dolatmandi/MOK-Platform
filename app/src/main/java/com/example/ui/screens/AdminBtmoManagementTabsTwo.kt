@@ -202,7 +202,7 @@ internal fun AdminBtmoRequestsTab(
                             text = req.categoryLabelFa,
                             style = MaterialTheme.typography.titleSmall,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.weight(1f)
                         )
                         MokAdminStatusBadge(
@@ -538,7 +538,7 @@ internal fun AdminBtmoSubscriptionsTab(
                                 text = sub.entityTitle.ifBlank { "عضویت BTMO" },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "${sub.trackType.titleFa} • ${JalaliCalendar.toPersianDigits(sub.phone)}",
@@ -899,7 +899,7 @@ internal fun AdminBtmoDisplayIconsTab(
                                 text = item.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "نوع: ${item.itemKind} • ترتیب: ${JalaliCalendar.toPersianDigits(item.sortOrder.toString())}",
@@ -1140,7 +1140,7 @@ private fun AdminBtmoDisplayItemEditorDialog(
                     Text(
                         text = if (initial.title.isBlank()) "افزودن بخش نمایشی BTMO" else "ویرایش آیکون / بخش BTMO",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     OutlinedTextField(
                         value = title,

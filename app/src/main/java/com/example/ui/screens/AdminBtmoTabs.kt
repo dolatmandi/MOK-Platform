@@ -78,6 +78,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.NavyBlue
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,7 +144,7 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(org.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text(org.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text(
                         text = "${org.categoryType} • ${if (isOrgHidden) "مخفی از کاربران" else if (org.active) "فعال" else "غیرفعال"}",
                         style = MaterialTheme.typography.labelSmall,
@@ -181,7 +182,7 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("طبقه ${fl.floorNumber}: ${fl.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("طبقه ${fl.floorNumber}: ${fl.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text("بخش: ${fl.sectionName} | مسیر: ${fl.routeKey}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditFloor(fl) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
@@ -191,13 +192,13 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-        Text("تنظیمات ۴ دسته‌بندی اصلی (عمومی، تخصصی، اطلس، انجلس)", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+        Text("تنظیمات ۴ دسته‌بندی اصلی (عمومی، تخصصی، اطلس، انجلس)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     items(positions, key = { "pos_${it.id}" }) { pos ->
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(pos.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text(pos.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text(pos.subtitle, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditPosition(pos) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
@@ -221,7 +222,7 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${link.platform}: ${link.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("${link.platform}: ${link.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text(link.url, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditSocial(link) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
@@ -364,8 +365,8 @@ private fun BtmoShowcaseAdminCard(
             Text(
                 text = "مدیریت محتوا و ویدئوهای صفحه BTMO | آموزش موسیقی",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             OutlinedTextField(
                 value = goalsAndStructureText,
@@ -595,8 +596,8 @@ private fun OrgIntroVideosAdminCard(
             Text(
                 text = "مدیریت ویدیوهای معرفی ۴ دسته تشکل‌ها",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "هر یک از ۴ دسته‌بندی اصلی تشکل‌ها دارای ویدیو و تصویر کاور کاملاً مستقل است؛ بارگذاری، جایگزینی یا حذف هر دسته بدون اثر بر سایر دسته‌ها ذخیره می‌شود.",
@@ -688,8 +689,8 @@ private fun BtmoVideoSlotEditor(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
                 if (onDeleteClick != null) {
@@ -732,7 +733,7 @@ private fun BtmoVideoSlotEditor(
                 ) {
                     Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
                     Spacer(Modifier.width(4.dp))
-                    Text(if (videoUrlValue.isBlank()) "آپلود ویدئو" else "جایگزینی ویدئو", color = DarkBrown)
+                    Text(if (videoUrlValue.isBlank()) "آپلود ویدئو" else "جایگزینی ویدئو", color = TextPrimary)
                 }
                 OutlinedButton(
                     onClick = onUploadCoverClick,
@@ -744,7 +745,7 @@ private fun BtmoVideoSlotEditor(
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
                     Spacer(Modifier.width(4.dp))
-                    Text("آپلود کاور", color = DarkBrown)
+                    Text("آپلود کاور", color = TextPrimary)
                 }
             }
         }
@@ -794,7 +795,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${house.name} (${if (!isHouseHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("${house.name} (${if (!isHouseHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text("ساز: ${house.instrumentName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditHouse(house) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
@@ -822,7 +823,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${club.name} (${if (!isClubHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("${club.name} (${if (!isClubHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditClub(club) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
@@ -845,8 +846,8 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         Text(
             text = "برنامه‌های عمومی باشگاه‌ها (۱. کلوب‌ها)",
             style = MaterialTheme.typography.titleMedium,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal
         )
         Spacer(Modifier.height(6.dp))
         Button(
@@ -875,8 +876,8 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                         Text(
                             text = "${prog.title} (${if (prog.active) "فعال" else "غیرفعال"})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         val meta = listOf(prog.dateTimeText, prog.location).filter { it.isNotBlank() }.joinToString(" • ")
                         if (meta.isNotBlank()) {
@@ -896,7 +897,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-        Text("مدیریت کاربران، سفیران و تأییدیه انجلز (Angels)", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+        Text("مدیریت کاربران، سفیران و تأییدیه انجلز (Angels)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     if (managedUsers.isEmpty()) {
         item {
@@ -907,7 +908,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
             val currentColor = AngelsColorGroup.fromRaw(u.angelsColorGroup)
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp), borderStroke = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${u.name.ifBlank { u.userId }} (${u.phone})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("${u.name.ifBlank { u.userId }} (${u.phone})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text(
                         "نقش: ${u.role} • وضعیت انجلز: ${u.angelsStatus} • رنگ انجلز: ${currentColor.titleFa}",
                         style = MaterialTheme.typography.labelSmall,
@@ -934,7 +935,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                             label = { Text("رد انجلز") }
                         )
                     }
-                    Text("تعیین گروه رنگی انجلسها:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Normal)
+                    Text("تعیین گروه رنگی انجلسها:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     AngelsColorGroup.entries.chunked(3).forEach { rowColors ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             rowColors.forEach { cg ->
@@ -964,7 +965,7 @@ fun LazyListScope.adminModerationAndProductionsSection(
     onUpdateProductionStatus: (prodId: String, status: String, adminNote: String) -> Unit
 ) {
     item {
-        Text("گزارش‌های تخلف قوانین ۷گانه گفتگو", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+        Text("گزارش‌های تخلف قوانین ۷گانه گفتگو", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     if (chatReports.isEmpty()) {
         item { Text("گزارش تخلفی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
@@ -972,7 +973,7 @@ fun LazyListScope.adminModerationAndProductionsSection(
         items(chatReports, key = { "rep_${it.id}" }) { rep ->
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("گزارش علیه ${rep.reportedUserName} (${rep.status})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("گزارش علیه ${rep.reportedUserName} (${rep.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text("گزارش‌دهنده: ${rep.reporterName} • دلیل: ${rep.reason}", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("NEW", "REVIEWED", "RESOLVED", "DISMISSED").forEach { st ->
@@ -986,7 +987,7 @@ fun LazyListScope.adminModerationAndProductionsSection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-        Text("درخواست‌های تولید آثار گروهی تحت نظارت تشکل‌ها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+        Text("درخواست‌های تولید آثار گروهی تحت نظارت تشکل‌ها", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     if (groupProductions.isEmpty()) {
         item { Text("هنوز پروژه گروهی‌ای ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
@@ -994,7 +995,7 @@ fun LazyListScope.adminModerationAndProductionsSection(
         items(groupProductions, key = { "gp_${it.id}" }) { prod ->
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text("اعضا: ${prod.membersSummary.ifBlank { prod.userId }} • تشکل ناظر: ${prod.organizationTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                     Text("اعضا: ${prod.membersSummary} • سبک: ${prod.genre}", style = MaterialTheme.typography.bodySmall)
                     Text(prod.projectDetails, style = MaterialTheme.typography.bodySmall)

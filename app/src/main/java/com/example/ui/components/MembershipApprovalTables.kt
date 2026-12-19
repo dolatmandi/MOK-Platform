@@ -78,6 +78,7 @@ import com.example.ui.theme.MokRoyalNavy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 @Composable
@@ -132,7 +133,7 @@ fun HierarchicalCategoryDropdown(
                         Text(
                             text = selectedLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -218,7 +219,7 @@ private fun HierarchicalFilterMenuBranch(
                 text = node.label,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isSelected) GoldLight else DarkBrown,
-                fontWeight = if (isSelected || depth == 0) FontWeight.Medium else FontWeight.Normal,
+                fontWeight = if (isSelected || depth == 0) FontWeight.Normal else FontWeight.Normal,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -604,7 +605,7 @@ fun ActiveMembersValidityTable(
                             Text(
                                 text = JalaliCalendar.toPersianDigits((idx + 1).toString()),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             ProfileAvatarImage(
@@ -692,7 +693,7 @@ private fun TableBodyCell(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = color,
-        fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
+        fontWeight = if (bold) FontWeight.Normal else FontWeight.Normal,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier

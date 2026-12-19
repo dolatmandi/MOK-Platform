@@ -64,6 +64,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 data class TargetedAudiencePayload(
@@ -299,7 +300,7 @@ fun TargetedNotificationAudienceSelector(
                         Text(
                             text = "کاربران منتخب از CRM (${JalaliCalendar.toPersianDigits(selectedUsers.size.toString())})",
                             style = MaterialTheme.typography.labelSmall,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         if (selectedUsers.isNotEmpty()) {
@@ -404,8 +405,8 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                 Text(
                     text = "تاریخچه و وضعیت تحویل اعلان‌های هدفمند (${JalaliCalendar.toPersianDigits(maxOf(notifications.size, deliveryLogs.size).toString())})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "تضمین ایزوله‌سازی مخاطبان هدف و ثبت وضعیت ارسال پوش نوتیفیکیشن",
@@ -462,10 +463,10 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                                 .testTag("admin_notif_log_row_${log.id}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(log.notificationTitle, style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
+                            Text(log.notificationTitle, style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
                             Text(log.targetSummary.ifBlank { log.audienceMode }, style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
-                            Text(JalaliCalendar.toPersianDigits(log.targetedRecipientsCount.toString()), style = MaterialTheme.typography.labelSmall, color = DarkBrown, modifier = Modifier.width(90.dp))
-                            Text(JalaliCalendar.toPersianDigits(log.targetedTokensCount.toString()), style = MaterialTheme.typography.labelSmall, color = DarkBrown, modifier = Modifier.width(90.dp))
+                            Text(JalaliCalendar.toPersianDigits(log.targetedRecipientsCount.toString()), style = MaterialTheme.typography.labelSmall, color = TextPrimary, modifier = Modifier.width(90.dp))
+                            Text(JalaliCalendar.toPersianDigits(log.targetedTokensCount.toString()), style = MaterialTheme.typography.labelSmall, color = TextPrimary, modifier = Modifier.width(90.dp))
                             Box(modifier = Modifier.width(130.dp)) {
                                 CrmStatusPill(statusFa, statusColor)
                             }
@@ -492,14 +493,14 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Column(Modifier.fillMaxWidth()) {
-                        Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text(n.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(
                             text = "$catLabel • $statusFa • مخاطب: ${n.targetSummary.ifBlank { n.audienceMode }} • تحویل: ${n.deliveryStatus}",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
                         )
                     }
-                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
                         val verSummary = buildString {
                             if (n.targetVersionName.isNotBlank()) append("نسخه ${JalaliCalendar.toPersianDigits(n.targetVersionName)}")

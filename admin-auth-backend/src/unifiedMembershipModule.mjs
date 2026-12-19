@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isValidIranianNationalId, maskNationalId } from "./profileModule.mjs";
 
 export const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 export const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
@@ -14,6 +15,11 @@ export const MEMBERSHIP_TIERS = Object.freeze({
   PERMANENT: "PERMANENT",
   SUBSCRIPTION_30D: "SUBSCRIPTION_30D",
   SUB_AND_APPROVAL: "SUB_AND_APPROVAL",
+});
+
+export const REQUEST_KINDS = Object.freeze({
+  MEMBERSHIP: "MEMBERSHIP",
+  RENEWAL: "RENEWAL",
 });
 
 export const MEMBERSHIP_STATUSES = Object.freeze([
@@ -35,42 +41,81 @@ export const MEMBERSHIP_ADMIN_ACTIONS = Object.freeze([
 
 /**
  * Canonical single-source-of-truth access catalog for MOK Platform.
- * Covers all 4 requested tiers plus the 3 Music Clinic expert-review requests.
  */
 export const MEMBERSHIP_ACCESS_CATALOG = Object.freeze([
-  // 1. Open / Free (no membership needed — guest & ordinary account)
-  { key: "GENERAL_CLUB", titleFa: "باشگاه عمومی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "BARG_RIZAN", titleFa: "برگ‌ریزان", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "STORE", titleFa: "فروشگاه", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "HALL", titleFa: "تالار", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "EVENTS_OPEN", titleFa: "رویدادها", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "WORKSHOP_VIEWER", titleFa: "تماشاگر کارگاه", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "CHAIR_VOTER", titleFa: "رأی‌دهنده کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "BIBARANDEH_VIEWER", titleFa: "تماشاگر مسابقه بی‌برنده", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "PANJEREH_VIEWER", titleFa: "تماشاگر و سازپند رویداد پنجره", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "MUSIC_NIGHTS_VIEWER", titleFa: "تماشاگر شب‌های موسیقی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
+  // 1. Open / Free (no membership, login, request, or expert approval needed)
+  { key: "GENERAL_CLUB", titleFa: "باشگاه عمومی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "BARG_RIZAN", titleFa: "برگ‌ریزان", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "STORE", titleFa: "نمایشگاه موسیقی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "HALL", titleFa: "تالار", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "EVENTS_OPEN", titleFa: "رویدادها", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "WORKSHOP_VIEWER", titleFa: "تماشاگر کارگاه رایگان", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "CHAIR_VOTER", titleFa: "تماشاگر کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "BIBARANDEH_VIEWER", titleFa: "تماشاگر مسابقه بی‌برنده", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "PANJEREH_VIEWER", titleFa: "تماشاگر رویداد پنجره", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "MUSIC_NIGHTS_VIEWER", titleFa: "تماشاگر شب‌های موسیقی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "PANJEREH_BUILDER", titleFa: "سازنده رویداد پنجره", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
 
-  // 2. Permanent membership (no 30-day subscription)
+  // 2. Permanent / Approval-based non-30d memberships
   { key: "EVENTS_PERMANENT", titleFa: "عضویت دائمی رویدادها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
   { key: "ORGANIZATION_MEMBER", titleFa: "اعضای تشکل‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
   { key: "SPECIALIZED_CLUB_MEMBER", titleFa: "باشگاه‌های تخصصی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "BASES_AND_ATLAS", titleFa: "پایگاه‌ها و اطلس‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "MUSIC_SERVICE_CENTERS", titleFa: "مراکز خدمات موسیقی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
+  { key: "BASES_AND_ATLAS", titleFa: "پایگاه‌ها و آتلس‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
+  { key: "ATLAS_PORTAL", titleFa: "پورتال آتلس‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "پایه‌کارها و آتلس‌ها (نیازمند کد ملی و تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false, requiresNationalId: true },
+  { key: "MUSIC_SERVICE_CENTERS", titleFa: "نمایشگاه‌های تخصصی موسیقی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
   { key: "WORKSHOP_ATTENDEE_REVIEW", titleFa: "تماشای کارگاه", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false },
+  { key: "CHAIR_AMBASSADOR", titleFa: "سفیر کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "نقش رویداد (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false, eventRole: true },
+  { key: "CHAIR_RESEARCHER", titleFa: "محقق کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "نقش رویداد (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false, eventRole: true },
   { key: "CHAIR_SPEAKER_PERMANENT", titleFa: "سخنران و محقق کرسی آزاداندیشی (دائمی)", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false },
-  { key: "MUSIC_NIGHTS_PERFORMER", titleFa: "اجراکننده شب‌های موسیقی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: true, clinicLabelFa: "درخواست اجراکننده شب‌های موسیقی" },
+  { key: "MUSIC_NIGHTS_PERFORMER", titleFa: "اجراکننده شب‌های موسیقی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "نقش رویداد (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: true, clinicLabelFa: "درخواست اجراکننده شب‌های موسیقی", eventRole: true },
 
-  // 3. 30-day Subscription memberships
-  { key: "ENSEMBLE_SUBSCRIPTION", titleFa: "عضویت در گروه‌نوازی", tier: MEMBERSHIP_TIERS.SUBSCRIPTION_30D, categoryFa: "اشتراک ۳۰ روزه (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
-  { key: "BTMO_SUBSCRIPTION", titleFa: "عضویت BTMO", tier: MEMBERSHIP_TIERS.SUBSCRIPTION_30D, categoryFa: "اشتراک ۳۰ روزه", requiresApproval: false, requiresSubscription: true, clinicRequest: true, clinicLabelFa: "درخواست و ثبت‌نام در BTMO" },
-  { key: "GOLDEN_ANGELS_PORTAL", titleFa: "پورتال سفیران گلدن آنجلز", tier: MEMBERSHIP_TIERS.SUBSCRIPTION_30D, categoryFa: "اشتراک ۳۰ روزه", requiresApproval: false, requiresSubscription: true, clinicRequest: false },
-
-  // 4. 30-day Subscription + Expert Approval required
-  { key: "BIBARANDEH_PERFORMER", titleFa: "اجراکننده مسابقه بی‌برنده", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
-  { key: "PANJEREH_PERFORMER", titleFa: "اجراکننده رویداد پنجره", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
-  { key: "CLUB_MEMBER", titleFa: "عضویت در کلوب", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
-  { key: "HOUSE_MEMBER", titleFa: "عضویت در خانه یا سرای نوازنده‌ها", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
+  // 3 & 4. 30-day Subscription + Expert Approval required
+  { key: "ENSEMBLE_SUBSCRIPTION", titleFa: "عضویت در گروه‌نوازی", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
+  { key: "AMBASSADOR_PORTAL", titleFa: "پورتال سفیران", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
+  { key: "GOLDEN_ANGELS_PORTAL", titleFa: "پورتال گلدن آنجلز", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
+  { key: "BTMO_SUBSCRIPTION", titleFa: "عضویت BTMO", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: true, clinicLabelFa: "درخواست و ثبت‌نام در BTMO", btmoEligibleSection: true },
+  { key: "BIBARANDEH_PERFORMER", titleFa: "اجراکننده مسابقه بی‌برنده", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "نقش رویداد (اشتراک ۳۰ روزه + تأیید کارشناس)", requiresApproval: true, requiresSubscription: true, clinicRequest: false, eventRole: true },
+  { key: "PANJEREH_PERFORMER", titleFa: "اجراکننده رویداد پنجره", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "نقش رویداد (اشتراک ۳۰ روزه + تأیید کارشناس)", requiresApproval: true, requiresSubscription: true, clinicRequest: false, eventRole: true },
+  { key: "CLUB_MEMBER", titleFa: "عضویت در کلوب", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, btmoEligibleSection: true },
+  { key: "HOUSE_MEMBER", titleFa: "عضویت در سرای نوازنده‌ها", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, btmoEligibleSection: true },
   { key: "CHAIR_SPEAKER", titleFa: "سخنران و محقق کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: true, clinicLabelFa: "درخواست سخنران و محقق کرسی آزاداندیشی" },
+]);
+
+export const GUEST_OPEN_SECTIONS = Object.freeze([
+  "GENERAL_CLUB",
+  "STORE",
+  "HALL",
+  "EVENTS_OPEN",
+]);
+
+export const OPEN_EVENT_ROLE_KEYS = Object.freeze([
+  "WORKSHOP_VIEWER",
+  "CHAIR_VOTER",
+  "BIBARANDEH_VIEWER",
+  "PANJEREH_VIEWER",
+  "MUSIC_NIGHTS_VIEWER",
+  "PANJEREH_BUILDER",
+]);
+
+export const APPROVAL_REQUIRED_EVENT_ROLE_KEYS = Object.freeze([
+  "CHAIR_AMBASSADOR",
+  "CHAIR_RESEARCHER",
+  "MUSIC_NIGHTS_PERFORMER",
+  "BIBARANDEH_PERFORMER",
+  "PANJEREH_PERFORMER",
+]);
+
+export const CHAIR_EXPERT_ROLE_KEYS = Object.freeze([
+  "CHAIR_AMBASSADOR",
+  "CHAIR_RESEARCHER",
+  "CHAIR_SPEAKER",
+  "CHAIR_SPEAKER_PERMANENT",
+]);
+
+export const BTMO_ELIGIBLE_SECTION_KEYS = Object.freeze([
+  "CLUB_MEMBER",
+  "HOUSE_MEMBER",
+  "BTMO_SUBSCRIPTION",
 ]);
 
 const CATALOG_MAP = new Map(MEMBERSHIP_ACCESS_CATALOG.map((item) => [item.key, item]));
@@ -79,6 +124,25 @@ export const CLINIC_KEY_ALIASES = Object.freeze({
   CLINIC_BTMO_REGISTRATION: "BTMO_SUBSCRIPTION",
   CLINIC_CHAIR_SPEAKER: "CHAIR_SPEAKER",
   CLINIC_MUSIC_NIGHTS_PERFORMER: "MUSIC_NIGHTS_PERFORMER",
+  CHAIR_VIEWER: "CHAIR_VOTER",
+  FREE_WORKSHOP_VIEWER: "WORKSHOP_VIEWER",
+  PANJEREH_CREATOR: "PANJEREH_BUILDER",
+  PANJEREH_MAKER: "PANJEREH_BUILDER",
+  PANJEREH_SUSPEND: "PANJEREH_BUILDER",
+  CLUB_PUBLIC: "GENERAL_CLUB",
+  PUBLIC_CLUB: "GENERAL_CLUB",
+  EVENTS: "EVENTS_OPEN",
+  AMBASSADOR: "AMBASSADOR_PORTAL",
+  GOLDEN_ANGELS: "GOLDEN_ANGELS_PORTAL",
+  ANGELS: "GOLDEN_ANGELS_PORTAL",
+  ATLAS: "ATLAS_PORTAL",
+  POSITION_ATLAS: "ATLAS_PORTAL",
+  ENSEMBLE: "ENSEMBLE_SUBSCRIPTION",
+  BAND: "ENSEMBLE_SUBSCRIPTION",
+  ACTIVE_ENSEMBLES: "ENSEMBLE_SUBSCRIPTION",
+  CLUB: "CLUB_MEMBER",
+  HOUSE: "HOUSE_MEMBER",
+  SARAY: "HOUSE_MEMBER",
 });
 
 export function normalizeEntitlementKey(raw) {
@@ -87,9 +151,64 @@ export function normalizeEntitlementKey(raw) {
   return CLINIC_KEY_ALIASES[upper] || upper;
 }
 
+export function normalizeRequestKind(raw) {
+  const upper = String(raw || "MEMBERSHIP").trim().toUpperCase();
+  return upper === REQUEST_KINDS.RENEWAL ? REQUEST_KINDS.RENEWAL : REQUEST_KINDS.MEMBERSHIP;
+}
+
 export function getMembershipCatalogEntry(rawKey) {
   const key = normalizeEntitlementKey(rawKey);
   return CATALOG_MAP.get(key) || null;
+}
+
+export function isOpenGuestEntitlement(rawKey) {
+  const entry = getMembershipCatalogEntry(rawKey);
+  return Boolean(entry && entry.tier === MEMBERSHIP_TIERS.OPEN_FREE && !entry.requiresApproval && !entry.requiresSubscription);
+}
+
+export function isAtlasEntitlementKey(rawKey) {
+  const key = normalizeEntitlementKey(rawKey);
+  return key === "ATLAS_PORTAL" || key === "BASES_AND_ATLAS";
+}
+
+/**
+ * Resolves an event + participation role (and optional subRole) into its canonical entitlement key.
+ */
+export function resolveEventRoleEntitlement({ eventKey = "", roleKey = "", subRole = "" } = {}) {
+  const ev = String(eventKey || "").trim().toUpperCase();
+  const role = String(roleKey || "").trim().toUpperCase();
+  const sub = String(subRole || "").trim().toUpperCase();
+
+  if (CATALOG_MAP.has(normalizeEntitlementKey(role))) {
+    return normalizeEntitlementKey(role);
+  }
+  if (ev === "FREE_THINKING_CHAIRS" || ev === "CHAIR" || ev === "CHAIRS") {
+    if (role === "AMBASSADOR" || sub === "AMBASSADOR" || role === "DEBATER_AMBASSADOR") return "CHAIR_AMBASSADOR";
+    if (role === "RESEARCHER" || sub === "RESEARCHER" || role === "DEBATER_RESEARCHER") return "CHAIR_RESEARCHER";
+    if (role === "SPEAKER" || role === "DEBATER" || role === "DEBATER_AGREE" || role === "DEBATER_OPPOSE") {
+      return sub === "RESEARCHER" ? "CHAIR_RESEARCHER" : "CHAIR_SPEAKER";
+    }
+    if (role === "VOTER" || role === "ATTENDEE" || role === "SPECTATOR" || role === "VIEWER" || role === "DEBATE_VOTE_AGREE" || role === "DEBATE_VOTE_DISAGREE") {
+      return "CHAIR_VOTER";
+    }
+  }
+  if (ev === "MUSIC_NIGHTS") {
+    if (role === "PERFORMER" || role === "MUSICIAN" || role === "ENSEMBLE") return "MUSIC_NIGHTS_PERFORMER";
+    if (role === "SPECTATOR" || role === "VIEWER" || role === "INTERESTED_SPECTATOR") return "MUSIC_NIGHTS_VIEWER";
+  }
+  if (ev === "NO_WINNER_CONTEST" || ev === "BIBARANDEH") {
+    if (role === "PERFORMER" || role === "MUSICIAN" || role === "ENSEMBLE") return "BIBARANDEH_PERFORMER";
+    if (role === "SPECTATOR" || role === "VIEWER" || role === "INTERESTED_SPECTATOR") return "BIBARANDEH_VIEWER";
+  }
+  if (ev === "PANJEREH") {
+    if (role === "PERFORMER" || role === "MUSICIAN" || role === "ENSEMBLE") return "PANJEREH_PERFORMER";
+    if (role === "BUILDER" || role === "CREATOR" || role === "MAKER" || role === "SUSPEND") return "PANJEREH_BUILDER";
+    if (role === "SPECTATOR" || role === "VIEWER" || role === "INTERESTED_SPECTATOR") return "PANJEREH_VIEWER";
+  }
+  if (ev === "WORKSHOP" || ev === "FREE_WORKSHOP") {
+    if (role === "VIEWER" || role === "SPECTATOR" || role === "ATTENDEE" || role === "FREE_VIEWER") return "WORKSHOP_VIEWER";
+  }
+  return "";
 }
 
 export function ensureUnifiedMembershipState(state) {
@@ -100,6 +219,32 @@ export function ensureUnifiedMembershipState(state) {
   if (!Array.isArray(state.unifiedMembershipAuditLogs)) {
     state.unifiedMembershipAuditLogs = [];
   }
+  if (!state.atlasRestrictedIdentities || typeof state.atlasRestrictedIdentities !== "object" || Array.isArray(state.atlasRestrictedIdentities)) {
+    state.atlasRestrictedIdentities = {};
+  }
+}
+
+export function storeAtlasRestrictedNationalId(state, { recordId = "", userId = "", entitlementKey = "ATLAS_PORTAL", nationalId = "", nowMs = Date.now() }) {
+  ensureUnifiedMembershipState(state);
+  const check = isValidIranianNationalId(nationalId);
+  if (!check.valid) return { ok: false, status: 400, code: check.code, message: check.message };
+  const refId = `atlas_nid_${crypto.randomBytes(8).toString("hex")}`;
+  const masked = maskNationalId(check.normalized);
+  state.atlasRestrictedIdentities[refId] = {
+    refId,
+    recordId: String(recordId || ""),
+    userId: String(userId || ""),
+    entitlementKey: String(entitlementKey || "ATLAS_PORTAL"),
+    nationalId: check.normalized,
+    maskedNationalId: masked,
+    capturedAt: new Date(nowMs).toISOString(),
+  };
+  return { ok: true, refId, maskedNationalId: masked, normalizedNationalId: check.normalized };
+}
+
+export function getAtlasRestrictedNationalId(state, refId) {
+  if (!refId || !state?.atlasRestrictedIdentities) return "";
+  return String(state.atlasRestrictedIdentities[refId]?.nationalId || "");
 }
 
 export function toTehranDateKey(epochMs) {
@@ -178,6 +323,7 @@ function appendAudit(state, {
   recordId = "",
   userId = "",
   entitlementKey = "",
+  requestKind = REQUEST_KINDS.MEMBERSHIP,
   action = "",
   previousStatus = "",
   newStatus = "",
@@ -193,6 +339,7 @@ function appendAudit(state, {
     recordId: String(recordId || ""),
     userId: String(userId || ""),
     entitlementKey: String(entitlementKey || ""),
+    requestKind: normalizeRequestKind(requestKind),
     action: String(action || "").toUpperCase(),
     previousStatus: String(previousStatus || ""),
     newStatus: String(newStatus || ""),
@@ -210,16 +357,38 @@ function appendAudit(state, {
   return entry;
 }
 
-export function formatUnifiedMembershipRecord(record, userMap = null, nowMs = Date.now()) {
+export function formatUnifiedMembershipRecord(
+  record,
+  userMap = null,
+  nowMs = Date.now(),
+  { includeAtlasNationalId = false, state = null } = {}
+) {
   if (!record) return null;
   const entry = getMembershipCatalogEntry(record.entitlementKey);
   const user = userMap?.get?.(record.userId) || null;
   const cd = computeSubscriptionCountdown(record, nowMs);
+  const requestKind = normalizeRequestKind(record.requestKind);
+  const firstName = String(record.firstName || record.applicantProfileSnapshot?.firstName || user?.firstName || "").trim();
+  const lastName = String(record.lastName || record.applicantProfileSnapshot?.lastName || user?.lastName || "").trim();
+  const fullName = String(record.userName || `${firstName} ${lastName}`.trim() || user?.fullName || user?.full_name || "").trim();
+  const isBtmoEligible = Boolean(
+    cd.status === "ACTIVE" && BTMO_ELIGIBLE_SECTION_KEYS.includes(record.entitlementKey)
+  );
+  const hasRestrictedId = Boolean(record.atlasRestrictedRef && isAtlasEntitlementKey(record.entitlementKey));
+  const atlasNationalId = (includeAtlasNationalId && hasRestrictedId && state)
+    ? getAtlasRestrictedNationalId(state, record.atlasRestrictedRef)
+    : "";
+
+  const effectiveUiStatus = requestKind === REQUEST_KINDS.RENEWAL && cd.status === "PENDING"
+    ? "RENEWAL_PENDING"
+    : cd.status;
 
   return {
     id: record.id,
     userId: record.userId,
-    userName: record.userName || user?.fullName || user?.full_name || "",
+    firstName,
+    lastName,
+    userName: fullName,
     userPhone: record.userPhone || user?.phone || "",
     entitlementKey: record.entitlementKey,
     entitlementTitleFa: record.entitlementTitleFa || entry?.titleFa || record.entitlementKey,
@@ -227,14 +396,26 @@ export function formatUnifiedMembershipRecord(record, userMap = null, nowMs = Da
     categoryFa: entry?.categoryFa || "",
     requiresApproval: Boolean(record.requiresApproval ?? entry?.requiresApproval ?? false),
     requiresSubscription: cd.isSubscription,
+    requestKind,
+    requestKindLabelFa: requestKind === REQUEST_KINDS.RENEWAL ? "تمدید عضویت" : "درخواست عضویت",
+    parentRecordId: record.parentRecordId || "",
+    appliedToRecordId: record.appliedToRecordId || "",
     source: record.source || "APP",
     isClinicRequest: Boolean(record.isClinicRequest || record.source === "MUSIC_CLINIC"),
     targetRef: record.targetRef || "",
     requestNote: record.requestNote || "",
     adminNote: record.adminNote || "",
+    rejectionReason: record.rejectionReason || "",
     status: cd.status,
+    effectiveUiStatus,
     rawStatus: record.status,
     hasAccess: cd.status === "ACTIVE",
+    btmoEligible: isBtmoEligible,
+    btmoStatusLabelFa: isBtmoEligible ? "مجاز برای BTMO" : "",
+    hasRestrictedNationalId: hasRestrictedId,
+    ...(hasRestrictedId ? { maskedNationalId: record.maskedNationalId || "" } : {}),
+    ...(atlasNationalId ? { restrictedNationalId: atlasNationalId } : {}),
+    ...(record.identityConflict ? { identityConflict: record.identityConflict } : {}),
     startAt: cd.startAt,
     startAtMs: cd.startAtMs,
     endAt: cd.endAt,
@@ -265,9 +446,12 @@ export function formatUnifiedMembershipRecord(record, userMap = null, nowMs = Da
 export function createUnifiedMembershipRequest(state, {
   user,
   entitlementKey,
+  requestKind = REQUEST_KINDS.MEMBERSHIP,
   source = "APP",
   note = "",
   targetRef = "",
+  nationalId = "",
+  identityConflict = null,
   applicantProfileSnapshot = null,
   nowMs = Date.now(),
 }) {
@@ -283,45 +467,90 @@ export function createUnifiedMembershipRequest(state, {
     return { ok: false, status: 400, code: "NO_MEMBERSHIP_REQUIRED", message: "این بخش آزاد است و نیازی به ثبت درخواست عضویت ندارد." };
   }
 
+  const cleanKind = normalizeRequestKind(requestKind);
+  if (cleanKind === REQUEST_KINDS.RENEWAL && !entry.requiresSubscription) {
+    return {
+      ok: false,
+      status: 400,
+      code: "RENEWAL_NOT_APPLICABLE",
+      message: `بخش «${entry.titleFa}» اشتراک ۳۰ روزه ندارد و نیاز به تمدید دوره‌ای ندارد.`,
+    };
+  }
+
   const cleanSource = String(source || "APP").trim().toUpperCase().slice(0, 40);
   const cleanTargetRef = String(targetRef || "").trim().slice(0, 120);
   const cleanNote = String(note || "").trim().slice(0, 1000);
   const userId = String(user.userId).trim();
 
-  // Deduplicate existing PENDING or ACTIVE request for same user + entitlementKey + targetRef
-  const existing = state.unifiedMembershipRequests.find((r) => {
-    if (!r || r.userId !== userId || r.entitlementKey !== entry.key) return false;
-    if (cleanTargetRef && r.targetRef && r.targetRef !== cleanTargetRef) return false;
-    const cd = computeSubscriptionCountdown(r, nowMs);
-    return cd.status === "PENDING" || cd.status === "ACTIVE";
-  });
-  if (existing) {
-    const cd = computeSubscriptionCountdown(existing, nowMs);
-    if (cd.status === "ACTIVE") {
-      return {
-        ok: false,
-        status: 409,
-        code: "ALREADY_ACTIVE",
-        message: `عضویت شما در «${entry.titleFa}» هم‌اکنون فعال است.`,
-        record: formatUnifiedMembershipRecord(existing, null, nowMs),
-      };
-    }
+  // Check matching user records for same entitlement + optional targetRef
+  const matching = state.unifiedMembershipRequests
+    .filter((r) => {
+      if (!r || r.userId !== userId || r.entitlementKey !== entry.key) return false;
+      if (cleanTargetRef && r.targetRef && r.targetRef !== cleanTargetRef) return false;
+      return true;
+    })
+    .sort((a, b) => Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0));
+
+  const pendingReq = matching.find((r) => computeSubscriptionCountdown(r, nowMs).status === "PENDING");
+  if (pendingReq) {
+    const isRen = normalizeRequestKind(pendingReq.requestKind) === REQUEST_KINDS.RENEWAL;
     return {
       ok: false,
       status: 409,
-      code: "DUPLICATE_REQUEST",
-      message: `درخواست شما برای «${entry.titleFa}» قبلاً ثبت شده و در انتظار بررسی کارشناس است.`,
-      record: formatUnifiedMembershipRecord(existing, null, nowMs),
+      code: isRen ? "DUPLICATE_RENEWAL_REQUEST" : "DUPLICATE_REQUEST",
+      message: isRen
+        ? `درخواست تمدید عضویت شما برای «${entry.titleFa}» قبلاً ثبت شده و در انتظار تأیید کارشناس است.`
+        : `درخواست شما برای «${entry.titleFa}» قبلاً ثبت شده و در انتظار بررسی کارشناس است.`,
+      record: formatUnifiedMembershipRecord(pendingReq, null, nowMs),
     };
   }
 
+  const activeRec = matching.find((r) => computeSubscriptionCountdown(r, nowMs).status === "ACTIVE");
+
+  if (cleanKind === REQUEST_KINDS.MEMBERSHIP && activeRec) {
+    return {
+      ok: false,
+      status: 409,
+      code: "ALREADY_ACTIVE",
+      message: `عضویت شما در «${entry.titleFa}» هم‌اکنون فعال است. برای تمدید از گزینه «تمدید عضویت» استفاده کنید.`,
+      record: formatUnifiedMembershipRecord(activeRec, null, nowMs),
+    };
+  }
+
+  // Validate restricted Atlas national ID when submitted for Atlas
+  let atlasStoreRes = null;
+  if (entry.requiresNationalId || (isAtlasEntitlementKey(entry.key) && String(nationalId || "").trim().length > 0)) {
+    atlasStoreRes = storeAtlasRestrictedNationalId(state, {
+      userId,
+      entitlementKey: entry.key,
+      nationalId,
+      nowMs,
+    });
+    if (!atlasStoreRes.ok) {
+      return atlasStoreRes;
+    }
+  }
+
+  const parentPrimary = cleanKind === REQUEST_KINDS.RENEWAL
+    ? (activeRec || matching.find((r) => normalizeRequestKind(r.requestKind) === REQUEST_KINDS.MEMBERSHIP) || matching[0] || null)
+    : null;
+
   const nowIso = new Date(nowMs).toISOString();
-  const autoActivate = !entry.requiresApproval && !entry.requiresSubscription;
-  const snapshotFullName = String(applicantProfileSnapshot?.fullName || "").trim();
+  const autoActivate = cleanKind === REQUEST_KINDS.MEMBERSHIP && !entry.requiresApproval && !entry.requiresSubscription;
+  const snapshotFirst = String(applicantProfileSnapshot?.firstName || user.firstName || "").trim();
+  const snapshotLast = String(applicantProfileSnapshot?.lastName || user.lastName || "").trim();
+  const snapshotFullName = String(applicantProfileSnapshot?.fullName || `${snapshotFirst} ${snapshotLast}`.trim() || "").trim();
   const snapshotPhone = String(applicantProfileSnapshot?.phone || "").trim();
+  const recordId = `um_${crypto.randomBytes(6).toString("hex")}`;
+  if (atlasStoreRes?.refId && state.atlasRestrictedIdentities[atlasStoreRes.refId]) {
+    state.atlasRestrictedIdentities[atlasStoreRes.refId].recordId = recordId;
+  }
+
   const record = {
-    id: `um_${crypto.randomBytes(6).toString("hex")}`,
+    id: recordId,
     userId,
+    firstName: snapshotFirst.slice(0, 80),
+    lastName: snapshotLast.slice(0, 80),
     userName: (snapshotFullName || String(user.fullName || user.full_name || "").trim()).slice(0, 120),
     userPhone: (snapshotPhone || String(user.phone || "").trim()).slice(0, 32),
     entitlementKey: entry.key,
@@ -329,11 +558,15 @@ export function createUnifiedMembershipRequest(state, {
     tier: entry.tier,
     requiresApproval: entry.requiresApproval,
     requiresSubscription: entry.requiresSubscription,
+    requestKind: cleanKind,
+    parentRecordId: parentPrimary?.id || "",
+    appliedToRecordId: "",
     source: cleanSource,
     isClinicRequest: cleanSource === "MUSIC_CLINIC",
     targetRef: cleanTargetRef,
     requestNote: cleanNote,
     adminNote: "",
+    rejectionReason: "",
     status: autoActivate ? "ACTIVE" : "PENDING",
     startAt: autoActivate ? nowIso : "",
     startAtMs: autoActivate ? nowMs : 0,
@@ -347,6 +580,8 @@ export function createUnifiedMembershipRequest(state, {
     reviewedAt: "",
     lastRenewedBy: "",
     lastRenewedAt: "",
+    ...(atlasStoreRes ? { atlasRestrictedRef: atlasStoreRes.refId, maskedNationalId: atlasStoreRes.maskedNationalId } : {}),
+    ...(identityConflict?.hasConflict ? { identityConflict } : {}),
     ...(applicantProfileSnapshot && typeof applicantProfileSnapshot === "object"
       ? { applicantProfileSnapshot }
       : {}),
@@ -361,13 +596,16 @@ export function createUnifiedMembershipRequest(state, {
     recordId: record.id,
     userId,
     entitlementKey: entry.key,
-    action: autoActivate ? "AUTO_ACTIVATE_PERMANENT" : "REQUEST_CREATED",
-    previousStatus: "NONE",
+    requestKind: cleanKind,
+    action: autoActivate ? "AUTO_ACTIVATE_PERMANENT" : (cleanKind === REQUEST_KINDS.RENEWAL ? "RENEWAL_REQUEST_CREATED" : "REQUEST_CREATED"),
+    previousStatus: activeRec ? "ACTIVE" : "NONE",
     newStatus: record.status,
     actorUsername: user.phone || userId,
     actorRole: "USER",
-    note: cleanNote || (record.isClinicRequest ? "ثبت درخواست از کلینیک موسیقی" : "ثبت درخواست عضویت"),
-    metadata: { source: cleanSource, targetRef: cleanTargetRef },
+    note: cleanNote || (cleanKind === REQUEST_KINDS.RENEWAL
+      ? "ثبت درخواست تمدید اشتراک ۳۰ روزه (در انتظار تأیید کارشناس)"
+      : (record.isClinicRequest ? "ثبت درخواست از کلینیک موسیقی" : "ثبت درخواست عضویت")),
+    metadata: { source: cleanSource, targetRef: cleanTargetRef, requestKind: cleanKind, parentRecordId: record.parentRecordId },
     nowMs,
   });
 
@@ -407,17 +645,73 @@ export function applyAdminMembershipAction(state, {
   const actorRole = String(admin?.role || "Admin").slice(0, 60);
   const safeDays = Math.max(1, Math.min(365, Number(durationDays) || 30));
   const durationMs = safeDays * DAY_MS;
+  const recordKind = normalizeRequestKind(record.requestKind);
 
   if (cleanAction === "APPROVE") {
     record.status = "ACTIVE";
+    record.rejectionReason = "";
     record.approvedBy = actorUsername;
     record.approvedAt = nowIso;
     record.reviewedBy = actorUsername;
     record.reviewedAt = nowIso;
-    if (record.requiresSubscription) {
-      // Approving a subscription-gated item activates its 30-day counter immediately from server clock
+
+    if (recordKind === REQUEST_KINDS.RENEWAL && record.requiresSubscription) {
+      // Find primary subscription to extend or activate
+      const parent = (record.parentRecordId
+        ? state.unifiedMembershipRequests.find((r) => r && r.id === record.parentRecordId)
+        : null) || state.unifiedMembershipRequests.find(
+          (r) => r && r.id !== record.id && r.userId === record.userId && r.entitlementKey === record.entitlementKey && computeSubscriptionCountdown(r, nowMs).status === "ACTIVE"
+        ) || state.unifiedMembershipRequests.find(
+          (r) => r && r.id !== record.id && r.userId === record.userId && r.entitlementKey === record.entitlementKey
+        );
+
+      const parentCd = parent ? computeSubscriptionCountdown(parent, nowMs) : null;
+      const hasRemaining = Boolean(parent && parentCd?.status === "ACTIVE" && Number(parent.endAtMs || 0) > nowMs);
+      const prevEndMs = parent ? Number(parent.endAtMs || 0) : 0;
+      const targetStartMs = hasRemaining ? (Number(parent.startAtMs || 0) || nowMs) : nowMs;
+      const targetEndMs = hasRemaining ? prevEndMs + durationMs : nowMs + durationMs;
+
+      if (parent) {
+        parent.status = "ACTIVE";
+        parent.requiresSubscription = true;
+        parent.startAtMs = targetStartMs;
+        parent.startAt = new Date(targetStartMs).toISOString();
+        parent.endAtMs = targetEndMs;
+        parent.endAt = new Date(targetEndMs).toISOString();
+        parent.lastRenewedBy = actorUsername;
+        parent.lastRenewedAt = nowIso;
+        parent.reviewedBy = actorUsername;
+        parent.reviewedAt = nowIso;
+        parent.updatedAt = nowIso;
+        parent.updatedAtMs = nowMs;
+        parent.renewalCount = Number(parent.renewalCount || 0) + 1;
+        parent.renewalHistory = Array.isArray(parent.renewalHistory) ? parent.renewalHistory : [];
+        parent.renewalHistory.push({
+          id: `uren_${crypto.randomBytes(5).toString("hex")}`,
+          renewalRequestId: record.id,
+          renewedBy: actorUsername,
+          actorRole,
+          renewedAt: nowIso,
+          durationDays: safeDays,
+          previousEndAt: prevEndMs > 0 ? new Date(prevEndMs).toISOString() : "",
+          newEndAt: parent.endAt,
+          preservedRemainingDays: hasRemaining,
+          note: cleanNote || `تأیید و اعمال تمدید ${safeDays} روزه اشتراک`,
+        });
+        record.appliedToRecordId = parent.id;
+      }
+
+      record.startAtMs = nowMs;
+      record.startAt = nowIso;
+      record.endAtMs = targetEndMs;
+      record.endAt = new Date(targetEndMs).toISOString();
+      record.lastRenewedBy = actorUsername;
+      record.lastRenewedAt = nowIso;
+      record.renewalCount = Number(record.renewalCount || 0) + 1;
+    } else if (record.requiresSubscription) {
+      // Exact 30-day counter starts from expert approval time
       if (prevStatus === "ACTIVE" && Number(record.endAtMs || 0) > nowMs) {
-        // Keep current end date
+        // Already active: keep existing end date unless renewed
       } else {
         record.startAtMs = nowMs;
         record.startAt = nowIso;
@@ -432,6 +726,7 @@ export function applyAdminMembershipAction(state, {
     }
   } else if (cleanAction === "ACTIVATE_PERMANENT") {
     record.status = "ACTIVE";
+    record.rejectionReason = "";
     record.requiresSubscription = false;
     record.startAtMs = nowMs;
     record.startAt = nowIso;
@@ -443,6 +738,7 @@ export function applyAdminMembershipAction(state, {
     record.reviewedAt = nowIso;
   } else if (cleanAction === "ACTIVATE_30D") {
     record.status = "ACTIVE";
+    record.rejectionReason = "";
     record.requiresSubscription = true;
     record.startAtMs = nowMs;
     record.startAt = nowIso;
@@ -458,6 +754,7 @@ export function applyAdminMembershipAction(state, {
     const newStartMs = hasRemaining ? (Number(record.startAtMs || 0) || nowMs) : nowMs;
     const newEndMs = hasRemaining ? prevEndMs + durationMs : nowMs + durationMs;
     record.status = "ACTIVE";
+    record.rejectionReason = "";
     record.requiresSubscription = true;
     record.startAtMs = newStartMs;
     record.startAt = new Date(newStartMs).toISOString();
@@ -481,7 +778,9 @@ export function applyAdminMembershipAction(state, {
       note: cleanNote || `تمدید ${safeDays} روزه اشتراک`,
     });
   } else if (cleanAction === "REJECT") {
+    // Rejecting a renewal leaves any existing parent active subscription untouched
     record.status = "REJECTED";
+    record.rejectionReason = cleanNote || "درخواست توسط کارشناس رد شد.";
     record.reviewedBy = actorUsername;
     record.reviewedAt = nowIso;
   } else if (cleanAction === "DEACTIVATE") {
@@ -500,6 +799,7 @@ export function applyAdminMembershipAction(state, {
     recordId: record.id,
     userId: record.userId,
     entitlementKey: record.entitlementKey,
+    requestKind: recordKind,
     action: cleanAction,
     previousStatus: prevStatus,
     newStatus: record.status,
@@ -507,9 +807,10 @@ export function applyAdminMembershipAction(state, {
     actorRole,
     note: cleanNote || `${cleanAction} روی ${entry?.titleFa || record.entitlementKey}`,
     metadata: {
+      requestKind: recordKind,
       startAt: record.startAt,
       endAt: record.endAt,
-      durationDays: cleanAction === "ACTIVATE_30D" || cleanAction === "RENEW_30D" ? safeDays : undefined,
+      durationDays: cleanAction === "ACTIVATE_30D" || cleanAction === "RENEW_30D" || (cleanAction === "APPROVE" && record.requiresSubscription) ? safeDays : undefined,
     },
     nowMs,
   });
@@ -530,7 +831,7 @@ export function applyAdminMembershipAction(state, {
 export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
   const entry = getMembershipCatalogEntry(rawKey);
   if (!entry) {
-    return { allowed: false, code: "UNKNOWN_KEY", status: "NONE", reason: "بخش درخواستی نامعتبر است." };
+    return { allowed: false, code: "UNKNOWN_KEY", status: "NONE", effectiveUiStatus: "NONE", reason: "بخش درخواستی نامعتبر است." };
   }
   if (entry.tier === MEMBERSHIP_TIERS.OPEN_FREE) {
     return {
@@ -540,6 +841,10 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
       entitlementKey: entry.key,
       titleFa: entry.titleFa,
       status: "ACTIVE",
+      effectiveUiStatus: "ACTIVE",
+      hasPendingRenewal: false,
+      btmoEligible: false,
+      btmoStatusLabelFa: "",
       requiresApproval: false,
       requiresSubscription: false,
       reason: "دسترسی آزاد بدون نیاز به عضویت",
@@ -553,6 +858,10 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
       entitlementKey: entry.key,
       titleFa: entry.titleFa,
       status: "GUEST",
+      effectiveUiStatus: "GUEST",
+      hasPendingRenewal: false,
+      btmoEligible: false,
+      btmoStatusLabelFa: "",
       requiresApproval: entry.requiresApproval,
       requiresSubscription: entry.requiresSubscription,
       reason: "برای دسترسی به این بخش ابتدا وارد حساب کاربری خود شوید.",
@@ -573,6 +882,10 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
       entitlementKey: entry.key,
       titleFa: entry.titleFa,
       status: "NONE",
+      effectiveUiStatus: "NONE",
+      hasPendingRenewal: false,
+      btmoEligible: false,
+      btmoStatusLabelFa: "",
       requiresApproval: entry.requiresApproval,
       requiresSubscription: entry.requiresSubscription,
       reason: entry.requiresApproval && entry.requiresSubscription
@@ -585,8 +898,22 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
     };
   }
 
-  const cd = computeSubscriptionCountdown(latest, nowMs);
-  if (cd.status === "ACTIVE") {
+  const activeRecords = matching
+    .filter((r) => computeSubscriptionCountdown(r, nowMs).status === "ACTIVE")
+    .sort((a, b) => Number(b.endAtMs || 0) - Number(a.endAtMs || 0));
+  const activeRec = activeRecords[0] || null;
+  const pendingRenewal = matching.find(
+    (r) => normalizeRequestKind(r.requestKind) === REQUEST_KINDS.RENEWAL && computeSubscriptionCountdown(r, nowMs).status === "PENDING"
+  ) || null;
+  const pendingMembership = matching.find(
+    (r) => normalizeRequestKind(r.requestKind) === REQUEST_KINDS.MEMBERSHIP && computeSubscriptionCountdown(r, nowMs).status === "PENDING"
+  ) || null;
+  const latestRejected = matching.find((r) => computeSubscriptionCountdown(r, nowMs).status === "REJECTED") || null;
+  const latestRejectionReason = String(latestRejected?.rejectionReason || latestRejected?.adminNote || "").trim();
+
+  if (activeRec) {
+    const cd = computeSubscriptionCountdown(activeRec, nowMs);
+    const btmoEligible = BTMO_ELIGIBLE_SECTION_KEYS.includes(entry.key);
     return {
       allowed: true,
       code: "GRANTED",
@@ -594,6 +921,12 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
       entitlementKey: entry.key,
       titleFa: entry.titleFa,
       status: "ACTIVE",
+      effectiveUiStatus: pendingRenewal ? "RENEWAL_PENDING" : "ACTIVE",
+      hasPendingRenewal: Boolean(pendingRenewal),
+      pendingRenewalRecordId: pendingRenewal?.id || "",
+      latestRejectionReason,
+      btmoEligible,
+      btmoStatusLabelFa: btmoEligible ? "مجاز برای BTMO" : "",
       requiresApproval: entry.requiresApproval,
       requiresSubscription: cd.isSubscription,
       startAt: cd.startAt,
@@ -604,16 +937,49 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
       hoursRemaining: cd.hoursRemaining,
       isExpiringSoon: cd.isExpiringSoon,
       countdownLabelFa: cd.countdownLabelFa,
-      reason: "دسترسی فعال است.",
+      reason: pendingRenewal
+        ? "اشتراک فعلی شما تا پایان مهلت فعال است و درخواست تمدید در انتظار تأیید کارشناس می‌باشد."
+        : "دسترسی فعال است.",
     };
   }
 
+  if (pendingRenewal) {
+    const cd = computeSubscriptionCountdown(pendingRenewal, nowMs);
+    return {
+      allowed: false,
+      code: "RENEWAL_PENDING",
+      tier: entry.tier,
+      entitlementKey: entry.key,
+      titleFa: entry.titleFa,
+      status: "PENDING",
+      effectiveUiStatus: "RENEWAL_PENDING",
+      hasPendingRenewal: true,
+      pendingRenewalRecordId: pendingRenewal.id,
+      latestRejectionReason,
+      btmoEligible: false,
+      btmoStatusLabelFa: "",
+      requiresApproval: entry.requiresApproval,
+      requiresSubscription: cd.isSubscription,
+      startAt: cd.startAt,
+      startAtMs: cd.startAtMs,
+      endAt: cd.endAt,
+      endAtMs: cd.endAtMs,
+      daysRemaining: cd.daysRemaining,
+      hoursRemaining: cd.hoursRemaining,
+      isExpiringSoon: false,
+      countdownLabelFa: cd.countdownLabelFa,
+      reason: "درخواست تمدید شما ارسال شده و در انتظار بررسی کارشناس است.",
+    };
+  }
+
+  const targetRec = pendingMembership || latest;
+  const cd = computeSubscriptionCountdown(targetRec, nowMs);
   const reason = cd.status === "PENDING"
     ? "درخواست شما ثبت شده و تا زمان تأیید کارشناس دسترسی غیرفعال است."
     : cd.status === "EXPIRED"
-      ? "اعتبار اشتراک ۳۰ روزه شما به پایان رسیده است. لطفاً برای تمدید اقدام کنید."
+      ? "اعتبار اشتراک ۳۰ روزه شما به پایان رسیده است. لطفاً درخواست تمدید ارسال کنید."
       : cd.status === "REJECTED"
-        ? "درخواست شما توسط کارشناس رد شده است."
+        ? (latestRejectionReason ? `درخواست شما رد شده است: ${latestRejectionReason}` : "درخواست شما توسط کارشناس رد شده است.")
         : "دسترسی شما توسط کارشناس غیرفعال شده است.";
 
   return {
@@ -623,6 +989,12 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
     entitlementKey: entry.key,
     titleFa: entry.titleFa,
     status: cd.status,
+    effectiveUiStatus: cd.status,
+    hasPendingRenewal: false,
+    pendingRenewalRecordId: "",
+    latestRejectionReason,
+    btmoEligible: false,
+    btmoStatusLabelFa: "",
     requiresApproval: entry.requiresApproval,
     requiresSubscription: cd.isSubscription,
     startAt: cd.startAt,
@@ -638,9 +1010,39 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
 }
 
 /**
+ * Strict server-side authorization gate for exclusive event role features.
+ */
+export function evaluateEventRoleFeatureAccess(state, userId, rawKey, nowMs = Date.now(), { isAdmin = false } = {}) {
+  const entry = getMembershipCatalogEntry(rawKey);
+  if (!entry) {
+    return { ok: false, status: 404, allowed: false, code: "UNKNOWN_KEY", statusLabel: "NONE", reason: "نقش درخواستی معتبر نیست." };
+  }
+  if (isAdmin) {
+    return {
+      ok: true,
+      status: 200,
+      allowed: true,
+      code: "ADMIN_OVERRIDE",
+      tier: entry.tier,
+      entitlementKey: entry.key,
+      titleFa: entry.titleFa,
+      statusLabel: "ACTIVE",
+      requiresApproval: entry.requiresApproval,
+      requiresSubscription: entry.requiresSubscription,
+      reason: "دسترسی کامل مدیر و کارشناس",
+    };
+  }
+  const access = evaluateUserAccess(state, userId, entry.key, nowMs);
+  if (access.allowed) {
+    return { ok: true, ...access, status: 200, statusLabel: access.status };
+  }
+  const httpStatus = access.code === "AUTH_REQUIRED" ? 401 : 403;
+  return { ok: false, ...access, status: httpStatus, statusLabel: access.status };
+}
+
+/**
  * Runs automatic expiry transitions AND sends one daily renewal reminder notification
  * during the final 5 days of any active 30-day subscription.
- * Strict dedupKey guarantees zero duplicate notifications on the same Tehran calendar day.
  */
 export function runMembershipLifecycleSweep(state, { nowMs = Date.now(), pushNotification = null } = {}) {
   ensureUnifiedMembershipState(state);
@@ -724,6 +1126,7 @@ export function runMembershipLifecycleSweep(state, { nowMs = Date.now(), pushNot
         recordId: rec.id,
         userId: rec.userId,
         entitlementKey: rec.entitlementKey,
+        requestKind: rec.requestKind || REQUEST_KINDS.MEMBERSHIP,
         action: "AUTO_EXPIRE",
         previousStatus: "ACTIVE",
         newStatus: "EXPIRED",
@@ -768,7 +1171,7 @@ export function listUnifiedMembershipsForUser(state, userId, nowMs = Date.now())
   const uid = String(userId || "").trim();
   const userRecords = state.unifiedMembershipRequests
     .filter((r) => r && r.userId === uid)
-    .map((r) => formatUnifiedMembershipRecord(r, null, nowMs))
+    .map((r) => formatUnifiedMembershipRecord(r, null, nowMs, { includeAtlasNationalId: false }))
     .sort((a, b) => Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0));
 
   const catalogWithAccess = MEMBERSHIP_ACCESS_CATALOG.map((item) => ({
@@ -798,6 +1201,7 @@ export function listUnifiedMembershipsForAdmin(state, {
   status = "ALL",
   q = "",
   nowMs = Date.now(),
+  canViewAtlasNationalId = false,
 } = {}) {
   ensureUnifiedMembershipState(state);
   const userMap = new Map();
@@ -806,17 +1210,23 @@ export function listUnifiedMembershipsForAdmin(state, {
   }
 
   const allRecords = state.unifiedMembershipRequests
-    .map((r) => formatUnifiedMembershipRecord(r, userMap, nowMs))
+    .map((r) => formatUnifiedMembershipRecord(r, userMap, nowMs, {
+      includeAtlasNationalId: Boolean(canViewAtlasNationalId),
+      state,
+    }))
     .filter(Boolean)
     .sort((a, b) => Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0));
 
   const counts = {
     total: allRecords.length,
     pending: allRecords.filter((r) => r.status === "PENDING").length,
+    renewalPending: allRecords.filter((r) => r.status === "PENDING" && r.requestKind === REQUEST_KINDS.RENEWAL).length,
     clinicPending: allRecords.filter((r) => r.isClinicRequest && r.status === "PENDING").length,
     clinicTotal: allRecords.filter((r) => r.isClinicRequest).length,
     activePermanent: allRecords.filter((r) => r.status === "ACTIVE" && !r.requiresSubscription).length,
     activeSubscription: allRecords.filter((r) => r.status === "ACTIVE" && r.requiresSubscription).length,
+    eventRolesPending: allRecords.filter((r) => APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(r.entitlementKey) && r.status === "PENDING").length,
+    atlasPending: allRecords.filter((r) => isAtlasEntitlementKey(r.entitlementKey) && r.status === "PENDING").length,
     expiringSoon: allRecords.filter((r) => r.isExpiringSoon).length,
     expired: allRecords.filter((r) => r.status === "EXPIRED").length,
     rejected: allRecords.filter((r) => r.status === "REJECTED").length,
@@ -829,7 +1239,13 @@ export function listUnifiedMembershipsForAdmin(state, {
 
   const filtered = allRecords.filter((r) => {
     if (cleanCat === "CLINIC_REQUESTS" && !r.isClinicRequest) return false;
+    if (cleanCat === "EVENT_APPROVAL_ROLES" && !APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(r.entitlementKey)) return false;
+    if (cleanCat === "RENEWAL" && r.requestKind !== REQUEST_KINDS.RENEWAL) return false;
+    if (cleanCat === "RENEWAL_PENDING" && !(r.requestKind === REQUEST_KINDS.RENEWAL && r.status === "PENDING")) return false;
+    if (cleanCat === "ATLAS" && !isAtlasEntitlementKey(r.entitlementKey)) return false;
+    if (cleanCat === "ACTIVE" && r.status !== "ACTIVE") return false;
     if (cleanCat === "PENDING" && r.status !== "PENDING") return false;
+    if (cleanCat === "REJECTED" && r.status !== "REJECTED") return false;
     if (cleanCat === "EXPIRING_SOON" && !r.isExpiringSoon) return false;
     if (cleanCat === "EXPIRED" && r.status !== "EXPIRED") return false;
     if (cleanCat === "PERMANENT" && r.tier !== MEMBERSHIP_TIERS.PERMANENT) return false;
@@ -839,13 +1255,13 @@ export function listUnifiedMembershipsForAdmin(state, {
     if (cleanSt !== "ALL" && cleanSt !== "" && r.status !== cleanSt) return false;
 
     if (cleanQ) {
-      const hay = `${r.userName} ${r.userPhone} ${r.entitlementTitleFa} ${r.entitlementKey} ${r.requestNote}`.toLowerCase();
+      const hay = `${r.firstName} ${r.lastName} ${r.userName} ${r.userPhone} ${r.entitlementTitleFa} ${r.entitlementKey} ${r.requestKindLabelFa} ${r.requestNote}`.toLowerCase();
       if (!hay.includes(cleanQ)) return false;
     }
     return true;
   });
 
-  // Per-user subscription countdown lookup for Phone Management («مدیریت شماره‌ها»)
+  // Per-user subscription countdown lookup for Phone Management
   const byUserCountdown = {};
   for (const r of allRecords) {
     if (!r.requiresSubscription) continue;
@@ -861,6 +1277,7 @@ export function listUnifiedMembershipsForAdmin(state, {
         entitlementKey: r.entitlementKey,
         entitlementTitleFa: r.entitlementTitleFa,
         status: r.status,
+        effectiveUiStatus: r.effectiveUiStatus,
         startAtMs: r.startAtMs,
         endAtMs: r.endAtMs,
         daysRemaining: r.daysRemaining,
@@ -880,3 +1297,4 @@ export function listUnifiedMembershipsForAdmin(state, {
     serverTimeMs: nowMs,
   };
 }
+

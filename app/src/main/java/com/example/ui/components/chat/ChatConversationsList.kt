@@ -191,7 +191,7 @@ fun ChatConversationsList(
                     text = "گفتگوها",
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.headerContent,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 if (connectionStatus != ChatConnectionStatus.CONNECTED && connectionStatus != ChatConnectionStatus.IDLE) {
                     Surface(
@@ -360,7 +360,7 @@ fun ChatConversationsList(
                             text = "گفتگویی با این مشخصات یافت نشد",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.headerContent,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "عبارت جستجو یا دسته‌بندی را تغییر دهید یا یک گفتگوی جدید بسازید.",
@@ -523,7 +523,7 @@ private fun ConversationListCard(
                                 text = room.title.trim().take(1).ifBlank { "گ" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = avatarBg,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -555,7 +555,7 @@ private fun ConversationListCard(
                         text = room.title,
                         style = MaterialTheme.typography.titleSmall,
                         color = palette.headerContent,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -597,7 +597,7 @@ private fun ConversationListCard(
                         text = "$senderPrefix$previewBody",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (unreadCount > 0) palette.headerContent else palette.headerSubtext,
-                        fontWeight = if (unreadCount > 0) FontWeight.Medium else FontWeight.Normal,
+                        fontWeight = if (unreadCount > 0) FontWeight.Normal else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

@@ -322,7 +322,7 @@ private fun ContextActionRow(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = if (tint == palette.errorTint) palette.errorTint else palette.headerContent,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Normal
         )
     }
 }
@@ -365,7 +365,7 @@ fun ForwardRoomPickerDialog(
                         text = "هدایت ${messageCount} پیام به...",
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.headerContent,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     OutlinedTextField(
                         value = search,
@@ -479,7 +479,7 @@ fun ChatImageLightboxDialog(
                             text = if (imageUrls.size > 1) "${currentIndex + 1} از ${imageUrls.size}" else "نمایش تصویر",
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(

@@ -831,6 +831,10 @@ object AdminAuthClient {
         organizationId: String = "",
         participantRole: String = "",
         instrument: String = "",
+        firstName: String = "",
+        lastName: String = "",
+        nationalId: String = "",
+        confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
     ): Result<UserRequest> = withContext(Dispatchers.IO) {
@@ -842,6 +846,10 @@ object AdminAuthClient {
             put("requestType", requestType)
             put("targetTitle", targetTitle.trim())
             put("description", description.trim())
+            if (firstName.isNotBlank()) put("firstName", firstName.trim())
+            if (lastName.isNotBlank()) put("lastName", lastName.trim())
+            if (nationalId.isNotBlank()) put("nationalId", nationalId.trim())
+            if (confirmProfileOverwrite) put("confirmProfileOverwrite", true)
             if (organizationId.isNotBlank()) put("organizationId", organizationId.trim())
             if (participantRole.isNotBlank()) put("participantRole", participantRole.trim())
             if (instrument.isNotBlank()) put("instrument", instrument.trim())
@@ -1777,6 +1785,8 @@ object AdminAuthClient {
         organizationId: String,
         trackKey: String = "PUBLIC",
         subUnit: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
+        confirmProfileOverwrite: Boolean = false,
         overrideBaseUrl: String? = null
     ): Result<OrganizationMembershipItem> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -1785,11 +1795,21 @@ object AdminAuthClient {
             put("organizationId", organizationId.trim())
             put("trackKey", trackKey.trim().ifBlank { "PUBLIC" })
             if (subUnit.isNotBlank()) put("subUnit", subUnit.trim())
+            if (confirmProfileOverwrite) put("confirmProfileOverwrite", true)
+            if (applicantProfileSnapshot != null) {
+                put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
+                if (applicantProfileSnapshot.firstName.isNotBlank()) put("firstName", applicantProfileSnapshot.firstName)
+                if (applicantProfileSnapshot.lastName.isNotBlank()) put("lastName", applicantProfileSnapshot.lastName)
+                if (applicantProfileSnapshot.fullName.isNotBlank()) put("userName", applicantProfileSnapshot.fullName)
+                if (applicantProfileSnapshot.phone.isNotBlank()) put("phone", applicantProfileSnapshot.phone)
+            }
         }
         requestJson("POST", "$baseUrl/api/portal/memberships", body, token = token).map { obj ->
             OrganizationMembershipItem(
                 id = obj.optString("id"),
                 userId = obj.optString("userId", obj.optString("user_id", "")),
+                userName = obj.optString("userName", obj.optString("user_name", "")),
+                userPhone = obj.optString("userPhone", obj.optString("user_phone", "")),
                 organizationId = obj.optString("organizationId", obj.optString("organization_id", organizationId)),
                 trackKey = obj.optString("trackKey", obj.optString("track_key", trackKey)),
                 subUnit = obj.optString("subUnit", obj.optString("sub_unit", subUnit)),
@@ -2462,6 +2482,139 @@ object AdminAuthClient {
             }
         }
         Result.failure(dedicatedErr ?: IllegalStateException("خطا در ذخیره تنظیمات به‌روزرسانی روی سرور"))
+    }
+
+    suspend fun fetchAppUpdateCenter(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateCenterState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/app-update/center", payload = null, token = token).map { obj ->
+            val serverNow = obj.optLong("serverNowMs", 0L)
+            if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
+            com.example.data.model.AppUpdateCenterState.fromJson(obj)
+        }
+    }
+
+    suspend fun saveAppUpdateDraft(
+        token: String,
+        draft: com.example.data.model.UpdateDraftConfig,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateCenterState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("draft", draft.toJson()) }
+        requestJson("POST", "$baseUrl/api/admin/app-update/draft", body, token = token).map { obj ->
+            com.example.data.model.AppUpdateCenterState.fromJson(obj)
+        }
+    }
+
+    suspend fun publishAppUpdateConfig(
+        token: String,
+        config: com.example.data.model.UpdateDraftConfig,
+        confirmRollback: Boolean = false,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateCenterState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("config", config.toJson())
+            put("confirmRollback", confirmRollback)
+        }
+        requestJson("POST", "$baseUrl/api/admin/app-update/publish", body, token = token).map { obj ->
+            com.example.data.model.AppUpdateCenterState.fromJson(obj)
+        }
+    }
+
+    suspend fun startAppUpdateRollout(
+        token: String,
+        confirmStart: Boolean,
+        confirmRollback: Boolean = false,
+        scheduleMode: String = "IMMEDIATE",
+        scheduledAtEpochMs: Long = 0L,
+        fromDraft: Boolean = true,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateCenterState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("confirmStart", confirmStart)
+            put("confirmRollback", confirmRollback)
+            put("scheduleMode", scheduleMode)
+            put("scheduledAtEpochMs", scheduledAtEpochMs)
+            put("fromDraft", fromDraft)
+        }
+        requestJson("POST", "$baseUrl/api/admin/app-update/start", body, token = token).map { obj ->
+            com.example.data.model.AppUpdateCenterState.fromJson(obj)
+        }
+    }
+
+    suspend fun pauseAppUpdateRollout(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateCenterState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("POST", "$baseUrl/api/admin/app-update/pause", JSONObject(), token = token).map { obj ->
+            com.example.data.model.AppUpdateCenterState.fromJson(obj)
+        }
+    }
+
+    suspend fun cancelAppUpdateRollout(
+        token: String,
+        restoreNormal: Boolean = true,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateCenterState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("restoreNormal", restoreNormal) }
+        requestJson("POST", "$baseUrl/api/admin/app-update/cancel", body, token = token).map { obj ->
+            com.example.data.model.AppUpdateCenterState.fromJson(obj)
+        }
+    }
+
+    suspend fun rollbackAppUpdateVersion(
+        token: String,
+        versionCode: Int,
+        versionName: String,
+        confirmRollback: Boolean,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateCenterState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("versionCode", versionCode)
+            put("versionName", versionName)
+            put("confirmRollback", confirmRollback)
+        }
+        requestJson("POST", "$baseUrl/api/admin/app-update/rollback", body, token = token).map { obj ->
+            com.example.data.model.AppUpdateCenterState.fromJson(obj)
+        }
+    }
+
+    suspend fun reportAppUpdateTelemetry(
+        eventType: String,
+        deviceId: String,
+        targetVersionCode: Int,
+        targetVersionName: String,
+        installedVersionCode: Int,
+        installedVersionName: String,
+        errorMessage: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("eventType", eventType)
+            put("deviceId", deviceId)
+            put("versionCode", targetVersionCode)
+            put("versionName", targetVersionName)
+            put("installedVersionCode", installedVersionCode)
+            put("installedVersionName", installedVersionName)
+            if (errorMessage.isNotBlank()) put("errorMessage", errorMessage.take(220))
+        }
+        requestJson("POST", "$baseUrl/api/app/update-telemetry", body, token = null).map { true }
     }
 
     suspend fun listTickets(

@@ -58,6 +58,7 @@ import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MokAdminPalette
+import com.example.ui.theme.TextPrimary
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.MembershipXlsxExporter
 import kotlinx.coroutines.launch
@@ -498,7 +499,7 @@ fun UnifiedAdminCenterWorkspace(
                                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                                         Text(
                                             text = "${currentDestination.title}: ${filteredByRoute.size} رکورد",
-                                            color = DarkBrown,
+                                            color = TextPrimary,
                                             modifier = Modifier.padding(12.dp)
                                         )
                                     }

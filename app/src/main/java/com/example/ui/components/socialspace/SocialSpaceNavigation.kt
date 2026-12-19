@@ -115,7 +115,7 @@ fun SocialSpaceTabStrip(
                                 locked -> palette.textMuted
                                 else -> palette.textPrimary
                             },
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                            fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                             maxLines = 1
                         )
                         if (count > 0 && !locked) {
@@ -208,7 +208,7 @@ fun SocialSpaceSideNavRail(
                                 locked -> palette.textMuted
                                 else -> palette.textPrimary
                             },
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                            fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)

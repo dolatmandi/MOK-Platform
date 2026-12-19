@@ -73,15 +73,18 @@ import com.example.data.model.ExternalLink
 import com.example.data.model.MediaItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLinkActionCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.CompactTwoIconMembershipRow
 import com.example.ui.components.GlobalAdminAddButton
 import com.example.ui.components.GlobalAdminCardActionsRow
 import com.example.ui.components.GlobalAdminDeleteConfirmDialog
+import com.example.ui.components.LocalPortalSession
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
@@ -100,6 +103,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
 
 @Composable
@@ -115,11 +119,23 @@ fun QuickAccessHubScreen(
     onOpenSuggestions: () -> Unit = {},
     onOpenAboutBtmo: () -> Unit = {},
     onOpenPerformancesTab: (String) -> Unit = { _ -> },
-    onOpenActiveEnsembles: () -> Unit = {}
+    onOpenActiveEnsembles: () -> Unit = {},
+    portalSession: PortalAuthSession = LocalPortalSession.current,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitEnsembleMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     val row1Items = listOf(
         HomeGridIconSpec("home_grid_band", "گروه‌نوازی", Icons.Default.LibraryMusic, DarkBrown, onClick = onOpenBand),
-        HomeGridIconSpec("home_grid_stores", "فروشگاه‌ها", Icons.Default.Storefront, DeepGold) { onOpenMainSection("stores") },
+        HomeGridIconSpec("home_grid_stores", "نمایشگاه موسیقی", Icons.Default.Storefront, DeepGold) { onOpenMainSection("stores") },
         HomeGridIconSpec("home_grid_community", "تشکل‌ها", Icons.Default.Groups, TraditionalJade) { onOpenMainSection("community") },
         HomeGridIconSpec("home_grid_paykarha", "پای‌کارها", Icons.Default.VerifiedUser, StageBurgundy, onClick = onOpenPaykarha)
     )
@@ -181,7 +197,7 @@ fun QuickAccessHubScreen(
                             text = "باشگاه‌ها",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "به تولیدات موسیقی کرمانشاه گوش بسپارید.",
@@ -235,7 +251,7 @@ fun QuickAccessHubScreen(
                             text = "گروه‌نوازی‌های فعال",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK",
@@ -250,6 +266,16 @@ fun QuickAccessHubScreen(
                     )
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            CompactTwoIconMembershipRow(
+                entitlementKey = "ENSEMBLE_SUBSCRIPTION",
+                sectionTitleFa = "گروه‌نوازی‌ها و ارکسترهای فعال MOK",
+                overview = unifiedMembershipOverview,
+                portalSession = portalSession,
+                onRequireAuth = onRequireAuthForMembership,
+                onSubmitRequest = onSubmitEnsembleMembership,
+                tagPrefix = "quick_hub_ensemble"
+            )
         }
 
         item {
@@ -263,8 +289,8 @@ fun QuickAccessHubScreen(
                 Text(
                     text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
                     style = MaterialTheme.typography.titleLarge,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 StaggeredLuxuryReveal(index = 0) {
                     Row(
@@ -381,7 +407,7 @@ private fun HomeMenuIconTile(
             Text(
                 text = spec.title,
                 style = MaterialTheme.typography.labelMedium,
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -457,7 +483,7 @@ fun InstrumentCategoryScreen(
                     text = category.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = category.description,
@@ -474,7 +500,7 @@ fun InstrumentCategoryScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(page.content, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -486,8 +512,8 @@ fun InstrumentCategoryScreen(
             Text(
                 text = "هنرمندان این بخش",
                 style = MaterialTheme.typography.titleLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             if (canManageArtists && onSaveArtist != null) {
                 Spacer(Modifier.height(8.dp))
@@ -548,7 +574,7 @@ fun InstrumentCategoryScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(artist.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                Text(artist.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 Text(artist.instrument, style = MaterialTheme.typography.labelMedium, color = DeepGold)
                                 if (artist.biography.isNotBlank()) {
                                     Text(
@@ -575,7 +601,7 @@ fun InstrumentCategoryScreen(
 
         if (categoryMedia.isNotEmpty()) {
             item {
-                Text("ویدئوها و نمونه‌اجراهای مرتبط", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                Text("ویدئوها و نمونه‌اجراهای مرتبط", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             }
             items(categoryMedia) { media ->
                 BetmoLuxuryGlassCard(
@@ -590,7 +616,7 @@ fun InstrumentCategoryScreen(
                     ) {
                         Icon(Icons.Default.PlayCircle, contentDescription = null, tint = DeepGold, modifier = Modifier.size(34.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(media.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                            Text(media.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                             if (media.description.isNotBlank()) {
                                 Text(media.description, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -602,7 +628,7 @@ fun InstrumentCategoryScreen(
 
         if (categoryLinks.isNotEmpty()) {
             item {
-                Text("لینک‌های ارتباطی و تکمیلی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                Text("لینک‌های ارتباطی و تکمیلی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             }
             items(categoryLinks) { link ->
                 BetmoLinkActionCard(link = link, onOpenLink = onOpenLink)
@@ -692,7 +718,7 @@ fun ArtistDetailScreen(
                             Icon(Icons.Default.Person, contentDescription = null, tint = DarkBrown, modifier = Modifier.size(54.dp))
                         }
                     }
-                    Text(artist.name, style = MaterialTheme.typography.headlineSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text(artist.name, style = MaterialTheme.typography.headlineSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = GoldLight.copy(alpha = 0.30f),
@@ -701,8 +727,8 @@ fun ArtistDetailScreen(
                         Text(
                             text = artist.instrument,
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                         )
                     }
@@ -714,7 +740,7 @@ fun ArtistDetailScreen(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("بیوگرافی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("بیوگرافی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(artist.biography, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -725,7 +751,7 @@ fun ArtistDetailScreen(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("سوابق هنری و نمونه‌اجراها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("سوابق هنری و نمونه‌اجراها", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(artist.resume, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -763,7 +789,7 @@ fun ArtistDetailScreen(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("اطلاعات تماس مجاز", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("اطلاعات تماس مجاز", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(artist.contactInfo, style = MaterialTheme.typography.bodyMedium)
                     }
                 }

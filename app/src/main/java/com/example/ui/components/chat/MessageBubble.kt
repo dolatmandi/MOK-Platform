@@ -245,7 +245,7 @@ fun MessageBubbleItem(
                             text = message.senderName.trim().take(1).ifBlank { "ع" },
                             style = MaterialTheme.typography.labelLarge,
                             color = senderColor,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -727,7 +727,7 @@ private fun BubbleMediaContent(
                             text = name.ifBlank { "ویدئو پیوست‌شده" },
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -934,7 +934,7 @@ private fun buildLinkifiedMessageText(
                     style = SpanStyle(
                         color = linkColor,
                         textDecoration = TextDecoration.Underline,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                 ),
                 linkInteractionListener = { link ->

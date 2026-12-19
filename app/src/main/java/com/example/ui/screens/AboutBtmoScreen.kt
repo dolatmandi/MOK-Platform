@@ -102,6 +102,7 @@ import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -258,7 +259,7 @@ fun AboutBtmoScreen(
                                 text = "آشنایی با BTMO و مراکز تخصصی MOK",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("about_btmo_title")
                             )
                         }
@@ -315,7 +316,7 @@ fun AboutBtmoScreen(
                                     Text(
                                         text = "درخواست پیوستن مرکز شما به شبکه BTMO ثبت شد و به مدیریت ارسال گردید.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
@@ -334,7 +335,7 @@ fun AboutBtmoScreen(
                                 Text(
                                     text = btmoFeedbackBanner,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(12.dp)
                                 )
@@ -362,8 +363,8 @@ fun AboutBtmoScreen(
                         Text(
                             text = videoTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Box(
                             modifier = Modifier
@@ -420,7 +421,7 @@ fun AboutBtmoScreen(
                                             text = "در انتظار انتشار ویدئو توسط مدیریت",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = GoldLight,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Normal
                                         )
                                     }
                                 }
@@ -455,12 +456,12 @@ fun AboutBtmoScreen(
                                 text = "اهداف و ساختار تکمیلی BTMO",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DeepGold,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = goalsText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                     }
@@ -592,8 +593,8 @@ fun AboutBtmoScreen(
                         Text(
                             text = "مراکز تحت پوشش BTMO",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("btmo_covered_centers_title")
                         )
 
@@ -647,7 +648,7 @@ fun AboutBtmoScreen(
                                                     withStyle(
                                                         SpanStyle(
                                                             color = if (center.noteIsDiploma) TraditionalJade else StageBurgundy,
-                                                            fontWeight = FontWeight.Medium
+                                                            fontWeight = FontWeight.Normal
                                                         )
                                                     ) {
                                                         append(center.certNote)
@@ -692,8 +693,8 @@ fun AboutBtmoScreen(
                             Text(
                                 text = "مراکزی که مدرک اعطا می‌کنند",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("btmo_cert_granting_title")
                             )
                         }
@@ -723,7 +724,7 @@ fun AboutBtmoScreen(
                                     Text(
                                         text = institution,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
@@ -757,8 +758,8 @@ fun AboutBtmoScreen(
                         Text(
                             text = "گروه‌نوازی BTMO",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -935,7 +936,7 @@ fun AboutBtmoScreen(
                         text = playerEntry.first,
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     AndroidView(
                         factory = { ctx ->
@@ -1069,8 +1070,8 @@ private fun BtmoDedicatedVideoCard(
                 } else {
                     MaterialTheme.typography.titleMedium
                 },
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier.testTag("btmo_video_title_$slotKey")
             )
 
@@ -1132,7 +1133,7 @@ private fun BtmoDedicatedVideoCard(
                                 text = "جایگاه اختصاصی ویدئوی $title",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -1175,7 +1176,7 @@ private fun BtmoDedicatedVideoCard(
                     ) {
                         Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
                         Spacer(Modifier.width(6.dp))
-                        Text("آپلود ویدئو", color = DarkBrown, fontWeight = FontWeight.Normal)
+                        Text("آپلود ویدئو", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = {
@@ -1191,7 +1192,7 @@ private fun BtmoDedicatedVideoCard(
                     ) {
                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
                         Spacer(Modifier.width(6.dp))
-                        Text("آپلود کاور", color = DarkBrown, fontWeight = FontWeight.Normal)
+                        Text("آپلود کاور", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
                 OutlinedTextField(
@@ -1264,8 +1265,8 @@ private fun JoinBtmoCenterDialog(
                 Text(
                     text = "درخواست پیوستن آموزشگاه یا مرکز به BTMO",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -1273,7 +1274,7 @@ private fun JoinBtmoCenterDialog(
                     Text(
                         text = "مشخصات آموزشگاه موسیقی یا مرکز آموزشی خود را برای بررسی و الحاق به شبکه BTMO ثبت کنید. اطلاعات پروفایل به‌صورت خودکار پر شده و تغییرات فقط در همین درخواست ذخیره می‌شوند.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                     OutlinedTextField(
                         value = centerName,
@@ -1367,7 +1368,7 @@ private fun JoinBtmoCenterDialog(
                     onClick = onDismiss,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )

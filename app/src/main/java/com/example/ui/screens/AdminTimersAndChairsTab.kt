@@ -70,6 +70,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.PosterMediaValidator
 import com.example.util.PosterValidationResult
 import java.io.File
@@ -127,8 +128,8 @@ fun LazyListScope.adminTimersSection(
                         Text(
                             text = timer.title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "${timer.eventDateText} • ${timer.eventTimeText} • جایگاه: $scopeLabel",
@@ -198,8 +199,8 @@ fun LazyListScope.adminChairsSection(
                     Icon(Icons.Default.Forum, contentDescription = null, tint = DeepGold)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(chair.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
-                        Text("موضوع: ${chair.topic}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text(chair.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        Text("موضوع: ${chair.topic}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         Text(
                             text = "${chair.dateText} • ${chair.timeText} • وضعیت: ${chair.status} • ظرفیت: ${chair.capacity}",
                             style = MaterialTheme.typography.labelSmall,
@@ -228,8 +229,8 @@ fun LazyListScope.adminChairsSection(
         Text(
             text = "ثبت‌نام‌ها و موضوعات پیشنهادی کرسی‌ها (${registrations.size})",
             style = MaterialTheme.typography.titleMedium,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal
         )
     }
 
@@ -246,10 +247,10 @@ fun LazyListScope.adminChairsSection(
             }
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${reg.fullName} (${reg.phone})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("${reg.fullName} (${reg.phone})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text("$kindLabel • ${reg.chairTitle} • وضعیت: ${reg.status}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                     if (reg.proposedTopic.isNotBlank()) {
-                        Text("موضوع پیشنهادی: ${reg.proposedTopic}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("موضوع پیشنهادی: ${reg.proposedTopic}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (reg.notes.isNotBlank()) {
                         Text(reg.notes, style = MaterialTheme.typography.bodySmall)
@@ -311,7 +312,7 @@ fun EventTimerEditDialog(
         title = {
             Text(
                 text = if (initial == null) "افزودن شمارش معکوس رویداد" else "ویرایش شمارش معکوس رویداد",
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
         },
@@ -343,7 +344,7 @@ fun EventTimerEditDialog(
                     )
                 }
 
-                Text("زمان باقی‌مانده تا شروع رویداد:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                Text("زمان باقی‌مانده تا شروع رویداد:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("۱ روز" to 1L, "۳ روز" to 3L, "۷ روز" to 7L, "۱۴ روز" to 14L).forEach { (lbl, d) ->
                         FilterChip(
@@ -383,7 +384,7 @@ fun EventTimerEditDialog(
                     )
                 }
 
-                Text("بخش نمایش در برنامه:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                Text("بخش نمایش در برنامه:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 CountdownScope.entries.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         row.forEach { scope ->
@@ -527,7 +528,7 @@ fun FreeThinkingChairEditDialog(
         title = {
             Text(
                 text = if (initial == null) "افزودن کرسی آزاداندیشی" else "ویرایش کرسی آزاداندیشی",
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
         },
@@ -564,14 +565,14 @@ fun FreeThinkingChairEditDialog(
                         modifier = Modifier.weight(0.6f)
                     )
                 }
-                Text("وضعیت نشست:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                Text("وضعیت نشست:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("UPCOMING" to "در پیش", "OPEN" to "ثبت‌نام باز", "COMPLETED" to "برگزارشده").forEach { (st, lbl) ->
                         FilterChip(selected = status == st, onClick = { status = st }, label = { Text(lbl, style = MaterialTheme.typography.labelSmall) })
                     }
                 }
                 if (lockedOrganizationId.isBlank() && organizations.isNotEmpty()) {
-                    Text("تشکل میزبان (اختیاری):", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                    Text("تشکل میزبان (اختیاری):", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     organizations.take(6).chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { o ->
@@ -603,7 +604,7 @@ fun FreeThinkingChairEditDialog(
                 }
 
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.4f))
-                Text("سخنرانان نشست (${speakers.size}):", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                Text("سخنرانان نشست (${speakers.size}):", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                 speakers.forEach { sp ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -627,7 +628,7 @@ fun FreeThinkingChairEditDialog(
                                 Icon(Icons.Default.Person, contentDescription = null, tint = DeepGold)
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(sp.name, style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
+                                Text(sp.name, style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 if (sp.info.isNotBlank()) {
                                     Text(sp.info, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 }

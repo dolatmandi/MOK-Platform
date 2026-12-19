@@ -56,6 +56,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun StudentSchoolSectorScreen(
@@ -148,7 +149,7 @@ fun StudentSchoolSectorScreen(
                         text = "تشکلهای دانشآموزی موسیقی کرمانشاه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = studentOrg?.description?.ifBlank {
@@ -198,13 +199,13 @@ fun StudentSchoolSectorScreen(
             if (otherStudentOrgs.isNotEmpty()) {
                 item {
                     MusicalRhythmDivider(accentColor = TraditionalJade)
-                    Text("تشکل‌های ثبت‌شده در بخش دانش‌آموزی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("تشکل‌های ثبت‌شده در بخش دانش‌آموزی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
                 items(otherStudentOrgs, key = { it.id }) { org ->
                     BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenOrganization(org.id) }) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(org.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                Text(org.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 Text(org.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                             }
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)

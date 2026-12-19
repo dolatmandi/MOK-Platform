@@ -79,10 +79,29 @@ data class AppUpdateConfig(
     val highestPublishedVersionCode: Int = 0,
     val updatedAtEpochMs: Long = 0L,
     val updatedBy: String = "",
-    val releaseHistory: List<AppReleaseHistoryEntry> = emptyList()
+    val releaseHistory: List<AppReleaseHistoryEntry> = emptyList(),
+    val lifecycleState: String = AppUpdateLifecycleState.IDLE.key,
+    val scheduleMode: String = AppUpdateScheduleMode.IMMEDIATE.key,
+    val scheduledAtEpochMs: Long = 0L,
+    val video: UpdateVideoSettings = UpdateVideoSettings(),
+    val audio: UpdateAudioSettings = UpdateAudioSettings(),
+    val copy: UpdateScreenCopy = UpdateScreenCopy(),
+    val draftUpdatedAtEpochMs: Long = 0L,
+    val draftUpdatedBy: String = "",
+    val publishedAtEpochMs: Long = 0L,
+    val publishedBy: String = "",
+    val startedAtEpochMs: Long = 0L,
+    val pausedAtEpochMs: Long = 0L,
+    val cancelledAtEpochMs: Long = 0L
 ) {
     val parsedMode: AppUpdateMode
         get() = AppUpdateMode.fromRaw(updateMode)
+
+    val parsedLifecycleState: AppUpdateLifecycleState
+        get() = AppUpdateLifecycleState.fromRaw(lifecycleState)
+
+    val parsedScheduleMode: AppUpdateScheduleMode
+        get() = AppUpdateScheduleMode.fromRaw(scheduleMode)
 
     fun sanitized(): AppUpdateConfig = copy(
         latestVersionCode = latestVersionCode.coerceAtLeast(0),
@@ -96,7 +115,10 @@ data class AppUpdateConfig(
         actionLabel = actionLabel.trim().ifBlank { "دریافت نسخه جدید" }.take(60),
         highestPublishedVersionCode = maxOf(highestPublishedVersionCode.coerceAtLeast(0), latestVersionCode.coerceAtLeast(0)),
         updatedBy = updatedBy.trim().take(120),
-        releaseHistory = releaseHistory.take(30)
+        releaseHistory = releaseHistory.take(30),
+        lifecycleState = AppUpdateLifecycleState.fromRaw(lifecycleState).key,
+        scheduleMode = AppUpdateScheduleMode.fromRaw(scheduleMode).key,
+        scheduledAtEpochMs = scheduledAtEpochMs.coerceAtLeast(0L)
     )
 
     fun requiresRollbackApproval(previous: AppUpdateConfig): Boolean {
@@ -125,6 +147,12 @@ data class AppUpdateConfig(
         if (clean.updatedBy.isNotBlank()) put("updatedBy", clean.updatedBy)
         if (confirmRollback) put("confirmRollback", true)
         put("releaseHistory", JSONArray(clean.releaseHistory.map { it.toJson() }))
+        put("lifecycleState", clean.lifecycleState)
+        put("scheduleMode", clean.scheduleMode)
+        put("scheduledAtEpochMs", clean.scheduledAtEpochMs)
+        put("video", clean.video.toJson())
+        put("audio", clean.audio.toJson())
+        put("copy", clean.copy.toJson())
     }
 
     companion object {
@@ -150,7 +178,20 @@ data class AppUpdateConfig(
                 highestPublishedVersionCode = obj.optInt("highestPublishedVersionCode", 0).coerceAtLeast(0),
                 updatedAtEpochMs = obj.optLong("updatedAtEpochMs", 0L),
                 updatedBy = obj.optString("updatedBy", "").trim(),
-                releaseHistory = history
+                releaseHistory = history,
+                lifecycleState = obj.optString("lifecycleState", if (obj.optBoolean("enabled", false)) "ACTIVE" else "IDLE"),
+                scheduleMode = AppUpdateScheduleMode.fromRaw(obj.optString("scheduleMode", "IMMEDIATE")).key,
+                scheduledAtEpochMs = obj.optLong("scheduledAtEpochMs", 0L).coerceAtLeast(0L),
+                video = UpdateVideoSettings.fromJson(obj.optJSONObject("video")),
+                audio = UpdateAudioSettings.fromJson(obj.optJSONObject("audio")),
+                copy = UpdateScreenCopy.fromJson(obj.optJSONObject("copy")),
+                draftUpdatedAtEpochMs = obj.optLong("draftUpdatedAtEpochMs", 0L),
+                draftUpdatedBy = obj.optString("draftUpdatedBy", "").trim(),
+                publishedAtEpochMs = obj.optLong("publishedAtEpochMs", 0L),
+                publishedBy = obj.optString("publishedBy", "").trim(),
+                startedAtEpochMs = obj.optLong("startedAtEpochMs", 0L),
+                pausedAtEpochMs = obj.optLong("pausedAtEpochMs", 0L),
+                cancelledAtEpochMs = obj.optLong("cancelledAtEpochMs", 0L)
             ).sanitized()
         }
 
@@ -226,7 +267,12 @@ fun evaluateAppUpdate(
             shouldForceBlock = false
         )
     }
-    if (!clean.enabled) {
+    val lifecycle = clean.parsedLifecycleState
+    if (!clean.enabled ||
+        lifecycle == AppUpdateLifecycleState.PAUSED ||
+        lifecycle == AppUpdateLifecycleState.CANCELLED ||
+        lifecycle == AppUpdateLifecycleState.SCHEDULED
+    ) {
         return AppUpdateEvaluationResult(
             status = AppUpdateRequirementStatus.UP_TO_DATE,
             config = clean,

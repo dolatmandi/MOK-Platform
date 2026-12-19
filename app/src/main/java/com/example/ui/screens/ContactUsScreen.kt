@@ -69,6 +69,7 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
 
 @Composable
@@ -123,7 +124,7 @@ fun ContactUsScreen(
                             text = contactSettings.academyName,
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "ارتباط با پشتیبانی و هماهنگی تشکل‌های موسیقی کرمانشاه",
@@ -148,7 +149,7 @@ fun ContactUsScreen(
                             text = "راهنمای پشتیبانی و پاسخگویی",
                             style = MaterialTheme.typography.titleMedium,
                             color = DeepGold,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = contactSettings.supportText.ifBlank { stringResource(R.string.btmo_default_support_text) },
@@ -168,8 +169,8 @@ fun ContactUsScreen(
                                     "واحد پشتیبانی و هماهنگی MOK"
                                 },
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                         }
 
@@ -179,7 +180,7 @@ fun ContactUsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, tint = DeepGold)
-                                Text("ساعات پاسخگویی: ${contactSettings.workingHours}", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                                Text("ساعات پاسخگویی: ${contactSettings.workingHours}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             }
                         }
 
@@ -189,7 +190,7 @@ fun ContactUsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = DeepGold)
-                                Text("نشانی: ${contactSettings.address}", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                                Text("نشانی: ${contactSettings.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             }
                         }
 
@@ -202,9 +203,9 @@ fun ContactUsScreen(
                         ) {
                             Icon(Icons.Default.Call, contentDescription = null, tint = LuxuryBlack)
                             Spacer(Modifier.width(8.dp))
-                            Text("تماس مستقیم: ", color = LuxuryBlack, fontWeight = FontWeight.Normal)
+                            Text("تماس مستقیم: ", color = TextPrimary, fontWeight = FontWeight.Normal)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(contactSettings.primaryPhone, color = LuxuryBlack, fontWeight = FontWeight.Normal)
+                                Text(contactSettings.primaryPhone, color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -225,7 +226,7 @@ fun ContactUsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, tint = DeepGold)
-                            Text("ما را دنبال کنید", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                            Text("ما را دنبال کنید", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
                         if (activeSocialLinks.isEmpty()) {
                             Text(
@@ -252,7 +253,7 @@ fun ContactUsScreen(
                                     ) {
                                         Column {
                                             Text(item.platform, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                                            Text(item.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                            Text(item.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                         }
                                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = item.title, tint = DeepGold)
                                     }
@@ -269,7 +270,7 @@ fun ContactUsScreen(
             StaggeredLuxuryReveal(index = 2) {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("فرم ارسال پیام و پشتیبانی", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("فرم ارسال پیام و پشتیبانی", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(
                             text = "پیام شما در پایگاه داده مرکزی ثبت می‌شود و در پنل مدیریت مجموعه قابل پیگیری است.",
                             style = MaterialTheme.typography.bodySmall,

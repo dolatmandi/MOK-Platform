@@ -197,7 +197,7 @@ object SeedData {
         ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگ‌ریزان — اجراهای برتر ماه", sectionName = "برگ‌ریزان", intro = "نمایش برگزیدگان ماهانه، آرشیو ماه‌های گذشته و واکنش‌های مخاطبان", services = "مشاهده آثار برگزیده ماهانه و شرکت در رقابت ماهانه", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
         ElevatorFloor(id = "floor_7", floorNumber = 7, title = "برنامه‌ها: رویدادها، کارگاه‌ها، طرح‌ها و پویش‌ها", sectionName = "برنامه‌ها", intro = "شب‌های موسیقی کرمانشاه، کارگاه‌های رایگان و غیررایگان، ارک موسیقی و پویش‌ها", services = "ثبت‌نام شرکت‌کنندگان، تماشاگران، کارگاه‌ها و طرح‌ها", audience = "شرکت‌کنندگان و تماشاگران", routeKey = "PROGRAMS", sortOrder = 7, active = true),
         ElevatorFloor(id = "floor_8", floorNumber = 8, title = "گروه‌نوازی", sectionName = "گروه‌نوازی", intro = "ساختار چهارلایه گروه‌نوازی (Water، Crust، Mantle، Core) و مرکز رویداد شب‌های موسیقی کرمانشاه", services = "انتخاب مسیر گروه‌نوازی و پیگیری رویدادها", audience = "تمامی علاقه‌مندان و نوازندگان", routeKey = "BAND", sortOrder = 8, active = true),
-        ElevatorFloor(id = "floor_9", floorNumber = 9, title = "فروشگاه‌ها و خدمات ساز", sectionName = "فروشگاه‌ها", intro = "معرفی مراکز تأمین ساز، تعمیرات و خدمات موسیقی", services = "آدرس، معرفی محصولات و ارتباط با فروشگاه‌ها", audience = "هنرجویان و نوازندگان", routeKey = "STORES", sortOrder = 9, active = true),
+        ElevatorFloor(id = "floor_9", floorNumber = 9, title = "نمایشگاه موسیقی", sectionName = "نمایشگاه موسیقی", intro = "معرفی نمایشگاه‌های ساز، کتاب، اکسسوری مرتبط با موسیقی و نقاشی روی سازها", services = "نشانی، معرفی آثار و ارتباط با نمایشگاه‌ها", audience = "هنرجویان، نوازندگان و علاقه‌مندان", routeKey = "STORES", sortOrder = 9, active = true),
         ElevatorFloor(id = "floor_10", floorNumber = 10, title = "ARC MUSIC و مراکز همکار", sectionName = "ARC MUSIC", intro = "ساختار مستقل ARC MUSIC، مراکز همکار و مدارک موسیقی", services = "بخش‌های تخصصی ARC MUSIC و معرفی مراکز همکار", audience = "متقاضیان ویژه و سفیران", routeKey = "ARC_MUSIC", sortOrder = 10, active = true)
     )
 
@@ -465,9 +465,8 @@ object SeedData {
 
     val mainMenuCategories: List<CategoryNode> = listOf(
         CategoryNode("menu_community", "", "MAIN_MENU", "تشکل‌ها", "community", "بخش تولید و ارائه (گروه‌نوازی، کلوب، سرا) و بخش تجربه موسیقی (باشگاه) در انجمن‌های دانش‌آموزی، دانشجویی، شهروندی و آزاد", "", 1, true),
-        CategoryNode("menu_stores", "", "MAIN_MENU", "فروشگاه‌ها", "stores", "معرفی فروشگاه‌های ساز، تجهیزات و لوازم موسیقی", "", 2, true),
-        CategoryNode("menu_music_services", "", "MAIN_MENU", "مراکز خدمات موسیقی", "music-services", "سفارش نقاشی روی ساز، خدمات خانه‌کاری برای نوازندگان، اکسسوری‌های دارای طرح موسیقی و خدمات همکار", "", 3, true),
-        CategoryNode("menu_houses", "", "MAIN_MENU", "سراهای نوازندگان", "houses", "خانه‌های تخصصی ۹ ساز برای هم‌نوازی، تمرین و تولید اثر", "", 4, true),
+        CategoryNode("menu_stores", "", "MAIN_MENU", "نمایشگاه موسیقی", "stores", "معرفی نمایشگاه‌های ساز، کتاب، اکسسوری مرتبط با موسیقی و نقاشی روی سازها", "", 2, true),
+        CategoryNode("menu_houses", "", "MAIN_MENU", "سراهای نوازندگان", "houses", "خانه‌های تخصصی ۹ ساز برای هم‌نوازی، تمرین و تولید اثر", "", 3, true),
         CategoryNode("menu_clubs", "", "MAIN_MENU", "کلوب‌ها", "clubs", "کلوب‌های سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی", "", 5, true),
         CategoryNode("menu_performances", "", "MAIN_MENU", "اجراها و فضاها", "performances", "بخش اجرا شامل تالارها، کلوب‌ها، باشگاه‌ها و خانه‌ها + برگ‌ریزان", "", 6, true),
         CategoryNode("menu_programs", "", "MAIN_MENU", "برنامه‌ها", "programs", "شب‌های موسیقی کرمانشاه، کارگاه‌ها، پویش اون با من، ARC MUSIC و کلینیک موزیک", "", 7, true)
@@ -556,13 +555,14 @@ object SeedData {
         "EVENTS_POSTERS" to "مدیریت پوستر و گالری رویدادها",
         "EVENTS_DELETE" to "حذف یا بایگانی رویداد",
         "ARTISTS" to "هنرمندان، خانه‌ها و کلوب‌ها",
-        "VENUES" to "بخش اجرا (فضاها) و فروشگاه‌ها",
+        "VENUES" to "بخش اجرا (فضاها) و نمایشگاه موسیقی",
         "CAMPAIGNS" to "پویش‌ها و لینک‌ها",
         "REQUESTS" to "درخواست‌ها، سفیران و تخلفات",
         "TIMERS" to "شمارش معکوس رویدادها",
         "CHAIRS" to "کرسی‌های آزاداندیشی",
         "USERS" to "مدیریت کاربران و نقش‌ها",
-        "TEAM_FORUM" to "مدیریت دسترسی تالار هم‌اندیشی و مدیریت"
+        "TEAM_FORUM" to "مدیریت دسترسی تالار هم‌اندیشی و مدیریت",
+        "APP_UPDATES" to "مدیریت به‌روزرسانی و انتشار برنامه"
     )
 
     val defaultProducts: List<ProductItem> = listOf(

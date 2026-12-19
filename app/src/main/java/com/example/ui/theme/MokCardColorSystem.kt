@@ -663,7 +663,7 @@ object MokThemeSections {
         MokThemeSectionDescriptor(PERFORMANCES, "اجراها و تالارها", "تالارها، اتاق‌های صوتی، صحنه‌های اجرا و فضاهای هنری"),
         MokThemeSectionDescriptor(CLUBS, "کلوب‌ها و سرای نوازندگان", "کلوب‌های سبک موسیقی و خانه‌های ساز"),
         MokThemeSectionDescriptor(BARG_RIZAN, "برگ‌ریزان", "آرشیو ویدئویی و آثار هنری برگ‌ریزان"),
-        MokThemeSectionDescriptor(STORES, "فروشگاه‌ها و خدمات", "فروشگاه‌های ساز، آرک موسیقی و خدمات تخصصی"),
+        MokThemeSectionDescriptor(STORES, "نمایشگاه موسیقی", "نمایشگاه‌های ساز، کتاب، اکسسوری، نقاشی روی سازها و آرک موسیقی"),
         MokThemeSectionDescriptor(BTMO_EDUCATION, "آموزش موسیقی و معرفی BTMO", "صفحه معرفی BTMO و ویدئوهای آموزشی"),
         MokThemeSectionDescriptor(PAYKARHA, "پای‌کارها و پویش‌ها", "پویش‌ها، سفیران، اطلس‌ها، انجلز و پیشنهادات")
     )
@@ -919,7 +919,7 @@ fun resolveMokCardColors(
         ?: colorToHex(container)
 
     val lightInk = Color(0xFFFFFFFF)
-    val warmDarkInk = Color(0xFF16120D)
+    val warmDarkInk = Color(0xFF1F2E42)
     val pureDarkInk = Color(0xFF000000)
     val contrastWithLight = wcagContrastRatio(lightInk, container)
     val contrastWithPureDark = wcagContrastRatio(pureDarkInk, container)
@@ -930,7 +930,7 @@ fun resolveMokCardColors(
     val autoSecondaryText = if (isDarkSurface) {
         lightInk.copy(alpha = 0.88f)
     } else {
-        if (wcagContrastRatio(Color(0xFF3E342A), container) >= 4.5) Color(0xFF3E342A) else pureDarkInk.copy(alpha = 0.88f)
+        if (wcagContrastRatio(Color(0xFF4A5A70), container) >= 4.5) Color(0xFF4A5A70) else darkInk.copy(alpha = 0.84f)
     }
 
     val explicitText = pickRoleHex { it.textHex }

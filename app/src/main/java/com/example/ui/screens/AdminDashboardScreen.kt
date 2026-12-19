@@ -169,6 +169,7 @@ import com.example.ui.theme.MokAdminTheme
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.CampaignPdfExporter
 import com.example.util.JalaliCalendar
@@ -283,6 +284,8 @@ fun AdminDashboardScreen(
     val appUpdateConfig by viewModel.appUpdateConfig.collectAsStateWithLifecycle()
     val appUpdateEvaluation by viewModel.appUpdateEvaluation.collectAsStateWithLifecycle()
     val appUpdateChecking by viewModel.appUpdateChecking.collectAsStateWithLifecycle()
+    val appUpdateCenterState by viewModel.appUpdateCenterState.collectAsStateWithLifecycle()
+    val appUpdateCenterBusy by viewModel.appUpdateCenterBusy.collectAsStateWithLifecycle()
     val btmoAdminWorkspace by viewModel.btmoAdminWorkspace.collectAsStateWithLifecycle()
     val btmoLoading by viewModel.btmoLoading.collectAsStateWithLifecycle()
     val btmoSubmitting by viewModel.btmoSubmitting.collectAsStateWithLifecycle()
@@ -417,7 +420,7 @@ fun AdminDashboardScreen(
             add(AdminGridTileSpec("EVENTS", "رویدادها و شمارش معکوس", Icons.Default.Event, StageBurgundy, pendingSixEventsCount))
         }
         if (hasPerm("VENUES")) {
-            add(AdminGridTileSpec("VENUES", "مکان‌ها و فروشگاه", Icons.Default.Storefront, DeepGold))
+            add(AdminGridTileSpec("VENUES", "مکان‌ها و نمایشگاه موسیقی", Icons.Default.Storefront, DeepGold))
         }
         if (hasPerm("CAMPAIGNS")) {
             add(AdminGridTileSpec("CAMPAIGNS", "پویش‌ها و لینک‌ها", Icons.Default.Campaign, ContemporaryTeal))
@@ -541,6 +544,7 @@ fun AdminDashboardScreen(
             }
             "APP_UPDATE_MANAGEMENT" -> {
                 viewModel.checkAppUpdateFromServer(silent = true)
+                viewModel.refreshAppUpdateCenter(silent = true)
             }
             "APP_STRUCTURE_MANAGER" -> {
                 viewModel.refreshAdminAppStructure()
@@ -692,7 +696,7 @@ fun AdminDashboardScreen(
                         text = cmsConfig.resolveText("admin.header.title", "پنل مدیریت MOK"),
                         style = MaterialTheme.typography.titleMedium,
                         color = MokAdminPalette.TextOnNavy,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -884,7 +888,7 @@ fun AdminDashboardScreen(
                             text = cmsConfig.resolveText("admin.menu.section_title", "منوی اصلی پنل مدیریت"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "${JalaliCalendar.toPersianDigits(visibleTiles.size.toString())} بخش مجاز",
@@ -1064,7 +1068,30 @@ fun AdminDashboardScreen(
                                 sendReleaseNotification = sendNotif,
                                 onResult = onComplete
                             )
-                        }
+                        },
+                        centerState = appUpdateCenterState,
+                        isCenterBusy = appUpdateCenterBusy,
+                        onRefreshCenter = { viewModel.refreshAppUpdateCenter(silent = false) },
+                        onSaveDraft = { draft, cb -> viewModel.saveAppUpdateDraft(draft, cb) },
+                        onPublishCenterConfig = { draft, confirmRollback, cb ->
+                            viewModel.publishAppUpdateConfig(draft, confirmRollback, cb)
+                        },
+                        onStartRollout = { confirmStart, confirmRollback, scheduleMode, schedMs, draft, cb ->
+                            viewModel.startAppUpdateRollout(
+                                confirmStart = confirmStart,
+                                confirmRollback = confirmRollback,
+                                scheduleMode = scheduleMode,
+                                scheduledAtEpochMs = schedMs,
+                                draftBeforeStart = draft,
+                                onResult = cb
+                            )
+                        },
+                        onPauseRollout = { cb -> viewModel.pauseAppUpdateRollout(cb) },
+                        onCancelRollout = { restoreNormal, cb -> viewModel.cancelAppUpdateRollout(restoreNormal, cb) },
+                        onRollbackVersion = { code, name, confirm, cb ->
+                            viewModel.rollbackAppUpdateVersion(code, name, confirm, cb)
+                        },
+                        onUploadMedia = viewModel::uploadMediaWithResult
                     )
                     "CARD_COLOR_THEME" -> adminCardColorThemeSection(
                         state = cardColorThemeState,
@@ -1577,7 +1604,7 @@ fun AdminDashboardScreen(
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = { editingVenue = null; showVenueDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("مکان اجرا") }
-                            Button(onClick = { editingStore = null; showStoreDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("فروشگاه") }
+                            Button(onClick = { editingStore = null; showStoreDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("نمایشگاه موسیقی") }
                         }
                     }
                     itemsIndexed(
@@ -1587,7 +1614,7 @@ fun AdminDashboardScreen(
                     itemsIndexed(
                         items = stores.distinctByNormalizedId { it.id },
                         key = { idx, s -> "admin_store_${s.id.trim().ifBlank { idx.toString() }}" }
-                    ) { _, s -> AdminItemRow("فروشگاه: ${s.name}", s.phone.ifBlank { s.address }, { editingStore = s; showStoreDialog = true }) { viewModel.deleteStore(s.id) } }
+                    ) { _, s -> AdminItemRow("نمایشگاه: ${s.name}", s.phone.ifBlank { s.address }, { editingStore = s; showStoreDialog = true }) { viewModel.deleteStore(s.id) } }
                 }
                 "CAMPAIGNS" -> {
                     item {
@@ -1641,7 +1668,7 @@ fun AdminDashboardScreen(
                                 ) {
                                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = DarkBrown)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("خروجی PDF", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                    Text("خروجی PDF", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -1654,7 +1681,7 @@ fun AdminDashboardScreen(
                                 ) {
                                     Icon(Icons.Default.Download, contentDescription = null, tint = DarkBrown)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("ذخیره PDF", color = DarkBrown)
+                                    Text("ذخیره PDF", color = TextPrimary)
                                 }
                             }
                             if (pdfFeedback.isNotBlank()) {
@@ -2619,7 +2646,7 @@ private fun AdminItemRow(
                     title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MokAdminPalette.Navy900,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     subtitle,
@@ -2674,7 +2701,7 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
                 "تنظیمات مرکزی تماس MOK",
                 style = MaterialTheme.typography.titleMedium,
                 color = MokAdminPalette.Navy900,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             OutlinedTextField(value = academyName, onValueChange = { academyName = it }, label = { Text("نام پلتفرم") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = teacherName, onValueChange = { teacherName = it }, label = { Text("مسئول هماهنگی") }, modifier = Modifier.fillMaxWidth().testTag("admin_teacher_name_input"))

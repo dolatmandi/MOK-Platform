@@ -154,7 +154,7 @@ fun LazyListScope.adminMemberCrmSection(
                                 text = "تمامی کاربران MOK",
                                 style = MokTypography.cardTitle,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("crm_section_title")
                             )
                             val matchedDisplay = if (page.summary.matchedCount > 0 || page.total > 0) {
@@ -193,7 +193,7 @@ fun LazyListScope.adminMemberCrmSection(
                                     text = "${JalaliCalendar.toPersianDigits(duplicateScan.totalDuplicatePhones.toString())} تکراری",
                                     color = MokAdminPalette.Danger,
                                     style = MokTypography.buttonSecondary,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -239,7 +239,7 @@ fun LazyListScope.adminMemberCrmSection(
                             Text(
                                 text = "ایجاد کاربر / تشکیل پروفایل جدید",
                                 style = MokTypography.buttonSecondary,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -334,7 +334,7 @@ fun LazyListScope.adminMemberCrmSection(
                     ) {
                         Icon(Icons.Default.TableView, contentDescription = "خروجی اکسل کاربران", tint = MokAdminPalette.Success, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("خروجی Excel کاربران", color = MokAdminPalette.Success, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                        Text("خروجی Excel کاربران", color = MokAdminPalette.Success, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { onExportXlsx(XlsxExportDataset.ADMINS) },
@@ -344,7 +344,7 @@ fun LazyListScope.adminMemberCrmSection(
                     ) {
                         Icon(Icons.Default.Download, contentDescription = "خروجی اکسل مدیران", tint = MokAdminPalette.Navy700, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("خروجی Excel مدیران", color = MokAdminPalette.Navy700, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                        Text("خروجی Excel مدیران", color = MokAdminPalette.Navy700, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                     }
                     if (duplicateScan.totalDuplicatePhones > 0 && canManageUsers) {
                         Button(
@@ -358,7 +358,7 @@ fun LazyListScope.adminMemberCrmSection(
                             Text(
                                 "بررسی ${JalaliCalendar.toPersianDigits(duplicateScan.totalDuplicatePhones.toString())} شماره تکراری",
                                 style = MokTypography.buttonSecondary,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -522,7 +522,7 @@ private fun CrmSearchAndFiltersCard(
                         .heightIn(min = 48.dp)
                         .testTag("crm_quick_reset_filters_btn")
                 ) {
-                    Text("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                    Text("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -710,7 +710,7 @@ private fun CrmSearchAndFiltersCard(
                     },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("crm_reset_filters_btn")
                 ) {
-                    Text("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                    Text("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -806,7 +806,7 @@ private fun CrmBulkActionsBar(
                     ) {
                         Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MokAdminPalette.TextOnNavy, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("اعلان هدفمند", color = MokAdminPalette.TextOnNavy, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                        Text("اعلان هدفمند", color = MokAdminPalette.TextOnNavy, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -1046,7 +1046,7 @@ private fun CrmSpreadsheetTableCard(
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                         Text(JalaliCalendar.toPersianDigits(member.phone.ifBlank { "—" }), style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
                                     }
-                                    Text(subCols.membershipTypeLabel, style = MokTypography.bodySupporting, color = MokAdminPalette.Navy700, fontWeight = FontWeight.Medium)
+                                    Text(subCols.membershipTypeLabel, style = MokTypography.bodySupporting, color = MokAdminPalette.Navy700, fontWeight = FontWeight.Normal)
                                     Text(subCols.remainingDaysText, style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
                                 }
                                 Row(
@@ -1207,7 +1207,7 @@ private fun CrmSpreadsheetTableCard(
                                             text = JalaliCalendar.toPersianDigits(member.phone.ifBlank { "—" }),
                                             style = MokTypography.tableCell,
                                             color = MokAdminPalette.TextPrimary,
-                                            fontWeight = FontWeight.Medium,
+                                            fontWeight = FontWeight.Normal,
                                             maxLines = 1
                                         )
                                     }
@@ -1314,7 +1314,7 @@ private fun CrmSpreadsheetTableCard(
                     shape = RoundedCornerShape(7.dp),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("crm_prev_page_btn")
                 ) {
-                    Text("قبلی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                    Text("قبلی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
                 Text(
                     text = "صفحه ${JalaliCalendar.toPersianDigits(page.page.toString())}/${JalaliCalendar.toPersianDigits(page.totalPages.toString())} • ${JalaliCalendar.toPersianDigits(page.total.toString())} کاربر",
@@ -1330,7 +1330,7 @@ private fun CrmSpreadsheetTableCard(
                     shape = RoundedCornerShape(7.dp),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("crm_next_page_btn")
                 ) {
-                    Text("بعدی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                    Text("بعدی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -1357,7 +1357,7 @@ private fun ExcelTextCell(
     Text(
         text = text.ifBlank { "—" },
         style = MokTypography.tableCell,
-        fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
+        fontWeight = if (bold) FontWeight.Normal else FontWeight.Normal,
         color = color,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

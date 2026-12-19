@@ -74,6 +74,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -244,8 +245,8 @@ fun OrganizationAtlasAngelsSection(
                     Text(
                         text = "اطلس و انجلس — روزنامه افتخار $organizationName",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "معرفی تصویری اعضای اطلس و انجلس این تشکل همراه با ثبت‌نام مستقیم",
@@ -304,7 +305,7 @@ fun OrganizationAtlasAngelsSection(
                             com.example.ui.cms.mokCmsText("orgs.angels.empty_state", angelsEmptyDefault)
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
@@ -371,7 +372,7 @@ fun OrganizationAtlasAngelsSection(
                         } else {
                             angelsAddBtnLabel
                         },
-                        color = DarkBrown,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                 }
@@ -397,8 +398,8 @@ fun OrganizationAtlasAngelsSection(
                                     "افزودن کارت در $trackTitleFa ($organizationName)"
                                 },
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -588,14 +589,14 @@ fun OrganizationAtlasAngelsSection(
             title = {
                 Text(
                     text = "حذف کارت عضو",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
                 Text(
                     text = "آیا از حذف کارت «${deleteTarget.fullName}» مطمئن هستید؟",
-                    color = DarkBrown
+                    color = TextPrimary
                 )
             },
             confirmButton = {
@@ -622,7 +623,7 @@ fun OrganizationAtlasAngelsSection(
                     onClick = { deletingMemberTarget = null },
                     modifier = Modifier.testTag("org_gazette_cancel_delete_btn")
                 ) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -696,8 +697,8 @@ private fun OrgGazettePhotoCard(
             Text(
                 text = member.fullName,
                 style = MaterialTheme.typography.titleSmall,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

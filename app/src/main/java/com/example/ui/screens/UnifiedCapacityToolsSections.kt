@@ -73,6 +73,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -126,7 +127,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                                 text = "مدیریت یکپارچه ظرفیت‌ها (خانه‌ها، کلوب‌ها، تالارها و تشکل‌ها)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "ظرفیت و نمایش کلوب‌ها همگام با مرکز مدیریت MOK • ظرفیت ۰ = نامحدود • درخواست‌های در انتظار ظرفیت را اشغال نمی‌کنند",
@@ -199,7 +200,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                 Text(
                     text = "ساختاری مطابق جستجو یا فیلتر فعلی یافت نشد.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     modifier = Modifier.padding(14.dp)
                 )
             }
@@ -230,8 +231,8 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             Text(
                                 text = item.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = buildString {
@@ -266,7 +267,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                         Text(
                             text = "ظرفیت کل: ${if (item.isUnlimited) "نامحدود" else "${JalaliCalendar.toPersianDigits(item.capacity.toString())} نفر"}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         Text(
@@ -317,7 +318,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             border = BorderStroke(1.dp, GoldAccent),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text("جزئیات اعضا", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
+                            Text("جزئیات اعضا", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                         }
                         if (canEditCapacity) {
                             Button(
@@ -362,7 +363,7 @@ private fun CapacityMetricPill(
                 text = JalaliCalendar.toPersianDigits(value.toString()) + suffix,
                 style = MaterialTheme.typography.titleSmall,
                 color = GoldLight,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = label,
@@ -399,7 +400,7 @@ fun CapacityEditDialog(
         title = {
             Text(
                 text = if (isClubStructure) "وضعیت نمایش «${structure.title}»" else "ویرایش ظرفیت و وضعیت «${structure.title}»",
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
         },
@@ -436,7 +437,7 @@ fun CapacityEditDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("ظرفیت نامحدود (۰)", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("ظرفیت نامحدود (۰)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         Checkbox(
                             checked = isUnlimited,
                             onCheckedChange = { checked ->
@@ -467,7 +468,7 @@ fun CapacityEditDialog(
                             Text(
                                 text = "ظرفیت جدید از تعداد اعضای فعال فعلی کمتر است؛ پذیرش عضو جدید متوقف می‌شود.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                     }
@@ -483,7 +484,7 @@ fun CapacityEditDialog(
                     Text(
                         text = if (structure.sectionType == SectionType.CLUB) "کلوب در بخش اجراها نمایش داده شود" else "ساختار فعال و قابل نمایش باشد",
                         style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     Checkbox(checked = active, onCheckedChange = { active = it })
@@ -496,7 +497,7 @@ fun CapacityEditDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("پذیرش درخواست عضویت باز باشد", style = MaterialTheme.typography.bodySmall, color = DarkBrown, modifier = Modifier.weight(1f))
+                    Text("پذیرش درخواست عضویت باز باشد", style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
                     Checkbox(checked = membershipEnabled, onCheckedChange = { membershipEnabled = it })
                 }
             }
@@ -528,7 +529,7 @@ fun CapacityEditDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = DarkBrown)
+                Text("انصراف", color = TextPrimary)
             }
         }
     )
@@ -565,7 +566,7 @@ fun ToolsClubWorkflowDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         modifier = Modifier.testTag("tools_exec_workflow_dialog"),
-        title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", color = DarkBrown, fontWeight = FontWeight.Normal) },
+        title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -611,7 +612,7 @@ fun ToolsClubWorkflowDialog(
             ) { Text("ذخیره مرحله") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = DarkBrown) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -641,7 +642,7 @@ fun ToolsPublishArchiveVideoDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         modifier = Modifier.testTag("tools_publish_video_dialog"),
-        title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", color = DarkBrown, fontWeight = FontWeight.Normal) },
+        title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -667,7 +668,7 @@ fun ToolsPublishArchiveVideoDialog(
             ) { Text("انتشار در آرشیو") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = DarkBrown) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -693,7 +694,7 @@ fun ToolsManagedHallBannerDialog(
         title = {
             Text(
                 text = if (initial.id.isBlank()) "افزودن زیرساخت و بنر تالار" else "ویرایش زیرساخت تالار",
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
         },
@@ -710,7 +711,7 @@ fun ToolsManagedHallBannerDialog(
                 OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("توضیحات امکانات و صحنه") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال و قابل نمایش", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    Text("فعال و قابل نمایش", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
             }
         },
@@ -739,7 +740,7 @@ fun ToolsManagedHallBannerDialog(
             ) { Text("ذخیره") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = DarkBrown) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextPrimary) }
         }
     )
 }

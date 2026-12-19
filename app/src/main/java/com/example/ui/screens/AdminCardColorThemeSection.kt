@@ -84,6 +84,7 @@ import com.example.ui.theme.normalizeHexColor
 import com.example.ui.theme.resolveMokCardColors
 import com.example.ui.theme.sanitizeThemeKey
 import com.example.ui.theme.wcagContrastRatio
+import com.example.ui.theme.TextPrimary
 import java.util.Locale
 
 internal enum class ThemeTargetMode(val key: String, val labelFa: String) {
@@ -304,7 +305,7 @@ fun LazyListScope.adminCardColorThemeSection(
                             text = "مدیریت جامع رنگ و ظاهر اپلیکیشن MOK",
                             style = MaterialTheme.typography.titleMedium,
                             color = studioTitle,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     Text(
@@ -434,8 +435,8 @@ fun LazyListScope.adminCardColorThemeSection(
         Text(
             text = "۱۰ پالت رنگی استاندارد MOK (اعمال روی «${state.selectedRole.titleFa}»)",
             style = MaterialTheme.typography.titleSmall,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium,
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(top = 4.dp)
         )
     }
@@ -477,8 +478,8 @@ private fun ThemeSectionTargetSelectorCard(state: CardColorThemeEditorState) {
             Text(
                 text = "انتخاب بخش یا ماژول هدف (${MokThemeSections.all.size} بخش)",
                 style = MaterialTheme.typography.labelLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Row(
                 modifier = Modifier
@@ -539,8 +540,8 @@ private fun ThemeQuickSlotsAndSearchCard(state: CardColorThemeEditorState) {
             Text(
                 text = "دسترسی سریع کادرهای پرکاربرد",
                 style = MaterialTheme.typography.labelLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Row(
                 modifier = Modifier
@@ -580,8 +581,8 @@ private fun ThemeQuickSlotsAndSearchCard(state: CardColorThemeEditorState) {
             Text(
                 text = "فهرست کامل و کشویی اجزای برنامه (${MokAppColorRegistry.entries.size} صفحه و کامپوننت)",
                 style = MaterialTheme.typography.labelLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             OutlinedTextField(
                 value = state.registrySearchQuery,
@@ -629,8 +630,8 @@ private fun ThemeRegistryCategoryHeaderCard(
                 Text(
                     text = "${category.titleFa} (${entries.size})",
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = category.subtitleFa,
@@ -777,8 +778,8 @@ private fun ThemePropertyRoleSelectorCard(state: CardColorThemeEditorState) {
             Text(
                 text = "انتخاب ویژگی رنگ برای «${state.currentTargetTitleFa}»",
                 style = MaterialTheme.typography.labelLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "هر ویژگی کاملاً مستقل است؛ تغییر رنگ یک ویژگی، رنگ سایر بخش‌ها یا دکمه‌ها را خراب نمی‌کند.",
@@ -816,7 +817,7 @@ private fun ThemePropertyRoleSelectorCard(state: CardColorThemeEditorState) {
                             Text(
                                 text = role.shortTitleFa,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                                fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
                             )
                         },
                         modifier = Modifier
@@ -905,7 +906,7 @@ private fun ThemeLivePreviewCard(
                                         text = "پیش‌نمایش زنده: ${state.currentTargetTitleFa}",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = previewResolved.titleColor,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1073,7 +1074,7 @@ private fun ThemeSaveResetActionsCard(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("بازنشانی مورد", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("بازنشانی مورد", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -1112,8 +1113,8 @@ private fun ActiveOverridesSummaryCard(state: CardColorThemeEditorState) {
             Text(
                 text = "تغییرات فعال سراسر اپلیکیشن",
                 style = MaterialTheme.typography.labelLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             draft.globalOverride?.takeIf { it.isValid }?.let { ov ->
                 ActiveOverrideRow(
@@ -1171,8 +1172,8 @@ private fun PaletteRowCard(
                 Text(
                     text = palette.nameFa,
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = palette.nameEn,
@@ -1283,7 +1284,7 @@ private fun ActiveOverrideRow(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

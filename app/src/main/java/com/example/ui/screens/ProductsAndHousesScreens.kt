@@ -71,6 +71,7 @@ import com.example.data.model.SectionMembershipStatus
 import com.example.data.model.SectionType
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.Venue
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
@@ -79,6 +80,7 @@ import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LiveAudioRoomsSection
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.SectionMembershipUserCard
+import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -90,6 +92,7 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun ProductPreviewCard(
@@ -186,8 +189,8 @@ fun ProductPreviewCard(
                 Text(
                     text = product.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -236,7 +239,7 @@ fun ProductDetailScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("محصول یا خدمت موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = DarkBrown)
+            Text("محصول یا خدمت موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
         return
     }
@@ -266,7 +269,7 @@ fun ProductDetailScreen(
                     text = product.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 if (product.ownerTitle.isNotBlank()) {
                     Text(
@@ -308,11 +311,11 @@ fun ProductDetailScreen(
                         Text("دسته‌بندی: ${product.categoryTitle}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                     }
                     if (product.priceText.isNotBlank()) {
-                        Text("هزینه / تعرفه: ${product.priceText}", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("هزینه / تعرفه: ${product.priceText}", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     Text("وضعیت عرضه: ${saleStatusPersian(product.saleStatus)}", style = MaterialTheme.typography.labelMedium, color = TraditionalJade)
                     if (product.description.isNotBlank()) {
-                        Text(product.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                        Text(product.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }
 
                     if (product.purchaseLink.isNotBlank()) {
@@ -329,7 +332,7 @@ fun ProductDetailScreen(
                             border = BorderStroke(1.dp, DeepGold),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text("استعلام و هماهنگی از طریق پشتیبانی", color = DarkBrown, fontWeight = FontWeight.Normal)
+                            Text("استعلام و هماهنگی از طریق پشتیبانی", color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -357,8 +360,8 @@ fun ProductDetailScreen(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("رویداد مرتبط با این محصول/خدمت", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                        Text(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
-                        Text("${linkedEvent.dateText} • ${linkedEvent.location}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        Text("${linkedEvent.dateText} • ${linkedEvent.location}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                 }
             }
@@ -366,7 +369,7 @@ fun ProductDetailScreen(
 
         val ownerButtonLabel: Pair<String, () -> Unit>? = when (product.ownerType.uppercase()) {
             "STORE" -> stores.firstOrNull { it.id == product.ownerId }?.let { s ->
-                "ورود به صفحه فروشگاه: ${s.name}" to { onOpenStore(s.id) }
+                "ورود به صفحه نمایشگاه: ${s.name}" to { onOpenStore(s.id) }
             }
             "VENUE" -> venues.firstOrNull { it.id == product.ownerId }?.let { v ->
                 "ورود به صفحه تالار / کلوب: ${v.name}" to { onOpenVenue(v.id) }
@@ -423,7 +426,18 @@ fun HouseDetailScreen(
     audioRooms: List<AudioRoomItem> = emptyList(),
     onRequestSectionMembership: (note: String) -> Unit = {},
     onJoinAudioRoom: (roomId: String) -> Unit = {},
-    onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> }
+    onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> },
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onSubmitUnifiedMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     if (house == null) {
         Column(
@@ -434,7 +448,7 @@ fun HouseDetailScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("خانه تخصصی موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = DarkBrown)
+            Text("خانه تخصصی موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
         return
     }
@@ -492,7 +506,7 @@ fun HouseDetailScreen(
                     text = house.name,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "فضای تخصصی ارتباط و تعامل نوازندگان و علاقه‌مندان $instrumentLabel",
@@ -515,8 +529,8 @@ fun HouseDetailScreen(
                     Text(
                         text = "امکانات ${house.name}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     houseBullets.forEach { bullet ->
                         Row(
@@ -531,7 +545,7 @@ fun HouseDetailScreen(
                             Text(
                                 text = bullet,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                     }
@@ -557,8 +571,8 @@ fun HouseDetailScreen(
                         Text(
                             text = "عضویت در ${house.name}",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         SpaceMembershipStatusPill(
                             membership = currentMembership,
@@ -588,18 +602,32 @@ fun HouseDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.Verified, contentDescription = null, tint = TraditionalJade)
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
                                         text = "عضویت شما در ${house.name} فعال است",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TraditionalJade,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = "دسترسی شما به گفت‌وگوی تخصصی و تعامل با اعضای خانه فعال است.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = TraditionalJade.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.5f)),
+                                        modifier = Modifier.testTag("house_detail_btmo_eligible_badge")
+                                    ) {
+                                        Text(
+                                            text = "مجاز برای BTMO",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TraditionalJade,
+                                            fontWeight = FontWeight.Normal,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -613,7 +641,7 @@ fun HouseDetailScreen(
                             Text(
                                 text = "درخواست عضویت شما ثبت شده و در انتظار بررسی و تأیید مدیریت است. پس از تأیید مدیر، دسترسی به فضای گفت‌وگوی تخصصی خانه فعال خواهد شد.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
@@ -678,6 +706,23 @@ fun HouseDetailScreen(
                     }
                 }
             }
+        }
+
+        item {
+            UnifiedTwoIconMembershipCard(
+                entitlementKey = "HOUSE_MEMBER",
+                sectionTitleFa = "عضویت و تمدید ۳۰ روزه سرای نوازنده‌ها",
+                sectionSubtitleFa = "تمدید یا درخواست عضویت ۳۰ روزه خانه ساز با تأیید کارشناس فعال می‌شود.",
+                overview = unifiedMembershipOverview,
+                portalSession = portalSession,
+                isBusy = isMembershipBusy,
+                requiresNationalId = false,
+                showBtmoBadge = true,
+                onRequireAuth = onRequireAuth,
+                onSubmitRequest = onSubmitUnifiedMembership,
+                modifier = Modifier.widthIn(max = 760.dp),
+                tagPrefix = "house_detail_${house.id}"
+            )
         }
 
         item {
@@ -776,8 +821,8 @@ fun SpaceMembershipRequestDialog(
             Text(
                 text = "درخواست عضویت در $spaceTitle",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                color = DarkBrown
+                fontWeight = FontWeight.Normal,
+                color = TextPrimary
             )
         },
         text = {
@@ -810,7 +855,7 @@ fun SpaceMembershipRequestDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = DarkBrown)
+                Text("انصراف", color = TextPrimary)
             }
         }
     )

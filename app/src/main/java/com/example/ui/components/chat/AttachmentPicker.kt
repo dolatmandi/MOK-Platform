@@ -81,7 +81,7 @@ fun ChatAttachmentPickerSheet(
                 text = "ارسال پیوست و چندرسانه‌ای",
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.headerContent,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "حداکثر حجم مجاز: تصویر ${formatBubbleFileSize(uploadConfig.maxImageBytes)} • ویدئو ${formatBubbleFileSize(uploadConfig.maxVideoBytes)} • فایل ${formatBubbleFileSize(uploadConfig.maxFileBytes)}",

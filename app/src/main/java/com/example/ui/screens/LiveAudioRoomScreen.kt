@@ -85,6 +85,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -138,8 +139,8 @@ fun LiveAudioRoomScreen(
         sectionId = com.example.ui.theme.MokThemeSections.PERFORMANCES,
         defaultContainerColor = CreamBg,
         defaultBackgroundColor = CreamBg,
-        defaultTitleColor = DarkBrown,
-        defaultTextColor = DarkBrown
+        defaultTitleColor = TextPrimary,
+        defaultTextColor = TextPrimary
     )
     Scaffold(
         modifier = Modifier
@@ -169,7 +170,7 @@ fun LiveAudioRoomScreen(
                                 text = room.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "${room.sectionType.persianLabel} • ${room.accessLevel.persianLabel} • ${connectionState.persianLabel}",
@@ -369,8 +370,8 @@ fun LiveAudioRoomScreen(
                             Text(
                                 text = "درخواست‌های صحبت (${speakQueue.size})",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             speakQueue.forEach { reqUser ->
                                 Row(
@@ -381,7 +382,7 @@ fun LiveAudioRoomScreen(
                                     Text(
                                         text = reqUser.displayName.ifBlank { reqUser.userId },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -432,8 +433,8 @@ fun LiveAudioRoomScreen(
                     Text(
                         text = "سخنرانان و مجریان (${speakers.size})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -444,7 +445,7 @@ fun LiveAudioRoomScreen(
                         Text(
                             text = "سخنران فعالی روی صحنه نیست.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             modifier = Modifier.padding(14.dp)
                         )
                     }
@@ -474,8 +475,8 @@ fun LiveAudioRoomScreen(
                     Text(
                         text = "شنوندگان (${listeners.size})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -486,7 +487,7 @@ fun LiveAudioRoomScreen(
                         Text(
                             text = "هنوز شنونده دیگری وارد نشده است.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             modifier = Modifier.padding(14.dp)
                         )
                     }
@@ -510,13 +511,13 @@ fun LiveAudioRoomScreen(
             onDismissRequest = { showEndRoomDialog = false },
             containerColor = WarmWhite,
             title = {
-                Text("پایان دادن به اتاق صوتی؟", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("پایان دادن به اتاق صوتی؟", color = TextPrimary, fontWeight = FontWeight.Normal)
             },
             text = {
                 Text(
                     text = "با پایان جلسه، اتصال تمام شرکت‌کنندگان بسته شده و اتاق «${room.title}» خاتمه می‌یابد.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown
+                    color = TextPrimary
                 )
             },
             confirmButton = {
@@ -533,7 +534,7 @@ fun LiveAudioRoomScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEndRoomDialog = false }) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -595,7 +596,7 @@ private fun ParticipantAudioRow(
                                 text = initial,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = badgeColor,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -606,8 +607,8 @@ private fun ParticipantAudioRow(
                                 if (isSelf) append(" (شما)")
                             },
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = buildString {
@@ -666,7 +667,7 @@ private fun ParticipantAudioRow(
                             Text(
                                 text = if (participant.isServerMuted) "باز کردن میکروفون" else "بستن میکروفون",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                         OutlinedButton(
@@ -675,7 +676,7 @@ private fun ParticipantAudioRow(
                                 .heightIn(min = 48.dp)
                                 .testTag("audio_revoke_speak_${participant.userId}")
                         ) {
-                            Text("لغو اجازه صحبت", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                            Text("لغو اجازه صحبت", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         }
                     } else {
                         Button(

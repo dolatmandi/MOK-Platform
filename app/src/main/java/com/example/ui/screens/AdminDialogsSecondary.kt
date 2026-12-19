@@ -266,20 +266,20 @@ fun StoreEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن فروشگاه" else "ویرایش فروشگاه", color = NavyBlue) },
+        title = { Text(if (initial == null) "افزودن نمایشگاه" else "ویرایش نمایشگاه", color = NavyBlue) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام فروشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام نمایشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = products, onValueChange = { products = it }, label = { Text("محصولات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 UniversalMediaUploadField(
-                    label = "لوگوی فروشگاه",
+                    label = "لوگوی نمایشگاه",
                     value = logoUrl,
                     onValueChange = { logoUrl = it },
                     kind = MediaUploadKind.IMAGE,
@@ -291,12 +291,12 @@ fun StoreEditDialog(
                     testTagPrefix = "store_logo"
                 )
                 UniversalMediaUploadField(
-                    label = "تصویر فروشگاه",
+                    label = "تصویر نمایشگاه",
                     value = imageUrl,
                     onValueChange = { imageUrl = it },
                     kind = MediaUploadKind.IMAGE,
                     folder = "stores",
-                    primaryButtonLabel = "بارگذاری تصویر فروشگاه",
+                    primaryButtonLabel = "بارگذاری تصویر نمایشگاه",
                     optionalUrlLabel = "یا لینک تصویر (اختیاری)",
                     onUpload = onUploadMedia,
                     onDeleteRemote = onDeleteMedia,

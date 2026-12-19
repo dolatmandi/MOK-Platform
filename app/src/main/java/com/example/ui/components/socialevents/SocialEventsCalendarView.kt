@@ -222,7 +222,7 @@ fun SocialEventsJalaliCalendarCard(
                         Text(
                             text = "${JalaliCalendar.persianMonthName(currentMonth)} ${JalaliCalendar.toPersianDigits(currentYear.toString())}",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
 
@@ -340,7 +340,7 @@ fun SocialEventsJalaliCalendarCard(
         Text(
             text = headerText,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Normal
         )
         if (listToShow.isEmpty()) {
             Surface(
@@ -402,7 +402,7 @@ fun SocialEventRsvpQuickBar(
                         Text(
                             text = "ثبت‌نام‌شده: ${JalaliCalendar.toPersianDigits(used.toString())} از ${JalaliCalendar.toPersianDigits(maxCap.toString())} نفر",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     Text(
@@ -593,7 +593,7 @@ fun SocialEventCard(
                 Text(
                     text = event.title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

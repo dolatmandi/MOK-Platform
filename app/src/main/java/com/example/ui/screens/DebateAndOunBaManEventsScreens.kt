@@ -73,14 +73,17 @@ import com.example.data.model.EventApplicationStatus
 import com.example.data.model.EventBannerConfig
 import com.example.data.model.EventParticipationRole
 import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.EventRoleAccessRules
 import com.example.data.model.MokEventKey
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.OunBaManNeedStatus
 import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.EventPromoBannerCard
+import com.example.ui.components.EventRoleAccessCard
 import com.example.ui.components.SharedEventRegistrationDialog
 import com.example.ui.components.accentColorForMokEvent
 import com.example.ui.theme.CreamBg
@@ -100,6 +103,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -125,11 +129,23 @@ fun FreeThinkingDebateEventScreen(
         onSuccess: () -> Unit
     ) -> Unit,
     onOpenLegacyChairs: () -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    onRequireAuth: () -> Unit = {},
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
 ) {
     val eventKey = MokEventKey.FREE_THINKING_CHAIRS
     val accent = accentColorForMokEvent(eventKey)
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+    val viewerAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("CHAIR_VOTER", session, unifiedMembershipOverview)
+    }
+    val ambassadorAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("CHAIR_AMBASSADOR", session, unifiedMembershipOverview)
+    }
+    val researcherAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("CHAIR_RESEARCHER", session, unifiedMembershipOverview)
+    }
 
     val agreeVoters = remember(participants) {
         participants.filter { it.side == "AGREE" && it.participationKind == "VOTER" }
@@ -194,15 +210,15 @@ fun FreeThinkingDebateEventScreen(
                             Text(
                                 text = winnerLabel,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (topicConfig.finalResultText.isNotBlank()) {
                             Text(
                                 text = topicConfig.finalResultText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                     }
@@ -227,8 +243,8 @@ fun FreeThinkingDebateEventScreen(
                     Text(
                         text = "نظرسنجی و مشارکت در کرسی آزاداندیشی",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "رای موافق یا مخالف خود را در نظرسنجی ثبت کنید، یا به عنوان سخنران و محقق وارد تیم‌های مناظره شوید.",
@@ -376,6 +392,44 @@ fun FreeThinkingDebateEventScreen(
             }
         }
 
+        // Explicit open vs expert-approval-required role status cards
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EventRoleAccessCard(
+                    roleState = viewerAccess,
+                    accentColor = accent,
+                    openButtonLabel = "حضور و رأی آزاد (بدون نیاز به ثبت‌نام)",
+                    onActionClick = { /* Already open for guests & members */ }
+                )
+                EventRoleAccessCard(
+                    roleState = ambassadorAccess,
+                    accentColor = TraditionalJade,
+                    requestButtonLabel = "ثبت درخواست سفیر کرسی آزاداندیشی",
+                    approvedButtonLabel = "ورود به فعالیت سفیر کرسی",
+                    onActionClick = {
+                        when {
+                            !session.authenticated -> onRequireAuth()
+                            ambassadorAccess.allowed -> activeRole = EventParticipationRole.DEBATER_AMBASSADOR
+                            else -> onSubmitRoleApprovalRequest("CHAIR_AMBASSADOR", "درخواست نقش سفیر کرسی آزاداندیشی")
+                        }
+                    }
+                )
+                EventRoleAccessCard(
+                    roleState = researcherAccess,
+                    accentColor = MokRoyalNavy,
+                    requestButtonLabel = "ثبت درخواست محقق کرسی آزاداندیشی",
+                    approvedButtonLabel = "ورود به فعالیت محقق کرسی",
+                    onActionClick = {
+                        when {
+                            !session.authenticated -> onRequireAuth()
+                            researcherAccess.allowed -> activeRole = EventParticipationRole.DEBATER_RESEARCHER
+                            else -> onSubmitRoleApprovalRequest("CHAIR_RESEARCHER", "درخواست نقش محقق کرسی آزاداندیشی")
+                        }
+                    }
+                )
+            }
+        }
+
         // Organized Teams & Supporters card
         item {
             Surface(
@@ -393,8 +447,8 @@ fun FreeThinkingDebateEventScreen(
                     Text(
                         text = "سازمان‌دهی گروه‌های موافق و مخالف",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
 
                     DebateSideSummaryBlock(
@@ -447,16 +501,25 @@ fun FreeThinkingDebateEventScreen(
                 val side = if (role == EventParticipationRole.DEBATE_VOTE_DISAGREE || role == EventParticipationRole.DEBATER_OPPOSE) {
                     "OPPOSE"
                 } else "AGREE"
-                val kind = if (role == EventParticipationRole.DEBATER_AGREE || role == EventParticipationRole.DEBATER_OPPOSE) {
-                    "DEBATER"
-                } else "VOTER"
+                val kind = when (role) {
+                    EventParticipationRole.DEBATER_AMBASSADOR -> "DEBATER"
+                    EventParticipationRole.DEBATER_RESEARCHER -> "DEBATER"
+                    EventParticipationRole.DEBATER_AGREE,
+                    EventParticipationRole.DEBATER_OPPOSE -> "DEBATER"
+                    else -> "VOTER"
+                }
+                val resolvedSubRole = when (role) {
+                    EventParticipationRole.DEBATER_AMBASSADOR -> "AMBASSADOR"
+                    EventParticipationRole.DEBATER_RESEARCHER -> "RESEARCHER"
+                    else -> subRole
+                }
                 onSubmitDebateParticipation(
                     topicConfig.chairId,
                     fullName,
                     phone,
                     side,
                     kind,
-                    subRole,
+                    resolvedSubRole,
                     statement
                 ) {
                     activeRole = null
@@ -484,7 +547,7 @@ private fun DebateSideSummaryBlock(
                 text = teamTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = accentColor,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             Surface(shape = RoundedCornerShape(50), color = accentColor.copy(alpha = 0.12f)) {
                 Text(
@@ -508,7 +571,11 @@ private fun DebateSideSummaryBlock(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 debaters.forEach { d ->
-                    val roleText = if (d.debaterSubRole == "RESEARCHER") "محقق" else "سخنران"
+                    val roleText = when (d.debaterSubRole.uppercase()) {
+                        "RESEARCHER" -> "محقق"
+                        "AMBASSADOR" -> "سفیر"
+                        else -> "سخنران"
+                    }
                     val statusFa = EventApplicationStatus.fromKey(d.statusKey).labelFa
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -519,7 +586,7 @@ private fun DebateSideSummaryBlock(
                             text = "${d.fullName} ($roleText • $statusFa)",
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                     }
@@ -553,8 +620,8 @@ private fun DebateParticipationModal(
                 Text(
                     text = MokEventKey.FREE_THINKING_CHAIRS.titleFa,
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = role.actionLabelFa,
@@ -593,8 +660,8 @@ private fun DebateParticipationModal(
                     Text(
                         text = "نقش خود را در تیم مناظره انتخاب کنید:",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -616,6 +683,16 @@ private fun DebateParticipationModal(
                                 selectedLabelColor = WarmWhite
                             ),
                             modifier = Modifier.testTag("debate_subrole_researcher")
+                        )
+                        FilterChip(
+                            selected = debaterSubRole == "AMBASSADOR",
+                            onClick = { debaterSubRole = "AMBASSADOR" },
+                            label = { Text("سفیر کرسی") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = TraditionalJade,
+                                selectedLabelColor = WarmWhite
+                            ),
+                            modifier = Modifier.testTag("debate_subrole_ambassador")
                         )
                     }
                 }
@@ -735,8 +812,8 @@ fun OunBaManEventScreen(
                     Text(
                         text = "مشارکت فعال در پویش اون با من",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Button(
                         onClick = {
@@ -754,7 +831,7 @@ fun OunBaManEventScreen(
                     ) {
                         Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("ورود به پویش اون با من", fontWeight = FontWeight.Medium)
+                        Text("ورود به پویش اون با من", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -795,7 +872,7 @@ fun OunBaManEventScreen(
                                 text = "نیازمندی‌های گروه‌نوازی شهر کرمانشاه",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("${bandNeeds.size} نیاز فعال مرتبط با گروه‌نوازی در پویش اون با من"),
@@ -816,7 +893,7 @@ fun OunBaManEventScreen(
                     ) {
                         Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("اتصال به گروه‌نوازی", fontWeight = FontWeight.Medium)
+                        Text("اتصال به گروه‌نوازی", fontWeight = FontWeight.Normal)
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
@@ -851,8 +928,8 @@ fun OunBaManEventScreen(
                             Text(
                                 text = "دیدگاه‌های مشارکت‌کنندگان",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         OutlinedButton(
@@ -889,13 +966,13 @@ fun OunBaManEventScreen(
                                     Text(
                                         text = vp.title,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = vp.statement,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
                                     Text(
                                         text = "ارسال‌کننده: ${vp.authorName} ${if (vp.createdAtText.isNotBlank()) "• ${vp.createdAtText}" else ""}",
@@ -932,8 +1009,8 @@ fun OunBaManEventScreen(
                         Text(
                             text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     Text(
@@ -965,8 +1042,8 @@ fun OunBaManEventScreen(
             Text(
                 text = "کاستی‌ها و نیازهای موسیقی کرمانشاه",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
         }
 
@@ -1036,14 +1113,14 @@ fun OunBaManEventScreen(
                     Text(
                         text = need.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     if (need.description.isNotBlank()) {
                         Text(
                             text = need.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                     if (need.requiredSkills.isNotBlank()) {
@@ -1077,7 +1154,7 @@ fun OunBaManEventScreen(
                                 Text(
                                     text = "مسئول داوطلب: ${need.responsibleName}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
                             }
@@ -1108,7 +1185,7 @@ fun OunBaManEventScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (isTaken) "اون با من (اعلام همکاری تکمیلی)" else "اون با من",
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -1157,7 +1234,7 @@ fun OunBaManEventScreen(
             title = {
                 Text(
                     text = "ثبت دیدگاه در «پویش اون با من»",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
@@ -1251,7 +1328,7 @@ fun OunBaManEventScreen(
             title = {
                 Text(
                     text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
@@ -1317,7 +1394,7 @@ fun OunBaManEventScreen(
                         Text(
                             text = "مرتبط با نیازهای گروه‌نوازی شهر",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                     errorMsg?.let { msg ->

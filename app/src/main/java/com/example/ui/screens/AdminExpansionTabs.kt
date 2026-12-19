@@ -134,6 +134,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
@@ -164,8 +165,8 @@ fun LazyListScope.adminOverviewSection(
             Text(
                 text = "نمای کلی پلتفرم MOK",
                 style = MaterialTheme.typography.titleLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Surface(
                 shape = RoundedCornerShape(50),
@@ -336,15 +337,15 @@ private fun AdminOverviewStatCard(
                 text = animatedCount.toString(),
                 style = MaterialTheme.typography.headlineSmall,
                 color = spec.accentColor,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = spec.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -352,7 +353,7 @@ private fun AdminOverviewStatCard(
                     text = spec.detail,
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -387,7 +388,7 @@ fun LazyListScope.adminProductsSection(
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(prod.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text(prod.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(
                             "${prod.ownerType}: ${prod.ownerTitle.ifBlank { prod.ownerId }} • ${prod.priceText}$showcaseBadge",
                             style = MaterialTheme.typography.bodySmall,
@@ -459,8 +460,8 @@ private fun MusicClinicProblemsAdminCard(
             Text(
                 text = "مدیریت موضوعات مشاوره کلینیک موسیقی (${problems.size})",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "کاربر می‌تواند هر موضوع مشاوره را در بخش کلینیک موسیقی انتخاب کند.",
@@ -489,8 +490,8 @@ private fun MusicClinicProblemsAdminCard(
                             Text(
                                 text = "${axis.sortOrder}. ${axis.title} (${if (!isAxisHidden) "فعال" else "مخفی از کاربران"})",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         IconButton(onClick = {
@@ -523,7 +524,7 @@ private fun MusicClinicProblemsAdminCard(
                 text = if (editingId.isBlank()) "افزودن موضوع مشاوره جدید" else "ویرایش موضوع انتخاب‌شده",
                 style = MaterialTheme.typography.labelLarge,
                 color = DeepGold,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             OutlinedTextField(
                 value = title,
@@ -541,7 +542,7 @@ private fun MusicClinicProblemsAdminCard(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = active, onCheckedChange = { active = it })
-                Text("فعال در فرم کلینیک موسیقی", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                Text("فعال در فرم کلینیک موسیقی", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (editingId.isNotBlank()) {
@@ -554,7 +555,7 @@ private fun MusicClinicProblemsAdminCard(
                         },
                         border = BorderStroke(1.dp, DeepGold),
                         modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("انصراف", color = DarkBrown) }
+                    ) { Text("انصراف", color = TextPrimary) }
                 }
                 Button(
                     onClick = {
@@ -625,8 +626,8 @@ private fun InternalBannersAdminCard(
             Text(
                 text = "مدیریت بنرهای اطلاع‌رسانی داخلی MOK",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             val bannerCms = com.example.ui.cms.LocalMokCmsConfig.current
             val bannerEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
@@ -649,8 +650,8 @@ private fun InternalBannersAdminCard(
                             Text(
                                 text = "${b.title} (${if (!isBannerHidden) "فعال" else "مخفی از کاربران"})",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "محل نمایش: ${b.placement} -> مسیر: ${b.targetRouteKey}",
@@ -691,7 +692,7 @@ private fun InternalBannersAdminCard(
                 text = if (editingId.isBlank()) "افزودن بنر جدید" else "ویرایش بنر انتخاب‌شده",
                 style = MaterialTheme.typography.labelLarge,
                 color = DeepGold,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             OutlinedTextField(
                 value = title,
@@ -714,7 +715,7 @@ private fun InternalBannersAdminCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("محل نمایش:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Normal)
+            Text("محل نمایش:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
             placements.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     row.forEach { (key, label) ->
@@ -728,7 +729,7 @@ private fun InternalBannersAdminCard(
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text("مقصد دکمه:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Normal)
+            Text("مقصد دکمه:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
             routeTargets.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     row.forEach { (key, label) ->
@@ -744,7 +745,7 @@ private fun InternalBannersAdminCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = active, onCheckedChange = { active = it })
-                Text("بنر فعال باشد", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                Text("بنر فعال باشد", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (editingId.isNotBlank()) {
@@ -757,7 +758,7 @@ private fun InternalBannersAdminCard(
                         },
                         border = BorderStroke(1.dp, DeepGold),
                         modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("انصراف", color = DarkBrown) }
+                    ) { Text("انصراف", color = TextPrimary) }
                 }
                 Button(
                     onClick = {
@@ -806,8 +807,8 @@ fun LazyListScope.adminBargRizanMonthlySection(
                 Text(
                     text = "مدیریت برگزیدگان ماهانه و رقبای برگ\u200Cریزان",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "آثار ارسالی کاربران در انتظار بررسی (${challengers.size}) • برگزیدگان فعال ماهانه (${approved.size})",
@@ -828,13 +829,13 @@ fun LazyListScope.adminBargRizanMonthlySection(
                 borderStroke = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.55f))
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("رقیب در انتظار: ${ch.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("رقیب در انتظار: ${ch.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text("${ch.performerOrGroupName} • ${ch.genreOrInstrument} • ${ch.monthTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                     if (ch.challengerNote.isNotBlank()) {
-                        Text(ch.challengerNote, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text(ch.challengerNote, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (approved.isNotEmpty()) {
-                        Text("جایگزینی به جای کدام برگزیده؟", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Text("جایگزینی به جای کدام برگزیده؟", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         approved.take(4).forEach { target ->
                             FilterChip(
                                 selected = selectedReplaceId == target.id,
@@ -858,7 +859,7 @@ fun LazyListScope.adminBargRizanMonthlySection(
     items(approved, key = { "br_app_${it.id}" }) { en ->
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${en.monthTitle} • ${en.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                Text("${en.monthTitle} • ${en.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                 Text("${en.performerOrGroupName} • پسند: ${en.likesCount} • دیدگاه: ${en.commentsCount}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
             }
         }
@@ -944,8 +945,8 @@ internal fun BargRizanArchiveVideoFormCard(
             Text(
                 text = "مدیریت ویدئوهای آرشیو برگ\u200Cریزان ($sortedCount)",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "افزودن، ویرایش، حذف، تنظیم ترتیب نمایش و انتشار/عدم انتشار ویدئوهای «اجراهای ما در پلتفرم MOK»",
@@ -1009,7 +1010,7 @@ internal fun BargRizanArchiveVideoFormCard(
                         },
                         border = BorderStroke(1.dp, DeepGold),
                         modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("انصراف", color = DarkBrown) }
+                    ) { Text("انصراف", color = TextPrimary) }
                 }
                 Button(
                     onClick = {
@@ -1059,8 +1060,8 @@ internal fun BargRizanArchiveVideoFormCard(
                                 Text(
                                     text = "${video.title} (${if (video.published) "منتشرشده" else "عدم انتشار"})",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 if (video.videoUrl.isNotBlank()) {
                                     Text(video.videoUrl, style = MaterialTheme.typography.labelSmall, color = DeepGold, maxLines = 1)
@@ -1133,7 +1134,7 @@ private fun OunBaManAdminEditorCard(
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("تنظیمات پویش «اون با من» (Oun Ba Man)", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+            Text("تنظیمات پویش «اون با من» (Oun Ba Man)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             OutlinedTextField(value = heroTitle, onValueChange = { heroTitle = it }, label = { Text("عنوان اصلی") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = heroSubtitle, onValueChange = { heroSubtitle = it }, label = { Text("زیرعنوان") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = mantleDescription, onValueChange = { mantleDescription = it }, label = { Text("متن لایه گوشته (Mantle)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
@@ -1191,8 +1192,8 @@ private fun RegistrationFormAdminEditorCard(
             Text(
                 text = com.example.ui.cms.mokCmsText("admin.reg_form.title", "فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای"),
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             val regFormCms = com.example.ui.cms.LocalMokCmsConfig.current
             val regFormEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
@@ -1210,8 +1211,8 @@ private fun RegistrationFormAdminEditorCard(
                         Text(
                             text = "${field.label} (گام ${field.step})${if (isFieldHidden) " • مخفی" else ""}",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(if (field.required) "اجباری" else "اختیاری", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                     }
@@ -1262,7 +1263,7 @@ private fun RegistrationFormAdminEditorCard(
                     },
                     border = BorderStroke(1.dp, DeepGold),
                     modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("افزودن به لیست", color = DarkBrown) }
+                ) { Text("افزودن به لیست", color = TextPrimary) }
                 Button(
                     onClick = { onSave(current.copy(fields = fields)) },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
@@ -1282,7 +1283,7 @@ private fun SubPageQuickPublisherCard(onPublish: (CmsPage) -> Unit) {
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("انتشار سریع محتوای زیرصفحات MOK و ARC", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+            Text("انتشار سریع محتوای زیرصفحات MOK و ARC", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             allTargets.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pair.forEach { (key, title, _) ->
@@ -1597,8 +1598,8 @@ fun LazyListScope.adminSupportAndNotifsSection(
                 Text(
                     "تیکت‌های پشتیبانی کاربران (${tickets.size})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
             }
             if (tickets.isEmpty()) {
@@ -1618,7 +1619,7 @@ fun LazyListScope.adminSupportAndNotifsSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(ticket.subject, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                Text(ticket.subject, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 Text("${ticket.userName} (${ticket.phone}) • ${ticket.category}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                             }
                             Surface(shape = RoundedCornerShape(8.dp), color = TraditionalJade.copy(alpha = 0.16f)) {
@@ -1675,7 +1676,7 @@ fun LazyListScope.adminSupportAndNotifsSection(
                                         )
                                     }
                                     if (m.body.isNotBlank() && (!m.isVoiceMessage || m.body != "پیام صوتی")) {
-                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                     }
                                 }
                             }
@@ -1744,8 +1745,8 @@ fun LazyListScope.adminSupportAndNotifsSection(
                 Text(
                     "اعلان‌ها، پیش‌نویس‌ها و وضعیت ارسال (${notifications.size})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
             }
             items(notifications, key = { "adm_notif_${it.id}" }) { n ->
@@ -1762,14 +1763,14 @@ fun LazyListScope.adminSupportAndNotifsSection(
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Column(Modifier.fillMaxWidth()) {
-                            Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                            Text(n.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                             Text(
                                 text = "$catLabel • $statusFa • تحویل: ${n.deliveryStatus}${if (n.deliveredCount > 0) " (${n.deliveredCount} دستگاه)" else ""}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
                             )
                         }
-                        Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text(n.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
                             val verSummary = buildString {
                                 if (n.targetVersionName.isNotBlank()) append("نسخه ${JalaliCalendar.toPersianDigits(n.targetVersionName)}")
@@ -1950,8 +1951,8 @@ private fun NotificationComposerCard(
                     Text(
                         text = if (editingNotification == null) "انتشار اعلان و پوش نوتیفیکیشن جدید" else "ویرایش اعلان انتخاب‌شده",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 if (editingNotification != null) {
@@ -2005,7 +2006,7 @@ private fun NotificationComposerCard(
                             text = "مشخصات انتشار نسخه جدید",
                             style = MaterialTheme.typography.labelLarge,
                             color = TraditionalJade,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
@@ -2147,7 +2148,7 @@ private fun NotificationComposerCard(
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = "انتخاب تصویر اعلان", tint = DeepGold)
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isUploadingImage) "در حال آپلود..." else "گالری", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
+                    Text(if (isUploadingImage) "در حال آپلود..." else "گالری", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -2262,7 +2263,7 @@ fun ProductEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text(if (initial == null) "افزودن محصول به کاتالوگ یکپارچه" else "ویرایش محصول", color = DarkBrown, fontWeight = FontWeight.Normal) },
+        title = { Text(if (initial == null) "افزودن محصول به کاتالوگ یکپارچه" else "ویرایش محصول", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -2275,7 +2276,7 @@ fun ProductEditDialog(
                         FilterChip(selected = ownerType == ot, onClick = { ownerType = ot }, label = { Text(ot, style = MaterialTheme.typography.labelSmall) })
                     }
                 }
-                OutlinedTextField(value = ownerId, onValueChange = { ownerId = it }, label = { Text("شناسه مالک (فروشگاه/خانه/تالار/تشکل)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = ownerId, onValueChange = { ownerId = it }, label = { Text("شناسه مالک (نمایشگاه/خانه/تالار/تشکل)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = ownerTitle, onValueChange = { ownerTitle = it }, label = { Text("نام نمایشی مالک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("PHYSICAL", "DIGITAL", "SERVICE", "COURSE").forEach { pt ->
@@ -2368,8 +2369,8 @@ fun LazyListScope.adminSuggestionsSection(
         Text(
             text = "پیشنهادها و ایده‌های پورتال MOK (${suggestions.size})",
             style = MaterialTheme.typography.titleMedium,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal
         )
     }
     if (suggestions.isEmpty()) {
@@ -2386,13 +2387,13 @@ fun LazyListScope.adminSuggestionsSection(
                 modifier = Modifier.testTag("admin_suggestion_card_${sug.id}")
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(sug.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text(sug.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Text(
                         text = "${cat.titleFa} • ${sug.authorName.ifBlank { "کاربر MOK" }} ${if (sug.authorPhone.isNotBlank()) "(${sug.authorPhone})" else ""}",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
                     )
-                    Text(sug.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    Text(sug.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
 
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -2449,8 +2450,8 @@ fun LazyListScope.adminNotableMembersSection(
         Text(
             text = "مدیریت روزنامه اعضای شاخص MOK (${members.size})",
             style = MaterialTheme.typography.titleMedium,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal
         )
     }
     item {
@@ -2489,8 +2490,8 @@ fun LazyListScope.adminNotableMembersSection(
                         Text(
                             text = "${m.fullName}${if (m.featured) " (تیتر اول)" else ""}",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "${sec.titleFa} • ${m.titleOrRole} • ${if (m.published) "منتشرشده" else "پیش‌نویس"}",
@@ -2578,7 +2579,7 @@ fun NotableMemberEditDialog(
         title = {
             Text(
                 text = if (initial == null) "ثبت عضو شاخص در روزنامه افتخار" else "ویرایش مشخصات عضو شاخص",
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
         },
@@ -2656,7 +2657,7 @@ fun NotableMemberEditDialog(
                     ) {
                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DeepGold)
                         Spacer(Modifier.width(6.dp))
-                        Text("انتخاب تصویر عضو از گالری", color = DarkBrown)
+                        Text("انتخاب تصویر عضو از گالری", color = TextPrimary)
                     }
                 }
                 if (uploadNote.isNotBlank()) {
@@ -2724,7 +2725,7 @@ fun NotableMemberEditDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = DarkBrown)
+                Text("انصراف", color = TextPrimary)
             }
         }
     )

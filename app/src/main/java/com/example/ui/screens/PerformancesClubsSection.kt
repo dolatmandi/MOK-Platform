@@ -93,6 +93,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 const val CLUB_MEMBERSHIP_SUCCESS_MESSAGE =
     "درخواست عضویت شما با موفقیت برای تیم مدیریت MOK ارسال شد."
@@ -315,8 +316,8 @@ fun LazyListScope.performancesClubsTabContent(
                 Text(
                     text = "باشگاه‌ها",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MokDeepNavy,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("society_section_header")
                 )
                 Box(
@@ -410,7 +411,7 @@ fun LazyListScope.performancesClubsTabContent(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "بازگشت به باشگاه‌ها",
-                        color = DarkBrown,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                 }
@@ -418,8 +419,8 @@ fun LazyListScope.performancesClubsTabContent(
                 Text(
                     text = "باشگاه تخصصی",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MokDeepNavy,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("specialized_clubs_section_header")
                 )
                 Box(
@@ -551,7 +552,7 @@ private fun MainClubCategoryCard(
                         text = spec.title,
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -672,7 +673,7 @@ private fun SpecializedClubCard(
                         text = club.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -781,8 +782,8 @@ fun ClubMembershipRequestDialog(
                         Text(
                             text = target.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "فرم درخواست عضویت",
@@ -826,7 +827,7 @@ fun ClubMembershipRequestDialog(
                                 Text(
                                     text = CLUB_MEMBERSHIP_SUCCESS_MESSAGE,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center
                                 )
@@ -838,7 +839,7 @@ fun ClubMembershipRequestDialog(
                                     Text(
                                         text = "وضعیت درخواست: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                     )
@@ -855,7 +856,7 @@ fun ClubMembershipRequestDialog(
                             Text(
                                 text = "دسته‌بندی انتخاب‌شده: ${target.title} • وضعیت اولیه: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
@@ -1057,7 +1058,7 @@ fun ClubMembershipRequestDialog(
                             .heightIn(min = 48.dp)
                             .testTag("club_membership_cancel_btn")
                     ) {
-                        Text("انصراف", color = DarkBrown, fontWeight = FontWeight.Normal)
+                        Text("انصراف", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
             }

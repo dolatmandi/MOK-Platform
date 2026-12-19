@@ -149,7 +149,7 @@ fun SocialSpaceAnnouncementsPane(
                                         text = ann.authorName.ifBlank { "مدیریت مجموعه" },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = palette.textPrimary,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -194,7 +194,7 @@ fun SocialSpaceAnnouncementsPane(
                             text = ann.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = ann.body,
@@ -346,7 +346,7 @@ fun SocialSpaceExclusivePane(
                             text = "${formatPersianNumber(lockedCount)} محتوای ویژه اعضا",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.textPrimary,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "برای دسترسی به منابع و محتوای اختصاصی، عضو این مجموعه شوید.",
@@ -423,7 +423,7 @@ fun SocialSpaceExclusivePane(
                             text = item.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         if (item.body.isNotBlank()) {
                             Text(
@@ -493,7 +493,7 @@ fun SocialSpaceAboutPane(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Info, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(20.dp))
-                        Text("درباره ${overview.name}", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+                        Text("درباره ${overview.name}", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                     }
                     if (overview.description.isNotBlank()) {
                         Text(overview.description, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
@@ -503,7 +503,7 @@ fun SocialSpaceAboutPane(
                             text = "فعالیت‌ها و برنامه‌ها",
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.textPrimary,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(overview.activitiesSummary, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                     }
@@ -556,7 +556,7 @@ fun SocialSpaceAboutPane(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Gavel, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(19.dp))
-                        Text("قوانین و ضوابط مجموعه", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+                        Text("قوانین و ضوابط مجموعه", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                     }
                     Text(overview.rulesText, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                 }
@@ -599,7 +599,7 @@ fun SocialSpaceEmptyCard(
             ) {
                 Icon(icon, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(26.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
         }
     }

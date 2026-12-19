@@ -121,7 +121,7 @@ fun CompactAdminRequestRow(
                     Text(
                         text = JalaliCalendar.toPersianDigits(phoneNumber.ifBlank { "—" }),
                         style = MokTypography.tableCell,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         color = MokAdminPalette.TextSecondary,
                         maxLines = 1
                     )
@@ -222,7 +222,7 @@ fun AdminRequestDetailDialog(
                                 text = "بررسی درخواست: ${request.userName.ifBlank { "متقاضی" }}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.TextOnNavy,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -275,7 +275,15 @@ fun AdminRequestDetailDialog(
                                 )
                                 HorizontalDivider(color = MokAdminPalette.Border, thickness = 0.7.dp)
                                 MokAdminInfoRow("نام و نام خانوادگی", request.userName)
+                                if (request.firstName.isNotBlank()) MokAdminInfoRow("نام", request.firstName)
+                                if (request.lastName.isNotBlank()) MokAdminInfoRow("نام خانوادگی", request.lastName)
                                 MokAdminInfoRow("شماره تماس", JalaliCalendar.toPersianDigits(request.phone))
+                                if (request.requestType == "POSITION_ATLAS" && request.restrictedNationalId.isNotBlank()) {
+                                    MokAdminInfoRow(
+                                        "کد ملی (دسترسی محدود آتلس)",
+                                        JalaliCalendar.toPersianDigits(request.restrictedNationalId)
+                                    )
+                                }
                                 MokAdminInfoRow("نام کاربری", resolvedUsername.ifBlank { "ثبت‌نشده" })
                                 MokAdminInfoRow("بخش / مجموعه هدف", request.targetTitle.ifBlank { request.organizationId.ifBlank { "عمومی" } })
                                 MokAdminInfoRow("نوع عضویت / دسترسی", request.requestType)
@@ -458,7 +466,7 @@ fun AdminRequestDetailDialog(
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                                Text("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             Button(
                                 onClick = {
@@ -481,7 +489,7 @@ fun AdminRequestDetailDialog(
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                                Text("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -497,7 +505,7 @@ fun AdminRequestDetailDialog(
                             ) {
                                 Icon(Icons.Default.Pause, contentDescription = null, tint = MokAdminPalette.Info, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Medium)
+                                Text("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Normal)
                             }
                         }
                         if (showRejectReasonPrompt && noteText.trim().isEmpty()) {
@@ -505,7 +513,7 @@ fun AdminRequestDetailDialog(
                                 text = "لطفاً دلیل رد درخواست را در کادر بالا وارد کنید و دوباره روی دکمه «رد» بزنید (یا با «ذخیره تغییرات» ثبت کنید).",
                                 style = MokTypography.bodySupporting,
                                 color = MokAdminPalette.Danger,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
 
@@ -525,7 +533,7 @@ fun AdminRequestDetailDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("admin_req_review_save_btn")
                         ) {
-                            Text("ثبت تغییرات و یادداشت", style = MokTypography.buttonPrimary, fontWeight = FontWeight.Medium)
+                            Text("ثبت تغییرات و یادداشت", style = MokTypography.buttonPrimary, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -581,7 +589,7 @@ fun AdminOrgMembershipDetailDialog(
                                 text = "عضویت در تشکل: $resolvedName",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.TextOnNavy,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -685,7 +693,7 @@ fun AdminOrgMembershipDetailDialog(
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                                Text("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             Button(
                                 onClick = {
@@ -698,7 +706,7 @@ fun AdminOrgMembershipDetailDialog(
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Medium)
+                                Text("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -711,7 +719,7 @@ fun AdminOrgMembershipDetailDialog(
                             ) {
                                 Icon(Icons.Default.Pause, contentDescription = null, tint = MokAdminPalette.Info, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Medium)
+                                Text("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Normal)
                             }
                         }
                     }

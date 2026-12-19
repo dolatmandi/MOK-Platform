@@ -1009,6 +1009,7 @@ class BtmoCommunityRepository(
         require(cleanOrgId.isNotEmpty()) { "تشکل معتبر انتخاب نشده است." }
         val cleanTrack = trackKey.trim().ifBlank { "PUBLIC" }
         val cleanSubUnit = subUnit.trim().take(120)
+        val snapshot = session.toApplicantSnapshot()
 
         val existingLocal = deduplicateOrgMemberships(localOrgMemberships.value).firstOrNull {
             it.userId == session.userId &&
@@ -1021,13 +1022,20 @@ class BtmoCommunityRepository(
         }
 
         val item = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.requestOrgMembership(session.token, cleanOrgId, cleanTrack, cleanSubUnit).getOrThrow()
-                .copy(organizationId = cleanOrgId)
+            AdminAuthClient.requestOrgMembership(
+                token = session.token,
+                organizationId = cleanOrgId,
+                trackKey = cleanTrack,
+                subUnit = cleanSubUnit,
+                applicantProfileSnapshot = snapshot
+            ).getOrThrow().copy(organizationId = cleanOrgId)
         } else {
             val memId = "mem_${session.userId}_${cleanOrgId}_${cleanTrack}_${cleanSubUnit}"
             OrganizationMembershipItem(
                 id = memId,
                 userId = session.userId,
+                userName = snapshot.fullName.ifBlank { session.displayName },
+                userPhone = snapshot.phone.ifBlank { session.phone },
                 organizationId = cleanOrgId,
                 trackKey = cleanTrack,
                 subUnit = cleanSubUnit,
@@ -5121,8 +5129,15 @@ class BtmoCommunityRepository(
         val cleanSide = if (side.trim().uppercase() == "OPPOSE") "OPPOSE" else "AGREE"
         val cleanKind = if (participationKind.trim().uppercase() == "DEBATER") "DEBATER" else "VOTER"
         val cleanSubRole = if (cleanKind == "DEBATER") {
-            if (debaterSubRole.trim().uppercase() == "RESEARCHER" || debaterSubRole.contains("محقق")) "RESEARCHER" else "SPEAKER"
+            val upper = debaterSubRole.trim().uppercase()
+            when {
+                upper == "AMBASSADOR" || debaterSubRole.contains("سفیر") -> "AMBASSADOR"
+                upper == "RESEARCHER" || debaterSubRole.contains("محقق") -> "RESEARCHER"
+                else -> "SPEAKER"
+            }
         } else ""
+        val isOpenRole = cleanKind != "DEBATER"
+        val initialStatusKey = if (isOpenRole) EventApplicationStatus.APPROVED.key else EventApplicationStatus.PENDING.key
         val topic = localDebateTopicConfig.value
         val teamName = if (cleanKind == "DEBATER") {
             if (cleanSide == "AGREE") topic.agreeTeamName else topic.opposeTeamName
@@ -5143,17 +5158,25 @@ class BtmoCommunityRepository(
             debaterSubRole = cleanSubRole,
             teamName = teamName,
             statement = statement.trim().take(2000),
-            statusKey = EventApplicationStatus.PENDING.key,
+            statusKey = initialStatusKey,
             adminNote = "",
             createdAtText = dateText
         )
         localDebateParticipants.value = listOf(record) + localDebateParticipants.value
 
         val role = when {
+            cleanKind == "DEBATER" && cleanSubRole == "AMBASSADOR" -> EventParticipationRole.DEBATER_AMBASSADOR
+            cleanKind == "DEBATER" && cleanSubRole == "RESEARCHER" -> EventParticipationRole.DEBATER_RESEARCHER
             cleanKind == "DEBATER" && cleanSide == "AGREE" -> EventParticipationRole.DEBATER_AGREE
             cleanKind == "DEBATER" && cleanSide == "OPPOSE" -> EventParticipationRole.DEBATER_OPPOSE
             cleanSide == "AGREE" -> EventParticipationRole.DEBATE_VOTE_AGREE
             else -> EventParticipationRole.DEBATE_VOTE_DISAGREE
+        }
+        val subRoleLabelFa = when (cleanSubRole) {
+            "AMBASSADOR" -> "سفیر"
+            "SPEAKER" -> "سخنران"
+            "RESEARCHER" -> "محقق"
+            else -> ""
         }
         val appRecord = EventRegistrationApplication(
             id = "evreg_${nowMs}_${localEventRegistrations.value.size}",
@@ -5164,13 +5187,9 @@ class BtmoCommunityRepository(
             applicantUserId = session.userId,
             applicantName = cleanName.take(160),
             phone = cleanPhone.take(40),
-            debaterSubRole = when (cleanSubRole) {
-                "SPEAKER" -> "سخنران"
-                "RESEARCHER" -> "محقق"
-                else -> ""
-            },
+            debaterSubRole = subRoleLabelFa,
             notes = statement.trim().take(2000),
-            statusKey = EventApplicationStatus.PENDING.key,
+            statusKey = initialStatusKey,
             submittedAtText = dateText,
             createdAtEpochMs = nowMs
         )
@@ -5187,7 +5206,7 @@ class BtmoCommunityRepository(
                 "mok_event_registrations",
                 PortalJsonMappers.encodeEventRegistrations(localEventRegistrations.value)
             )
-        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+        } else if (!isOpenRole && AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
                 token = session.token,
                 userName = cleanName,
@@ -5196,8 +5215,8 @@ class BtmoCommunityRepository(
                 targetTitle = "${MokEventKey.FREE_THINKING_CHAIRS.titleFa} — ${role.titleFa}",
                 description = buildString {
                     append("گروه: ").append(if (cleanSide == "AGREE") "موافق" else "مخالف")
-                    if (cleanSubRole.isNotBlank()) {
-                        append(" | نقش مناظره: ").append(if (cleanSubRole == "SPEAKER") "سخنران" else "محقق")
+                    if (subRoleLabelFa.isNotBlank()) {
+                        append(" | نقش مناظره: ").append(subRoleLabelFa)
                     }
                     if (statement.isNotBlank()) append("\nدیدگاه: ").append(statement.trim())
                 }
@@ -5531,6 +5550,7 @@ class BtmoCommunityRepository(
         }
         val nowMs = ServerClock.nowMs()
         val id = application.id.ifBlank { "evreg_${nowMs}_${localEventRegistrations.value.size}" }
+        val isOpenRole = role.isOpenRole || role == EventParticipationRole.PANJEREH_BUILDER
         val clean = application.copy(
             id = id,
             eventKey = eventKey.key,
@@ -5549,7 +5569,7 @@ class BtmoCommunityRepository(
             relatedNeedTitle = application.relatedNeedTitle.trim().take(240),
             selectedDateLabel = application.selectedDateLabel.trim().take(120),
             notes = application.notes.trim().take(2000),
-            statusKey = EventApplicationStatus.PENDING.key,
+            statusKey = if (isOpenRole) EventApplicationStatus.APPROVED.key else EventApplicationStatus.PENDING.key,
             submittedAtText = JalaliCalendar.formatEpochJalaliDate(nowMs).ifBlank { "هم‌اکنون" },
             createdAtEpochMs = nowMs
         )
@@ -5561,7 +5581,7 @@ class BtmoCommunityRepository(
                 "mok_event_registrations",
                 PortalJsonMappers.encodeEventRegistrations(localEventRegistrations.value)
             )
-        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+        } else if (!isOpenRole && AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
                 token = session.token,
                 userName = clean.applicantName,

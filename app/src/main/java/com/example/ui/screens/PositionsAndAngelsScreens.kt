@@ -84,6 +84,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 /**
  * 4 Core BTMO Positions Hub:
@@ -118,7 +119,7 @@ fun PositionsHubScreen(
                     text = "دسته‌بندی عضویت خود را بشناسید و درخواست دهید",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "۱. جامعه عمومی (فضای یکپارچه شهروندان، دانش‌آموزان، والدین، دانشجویان و علاقه‌مندان) • ۲. جامعه اختصاصی (دانش‌آموزان واجد شرایط) • ۳. اطلس هنرمندان (هنرجویان خارج از BTMO) • ۴. انجلسها (اعضای تأییدشده BTMO).",
@@ -201,8 +202,8 @@ fun PositionsHubScreen(
                                     Text(
                                         text = pos.title,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                     if (isCurrent) {
                                         Icon(
@@ -246,7 +247,7 @@ fun PositionsHubScreen(
                                             "میزبان مرکز مهارت‌آموزی، دسته‌بندی رنگی و دیپلم موسیقی (${portalSession.angelsStatus.titleFa})"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
@@ -266,7 +267,7 @@ fun PositionsHubScreen(
             ) {
                 Icon(Icons.Default.Apartment, contentDescription = null, tint = DeepGold)
                 Spacer(Modifier.width(8.dp))
-                Text("باز کردن آسانسور راهنمای طبقات", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("باز کردن آسانسور راهنمای طبقات", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -289,11 +290,22 @@ fun PositionDetailScreen(
     onOpenChatHub: () -> Unit,
     onOpenAngelsSkillCenter: () -> Unit,
     onOpenAboutBtmo: () -> Unit = {},
-    onSubmitRequest: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit
+    onSubmitRequest: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit,
+    onSubmitRequestWithIdentity: ((
+        firstName: String,
+        lastName: String,
+        userName: String,
+        phone: String,
+        requestType: String,
+        targetTitle: String,
+        description: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit)? = null
 ) {
     if (positionConfig == null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("اطلاعات دسته‌بندی یافت نشد.", color = DarkBrown)
+            Text("اطلاعات دسته‌بندی یافت نشد.", color = TextPrimary)
         }
         return
     }
@@ -326,7 +338,7 @@ fun PositionDetailScreen(
                     text = positionConfig.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = positionConfig.intro,
@@ -339,11 +351,11 @@ fun PositionDetailScreen(
         item {
             BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("شرایط و حدود دسترسی دسته‌بندی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
-                    Text(positionConfig.conditions, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                    Text("شرایط و حدود دسترسی دسته‌بندی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    Text(positionConfig.conditions, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     MusicalRhythmDivider(accentColor = accent)
-                    Text("امکانات و خدمات", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
-                    Text(positionConfig.services, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                    Text("امکانات و خدمات", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    Text(positionConfig.services, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                 }
             }
         }
@@ -359,8 +371,8 @@ fun PositionDetailScreen(
                             Text(
                                 text = "فضای یکپارچه جامعه عمومی",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "این بخش به‌صورت یکپارچه برای دانش‌آموزان، والدین، دانشجویان، شهروندان، اعضای تشکل‌های آزاد و علاقه‌مندان موسیقی طراحی شده است. مجاز به مشاهده فضاها و ثبت‌نام به‌عنوان تماشاگر هستید؛ ثبت‌نام اجرایی رویدادها و کارگاه‌ها یا پویش‌های اختصاصی ویژه دسته‌بندی‌های تخصصی است.",
@@ -404,7 +416,7 @@ fun PositionDetailScreen(
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text(actTitle, style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                                Text(actTitle, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                                                 Text(actDesc, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.85f))
                                             }
                                         }
@@ -428,7 +440,7 @@ fun PositionDetailScreen(
                             onClick = onOpenBargRizan,
                             border = BorderStroke(1.dp, DeepGold),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) { Text("تماشای برگ\u200Cریزان", color = DarkBrown) }
+                        ) { Text("تماشای برگ\u200Cریزان", color = TextPrimary) }
                     }
                 }
             }
@@ -453,7 +465,7 @@ fun PositionDetailScreen(
                             onClick = onOpenClubs,
                             border = BorderStroke(1.dp, DeepGold),
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pos_spec_clubs_btn")
-                        ) { Text("کلوب‌ها و باشگاه‌های موسیقی", color = DarkBrown, fontWeight = FontWeight.Normal) }
+                        ) { Text("کلوب‌ها و باشگاه‌های موسیقی", color = TextPrimary, fontWeight = FontWeight.Normal) }
                         OutlinedButton(
                             onClick = onOpenChatHub,
                             border = BorderStroke(1.dp, DeepGold),
@@ -461,7 +473,7 @@ fun PositionDetailScreen(
                         ) {
                             Icon(Icons.Default.Forum, contentDescription = null, tint = DeepGold)
                             Spacer(Modifier.width(8.dp))
-                            Text("فضای گفتگو و تولید آثار گروهی", color = DarkBrown, fontWeight = FontWeight.Normal)
+                            Text("فضای گفتگو و تولید آثار گروهی", color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -476,8 +488,8 @@ fun PositionDetailScreen(
                             Text(
                                 text = "حدود دسترسی اطلس هنرمندان",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "هنرجویان مشغول آموزش خارج از بتمو می‌توانند فضاها، تالارها، کلوب‌ها و فعالیت‌ها را مشاهده و در رویدادها/کارگاه‌ها ثبت‌نام کنند؛ گفتگوی داخلی کلوب‌ها منحصراً ویژه اعضای تأییدشده انجلسهاست.",
@@ -498,7 +510,7 @@ fun PositionDetailScreen(
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text("مشاهده کلوب‌ها و فضاهای اجرا", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                Text("مشاهده کلوب‌ها و فضاهای اجرا", color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -516,15 +528,15 @@ fun PositionDetailScreen(
                                 Text(
                                     text = "تأیید انجلسها، تعیین رنگ و مرکز مهارت‌آموزی",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             Text(
                                 text = "وضعیت فعلی انجلس: ${if (portalSession.isAdminSession) "مدیر تأییدشده" else portalSession.angelsStatus.titleFa}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = DeepGold,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("angels_status_label")
                             )
                             Surface(
@@ -542,7 +554,7 @@ fun PositionDetailScreen(
                                     Text(
                                         text = "دسته رنگی انجلس: ${portalSession.angelsColorGroup.titleFa}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal,
                                         modifier = Modifier.testTag("angels_color_group_label")
                                     )
@@ -582,7 +594,7 @@ fun PositionDetailScreen(
                                         Text(
                                             text = "تأیید عضویت انجلسها، تعیین دسته رنگی (طلایی، قرمز، آبی، سبز، تیره) و دسترسی به گفتگوی کلوب‌ها و مرکز مهارت‌آموزی پس از ثبت درخواست و ارزیابی مدیریت فعال می‌شود.",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = DarkBrown
+                                            color = TextPrimary
                                         )
                                     }
                                 }
@@ -614,7 +626,7 @@ fun PositionDetailScreen(
             ) {
                 Icon(Icons.Default.Info, contentDescription = null, tint = DeepGold)
                 Spacer(Modifier.width(8.dp))
-                Text("آشنایی با BTMO و مراکز تخصصی همکار", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("آشنایی با BTMO و مراکز تخصصی همکار", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -632,7 +644,8 @@ fun PositionDetailScreen(
             defaultName = portalSession.displayName,
             defaultPhone = portalSession.phone,
             onDismiss = { applicationPosition = null },
-            onSubmit = onSubmitRequest
+            onSubmit = onSubmitRequest,
+            onSubmitWithIdentity = onSubmitRequestWithIdentity
         )
     }
 }
@@ -671,13 +684,13 @@ fun AngelsSkillCenterScreen(
                     Text(
                         text = "بخش ویژه اعضای تأییدشده انجلز (Angels)",
                         style = MaterialTheme.typography.titleLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "مرکز مهارت‌آموزی موسیقی و دیپلم موسیقی فقط برای کاربران دارای تأییدیه انجلز فعال است.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                     Button(
                         onClick = onBackToAngels,
@@ -712,7 +725,7 @@ fun AngelsSkillCenterScreen(
                     text = "مرکز مهارت‌آموزی موسیقی و دیپلم موسیقی",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "ویژه اعضای تأییدشده دسته‌بندی انجلسها (Angels) در پلتفرم MOK — راهنمای مسیر مهارت‌آموزی، شرایط ارزیابی و دیپلم مهارتی موسیقی.",
@@ -732,8 +745,8 @@ fun AngelsSkillCenterScreen(
         itemsIndexed(matchedPages) { _, p ->
             BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(p.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
-                    Text(p.content, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                    Text(p.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    Text(p.content, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                 }
             }
         }
@@ -742,11 +755,11 @@ fun AngelsSkillCenterScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("سرفصل‌های مسیر مهارت‌آموزی و دیپلم موسیقی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("سرفصل‌های مسیر مهارت‌آموزی و دیپلم موسیقی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(
                             text = "• معرفی استانداردهای مهارت‌آموزی موسیقی در تشکل‌های همکار کرمانشاه\n• راهنمای شرکت در آزمون‌های عملی و نظری دیپلم موسیقی\n• هماهنگی مستقیم با اساتید و کارگروه تخصصی انجلز",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                 }

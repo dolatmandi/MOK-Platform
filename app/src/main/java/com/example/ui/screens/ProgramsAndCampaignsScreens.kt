@@ -142,6 +142,7 @@ import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.PosterMediaValidator
 import com.example.util.ServerClock
 import com.example.util.UrlUtils
@@ -314,7 +315,7 @@ fun ProgramsScreen(
                         Text(
                             text = title,
                             color = if (selectedTab == idx) GoldLight else WarmWhite.copy(alpha = 0.80f),
-                            fontWeight = if (selectedTab == idx) FontWeight.Medium else FontWeight.Normal
+                            fontWeight = if (selectedTab == idx) FontWeight.Normal else FontWeight.Normal
                         )
                     },
                     modifier = Modifier.testTag("programs_tab_$idx")
@@ -382,7 +383,7 @@ fun ProgramsScreen(
                                 text = "کارگاه‌های موسیقی (رایگان و غیررایگان)",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "کارگاه‌های رایگان برای عموم علاقه‌مندان و کارگاه‌های غیررایگان/تخصصی ویژه اعضای واجد شرایط.",
@@ -475,8 +476,8 @@ fun ProgramsScreen(
                                             Text(
                                                 text = ws.title,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Medium,
+                                                color = TextPrimary,
+                                                fontWeight = FontWeight.Normal,
                                                 modifier = Modifier.weight(1f)
                                             )
                                             Surface(
@@ -516,7 +517,7 @@ fun ProgramsScreen(
                                                 border = BorderStroke(1.dp, DeepGold),
                                                 modifier = Modifier.fillMaxWidth().height(46.dp)
                                             ) {
-                                                Text("لینک ثبت‌نام تکمیلی", color = DarkBrown)
+                                                Text("لینک ثبت‌نام تکمیلی", color = TextPrimary)
                                             }
                                         }
                                         if (canManageEventsOrWorkshops && onSaveWorkshop != null) {
@@ -602,7 +603,7 @@ fun ProgramsScreen(
             title = {
                 Text(
                     text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده — ${eventItem.title}",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
@@ -699,8 +700,8 @@ fun ProgramsScreen(
         AlertDialog(
             onDismissRequest = { accessDeniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("محدودیت سطح دسترسی عضویت", color = DarkBrown, fontWeight = FontWeight.Normal) },
-            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = DarkBrown) },
+            title = { Text("محدودیت سطح دسترسی عضویت", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
             confirmButton = {
                 if (!portalSession.authenticated) {
                     Button(
@@ -872,7 +873,7 @@ fun CampaignsScreen(
                     text = "پویش‌های موسیقی MOK و «اون با من»",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "پویش محوری «اون با من» به همراه چهار دسته رنگی RED، DARK، BLUE و GREEN",
@@ -915,8 +916,8 @@ fun CampaignsScreen(
                         Text(
                             text = "پویش ویژه «اون با من»",
                             style = MaterialTheme.typography.titleSmall,
-                            color = LuxuryBlack,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -941,7 +942,7 @@ fun CampaignsScreen(
                             border = if (selectedColor == code) BorderStroke(2.2.dp, GoldLight) else BorderStroke(1.dp, GoldLight.copy(alpha = 0.25f))
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
-                                Text(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal, maxLines = 1)
                             }
                         }
                     }
@@ -960,7 +961,7 @@ fun CampaignsScreen(
                             border = if (selectedColor == code) BorderStroke(2.2.dp, GoldLight) else BorderStroke(1.dp, GoldLight.copy(alpha = 0.25f))
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
-                                Text(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal, maxLines = 1)
                             }
                         }
                     }
@@ -1047,8 +1048,8 @@ fun CampaignsScreen(
         AlertDialog(
             onDismissRequest = { deniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("شرط مشارکت در پویش", color = DarkBrown, fontWeight = FontWeight.Normal) },
-            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = DarkBrown) },
+            title = { Text("شرط مشارکت در پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
             confirmButton = {
                 if (!portalSession.authenticated) {
                     Button(
@@ -1170,7 +1171,7 @@ fun CampaignCard(campaign: Campaign, onClick: () -> Unit) {
                         Surface(shape = RoundedCornerShape(8.dp), color = GoldAccent.copy(alpha = 0.30f)) {
                             Text(
                                 text = "اون با من",
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1178,7 +1179,7 @@ fun CampaignCard(campaign: Campaign, onClick: () -> Unit) {
                         }
                     }
                 }
-                Text(campaign.title, style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                Text(campaign.title, style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                 if (campaign.summary.isNotBlank()) {
                     Text(campaign.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -1266,11 +1267,11 @@ fun CampaignDetailScreen(
                     }
                     if (campaign.ounBaMan) {
                         Surface(shape = RoundedCornerShape(8.dp), color = GoldAccent) {
-                            Text("اون با من", color = LuxuryBlack, fontWeight = FontWeight.Normal, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            Text("اون با من", color = TextPrimary, fontWeight = FontWeight.Normal, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                     }
                 }
-                Text(campaign.title, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Medium)
+                Text(campaign.title, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
                 if (campaign.summary.isNotBlank()) Text(campaign.summary, style = MaterialTheme.typography.bodyMedium, color = WarmWhite.copy(alpha = 0.9f))
             }
         }
@@ -1285,9 +1286,9 @@ fun CampaignDetailScreen(
                             modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp))
                         )
                     }
-                    if (campaign.description.isNotBlank()) Text(campaign.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
-                    if (campaign.goals.isNotBlank()) Text("اهداف:\n${campaign.goals}", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
-                    if (campaign.conditions.isNotBlank()) Text("شرایط مشارکت:\n${campaign.conditions}", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                    if (campaign.description.isNotBlank()) Text(campaign.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    if (campaign.goals.isNotBlank()) Text("اهداف:\n${campaign.goals}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    if (campaign.conditions.isNotBlank()) Text("شرایط مشارکت:\n${campaign.conditions}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
 
                     // نیازمندی‌های پویش (سازها، تعداد، پارت‌بندی)
                     if (campaign.requirements.isNotEmpty()) {
@@ -1301,8 +1302,8 @@ fun CampaignDetailScreen(
                             Text(
                                 text = "نیازمندی‌های پویش (ساز، تعداد و پارت‌بندی)",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             campaign.requirements.forEach { req ->
                                 Surface(
@@ -1320,8 +1321,8 @@ fun CampaignDetailScreen(
                                             Text(
                                                 text = req.instrument,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Medium
+                                                color = TextPrimary,
+                                                fontWeight = FontWeight.Normal
                                             )
                                             BetmoAccentBadge(text = "${req.count} نفر", accentColor = ClassicalNavy)
                                         }
@@ -1339,7 +1340,7 @@ fun CampaignDetailScreen(
                                                         Text(
                                                             text = part,
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = DarkBrown,
+                                                            color = TextPrimary,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                         )
                                                     }
@@ -1401,7 +1402,7 @@ fun CampaignDetailScreen(
                                 onClick = { onOpenInAppUrl("مشارکت ${campaign.title}", campaign.participationLink) },
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.weight(1f).height(48.dp)
-                            ) { Text("لینک مشارکت", color = DarkBrown) }
+                            ) { Text("لینک مشارکت", color = TextPrimary) }
                         }
                     }
                 }
@@ -1427,8 +1428,8 @@ fun CampaignDetailScreen(
         AlertDialog(
             onDismissRequest = { deniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("شرط مشارکت در پویش", color = DarkBrown, fontWeight = FontWeight.Normal) },
-            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = DarkBrown) },
+            title = { Text("شرط مشارکت در پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
             confirmButton = {
                 if (!portalSession.authenticated) {
                     Button(
@@ -1486,7 +1487,7 @@ fun CampaignParticipationDialog(
         title = {
             Text(
                 text = "پذیرش مسئولیت در «${campaign.title}»",
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
         },
@@ -1513,7 +1514,7 @@ fun CampaignParticipationDialog(
                     Text(
                         text = "انتخاب ساز موردنیاز:",
                         style = MaterialTheme.typography.labelMedium,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                     FlowRow(
@@ -1532,7 +1533,7 @@ fun CampaignParticipationDialog(
                     Text(
                         text = "انتخاب پارت یا سطح اجرا:",
                         style = MaterialTheme.typography.labelMedium,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                     FlowRow(
@@ -1628,6 +1629,7 @@ fun MusicClinicContent(
     onSubmitClinicMembershipRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
 ) {
     val categories = SeedData.defaultMusicClinicCategories
+    val sessionProfile = com.example.ui.components.LocalPortalSession.current
     val activeProblems = remember(clinicProblems) {
         clinicProblems
             .filter { it.active }
@@ -1635,18 +1637,35 @@ fun MusicClinicContent(
             .map { it.copy(description = "", subgroups = emptyList()) }
             .ifEmpty { SeedData.defaultMusicClinicProblems }
     }
-    val initialNameSeed = remember(clinicDraft.name, currentUserName) {
-        splitClinicPersonName(clinicDraft.name.ifBlank { currentUserName })
+    val initialNameSeed = remember(clinicDraft.name, currentUserName, sessionProfile.displayName) {
+        splitClinicPersonName(
+            clinicDraft.name.ifBlank { currentUserName.ifBlank { sessionProfile.displayName } }
+        )
     }
 
     var selectedProblemIds by remember { mutableStateOf(clinicDraft.selectedProblemIds) }
-    var firstName by remember(currentUserName) {
-        mutableStateOf(clinicDraft.firstName.ifBlank { initialNameSeed.first })
+    var firstName by remember(currentUserName, sessionProfile.userId) {
+        mutableStateOf(
+            clinicDraft.firstName
+                .ifBlank { sessionProfile.firstName }
+                .ifBlank { initialNameSeed.first }
+        )
     }
-    var lastName by remember(currentUserName) {
-        mutableStateOf(clinicDraft.lastName.ifBlank { initialNameSeed.second })
+    var lastName by remember(currentUserName, sessionProfile.userId) {
+        mutableStateOf(
+            clinicDraft.lastName
+                .ifBlank { sessionProfile.lastName }
+                .ifBlank { initialNameSeed.second }
+        )
     }
-    var phone by remember { mutableStateOf(clinicDraft.phone) }
+    var phone by remember(sessionProfile.userId) {
+        mutableStateOf(clinicDraft.phone.ifBlank { sessionProfile.phone })
+    }
+    LaunchedEffect(sessionProfile.firstName, sessionProfile.lastName, sessionProfile.phone) {
+        if (firstName.isBlank() && sessionProfile.firstName.isNotBlank()) firstName = sessionProfile.firstName
+        if (lastName.isBlank() && sessionProfile.lastName.isNotBlank()) lastName = sessionProfile.lastName
+        if (phone.isBlank() && sessionProfile.phone.isNotBlank()) phone = sessionProfile.phone
+    }
     var instrumentType by remember { mutableStateOf(clinicDraft.instrumentType) }
     var problemDescription by remember {
         mutableStateOf(clinicDraft.problemDescription.ifBlank { clinicDraft.notes })
@@ -1745,7 +1764,7 @@ fun MusicClinicContent(
                     text = SeedData.musicClinicMainDescription,
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("music_clinic_main_description")
                 )
             }
@@ -1787,7 +1806,7 @@ fun MusicClinicContent(
                         text = "موضوعات مشاوره",
                         style = MaterialTheme.typography.titleMedium,
                         color = ContemporaryTeal,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("music_clinic_focus_categories_card")
                     )
 
@@ -1834,8 +1853,8 @@ fun MusicClinicContent(
                                 Text(
                                     text = problem.title,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = DarkBrown,
-                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                    color = TextPrimary,
+                                    fontWeight = if (isSelected) FontWeight.Normal else FontWeight.Normal,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -1864,8 +1883,8 @@ fun MusicClinicContent(
                     Text(
                         text = "فرم درخواست مشاوره",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("music_clinic_form_title")
                     )
 
@@ -1939,7 +1958,7 @@ fun MusicClinicContent(
                                 text = validationError!!,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
@@ -2092,8 +2111,8 @@ private fun MusicClinicStaticCategoryCard(
             Text(
                 text = category.titleFa,
                 style = MaterialTheme.typography.titleSmall,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

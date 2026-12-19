@@ -206,7 +206,7 @@ private fun AdminBtmoManagementContent(
                                 text = "مرکز مدیریت یکپارچه شبکه BTMO",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "آموزشگاه‌ها، هنرجویان و متقاضیان، درخواست‌ها، اشتراک‌های ۳۰ روزه و آیکون‌های نمایش",
@@ -318,7 +318,7 @@ private fun BtmoKpiChip(label: String, value: String, modifier: Modifier = Modif
             Text(
                 text = JalaliCalendar.toPersianDigits(value),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 color = MokAdminPalette.Navy900
             )
             Text(
@@ -411,7 +411,7 @@ private fun AdminBtmoCentersTab(
                                 text = "${center.name} ${center.certNote}".trim(),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             val subInfo = listOfNotNull(
                                 center.city.takeIf { it.isNotBlank() },
@@ -643,7 +643,7 @@ private fun AdminBtmoCenterEditorDialog(
                     Text(
                         text = if (initial.id.isBlank()) "افزودن آموزشگاه/مرکز BTMO" else "ویرایش مشخصات مرکز BTMO",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     OutlinedTextField(
                         value = name,
@@ -871,7 +871,7 @@ private fun AdminBtmoIndividualsTab(
                                 text = member.resolvedName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = listOfNotNull(
@@ -993,7 +993,7 @@ private fun AdminBtmoIndividualsTab(
                         Text(
                             text = if (draftMember.id.isBlank()) "افزودن عضو فردی" else "ویرایش عضو فردی",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         OutlinedTextField(value = firstName, onValueChange = { firstName = it }, label = { Text("نام *") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { Text("نام خانوادگی") }, modifier = Modifier.fillMaxWidth())

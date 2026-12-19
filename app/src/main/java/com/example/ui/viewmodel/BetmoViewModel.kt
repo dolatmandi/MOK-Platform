@@ -19,6 +19,7 @@ import com.example.auth.UnifiedMembershipApiClient
 import com.example.data.model.AccessCheckResult
 import com.example.data.model.ActiveEnsembleItem
 import com.example.data.model.ActiveEnsemblesConfig
+import com.example.data.model.EventRoleAccessRules
 import com.example.data.model.UnifiedMembershipAdminOverview
 import com.example.data.model.UnifiedMembershipRecord
 import com.example.data.model.UnifiedMembershipUserOverview
@@ -665,7 +666,7 @@ class BetmoViewModel(
 
     val stores: StateFlow<List<Store>> = isEditorFlow.flatMapLatest { editor ->
         repository.observeStores(editor).map { it.distinctByNormalizedId { item -> item.id } }
-    }.safeState(emptyList(), "فروشگاه‌ها")
+    }.safeState(emptyList(), "نمایشگاه موسیقی")
 
     val products: StateFlow<List<ProductItem>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeProducts(editor)
@@ -816,6 +817,10 @@ class BetmoViewModel(
     private val _appUpdateServerVerified = MutableStateFlow(false)
     private val _appUpdateChecking = MutableStateFlow(false)
     val appUpdateChecking: StateFlow<Boolean> = _appUpdateChecking.asStateFlow()
+    private val _appUpdateCenterState = MutableStateFlow(com.example.data.model.AppUpdateCenterState())
+    val appUpdateCenterState: StateFlow<com.example.data.model.AppUpdateCenterState> = _appUpdateCenterState.asStateFlow()
+    private val _appUpdateCenterBusy = MutableStateFlow(false)
+    val appUpdateCenterBusy: StateFlow<Boolean> = _appUpdateCenterBusy.asStateFlow()
     private val _dismissedOptionalUpdate = MutableStateFlow(0 to "")
 
     val appUpdateEvaluation: StateFlow<AppUpdateEvaluationResult> = combine(
@@ -2612,6 +2617,10 @@ class BetmoViewModel(
         organizationId: String = "",
         participantRole: String = "",
         instrument: String = "",
+        firstName: String = "",
+        lastName: String = "",
+        nationalId: String = "",
+        confirmProfileOverwrite: Boolean = false,
         onResult: (Result<Unit>) -> Unit = {}
     ) = runMutation(
         successMessage = if (requestType in listOf("ANGELS", "POSITION_SPECIALIZED", "POSITION_ATLAS")) {
@@ -2620,6 +2629,13 @@ class BetmoViewModel(
             "درخواست شما با موفقیت ثبت شد."
         },
         onSuccess = {
+            syncLocalProfileIdentityIfIncomplete(
+                firstName = firstName,
+                lastName = lastName,
+                userName = userName,
+                phone = phone,
+                confirmOverwrite = confirmProfileOverwrite
+            )
             val cur = _portalSession.value
             when (requestType) {
                 "ANGELS" -> _portalSession.value = cur.copy(
@@ -2636,7 +2652,11 @@ class BetmoViewModel(
     ) {
         repository.submitRequest(
             _portalSession.value, userName, phone, requestType, targetTitle, description,
-            organizationId, participantRole, instrument
+            organizationId, participantRole, instrument,
+            firstName = firstName,
+            lastName = lastName,
+            nationalId = nationalId,
+            confirmProfileOverwrite = confirmProfileOverwrite
         )
     }
 
@@ -2676,10 +2696,17 @@ class BetmoViewModel(
                 targetTitle = cleanClubTitle,
                 description = description,
                 participantRole = cleanClubTitle,
-                instrument = cleanClubCategory
+                instrument = cleanClubCategory,
+                firstName = cleanFirst,
+                lastName = cleanLast
             )
             result.fold(
                 onSuccess = {
+                    syncLocalProfileIdentityIfIncomplete(
+                        firstName = cleanFirst,
+                        lastName = cleanLast,
+                        phone = cleanPhone
+                    )
                     _toastMessage.tryEmit("درخواست عضویت شما با موفقیت برای تیم مدیریت MOK ارسال شد.")
                     onResult(Result.success(Unit))
                 },
@@ -4393,10 +4420,10 @@ class BetmoViewModel(
         runMutation("پویش حذف شد.") { repository.deleteDocument(_portalSession.value, "campaigns", id) }
 
     fun saveStore(store: Store) =
-        runMutation("فروشگاه ذخیره شد.") { repository.saveStore(_portalSession.value, store) }
+        runMutation("نمایشگاه ذخیره شد.") { repository.saveStore(_portalSession.value, store) }
 
     fun deleteStore(id: String) =
-        runMutation("فروشگاه حذف شد.") { repository.deleteDocument(_portalSession.value, "stores", id) }
+        runMutation("نمایشگاه حذف شد.") { repository.deleteDocument(_portalSession.value, "stores", id) }
 
     fun saveContactSettings(settings: ContactSettings) =
         runMutation("تنظیمات تماس ذخیره شد.") { repository.saveContactSettings(_portalSession.value, settings) }
@@ -5045,8 +5072,278 @@ class BetmoViewModel(
             (
                 session.role == UserRole.OWNER ||
                     session.role == UserRole.ADMIN ||
+                    session.hasPermission("APP_UPDATES") ||
                     session.hasPermission("PAGES")
                 )
+    }
+
+    private fun resolveUpdateDeviceId(): String {
+        val ctx = appContext ?: return "mok_device_${BuildConfig.VERSION_CODE}"
+        val androidId = runCatching {
+            android.provider.Settings.Secure.getString(
+                ctx.contentResolver,
+                android.provider.Settings.Secure.ANDROID_ID
+            )
+        }.getOrNull().orEmpty().trim()
+        return androidId.ifBlank { "mok_device_${BuildConfig.VERSION_CODE}" }
+    }
+
+    fun reportAppUpdateTelemetry(
+        eventType: String,
+        targetVersionCode: Int = appUpdateConfig.value.latestVersionCode,
+        targetVersionName: String = appUpdateConfig.value.latestVersionName,
+        errorMessage: String = ""
+    ) {
+        if (!AdminAuthClient.isConfigured()) return
+        viewModelScope.launch {
+            AdminAuthClient.reportAppUpdateTelemetry(
+                eventType = eventType,
+                deviceId = resolveUpdateDeviceId(),
+                targetVersionCode = targetVersionCode,
+                targetVersionName = targetVersionName,
+                installedVersionCode = BuildConfig.VERSION_CODE,
+                installedVersionName = BuildConfig.VERSION_NAME,
+                errorMessage = errorMessage
+            )
+        }
+    }
+
+    fun refreshAppUpdateCenter(silent: Boolean = false) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        if (!AdminAuthClient.isConfigured()) return
+        viewModelScope.launch {
+            if (!silent) _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.fetchAppUpdateCenter(token = session.token).fold(
+                    onSuccess = { center ->
+                        _appUpdateCenterState.value = center
+                        preferencesRepository?.saveAppUpdateConfig(center.published)
+                        _appUpdateServerVerified.value = true
+                    },
+                    onFailure = { err ->
+                        if (!silent) {
+                            _toastMessage.tryEmit(err.localizedMessage ?: "خطا در دریافت وضعیت مرکز به‌روزرسانی")
+                        }
+                    }
+                )
+            } finally {
+                if (!silent) _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun saveAppUpdateDraft(
+        draft: com.example.data.model.UpdateDraftConfig,
+        onResult: (Result<com.example.data.model.AppUpdateCenterState>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) {
+            val err = SecurityException("فقط مالک یا مدیر دارای مجوز به‌روزرسانی مجاز به ذخیره پیش‌نویس است.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.saveAppUpdateDraft(session.token, draft).fold(
+                    onSuccess = { center ->
+                        _appUpdateCenterState.value = center
+                        _toastMessage.tryEmit("پیش‌نویس بدون تأثیر روی کاربران ذخیره شد.")
+                        onResult(Result.success(center))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره پیش‌نویس")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun publishAppUpdateConfig(
+        config: com.example.data.model.UpdateDraftConfig,
+        confirmRollback: Boolean = false,
+        onResult: (Result<com.example.data.model.AppUpdateCenterState>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) {
+            val err = SecurityException("دسترسی برای انتشار تنظیمات به‌روزرسانی وجود ندارد.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.publishAppUpdateConfig(session.token, config, confirmRollback).fold(
+                    onSuccess = { center ->
+                        _appUpdateCenterState.value = center
+                        preferencesRepository?.saveAppUpdateConfig(center.published)
+                        _appUpdateServerVerified.value = true
+                        _toastMessage.tryEmit("تنظیمات و محتوای صفحه به‌روزرسانی منتشر شد (انتشار برای کاربران شروع نشده).")
+                        onResult(Result.success(center))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در انتشار تنظیمات")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun startAppUpdateRollout(
+        confirmStart: Boolean,
+        confirmRollback: Boolean = false,
+        scheduleMode: String = "IMMEDIATE",
+        scheduledAtEpochMs: Long = 0L,
+        draftBeforeStart: com.example.data.model.UpdateDraftConfig? = null,
+        onResult: (Result<com.example.data.model.AppUpdateCenterState>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) {
+            val err = SecurityException("دسترسی برای شروع به‌روزرسانی برنامه وجود ندارد.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onResult(Result.failure(err))
+            return
+        }
+        if (!confirmStart) {
+            onResult(Result.failure(IllegalStateException("تأیید نهایی مدیر الزامی است.")))
+            return
+        }
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                if (draftBeforeStart != null) {
+                    val savedDraft = AdminAuthClient.saveAppUpdateDraft(session.token, draftBeforeStart)
+                    if (savedDraft.isFailure) {
+                        val err = savedDraft.exceptionOrNull() ?: IllegalStateException("خطا در آماده‌سازی پیش‌نویس")
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در آماده‌سازی")
+                        onResult(Result.failure(err))
+                        return@launch
+                    }
+                }
+                AdminAuthClient.startAppUpdateRollout(
+                    token = session.token,
+                    confirmStart = true,
+                    confirmRollback = confirmRollback,
+                    scheduleMode = scheduleMode,
+                    scheduledAtEpochMs = scheduledAtEpochMs,
+                    fromDraft = true
+                ).fold(
+                    onSuccess = { center ->
+                        _appUpdateCenterState.value = center
+                        preferencesRepository?.saveAppUpdateConfig(center.published)
+                        _appUpdateServerVerified.value = true
+                        val msg = if (center.lifecycleState == com.example.data.model.AppUpdateLifecycleState.SCHEDULED) {
+                            "به‌روزرسانی برنامه با موفقیت زمان‌بندی شد."
+                        } else {
+                            "فرآیند به‌روزرسانی برنامه برای کاربران فعال شد."
+                        }
+                        _toastMessage.tryEmit(msg)
+                        onResult(Result.success(center))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در شروع به‌روزرسانی برنامه")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun pauseAppUpdateRollout(
+        onResult: (Result<com.example.data.model.AppUpdateCenterState>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.pauseAppUpdateRollout(session.token).fold(
+                    onSuccess = { center ->
+                        _appUpdateCenterState.value = center
+                        preferencesRepository?.saveAppUpdateConfig(center.published)
+                        _toastMessage.tryEmit("نمایش به‌روزرسانی برای کاربران جدید موقتاً متوقف شد.")
+                        onResult(Result.success(center))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در توقف موقت")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun cancelAppUpdateRollout(
+        restoreNormal: Boolean = true,
+        onResult: (Result<com.example.data.model.AppUpdateCenterState>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.cancelAppUpdateRollout(session.token, restoreNormal).fold(
+                    onSuccess = { center ->
+                        _appUpdateCenterState.value = center
+                        preferencesRepository?.saveAppUpdateConfig(center.published)
+                        _toastMessage.tryEmit(
+                            if (restoreNormal) "برنامه به حالت عادی بازگردانده شد."
+                            else "فرآیند به‌روزرسانی لغو شد."
+                        )
+                        onResult(Result.success(center))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در لغو به‌روزرسانی")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun rollbackAppUpdateVersion(
+        versionCode: Int,
+        versionName: String,
+        confirmRollback: Boolean,
+        onResult: (Result<com.example.data.model.AppUpdateCenterState>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        if (!confirmRollback) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.rollbackAppUpdateVersion(session.token, versionCode, versionName, true).fold(
+                    onSuccess = { center ->
+                        _appUpdateCenterState.value = center
+                        preferencesRepository?.saveAppUpdateConfig(center.published)
+                        _toastMessage.tryEmit("بازگشت به نسخه قبلی با موفقیت انجام شد.")
+                        onResult(Result.success(center))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بازگشت نسخه")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
     }
 
     fun saveAppUpdateConfig(
@@ -6060,7 +6357,12 @@ class BetmoViewModel(
             ).fold(
                 onSuccess = { rec ->
                     if (session.authenticated) {
-                        val sqlType = if (rec.participationKind == "DEBATER") "CHAIR_SPEAKER" else "CHAIR_ATTENDEE"
+                        val sqlType = when {
+                            rec.participationKind != "DEBATER" -> "CHAIR_ATTENDEE"
+                            rec.debaterSubRole.equals("AMBASSADOR", true) -> "CHAIR_AMBASSADOR"
+                            rec.debaterSubRole.equals("RESEARCHER", true) -> "CHAIR_RESEARCHER"
+                            else -> "CHAIR_SPEAKER"
+                        }
                         runCatching {
                             repository.submitRequest(
                                 session = session,
@@ -6073,7 +6375,12 @@ class BetmoViewModel(
                             )
                         }
                     }
-                    _toastMessage.tryEmit("درخواست شما در «کرسی‌های آزاداندیشی» ثبت و به مدیریت MOK ارسال شد.")
+                    val toast = if (rec.participationKind == "DEBATER") {
+                        "درخواست شما برای نقش «${rec.teamName}» ثبت شد و در انتظار بررسی کارشناس است."
+                    } else {
+                        "حضور آزاد شما در «کرسی‌های آزاداندیشی» ثبت شد (بدون نیاز به تأیید کارشناس)."
+                    }
+                    _toastMessage.tryEmit(toast)
                     onSuccessSubmitted()
                 },
                 onFailure = { err ->
@@ -6220,25 +6527,36 @@ class BetmoViewModel(
             repository.community.submitEventRegistration(session, application).fold(
                 onSuccess = { saved ->
                     val role = EventParticipationRole.fromKey(saved.participationRoleKey)
-                    if (session.authenticated && role != null) {
+                    val evKey = MokEventKey.fromKey(saved.eventKey)
+                    val entitlement = if (evKey != null && role != null) {
+                        EventParticipationRole.entitlementKeyFor(evKey, role)
+                    } else ""
+                    val isOpenRole = entitlement in EventRoleAccessRules.OPEN_EVENT_ROLE_KEYS ||
+                        role?.isOpenRole == true
+                    if (session.authenticated && role != null && !isOpenRole) {
                         runCatching {
                             repository.submitRequest(
                                 session = session,
                                 userName = saved.applicantName,
                                 phone = saved.phone,
-                                requestType = role.sqlRequestType,
+                                requestType = evKey?.key ?: role.sqlRequestType,
                                 targetTitle = "${saved.eventTitle} — ${role.titleFa}",
                                 description = buildString {
                                     if (saved.selectedDateLabel.isNotBlank()) append("تاریخ: ${saved.selectedDateLabel}\n")
                                     if (saved.ensembleName.isNotBlank()) append("گروه: ${saved.ensembleName} (${saved.ensembleMemberCount})\n")
                                     if (saved.notes.isNotBlank()) append(saved.notes)
                                 }.ifBlank { saved.participationRoleLabel },
-                                participantRole = role.key,
+                                participantRole = entitlement.ifBlank { role.key },
                                 instrument = saved.instrumentOrSkill
                             )
                         }
                     }
-                    _toastMessage.tryEmit("درخواست شما برای «${saved.eventTitle}» ثبت و جهت بررسی به مدیریت MOK ارسال شد.")
+                    val toast = if (isOpenRole) {
+                        "حضور آزاد شما در «${saved.eventTitle}» فعال است (بدون نیاز به ثبت‌نام و تأیید کارشناس)."
+                    } else {
+                        "درخواست شما برای «${saved.eventTitle}» ثبت شد و تا تأیید کارشناس در انتظار بررسی است."
+                    }
+                    _toastMessage.tryEmit(toast)
                     onSuccessSubmitted()
                 },
                 onFailure = { err ->
@@ -8320,11 +8638,64 @@ class BetmoViewModel(
         }
     }
 
+    private fun syncLocalProfileIdentityIfIncomplete(
+        firstName: String = "",
+        lastName: String = "",
+        userName: String = "",
+        phone: String = "",
+        confirmOverwrite: Boolean = false
+    ) {
+        val cur = _portalSession.value
+        if (!cur.authenticated) return
+        val nameParts = userName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val inFirst = firstName.trim().ifBlank {
+            if (nameParts.size >= 2) nameParts.first() else userName.trim()
+        }
+        val inLast = lastName.trim().ifBlank {
+            if (nameParts.size >= 2) nameParts.drop(1).joinToString(" ") else ""
+        }
+        val inPhone = com.example.util.IdentityValidators.normalizeIranianMobile(phone).orEmpty()
+
+        val nextFirst = if (cur.firstName.isBlank() || confirmOverwrite) inFirst.ifBlank { cur.firstName } else cur.firstName
+        val nextLast = if (cur.lastName.isBlank() || confirmOverwrite) inLast.ifBlank { cur.lastName } else cur.lastName
+        val nextPhone = if (cur.phone.isBlank() || confirmOverwrite) inPhone.ifBlank { cur.phone } else cur.phone
+        val nextDisplay = listOf(nextFirst, nextLast).filter { it.isNotBlank() }.joinToString(" ")
+            .ifBlank { cur.displayName }
+
+        if (nextFirst != cur.firstName || nextLast != cur.lastName || nextPhone != cur.phone || nextDisplay != cur.displayName) {
+            val missing = com.example.util.IdentityValidators.computeMissingIdentityFields(
+                firstName = nextFirst,
+                lastName = nextLast,
+                phone = nextPhone,
+                isAdminSession = cur.isAdminSession
+            )
+            val updated = cur.copy(
+                firstName = nextFirst,
+                lastName = nextLast,
+                displayName = nextDisplay,
+                phone = nextPhone,
+                identityComplete = missing.isEmpty(),
+                missingIdentityFields = missing,
+                isProfileComplete = missing.isEmpty(),
+                isProfileCreated = cur.isProfileCreated || nextFirst.isNotBlank() || nextLast.isNotBlank()
+            )
+            _portalSession.value = updated
+            if (updated.token.isNotBlank()) {
+                viewModelScope.launch {
+                    preferencesRepository?.saveSessionJson(updated)
+                }
+            }
+        }
+    }
+
     fun submitUnifiedMembershipRequest(
         entitlementKey: String,
         source: String = "APP",
         note: String = "",
         targetRef: String = "",
+        requestKind: String = "MEMBERSHIP",
+        nationalId: String = "",
+        confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null,
         onResult: (Result<UnifiedMembershipRecord>) -> Unit = {}
@@ -8342,20 +8713,46 @@ class BetmoViewModel(
         viewModelScope.launch {
             _unifiedMembershipSubmitting.value = true
             try {
-                val res = UnifiedMembershipApiClient.submitRequest(
-                    baseUrl = baseUrl,
-                    token = token,
-                    entitlementKey = entitlementKey,
-                    source = source,
-                    note = note,
-                    targetRef = targetRef,
-                    applicantProfileSnapshot = snap
-                )
+                val res = if (requestKind.equals("RENEWAL", ignoreCase = true)) {
+                    UnifiedMembershipApiClient.submitRenewal(
+                        baseUrl = baseUrl,
+                        token = token,
+                        entitlementKey = entitlementKey,
+                        source = source,
+                        note = note,
+                        targetRef = targetRef,
+                        confirmProfileOverwrite = confirmProfileOverwrite,
+                        applicantProfileSnapshot = snap
+                    )
+                } else {
+                    UnifiedMembershipApiClient.submitRequest(
+                        baseUrl = baseUrl,
+                        token = token,
+                        entitlementKey = entitlementKey,
+                        source = source,
+                        note = note,
+                        targetRef = targetRef,
+                        requestKind = requestKind,
+                        nationalId = nationalId,
+                        confirmProfileOverwrite = confirmProfileOverwrite,
+                        applicantProfileSnapshot = snap
+                    )
+                }
                 res.onSuccess { record ->
-                    val msg = if (record.status == "ACTIVE") {
-                        "عضویت «${record.entitlementTitleFa}» با موفقیت فعال شد."
-                    } else {
-                        "درخواست «${record.entitlementTitleFa}» ثبت شد و در انتظار بررسی کارشناس است."
+                    syncLocalProfileIdentityIfIncomplete(
+                        firstName = snap.firstName,
+                        lastName = snap.lastName,
+                        userName = snap.fullName,
+                        phone = snap.phone,
+                        confirmOverwrite = confirmProfileOverwrite
+                    )
+                    val msg = when {
+                        record.requestKind.equals("RENEWAL", ignoreCase = true) ->
+                            "درخواست تمدید «${record.entitlementTitleFa}» ثبت شد و پس از تأیید کارشناس اعمال می‌شود."
+                        record.status == "ACTIVE" ->
+                            "عضویت «${record.entitlementTitleFa}» با موفقیت فعال شد."
+                        else ->
+                            "درخواست عضویت «${record.entitlementTitleFa}» ثبت شد و در انتظار بررسی کارشناس است."
                     }
                     _toastMessage.tryEmit(msg)
                     refreshMyUnifiedMemberships(overrideBaseUrl)
@@ -8367,6 +8764,31 @@ class BetmoViewModel(
                 _unifiedMembershipSubmitting.value = false
             }
         }
+    }
+
+    fun submitUnifiedRenewalRequest(
+        entitlementKey: String,
+        source: String = "APP",
+        note: String = "",
+        targetRef: String = "",
+        nationalId: String = "",
+        confirmProfileOverwrite: Boolean = false,
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<UnifiedMembershipRecord>) -> Unit = {}
+    ) {
+        submitUnifiedMembershipRequest(
+            entitlementKey = entitlementKey,
+            source = source,
+            note = note,
+            targetRef = targetRef,
+            requestKind = "RENEWAL",
+            nationalId = nationalId,
+            confirmProfileOverwrite = confirmProfileOverwrite,
+            applicantProfileSnapshot = applicantProfileSnapshot,
+            overrideBaseUrl = overrideBaseUrl,
+            onResult = onResult
+        )
     }
 
     fun refreshAdminUnifiedMemberships(

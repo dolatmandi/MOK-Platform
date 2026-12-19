@@ -52,6 +52,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun MokUniversalTextEditorDialog(
@@ -85,8 +86,8 @@ fun MokUniversalTextEditorDialog(
                     Text(
                         text = "ویرایشگر هوشمند متن MOK",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = target.titleFa,
@@ -178,7 +179,7 @@ fun MokUniversalTextEditorDialog(
                             Text(
                                 text = "${field.role.editorActionLabelFa} • ${field.labelFa}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             if (isCustomized) {
@@ -227,7 +228,7 @@ fun MokUniversalTextEditorDialog(
                     ) {
                         Icon(Icons.Default.Preview, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (showPreview) "بستن پیش‌نمایش" else "پیش‌نمایش تغییرات", color = DarkBrown)
+                        Text(if (showPreview) "بستن پیش‌نمایش" else "پیش‌نمایش تغییرات", color = TextPrimary)
                     }
                     OutlinedButton(
                         onClick = {
@@ -283,7 +284,7 @@ fun MokUniversalTextEditorDialog(
                                         Text(
                                             text = previewVal,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = DarkBrown,
+                                            color = TextPrimary,
                                             fontWeight = if (field.role == MokCmsTextRole.TITLE || field.role == MokCmsTextRole.BUTTON_LABEL) FontWeight.Normal else FontWeight.Normal
                                         )
                                     }
@@ -330,7 +331,7 @@ fun MokUniversalTextEditorDialog(
                     .heightIn(min = 48.dp)
                     .testTag("cms_editor_cancel_btn")
             ) {
-                Text("انصراف", color = DarkBrown)
+                Text("انصراف", color = TextPrimary)
             }
         }
     )

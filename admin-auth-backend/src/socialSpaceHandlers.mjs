@@ -123,7 +123,7 @@ function buildActorContext(svc, auth, ident, nowMs) {
     isBlocked: Boolean(blockInfo),
     isAuthenticated: Boolean(auth?.ok),
   });
-  if (ident.sectionType === "HALL" && auth?.ok && !blockInfo) {
+  if ((ident.sectionType === "HALL" || (ident.sectionType === "CLUB" && ident.sectionId === "club_public")) && auth?.ok && !blockInfo) {
     permissions.canReadPublicChat = true;
     permissions.canPostPublicChat = true;
   }

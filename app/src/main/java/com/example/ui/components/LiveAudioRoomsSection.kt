@@ -54,6 +54,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -129,8 +130,8 @@ fun LiveAudioRoomsSection(
                         Text(
                             text = "اتاق‌های کنفرانس صوتی زنده",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "${sectionType.persianLabel} «${sectionTitle.ifBlank { sectionId }}»",
@@ -227,8 +228,8 @@ fun LiveAudioRoomsSection(
                                     Text(
                                         text = room.title,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                                 Surface(
@@ -319,7 +320,7 @@ fun LiveAudioRoomsSection(
             title = {
                 Text(
                     text = "راه‌اندازی اتاق صوتی زنده",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
@@ -351,7 +352,7 @@ fun LiveAudioRoomsSection(
                     Text(
                         text = "سطح دسترسی اتاق:",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AudioRoomAccessLevel.entries.forEach { level ->
@@ -384,7 +385,7 @@ fun LiveAudioRoomsSection(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )

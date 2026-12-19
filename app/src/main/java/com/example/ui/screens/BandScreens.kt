@@ -73,6 +73,7 @@ import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.ui.components.BandAgeGroupChipRow
@@ -83,7 +84,9 @@ import com.example.ui.components.BandSubCategoryRowBar
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.EventCountdownBanner
+import com.example.ui.components.LocalPortalSession
 import com.example.ui.components.RequestSubmissionDialog
+import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.components.bandAgeGroupColor
 import com.example.ui.components.bandPaletteFor
 import com.example.ui.theme.BandHeaderGray
@@ -93,6 +96,7 @@ import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun BandExplorerScreen(
@@ -102,7 +106,20 @@ fun BandExplorerScreen(
     onOpenPathDetail: (BandSelectionPath) -> Unit,
     onOpenContact: () -> Unit,
     eventTimers: List<EventCountdownTimer> = emptyList(),
-    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    portalSession: PortalAuthSession = LocalPortalSession.current,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitEnsembleMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     // Single-open pillar accordion state for compact screens (starts with all 4 pillars collapsed)
@@ -186,6 +203,20 @@ fun BandExplorerScreen(
                     )
                 }
 
+                item(key = "band_explorer_unified_membership") {
+                    UnifiedTwoIconMembershipCard(
+                        entitlementKey = "ENSEMBLE_SUBSCRIPTION",
+                        sectionTitleFa = "عضویت و تمدید گروه‌نوازی (۳۰ روزه)",
+                        sectionSubtitleFa = "درخواست عضویت و تمدید اشتراک ارکسترها و گروه‌نوازی‌های MOK با تأیید کارشناس.",
+                        overview = unifiedMembershipOverview,
+                        portalSession = portalSession,
+                        isBusy = isMembershipBusy,
+                        onRequireAuth = onRequireAuthForMembership,
+                        onSubmitRequest = onSubmitEnsembleMembership,
+                        tagPrefix = "band_explorer"
+                    )
+                }
+
                 item {
                     OutlinedTextField(
                         value = searchQuery,
@@ -240,8 +271,8 @@ fun BandExplorerScreen(
                                 Text(
                                     text = "موردی مطابق جستجوی شما در ساختار گروه‌نوازی یافت نشد.",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 OutlinedButton(onClick = { searchQuery = "" }) {
                                     Text("نمایش همه دسته‌بندی‌ها")
@@ -400,7 +431,19 @@ fun BandPathDetailScreen(
     onOpenOrganization: (String) -> Unit,
     onOpenPrograms: () -> Unit,
     onOpenVideo: (String) -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitEnsembleMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     val palette = bandPaletteFor(path.pillarId)
     val ageColor = bandAgeGroupColor(path.ageGroup)
@@ -478,14 +521,14 @@ fun BandPathDetailScreen(
                                     text = "مسیر تخصصی گروه‌نوازی • ${path.pillarTitle}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.onPrimary.copy(alpha = 0.9f),
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             Text(
                                 text = path.rtlBreadcrumb,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = palette.onPrimary,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("band_detail_breadcrumb")
                             )
                             Surface(
@@ -497,13 +540,25 @@ fun BandPathDetailScreen(
                                     text = "رده سنی انتخابی: ${path.ageGroup.titleFa}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = BandInkDark,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }
                     }
                 }
+
+                UnifiedTwoIconMembershipCard(
+                    entitlementKey = "ENSEMBLE_SUBSCRIPTION",
+                    sectionTitleFa = "عضویت و تمدید گروه‌نوازی (۳۰ روزه)",
+                    sectionSubtitleFa = "مسیر: ${path.rtlBreadcrumb}",
+                    overview = unifiedMembershipOverview,
+                    portalSession = session,
+                    isBusy = isMembershipBusy,
+                    onRequireAuth = onRequireAuthForMembership,
+                    onSubmitRequest = onSubmitEnsembleMembership,
+                    tagPrefix = "band_detail"
+                )
 
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -513,13 +568,13 @@ fun BandPathDetailScreen(
                         Text(
                             text = "معرفی این مسیر در ساختار MOK",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "این مسیر زیرشاخه‌ای از لایه ${path.pillarTitle} در شاخه «${path.categoryTitle}»${if (!path.subCategoryTitle.isNullOrBlank()) " — بخش «${path.subCategoryTitle}»" else ""} برای گروه سنی «${path.ageGroup.titleFa}» است. می‌توانید درخواست حضور، تمرین یا اجرا در این مسیر را مستقیماً ثبت کنید.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                         Button(
                             onClick = { showRequestDialog = true },
@@ -534,7 +589,7 @@ fun BandPathDetailScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("ثبت درخواست عضویت یا فعالیت در این مسیر گروه‌نوازی", fontWeight = FontWeight.Normal)
+                            Text("ثبت درخواست معرفی مسیر در گروه‌نوازی", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -547,8 +602,8 @@ fun BandPathDetailScreen(
                         Text(
                             text = "برنامه‌ها، کلوب‌ها و آثار هم‌راستا",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         if (matchingClubs.isEmpty() && matchingEvents.isEmpty() && matchingWorkshops.isEmpty() && matchingMedia.isEmpty()) {
                             Text(
@@ -571,7 +626,7 @@ fun BandPathDetailScreen(
                                 ) {
                                     Icon(Icons.Default.Groups, contentDescription = null, tint = palette.inkColor)
                                     Column(Modifier.weight(1f)) {
-                                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                         Text(club.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                                     }
                                 }
@@ -591,7 +646,7 @@ fun BandPathDetailScreen(
                                 ) {
                                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = palette.inkColor)
                                     Column(Modifier.weight(1f)) {
-                                        Text(ev.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                        Text(ev.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                         Text("${ev.dateText} • ${ev.location}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                     }
                                 }
@@ -601,7 +656,7 @@ fun BandPathDetailScreen(
                             Text(
                                 text = "• کارگاه: ${ws.title} (${ws.instructor})",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                         matchingMedia.take(2).forEach { item ->
@@ -612,7 +667,7 @@ fun BandPathDetailScreen(
                             ) {
                                 Icon(Icons.Default.PlayCircle, contentDescription = null, tint = palette.inkColor)
                                 Spacer(Modifier.width(8.dp))
-                                Text("مشاهده اثر: ${item.title}", color = DarkBrown)
+                                Text("مشاهده اثر: ${item.title}", color = TextPrimary)
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -621,7 +676,7 @@ fun BandPathDetailScreen(
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.weight(1f).height(48.dp)
                             ) {
-                                Text("همه برنامه‌ها", color = DarkBrown)
+                                Text("همه برنامه‌ها", color = TextPrimary)
                             }
                             organizations.firstOrNull { it.active }?.let { firstOrg ->
                                 OutlinedButton(
@@ -629,7 +684,7 @@ fun BandPathDetailScreen(
                                     border = BorderStroke(1.dp, palette.borderColor),
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Text(firstOrg.shortTitle.ifBlank { firstOrg.name }, color = DarkBrown, maxLines = 1)
+                                    Text(firstOrg.shortTitle.ifBlank { firstOrg.name }, color = TextPrimary, maxLines = 1)
                                     Spacer(Modifier.width(4.dp))
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                                 }

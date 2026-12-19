@@ -47,6 +47,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 /**
  * مرکز تجمیع «پای‌کارها» — شامل سه بخش کاملاً مستقل:
@@ -77,7 +78,7 @@ fun PaykarhaHubScreen(
                     text = "پای‌کارها",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "دسترسی یکپارچه به شاخه‌های مستقل همکاری و مشارکت در جامعه موسیقی کرمانشاه",
@@ -176,8 +177,8 @@ private fun PaykarhaPathCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }

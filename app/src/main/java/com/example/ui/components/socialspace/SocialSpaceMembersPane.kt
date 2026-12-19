@@ -173,7 +173,7 @@ fun SocialSpaceMembersPane(
                             text = tab.labelFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) palette.onActiveBlue else palette.textPrimary,
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                            fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
                         )
                         if (count > 0) {
                             Text(
@@ -202,7 +202,7 @@ fun SocialSpaceMembersPane(
                     text = "درخواست‌های عضویت (${formatPersianNumber(pendingRequests.size)})",
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 pendingRequests.forEach { req ->
                     PendingRequestCard(
@@ -492,7 +492,7 @@ private fun MemberAvatarCircle(
                 text = displayName.trim().take(1).ifBlank { "ع" },
                 style = MaterialTheme.typography.titleMedium,
                 color = fg,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
         }
     }

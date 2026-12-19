@@ -77,6 +77,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.MokAdminPalette
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.UrlUtils
 
@@ -161,7 +162,7 @@ fun CrmMemberDetailDialog(
                                 text = resolvedMember.fullName.ifBlank { "پرونده کاربر MOK" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.TextOnNavy,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -388,8 +389,8 @@ fun CrmMemberDetailDialog(
                     Text(
                         text = "عضویت‌های ثبت‌شده در بخش‌های MOK (${JalaliCalendar.toPersianDigits(resolvedMember.memberships.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     if (resolvedMember.memberships.isEmpty()) {
                         Text("هنوز عضویتی برای این کاربر در بخش‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
@@ -414,8 +415,8 @@ fun CrmMemberDetailDialog(
                         Text(
                             text = "سوابق تیکت‌های عضو (${JalaliCalendar.toPersianDigits(userTickets.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         userTickets.take(5).forEach { tk ->
                             Surface(
@@ -429,7 +430,7 @@ fun CrmMemberDetailDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("${tk.ticketCode.ifBlank { tk.id }} • ${tk.subject}", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
+                                        Text("${tk.ticketCode.ifBlank { tk.id }} • ${tk.subject}", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                                         Text("${tk.category} • ${formatCrmDate(tk.createdAtText)}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                     }
                                     CrmStatusPill(ticketStatusPersian(tk.status), ClassicalNavy)
@@ -445,8 +446,8 @@ fun CrmMemberDetailDialog(
                         Text(
                             text = "گزارش ممیزی اقدامات مدیریتی (${JalaliCalendar.toPersianDigits(auditLogs.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         auditLogs.take(6).forEach { log ->
                             Text(
@@ -465,8 +466,8 @@ fun CrmMemberDetailDialog(
         AlertDialog(
             onDismissRequest = { pendingConfirm = null },
             containerColor = WarmWhite,
-            title = { Text(title, color = DarkBrown, fontWeight = FontWeight.Normal) },
-            text = { Text(message, color = DarkBrown, style = MaterialTheme.typography.bodyMedium) },
+            title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { Text(message, color = TextPrimary, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -478,7 +479,7 @@ fun CrmMemberDetailDialog(
                 ) { Text("تأیید و اجرا", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingConfirm = null }) { Text("انصراف", color = DarkBrown) }
+                TextButton(onClick = { pendingConfirm = null }) { Text("انصراف", color = TextPrimary) }
             }
         )
     }
@@ -523,8 +524,8 @@ private fun CrmMembershipCardRow(
                     Text(
                         text = "${entry.sectionTypeLabel}: ${entry.sectionTitle}",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -537,7 +538,7 @@ private fun CrmMembershipCardRow(
                 color = DeepGold
             )
             if (entry.adminNote.isNotBlank()) {
-                Text("یادداشت: ${entry.adminNote}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                Text("یادداشت: ${entry.adminNote}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
             }
             if (canManageMemberships && entry.id.isNotBlank()) {
                 FlowRow(

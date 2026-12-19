@@ -74,6 +74,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.ServerClock
 
@@ -134,7 +135,7 @@ fun MembershipDossierDialog(
                                     text = "پرونده عضویت • ${resolved.userName.ifBlank { resolved.userId }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = GoldLight,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Text(
                                     text = "${resolved.sectionTitle} (${resolved.mainCategoryLabel})",
@@ -175,18 +176,18 @@ fun MembershipDossierDialog(
                             Text(
                                 text = "اطلاعات متقاضی و ساختار درخواستی",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             val phoneNote = if (resolved.piiMasked) "${resolved.userPhone} (محدودیت نقش)" else resolved.userPhone.ifBlank { "—" }
-                            Text("نام و نام خانوادگی: ${userSummary?.fullName?.ifBlank { resolved.userName } ?: resolved.userName}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                            Text("شماره تماس: $phoneNote", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            Text("نام و نام خانوادگی: ${userSummary?.fullName?.ifBlank { resolved.userName } ?: resolved.userName}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            Text("شماره تماس: $phoneNote", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             Text("بخش درخواستی: ${resolved.sectionTitle}", style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                            Text("دسته اصلی و زیرمجموعه: ${resolved.mainCategoryLabel}${if (resolved.subCategoryLabel.isNotBlank()) " / ${resolved.subCategoryLabel}" else ""}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            Text("دسته اصلی و زیرمجموعه: ${resolved.mainCategoryLabel}${if (resolved.subCategoryLabel.isNotBlank()) " / ${resolved.subCategoryLabel}" else ""}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             if (resolved.createdAt.isNotBlank()) {
-                                Text("تاریخ و ساعت ثبت: ${JalaliCalendar.formatIsoDateTimeJalali(resolved.createdAt)} (${resolved.elapsedTimeLabel})", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text("تاریخ و ساعت ثبت: ${JalaliCalendar.formatIsoDateTimeJalali(resolved.createdAt)} (${resolved.elapsedTimeLabel})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
-                            Text("وضعیت فعلی: ${resolved.status.persianLabel}", style = MaterialTheme.typography.labelLarge, color = statusAccentColor(resolved.status), fontWeight = FontWeight.Medium)
+                            Text("وضعیت فعلی: ${resolved.status.persianLabel}", style = MaterialTheme.typography.labelLarge, color = statusAccentColor(resolved.status), fontWeight = FontWeight.Normal)
                             if (resolved.startAt.isNotBlank() || resolved.endAt.isNotBlank()) {
                                 Text(
                                     text = "بازه اعتبار ۳۰ روزه: ${JalaliCalendar.formatIsoDateTimeJalali(resolved.startAt, "—")} تا ${JalaliCalendar.formatIsoDateTimeJalali(resolved.endAt, "—")} (${JalaliCalendar.toPersianDigits(resolved.daysRemaining.toString())} روز باقیمانده)",
@@ -196,7 +197,7 @@ fun MembershipDossierDialog(
                                 )
                             }
                             if (resolved.requestNote.isNotBlank()) {
-                                Text("توضیح متقاضی: ${resolved.requestNote}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text("توضیح متقاضی: ${resolved.requestNote}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             if (resolved.rejectionReason.isNotBlank()) {
                                 Text("دلیل رد: ${resolved.rejectionReason}", style = MaterialTheme.typography.bodySmall, color = ErrorRed)
@@ -227,8 +228,8 @@ fun MembershipDossierDialog(
                             Text(
                                 text = "سایر عضویت‌ها و سوابق قبلی کاربر (${JalaliCalendar.toPersianDigits(priorList.size.toString())})",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             if (priorList.isEmpty()) {
                                 Text("عضویت دیگری برای این کاربر ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.75f))
@@ -237,7 +238,7 @@ fun MembershipDossierDialog(
                                     Text(
                                         text = "• ${prev.sectionTitle} (${prev.mainCategoryLabel}) — ${prev.status.persianLabel}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
                                 }
                             }
@@ -251,14 +252,14 @@ fun MembershipDossierDialog(
                                 Text(
                                     text = "سوابق تمدید عضویت (${JalaliCalendar.toPersianDigits(resolved.renewalCount.toString())} بار)",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 resolved.renewalHistory.forEach { ren ->
                                     Text(
                                         text = "• ${JalaliCalendar.formatIsoDateTimeJalali(ren.renewedAt)} توسط ${ren.renewedBy.ifBlank { "مدیر" }} (+${ren.durationDays} روز${if (ren.preservedRemainingDays > 0) "، حفظ ${ren.preservedRemainingDays} روز باقیمانده" else ""})${if (ren.reason.isNotBlank()) " — ${ren.reason}" else ""}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
                                 }
                             }
@@ -271,8 +272,8 @@ fun MembershipDossierDialog(
                             Text(
                                 text = "تاریخچه تغییرات و ممیزی (${JalaliCalendar.toPersianDigits(auditLogs.size.toString())})",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             if (auditLogs.isEmpty()) {
                                 Text("هنوز رویدادی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.75f))
@@ -281,7 +282,7 @@ fun MembershipDossierDialog(
                                     Text(
                                         text = "• ${log.action} (${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus}) توسط ${log.actorUsername} • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}${if (log.note.isNotBlank()) " | ${log.note}" else ""}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
                                 }
                             }
@@ -372,7 +373,7 @@ fun MembershipRejectReasonDialog(
                 Text(
                     text = "بخش: $sectionTitle\nبرای رد درخواست عضویت، ذکر دلیل برای ثبت در پرونده و ممیزی الزامی است.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown
+                    color = TextPrimary
                 )
                 OutlinedTextField(
                     value = reasonInput,
@@ -414,7 +415,7 @@ fun MembershipRejectReasonDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = DarkBrown) }
+            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -444,7 +445,7 @@ fun MembershipRevokeReasonDialog(
                 Text(
                     text = "با لغو عضویت در «$sectionTitle»، فقط دسترسی کاربر به همین ساختار قطع می‌شود و حساب کاربری یا عضویت سایر ساختارهای او بدون تغییر باقی می‌ماند.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown
+                    color = TextPrimary
                 )
                 OutlinedTextField(
                     value = reasonInput,
@@ -467,7 +468,7 @@ fun MembershipRevokeReasonDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = DarkBrown) }
+            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -507,7 +508,7 @@ fun MembershipRenewDialog(
                 Text(
                     text = "بخش: ${row.sectionTitle} (${row.mainCategoryLabel})",
                     style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
                 Surface(
@@ -528,14 +529,14 @@ fun MembershipRenewDialog(
                             Text(
                                 text = "شروع دوره جدید ${JalaliCalendar.toPersianDigits(selectedDays.toString())} روزه از امروز.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                         }
                         Text(
                             text = "شروع اعتبار: $startJalali\nپایان جدید اعتبار: $endJalali",
                             style = MaterialTheme.typography.labelSmall,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                 }
@@ -568,7 +569,7 @@ fun MembershipRenewDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = DarkBrown) }
+            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -588,7 +589,7 @@ fun MembershipHistoryDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.History, contentDescription = null, tint = DeepGold)
-                Text("تاریخچه عضویت • ${row.userName.ifBlank { row.userId }}", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("تاریخچه عضویت • ${row.userName.ifBlank { row.userId }}", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         },
         text = {
@@ -603,21 +604,21 @@ fun MembershipHistoryDialog(
                 Text(
                     text = "تعداد تمدیدها: ${JalaliCalendar.toPersianDigits(row.renewalCount.toString())} بار",
                     style = MaterialTheme.typography.labelSmall,
-                    color = DarkBrown
+                    color = TextPrimary
                 )
                 if (row.renewalHistory.isNotEmpty()) {
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                    Text("سوابق تمدید:", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("سوابق تمدید:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                     row.renewalHistory.forEach { ren ->
                         Text(
                             text = "• ${JalaliCalendar.formatIsoDateTimeJalali(ren.renewedAt)} — ${ren.renewedBy.ifBlank { "مدیر" }} (${ren.durationDays} روز) | پایان جدید: ${JalaliCalendar.formatIsoDateTimeJalali(ren.newEndAt)}${if (ren.reason.isNotBlank()) "\n  دلیل: ${ren.reason}" else ""}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                 }
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                Text("ممیزی رویدادها:", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                Text("ممیزی رویدادها:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                 if (itemLogs.isEmpty()) {
                     Text("رویداد ممیزی جداگانه‌ای یافت نشد.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.7f))
                 } else {
@@ -625,14 +626,14 @@ fun MembershipHistoryDialog(
                         Text(
                             text = "• ${log.action} (${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus}) • ${log.actorUsername} • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}${if (log.note.isNotBlank()) " — ${log.note}" else ""}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("بستن", color = DarkBrown) }
+            TextButton(onClick = onDismiss) { Text("بستن", color = TextPrimary) }
         }
     )
 }
@@ -674,7 +675,7 @@ fun BulkMembershipActionDialog(
                     SectionManagementAction.REVOKE -> "عضویت موارد انتخاب‌شده بدون حذف حساب کاربری لغو می‌شود."
                     else -> "تغییر وضعیت برای موارد انتخاب‌شده اعمال می‌شود."
                 }
-                Text(info, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                Text(info, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = {
@@ -708,7 +709,7 @@ fun BulkMembershipActionDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = DarkBrown) }
+            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
         }
     )
 }

@@ -91,6 +91,7 @@ import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 internal fun resolveBtmoDisplayIcon(iconKey: String): ImageVector =
@@ -135,8 +136,8 @@ internal fun BtmoMembershipTracksSection(
             Text(
                 text = "مسیرهای عضویت در BTMO",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "برای پیوستن و استفاده از خدمات شبکه BTMO، مسیر متناسب با خود را انتخاب کنید:",
@@ -277,7 +278,7 @@ internal fun BtmoMembershipTracksSection(
                                 text = trackItem.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = titleColor,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             if (trackItem.description.isNotBlank()) {
                                 Text(
@@ -373,8 +374,8 @@ internal fun BtmoMembershipTracksSection(
                             Text(
                                 text = custom.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             if (custom.description.isNotBlank()) {
                                 Text(
@@ -436,7 +437,7 @@ internal fun BtmoIndividualPortalSection(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "بازگشت به صفحه BTMO",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             }
@@ -478,8 +479,8 @@ internal fun BtmoIndividualPortalSection(
                             Text(
                                 text = "درخواست عضویت هنرجو و متقاضی",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "در این بخش می‌توانید درخواست عضویت جدید ثبت کنید، اشتراک ۳۰ روزه خود را با حفظ روزهای باقی‌مانده تمدید نمایید یا درخواست مشاوره تخصصی ارسال کنید.",
@@ -519,7 +520,7 @@ internal fun BtmoIndividualPortalSection(
                                     Text(
                                         text = subSummary,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
@@ -544,7 +545,7 @@ internal fun BtmoIndividualPortalSection(
                         text = "خدمات اختصاصی هنرجو و متقاضی",
                         style = MaterialTheme.typography.titleSmall,
                         color = ClassicalNavy,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("btmo_selected_track_label")
                     )
 
@@ -611,8 +612,8 @@ internal fun BtmoIndividualPortalSection(
                                     Text(
                                         text = svcItem.title,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                     if (svcItem.description.isNotBlank()) {
                                         Text(
@@ -661,7 +662,7 @@ internal fun BtmoIndividualPortalSection(
                     Text(
                         text = feedbackBanner,
                         style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(12.dp)
                     )
@@ -709,8 +710,8 @@ internal fun BtmoMyStatusCard(
             Text(
                 text = "گزارش اشتراک‌های ۳۰ روزه و سوابق شما",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
 
             userStatus.academySubscription?.let { sub ->
@@ -742,8 +743,8 @@ internal fun BtmoMyStatusCard(
                         Text(
                             text = "پروفایل عضو فردی: ${profile.resolvedName} (${profile.roleTitle})",
                             style = MaterialTheme.typography.labelLarge,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         if (profile.instrumentOrField.isNotBlank() || profile.city.isNotBlank()) {
                             Text(
@@ -785,7 +786,7 @@ internal fun BtmoMyStatusCard(
                     text = "آخرین درخواست‌های ثبت‌شده شما (${JalaliCalendar.toPersianDigits(userStatus.requests.size.toString())})",
                     style = MaterialTheme.typography.titleSmall,
                     color = ClassicalNavy,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 userStatus.requests.take(6).forEach { req ->
                     BtmoUserRequestRow(req)
@@ -869,15 +870,15 @@ private fun BtmoUserSubscriptionRow(
                 Text(
                     text = "$titlePrefix — ${sub.entityTitle.ifBlank { "عضویت BTMO" }}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = sub.status.titleFa,
                     style = MaterialTheme.typography.labelMedium,
                     color = statusColor,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
             }
             if (sub.startAtMs > 0L && sub.endAtMs > 0L) {
@@ -948,7 +949,7 @@ private fun BtmoUserRequestRow(req: BtmoNetworkRequest) {
                 Text(
                     text = req.categoryLabelFa,
                     style = MaterialTheme.typography.labelMedium,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
@@ -956,7 +957,7 @@ private fun BtmoUserRequestRow(req: BtmoNetworkRequest) {
                     text = req.status.titleFa,
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeColor,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
             }
             if (req.createdAtMs > 0L) {
@@ -1021,8 +1022,8 @@ internal fun JoinBtmoIndividualDialog(
                     Text(
                         text = "درخواست عضویت هنرجو و متقاضی",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "مسیر مستقل ویژه هنرجویان، کارآموزان، نوازندگان و سایر افرادی که به‌صورت فردی قصد عضویت در BTMO را دارند. اشتراک ۳۰ روزه پس از تأیید کارشناس فعال می‌شود.",
@@ -1116,7 +1117,7 @@ internal fun JoinBtmoIndividualDialog(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("انصراف", color = DarkBrown)
+                            Text("انصراف", color = TextPrimary)
                         }
                         Button(
                             onClick = {
@@ -1197,8 +1198,8 @@ internal fun BtmoRenewalDialog(
                     Text(
                         text = "تمدید عضویت (${trackType.titleFa})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1219,7 +1220,7 @@ internal fun BtmoRenewalDialog(
                                     text = "قانون محاسبه هوشمند تمدید ۳۰ روزه",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TraditionalJade,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             val explain = if (currentSubscription != null &&
@@ -1233,7 +1234,7 @@ internal fun BtmoRenewalDialog(
                             Text(
                                 text = explain,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                     }
@@ -1293,7 +1294,7 @@ internal fun BtmoRenewalDialog(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("انصراف", color = DarkBrown)
+                            Text("انصراف", color = TextPrimary)
                         }
                         Button(
                             onClick = {
@@ -1359,8 +1360,8 @@ internal fun BtmoConsultationDialog(
                     Text(
                         text = "درخواست مشاوره (${trackType.titleFa})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "نیازی به اشتراک فعال نیست. فقط نام، نام خانوادگی و شماره تماس خود را ثبت کنید تا کارشناسان BTMO با شما تماس بگیرند.",
@@ -1411,7 +1412,7 @@ internal fun BtmoConsultationDialog(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("انصراف", color = DarkBrown)
+                            Text("انصراف", color = TextPrimary)
                         }
                         Button(
                             onClick = {

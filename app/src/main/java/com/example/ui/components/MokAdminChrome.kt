@@ -286,7 +286,7 @@ fun MokAdminKpiTile(
             Text(
                 text = label,
                 style = MokTypography.bodySupporting,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 color = if (selected) MokAdminPalette.TextOnNavyMuted else MokAdminPalette.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -312,7 +312,7 @@ fun MokAdminInfoRow(
             text = label,
             style = MokTypography.bodySupporting,
             color = MokAdminPalette.TextMuted,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.width(126.dp)
         )
         Spacer(Modifier.width(6.dp))

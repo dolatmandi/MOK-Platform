@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.UserPosition
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
@@ -62,6 +64,7 @@ import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.OrganizationAtlasAngelsSection
 import com.example.ui.components.PositionApplicationDialog
+import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -72,6 +75,7 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 private fun PortalFamiliarityGateCard(
@@ -90,8 +94,8 @@ private fun PortalFamiliarityGateCard(
             Text(
                 text = question,
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -115,7 +119,7 @@ private fun PortalFamiliarityGateCard(
                         .height(48.dp)
                         .testTag(noButtonTag)
                 ) {
-                    Text("خیر، معرفی را ببینم", color = DarkBrown, fontWeight = FontWeight.Normal)
+                    Text("خیر، معرفی را ببینم", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -141,13 +145,13 @@ private fun PortalVideoAndBtmoIntroCard(
             Text(
                 text = videoTitle,
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = introSummary,
                 style = MaterialTheme.typography.bodyMedium,
-                color = DarkBrown
+                color = TextPrimary
             )
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -165,7 +169,7 @@ private fun PortalVideoAndBtmoIntroCard(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = GoldLight, modifier = Modifier.size(32.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("جایگاه ویدئوی معرفی رسمی", style = MaterialTheme.typography.labelLarge, color = GoldLight, fontWeight = FontWeight.Medium)
+                        Text("جایگاه ویدئوی معرفی رسمی", style = MaterialTheme.typography.labelLarge, color = GoldLight, fontWeight = FontWeight.Normal)
                         Text(videoNote, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
                     }
                 }
@@ -188,7 +192,7 @@ private fun PortalVideoAndBtmoIntroCard(
             ) {
                 Icon(Icons.Default.Info, contentDescription = null, tint = DeepGold)
                 Spacer(Modifier.width(8.dp))
-                Text("آشنایی با بتمو و مراکز تخصصی همکار", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("آشنایی با بتمو و مراکز تخصصی همکار", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -222,7 +226,30 @@ fun AtlasPortalScreen(
         onDone: () -> Unit
     ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
     onSaveNotableMember: ((NotableMember) -> Unit)? = null,
-    onDeleteNotableMember: ((String) -> Unit)? = null
+    onDeleteNotableMember: ((String) -> Unit)? = null,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitUnifiedMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onSubmitRequestWithIdentity: ((
+        firstName: String,
+        lastName: String,
+        userName: String,
+        phone: String,
+        requestType: String,
+        targetTitle: String,
+        description: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit)? = null
 ) {
     var familiar by remember { mutableStateOf<Boolean?>(null) }
     var showApplyDialog by remember { mutableStateOf(false) }
@@ -247,7 +274,7 @@ fun AtlasPortalScreen(
                         text = "پورتال اطلس هنرمندان",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Text(
@@ -256,6 +283,22 @@ fun AtlasPortalScreen(
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
             }
+        }
+
+        item {
+            UnifiedTwoIconMembershipCard(
+                entitlementKey = "ATLAS_PORTAL",
+                sectionTitleFa = "عضویت و تمدید پورتال آتلس‌ها (۳۰ روزه)",
+                sectionSubtitleFa = "ثبت درخواست عضویت یا تمدید ۳۰ روزه آتلس نیازمند کد ملی ۱۰ رقمی و تأیید کارشناس است. کد ملی با دسترسی محدود نگهداری می‌شود.",
+                overview = unifiedMembershipOverview,
+                portalSession = portalSession,
+                isBusy = isMembershipBusy,
+                requiresNationalId = true,
+                showBtmoBadge = false,
+                onRequireAuth = onRequireAuthForMembership,
+                onSubmitRequest = onSubmitUnifiedMembership,
+                tagPrefix = "atlas_portal"
+            )
         }
 
         item {
@@ -270,8 +313,8 @@ fun AtlasPortalScreen(
                     Text(
                         text = "معرفی و استقلال بخش اطلس‌ها",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "اطلس‌ها بستری مستقل برای خوانندگان، موزیسین‌ها و هنرمندانی است که خارج از مجموعه موک آموزش دیده‌اند تا با تکیه بر مهارت‌ها و تجربیات هنری خود در برنامه‌ها، فضاهای اجرا، کلوب‌ها و رویدادهای موسیقی موک حضور و مشارکت داشته باشند.",
@@ -314,8 +357,8 @@ fun AtlasPortalScreen(
                     Text(
                         text = "ورود و ثبت درخواست در اطلس هنرمندان",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "برای بررسی عضویت اطلس، مشخصات ساز تخصصی، مدت آموزش، محل آموزش و تشکل مقصد خود را تکمیل کنید.",
@@ -336,7 +379,7 @@ fun AtlasPortalScreen(
                         border = BorderStroke(1.dp, DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("مشاهده کلوب‌ها و فضاهای اجرا", color = DarkBrown, fontWeight = FontWeight.Normal)
+                        Text("مشاهده کلوب‌ها و فضاهای اجرا", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -378,8 +421,8 @@ fun AtlasPortalScreen(
                             Text(
                                 text = "سایر اعضای شاخص و منتخب تشکل‌ها (${additionalHonorMembers.size})",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             additionalHonorMembers.forEach { member ->
                                 val sec = NotableMemberSector.fromKey(member.sector)
@@ -400,8 +443,8 @@ fun AtlasPortalScreen(
                                             Text(
                                                 text = member.fullName,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Medium
+                                                color = TextPrimary,
+                                                fontWeight = FontWeight.Normal
                                             )
                                             Text(
                                                 text = listOfNotNull(
@@ -434,7 +477,8 @@ fun AtlasPortalScreen(
             defaultName = portalSession.displayName,
             defaultPhone = portalSession.phone,
             onDismiss = { showApplyDialog = false },
-            onSubmit = onSubmitRequest
+            onSubmit = onSubmitRequest,
+            onSubmitWithIdentity = onSubmitRequestWithIdentity
         )
     }
 }
@@ -458,6 +502,10 @@ fun ColorfulAssociationsPortalScreen(
     var userNote by remember { mutableStateOf("") }
     var guestName by remember { mutableStateOf(portalSession.displayName) }
     var guestPhone by remember { mutableStateOf(portalSession.phone) }
+    LaunchedEffect(portalSession.userId, portalSession.displayName, portalSession.phone) {
+        if (guestName.isBlank() && portalSession.displayName.isNotBlank()) guestName = portalSession.displayName
+        if (guestPhone.isBlank() && portalSession.phone.isNotBlank()) guestPhone = portalSession.phone
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -479,7 +527,7 @@ fun ColorfulAssociationsPortalScreen(
                         text = "پورتال Golden Angels",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Text(
@@ -519,8 +567,8 @@ fun ColorfulAssociationsPortalScreen(
                     Text(
                         text = "انتخاب تشکل و ثبت درخواست پیوند / عضویت کالرفول",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     ExposedDropdownMenuBox(
                         expanded = orgExpanded,
@@ -550,7 +598,7 @@ fun ColorfulAssociationsPortalScreen(
                         }
                     }
 
-                    Text("انتخاب شاخه رنگی:", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Medium)
+                    Text("انتخاب شاخه رنگی:", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AngelsColorGroup.entries.filter { it != AngelsColorGroup.NONE }.forEach { colorGrp ->
                             val selected = selectedColorTrack == colorGrp
@@ -569,8 +617,8 @@ fun ColorfulAssociationsPortalScreen(
                                 Text(
                                     text = colorGrp.titleFa,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = DarkBrown,
-                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    color = TextPrimary,
+                                    fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
@@ -639,7 +687,30 @@ fun GoldenAngelsPortalScreen(
     onSubmitRequest: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit,
     onOpenAboutBtmo: () -> Unit,
     onOpenAngelsSkillCenter: () -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitUnifiedMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onSubmitRequestWithIdentity: ((
+        firstName: String,
+        lastName: String,
+        userName: String,
+        phone: String,
+        requestType: String,
+        targetTitle: String,
+        description: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit)? = null
 ) {
     var familiar by remember { mutableStateOf<Boolean?>(null) }
     var showApplyDialog by remember { mutableStateOf(false) }
@@ -664,7 +735,7 @@ fun GoldenAngelsPortalScreen(
                         text = "پورتال Golden Angels",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Text(
@@ -673,6 +744,22 @@ fun GoldenAngelsPortalScreen(
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
             }
+        }
+
+        item {
+            UnifiedTwoIconMembershipCard(
+                entitlementKey = "GOLDEN_ANGELS_PORTAL",
+                sectionTitleFa = "عضویت و تمدید گلدن آنجلز (۳۰ روزه)",
+                sectionSubtitleFa = "عضویت و تمدید ۳۰ روزه در شاخه گلدن آنجلز پس از بررسی و تأیید کارشناس فعال می‌گردد.",
+                overview = unifiedMembershipOverview,
+                portalSession = portalSession,
+                isBusy = isMembershipBusy,
+                requiresNationalId = false,
+                showBtmoBadge = false,
+                onRequireAuth = onRequireAuthForMembership,
+                onSubmitRequest = onSubmitUnifiedMembership,
+                tagPrefix = "golden_angels_portal"
+            )
         }
 
         item {
@@ -711,7 +798,7 @@ fun GoldenAngelsPortalScreen(
                         text = "وضعیت فعلی شما: ${portalSession.angelsStatus.titleFa} • رنگ: ${portalSession.angelsColorGroup.titleFa}",
                         style = MaterialTheme.typography.labelLarge,
                         color = DeepGold,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     if (portalSession.isAngelsApproved) {
                         LuxuryGoldButton(
@@ -750,7 +837,8 @@ fun GoldenAngelsPortalScreen(
             defaultName = portalSession.displayName,
             defaultPhone = portalSession.phone,
             onDismiss = { showApplyDialog = false },
-            onSubmit = onSubmitRequest
+            onSubmit = onSubmitRequest,
+            onSubmitWithIdentity = onSubmitRequestWithIdentity
         )
     }
 }

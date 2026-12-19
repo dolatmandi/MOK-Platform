@@ -55,6 +55,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 /**
  * Reusable Server-Driven UI screen that renders any dynamic SUBMENU or DYNAMIC_PAGE node
@@ -129,7 +130,7 @@ fun DynamicStructureScreen(
                                 text = node.title,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             if (node.subtitle.isNotBlank()) {
                                 Text(
@@ -165,7 +166,7 @@ fun DynamicStructureScreen(
                     Text(
                         text = node.description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -177,8 +178,8 @@ fun DynamicStructureScreen(
                 Text(
                     text = "زیرمجموعه‌ها (${children.size})",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MokDeepNavy,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
@@ -216,8 +217,8 @@ fun DynamicStructureScreen(
                             Text(
                                 text = child.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             if (child.subtitle.isNotBlank()) {
                                 Text(

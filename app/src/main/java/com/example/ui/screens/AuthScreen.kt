@@ -93,6 +93,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.IdentityValidators
 import kotlinx.coroutines.launch
 
@@ -177,9 +178,9 @@ fun AuthScreen(
         sectionId = com.example.ui.theme.MokThemeSections.ACCESS,
         defaultContainerColor = WarmWhite,
         defaultBackgroundColor = CreamBg,
-        defaultTitleColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
         defaultSubtitleColor = DeepGold,
-        defaultTextColor = DarkBrown
+        defaultTextColor = TextPrimary
     )
     Box(
         modifier = Modifier
@@ -231,13 +232,13 @@ fun AuthScreen(
                     fontFamily = CinzelFontFamily,
                     style = MaterialTheme.typography.titleSmall,
                     color = DeepGold,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = com.example.ui.cms.mokCmsText("auth.hero.title", stringResource(R.string.btmo_signin_title)),
                     style = MaterialTheme.typography.headlineSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center
                 )
                 Text(
@@ -286,8 +287,8 @@ fun AuthScreen(
                             Text(
                                 text = "ورود و عضویت کاربران",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "احراز هویت مستقل با شماره موبایل و رمز عبور",
@@ -617,7 +618,7 @@ fun AuthScreen(
                                     Text(
                                         text = "مسیر پیشنهادی شما پس از ورود: تشکل‌های ${ageGroup.ifBlank { "موسیقی" }} و سرای نوازندگان (${primaryInstrument.ifBlank { "انتخاب آزاد ساز" }})",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         modifier = Modifier.padding(10.dp)
                                     )
                                 }
@@ -769,7 +770,7 @@ fun AuthScreen(
                         ) {
                             Text(
                                 text = "دانش‌آموز هستید؟ ثبت‌نام هوشمند و مرحله‌ای",
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                         }
@@ -835,7 +836,7 @@ fun AuthScreen(
                                 text = "ورود مدیریت MOK",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = adminTitleColor,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "مسیر اختصاصی مالک (Owner)، ادمین و مدیر محتوا",
@@ -948,11 +949,11 @@ fun AuthScreen(
                         if (adminLoading) {
                             BetmoMusicalLoader()
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال بررسی...", color = LuxuryBlack)
+                            Text("در حال بررسی...", color = TextPrimary)
                         } else {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = LuxuryBlack)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = LuxuryBlack)
+                            Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = TextPrimary)
                         }
                     }
                 }
@@ -971,7 +972,7 @@ fun AuthScreen(
             ) {
                 Text(
                     text = com.example.ui.cms.mokCmsText("auth.btn.guest_back", "ورود آزاد (مشاهده عمومی بدون ثبت‌نام)"),
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             }
@@ -988,8 +989,8 @@ fun AuthScreen(
                 Text(
                     text = "بازیابی حساب اصلی MOK",
                     style = MaterialTheme.typography.titleLarge,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -1045,7 +1046,7 @@ fun AuthScreen(
                         Text(
                             text = "برای بازیابی حساب پس از نصب مجدد یا تغییر گوشی (بدون نیاز به کد پیامکی)، شماره موبایل و نام و نام خانوادگی ثبت‌شده را وارد کنید. تمام سوابق و عضویت‌های قبلی شما روی حساب اصلی‌تان بازگردانی می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                         OutlinedTextField(
                             value = recoveryPhone,
@@ -1088,7 +1089,7 @@ fun AuthScreen(
                                 Text(
                                     text = "برای محافظت بیشتر، نام و نام خانوادگی ثبت‌شده در حساب کاربری را نیز وارد کنید.",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(10.dp)
                                 )
@@ -1182,7 +1183,7 @@ fun AuthScreen(
                         Text(
                             text = "اگر شماره موبایل یا مشخصات هویتی شما تغییر کرده است، فرم زیر را ثبت کنید تا تیم امنیت پس از تطبیق، دسترسی حساب اصلی شما را بدون ایجاد حساب تکراری منتقل کند.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                         OutlinedTextField(
                             value = changeOldPhone,

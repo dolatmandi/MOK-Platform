@@ -728,6 +728,10 @@ class BetmoRepository(
         ambassadorName: String = "",
         workshop: Workshop? = null,
         campaign: Campaign? = null,
+        firstName: String = "",
+        lastName: String = "",
+        nationalId: String = "",
+        confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<Unit> {
         return try {
@@ -741,6 +745,13 @@ class BetmoRepository(
             }
             val normalizedType = requestType.trim().uppercase()
             val normalizedRole = participantRole.trim().uppercase()
+            if ((normalizedType == "POSITION_ATLAS" || normalizedType == "ATLAS" || normalizedType == "ATLAS_PORTAL") &&
+                !com.example.util.IdentityValidators.isValidIranianNationalId(nationalId)
+            ) {
+                return Result.failure(
+                    IllegalArgumentException("برای ثبت درخواست بخش آتلس‌ها، کد ملی ۱۰ رقمی معتبر الزامی است.")
+                )
+            }
             val accessResult: AccessCheckResult = when {
                 normalizedType == "EVENT_PARTICIPANT" || normalizedRole == "PARTICIPANT" ->
                     MokAccessPolicy.canJoinEventAsParticipant(session)
@@ -765,10 +776,14 @@ class BetmoRepository(
             if (accessResult is AccessCheckResult.Denied) {
                 return Result.failure(IllegalStateException(accessResult.message))
             }
-            val resolvedSnapshot = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+            val baseSnapshot = applicantProfileSnapshot ?: session.toApplicantSnapshot(
                 contactNameOverride = userName,
                 contactPhoneOverride = phone,
                 instrumentOverride = instrument
+            )
+            val resolvedSnapshot = baseSnapshot.copy(
+                firstName = firstName.trim().ifBlank { baseSnapshot.firstName },
+                lastName = lastName.trim().ifBlank { baseSnapshot.lastName }
             )
             if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
                 val res = if (requestType == "AMBASSADOR_REFERRAL") {
@@ -791,6 +806,10 @@ class BetmoRepository(
                         organizationId = organizationId,
                         participantRole = participantRole,
                         instrument = instrument,
+                        firstName = resolvedSnapshot.firstName,
+                        lastName = resolvedSnapshot.lastName,
+                        nationalId = nationalId,
+                        confirmProfileOverwrite = confirmProfileOverwrite,
                         applicantProfileSnapshot = resolvedSnapshot
                     ).map { Unit }
                 }
@@ -1825,7 +1844,7 @@ class BetmoRepository(
     }
 
     suspend fun saveStore(session: PortalAuthSession, store: Store): Result<Unit> {
-        if (store.name.trim().isEmpty()) return Result.failure(IllegalArgumentException("نام فروشگاه الزامی است."))
+        if (store.name.trim().isEmpty()) return Result.failure(IllegalArgumentException("نام نمایشگاه الزامی است."))
         val id = store.id.ifBlank { "store_${System.currentTimeMillis()}" }
         val clean = store.copy(id = id)
         localStores.upsertLocal(id, { it.id }, clean)

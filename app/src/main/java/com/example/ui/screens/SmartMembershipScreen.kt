@@ -93,6 +93,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 private enum class SmartProfilePhase(val order: Int, val labelFa: String) {
     CATEGORY(1, "انتخاب تشکل"),
@@ -264,7 +265,7 @@ fun SmartMembershipScreen(
                             text = "پروفایل هوشمند عضویت در تشکل‌های MOK",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("smart_profile_main_title")
                         )
                         Text(
@@ -306,7 +307,7 @@ fun SmartMembershipScreen(
                                         text = "${phase.order}. ${phase.labelFa}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isActive) LuxuryBlack else WarmWhite,
-                                        fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                                        fontWeight = if (isActive) FontWeight.Normal else FontWeight.Normal,
                                         maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
                                     )
@@ -332,7 +333,7 @@ fun SmartMembershipScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "مرحله قبل", tint = DarkBrown)
                                 Spacer(Modifier.width(6.dp))
-                                Text("مرحله قبل", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                Text("مرحله قبل", color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                             if (currentPhase == SmartProfilePhase.QUESTIONNAIRE) {
                                 Surface(
@@ -546,8 +547,8 @@ private fun CategorySelectionCard(
             Text(
                 text = "دسته عضویت خود در تشکل‌های MOK را انتخاب کنید",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "فرم اطلاعات فردی و مسیر دسترسی‌ها بر اساس تشکل انتخابی و پاسخ‌های شما تنظیم می‌شود.",
@@ -597,8 +598,8 @@ private fun CategorySelectionCard(
                             Text(
                                 text = category.titleFa,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = category.subtitleFa,
@@ -626,7 +627,7 @@ private fun CategorySelectionCard(
                     .heightIn(min = 50.dp)
                     .testTag("smart_cat_continue_btn")
             ) {
-                Text("ادامه به فرم اطلاعات فردی", fontWeight = FontWeight.Normal, color = LuxuryBlack)
+                Text("ادامه به فرم اطلاعات فردی", fontWeight = FontWeight.Normal, color = TextPrimary)
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = LuxuryBlack)
             }
@@ -710,8 +711,8 @@ private fun PersonalInfoFormCard(
                     Text(
                         text = "اطلاعات فردی — ${category.titleFa}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "ابتدا مشخصات فردی را تکمیل کنید، سپس وارد پرسشنامه هوشمند ارزیابی علاقه‌مندی‌ها شوید.",
@@ -765,8 +766,8 @@ private fun PersonalInfoFormCard(
                 Text(
                     text = "جنسیت",
                     style = MaterialTheme.typography.labelLarge,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -795,8 +796,8 @@ private fun PersonalInfoFormCard(
                     Text(
                         text = "پایه تحصیلی",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -830,8 +831,8 @@ private fun PersonalInfoFormCard(
                     Text(
                         text = "مقطع تحصیلی",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -884,8 +885,8 @@ private fun PersonalInfoFormCard(
                     Text(
                         text = "میزان تحصیلات",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -983,8 +984,8 @@ private fun SmartQuestionStepCard(
             Text(
                 text = question.textFa,
                 style = MaterialTheme.typography.titleLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier.testTag("smart_question_text_${question.number}")
             )
 
@@ -998,7 +999,7 @@ private fun SmartQuestionStepCard(
                     Text(
                         text = "ویژه نوازندگان و موزیسین‌های خارج از مجموعه: پاسخ‌های شما تنها دسترسی بخش‌های مرتبط را فعال می‌کند و عضویت خودکار در باشگاه‌ها یا پورتال‌ها انجام نمی‌شود.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
@@ -1105,7 +1106,7 @@ private fun SmartQuestionStepCard(
                             Text(
                                 text = question.grantedSections.joinToString(" • ") { it.titleFa },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                         }
@@ -1129,7 +1130,7 @@ private fun SmartQuestionStepCard(
                 if (isLast) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LuxuryBlack)
                     Spacer(Modifier.width(8.dp))
-                    Text("ثبت نهایی و مشاهده دسترسی‌های فعال‌شده شما", fontWeight = FontWeight.Normal, color = LuxuryBlack)
+                    Text("ثبت نهایی و مشاهده دسترسی‌های فعال‌شده شما", fontWeight = FontWeight.Normal, color = TextPrimary)
                 } else {
                     Text("سوال بعدی", fontWeight = FontWeight.Normal, color = GoldLight)
                     Spacer(Modifier.width(6.dp))
@@ -1225,7 +1226,7 @@ private fun YesNoChoiceCard(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
                 color = if (isSelected) WarmWhite else DarkBrown,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
         }
     }

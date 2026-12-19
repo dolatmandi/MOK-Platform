@@ -293,7 +293,7 @@ fun SocialSpaceHeader(
                             text = overview.name.ifBlank { "مجموعه اجتماعی" },
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("social_space_name")
@@ -524,7 +524,7 @@ fun SocialSpaceHeader(
                                     Text(
                                         text = overview.permissions.roleLabelFa,
                                         color = palette.activeBlue,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.Normal,
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }

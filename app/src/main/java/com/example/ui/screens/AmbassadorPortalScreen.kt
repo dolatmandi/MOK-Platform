@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import com.example.data.model.ContactSettings
 import com.example.data.model.LiaisonContact
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.UserRequest
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
@@ -62,6 +64,7 @@ import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.StaggeredLuxuryReveal
+import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -71,6 +74,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 /**
  * BTMO Ambassador («سفیر») Portal & Direct Membership / Candidate Referral screen.
@@ -118,7 +122,19 @@ fun AmbassadorPortalScreen(
             "سفیر: $orgName",
             "نوع تشکل: $orgType | مدرسه/سازمان: $schoolOrOrgName | رابطین: $liaisonText | $notes"
         )
-    }
+    },
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitUnifiedMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     val activeOrgs = organizations.filter { it.active }
     val referrals = requests.filter {
@@ -140,6 +156,14 @@ fun AmbassadorPortalScreen(
 
     var ambassadorFullName by remember { mutableStateOf(portalSession.displayName) }
     var ambassadorPhone by remember { mutableStateOf(portalSession.phone) }
+    LaunchedEffect(portalSession.userId, portalSession.displayName, portalSession.phone) {
+        if (ambassadorFullName.isBlank() && portalSession.displayName.isNotBlank()) {
+            ambassadorFullName = portalSession.displayName
+        }
+        if (ambassadorPhone.isBlank() && portalSession.phone.isNotBlank()) {
+            ambassadorPhone = portalSession.phone
+        }
+    }
     var ambassadorIntent by remember { mutableStateOf("درخواست سفیر شدن") } // "درخواست سفیر شدن" or "درخواست همکاری با تیم"
     var ambassadorRoleChoice by remember { mutableStateOf("سفیر") } // "سفیر" or "رابط"
     var ambassadorCity by remember { mutableStateOf("") }
@@ -177,7 +201,7 @@ fun AmbassadorPortalScreen(
                         text = "پورتال سفیران MOK و عضویت مستقیم",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Text(
@@ -206,6 +230,22 @@ fun AmbassadorPortalScreen(
         }
 
         item {
+            UnifiedTwoIconMembershipCard(
+                entitlementKey = "AMBASSADOR_PORTAL",
+                sectionTitleFa = "عضویت و تمدید پورتال سفیران (۳۰ روزه)",
+                sectionSubtitleFa = "دسترسی سفیران و معرفی تشکل‌ها با اعتبار ۳۰ روزه پس از بررسی و تأیید کارشناس فعال می‌شود.",
+                overview = unifiedMembershipOverview,
+                portalSession = portalSession,
+                isBusy = isMembershipBusy,
+                requiresNationalId = false,
+                showBtmoBadge = false,
+                onRequireAuth = onRequireAuthForMembership,
+                onSubmitRequest = onSubmitUnifiedMembership,
+                tagPrefix = "ambassador_portal"
+            )
+        }
+
+        item {
             BetmoLuxuryGlassCard(
                 shape = RoundedCornerShape(16.dp),
                 borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f)),
@@ -217,8 +257,8 @@ fun AmbassadorPortalScreen(
                     Text(
                         text = "وضعیت پذیرش و انتخاب دوحالته «سفیر» یا «رابط»",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "متقاضیان می‌توانند نقش خود را به‌صورت دوحالته («سفیر» یا «رابط») به همراه شهر و سابقه فعالیت ثبت کنند. ضوابط نهایی پذیرش، ارزیابی و سطح دسترسی پس از تأیید مدیریت ابلاغ می‌گردد.",
@@ -257,8 +297,8 @@ fun AmbassadorPortalScreen(
                             Text(
                                 text = "ویدئوی معرفی و آموزش سفیران و رابطین",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "آشنایی با شرح وظایف سفیر مدرسه/دانشگاه و نحوه معرفی رابطین پایه و کلاس",
@@ -298,8 +338,8 @@ fun AmbassadorPortalScreen(
                                 Text(
                                     text = "فرم معرفی و ثبت عضو جدید توسط سفیر",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
 
@@ -429,14 +469,14 @@ fun AmbassadorPortalScreen(
                                 Text(
                                     text = "درخواست عضویت در شبکه سفیران و معرفی رابطین",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             Text(
                                 text = "اگر در مدرسه، دانشگاه، آموزشگاه یا تشکل موسیقی فعال هستید، می‌توانید اطلاعات تشکل و فهرست رابطین خود را به‌صورت یکجا ثبت کنید تا پس از بررسی مدیریت فعال شود.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                             LuxuryGoldButton(
                                 onClick = { showLiaisonApplicationForm = !showLiaisonApplicationForm },
@@ -599,8 +639,8 @@ fun AmbassadorPortalScreen(
                                         Text(
                                             text = "رابطین معرفی‌شده (${liaisons.size})",
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = DarkBrown,
-                                            fontWeight = FontWeight.Medium
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.Normal
                                         )
                                         OutlinedButton(
                                             onClick = { liaisons.add(LiaisonContact()) },
@@ -630,7 +670,7 @@ fun AmbassadorPortalScreen(
                                                         text = "رابط شماره ${lIdx + 1}",
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = DeepGold,
-                                                        fontWeight = FontWeight.Medium
+                                                        fontWeight = FontWeight.Normal
                                                     )
                                                     if (liaisons.size > 1) {
                                                         IconButton(
@@ -742,8 +782,8 @@ fun AmbassadorPortalScreen(
                 Text(
                     text = "سوابق معرفی و درخواست‌های سفیران",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
             }
             itemsIndexed(referrals, key = { _, it -> it.id }) { index, req ->
@@ -753,8 +793,8 @@ fun AmbassadorPortalScreen(
                             Text(
                                 text = "${req.userName} (${req.phone}) — ${req.status}",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "مقصد: ${req.targetTitle}${if (req.instrument.isNotBlank()) " • مرکز: ${req.instrument}" else ""}",
@@ -762,7 +802,7 @@ fun AmbassadorPortalScreen(
                                 color = DeepGold
                             )
                             if (req.description.isNotBlank()) {
-                                Text(req.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                         }
                     }

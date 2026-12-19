@@ -1,6 +1,8 @@
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { BtmoAuthService } from "./authCore.mjs";
+import { ATTACHED_VIDEO_ROUTE, resolveAttachedUpdateVideoPath } from "./appUpdateCenterModule.mjs";
 import { createPortalMediaStore } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 import { ChatSocketCoordinator } from "./chatSocketServer.mjs";
@@ -212,6 +214,31 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         const result = await authService.updateOwnProfile({
           token: extractBearer(req),
           ...body,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/portal/profile/me") {
+        const result = authService.getOwnProfileIdentity({ token: extractBearer(req) });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/profile/sync") {
+        const body = await readJsonBody(req);
+        const result = authService.syncOwnProfileIdentity({
+          token: extractBearer(req),
+          firstName: body.firstName || "",
+          lastName: body.lastName || "",
+          phone: body.phone || "",
+          confirmOverwrite: Boolean(body.confirmOverwrite),
         });
         return sendJson(
           res,
@@ -905,6 +932,12 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           organizationId: body.organizationId,
           trackKey: body.trackKey,
           subUnit: body.subUnit,
+          firstName: body.firstName || "",
+          lastName: body.lastName || "",
+          userName: body.userName || "",
+          phone: body.phone || "",
+          applicantProfileSnapshot: body.applicantProfileSnapshot || null,
+          confirmProfileOverwrite: Boolean(body.confirmProfileOverwrite),
         });
         return sendJson(
           res,
@@ -2027,6 +2060,168 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
               confirmRollback: Boolean(body?.confirmRollback),
             })
           : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس مدیریت به‌روزرسانی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === ATTACHED_VIDEO_ROUTE) {
+        const videoPath = resolveAttachedUpdateVideoPath();
+        if (!videoPath) {
+          return sendJson(res, 404, { error: "NOT_FOUND", message: "ویدئوی پیوست یافت نشد." }, nowMs());
+        }
+        const stat = fs.statSync(videoPath);
+        const fileSize = stat.size;
+        const range = req.headers.range;
+        if (range) {
+          const match = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+          if (!match) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+            return res.end();
+          }
+          const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+          const end = match[2] ? Number.parseInt(match[2], 10) : fileSize - 1;
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end >= fileSize || start > end) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+            return res.end();
+          }
+          res.writeHead(206, {
+            "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+            "Accept-Ranges": "bytes",
+            "Content-Length": end - start + 1,
+            "Content-Type": "video/mp4",
+            "Cache-Control": "public, max-age=3600",
+          });
+          return fs.createReadStream(videoPath, { start, end }).pipe(res);
+        }
+        res.writeHead(200, {
+          "Content-Length": fileSize,
+          "Content-Type": "video/mp4",
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "public, max-age=3600",
+        });
+        return fs.createReadStream(videoPath).pipe(res);
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/app/update-telemetry") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.recordAppUpdateTelemetry === "function"
+          ? await authService.recordAppUpdateTelemetry(body || {})
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس گزارش به‌روزرسانی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/app-update/center") {
+        const result = typeof authService.getAppUpdateCenterState === "function"
+          ? await authService.getAppUpdateCenterState({ token: extractBearer(req) })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس مرکز به‌روزرسانی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/draft") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.saveAppUpdateDraft === "function"
+          ? await authService.saveAppUpdateDraft({
+              token: extractBearer(req),
+              draft: body?.draft && typeof body.draft === "object" ? body.draft : body,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس پیش‌نویس به‌روزرسانی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/publish") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.publishAppUpdateConfig === "function"
+          ? await authService.publishAppUpdateConfig({
+              token: extractBearer(req),
+              config: body?.config && typeof body.config === "object" ? body.config : undefined,
+              confirmRollback: Boolean(body?.confirmRollback),
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس انتشار تنظیمات فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/start") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.startAppUpdateRollout === "function"
+          ? await authService.startAppUpdateRollout({
+              token: extractBearer(req),
+              confirmStart: Boolean(body?.confirmStart),
+              confirmRollback: Boolean(body?.confirmRollback),
+              scheduleMode: body?.scheduleMode || "",
+              scheduledAtEpochMs: Number(body?.scheduledAtEpochMs || 0) || 0,
+              fromDraft: body?.fromDraft !== false,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس شروع به‌روزرسانی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/pause") {
+        const result = typeof authService.pauseAppUpdateRollout === "function"
+          ? await authService.pauseAppUpdateRollout({ token: extractBearer(req) })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس توقف موقت فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/cancel") {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = typeof authService.cancelAppUpdateRollout === "function"
+          ? await authService.cancelAppUpdateRollout({
+              token: extractBearer(req),
+              restoreNormal: body?.restoreNormal !== false,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس لغو به‌روزرسانی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/rollback") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.rollbackAppUpdateVersion === "function"
+          ? await authService.rollbackAppUpdateVersion({
+              token: extractBearer(req),
+              versionCode: body?.versionCode || 0,
+              versionName: body?.versionName || "",
+              confirmRollback: Boolean(body?.confirmRollback),
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس بازگشت نسخه فعال نیست." };
         return sendJson(
           res,
           result.status,
@@ -3321,6 +3516,27 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           source: body.source || "APP",
           note: body.note || "",
           targetRef: body.targetRef || "",
+          requestKind: body.requestKind || "MEMBERSHIP",
+          nationalId: body.nationalId || "",
+          confirmProfileOverwrite: Boolean(body.confirmProfileOverwrite),
+          firstName: body.firstName || "",
+          lastName: body.lastName || "",
+          userName: body.userName || "",
+          phone: body.phone || "",
+          applicantProfileSnapshot: body.applicantProfileSnapshot || null,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "POST" && url.pathname === "/api/portal/membership/renew") {
+        const body = await readJsonBody(req);
+        const result = authService.submitUnifiedMembershipRequest({
+          token: extractBearer(req),
+          entitlementKey: body.entitlementKey || body.key || "",
+          source: body.source || "APP",
+          note: body.note || "",
+          targetRef: body.targetRef || "",
+          requestKind: "RENEWAL",
+          confirmProfileOverwrite: Boolean(body.confirmProfileOverwrite),
           firstName: body.firstName || "",
           lastName: body.lastName || "",
           userName: body.userName || "",
@@ -3333,6 +3549,36 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         const result = authService.checkUnifiedMembershipAccess({
           token: extractBearer(req),
           key: url.searchParams.get("key") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "GET" && (url.pathname === "/api/portal/events/role-access" || url.pathname === "/api/portal/events/roles/feature-check")) {
+        const result = authService.checkEventRoleFeatureAccess({
+          token: extractBearer(req),
+          entitlementKey: url.searchParams.get("key") || url.searchParams.get("entitlementKey") || "",
+          eventKey: url.searchParams.get("eventKey") || "",
+          roleKey: url.searchParams.get("roleKey") || url.searchParams.get("role") || "",
+          subRole: url.searchParams.get("subRole") || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message, access: result.data }
+        );
+      }
+      if (req.method === "POST" && url.pathname === "/api/portal/events/role-requests") {
+        const body = await readJsonBody(req);
+        const result = authService.submitUnifiedMembershipRequest({
+          token: extractBearer(req),
+          entitlementKey: body.entitlementKey || body.key || "",
+          source: body.source || "EVENT_HUB",
+          note: body.note || "",
+          targetRef: body.targetRef || body.eventKey || "",
+          firstName: body.firstName || "",
+          lastName: body.lastName || "",
+          userName: body.userName || "",
+          phone: body.phone || "",
+          applicantProfileSnapshot: body.applicantProfileSnapshot || null,
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
       }
@@ -3531,6 +3777,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         });
       }, 5 * 60 * 1000);
       reminderInterval.unref?.();
+      const updateScheduleInterval = setInterval(() => {
+        try {
+          if (typeof defaultService.evaluateScheduledAppUpdate === "function") {
+            defaultService.evaluateScheduledAppUpdate();
+          }
+        } catch (err) {
+          console.error("[MOK Update] Scheduler error:", err?.message || err);
+        }
+      }, 30 * 1000);
+      updateScheduleInterval.unref?.();
     });
   })().catch((err) => {
     console.error("[BTMO Auth] Startup error:", err);

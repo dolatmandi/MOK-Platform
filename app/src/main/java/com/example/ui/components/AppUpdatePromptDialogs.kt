@@ -44,6 +44,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.UrlUtils
 
@@ -77,8 +78,8 @@ fun OptionalAppUpdateDialog(
                     Text(
                         text = "نسخه جدید برنامه MOK منتشر شد",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "نسخه ${JalaliCalendar.toPersianDigits(latestVerDisplay)}",
@@ -107,7 +108,7 @@ fun OptionalAppUpdateDialog(
                         Text(
                             text = "نسخه فعلی شما: ${JalaliCalendar.toPersianDigits(evaluation.installedVersionName)} (کد ${JalaliCalendar.toPersianDigits(evaluation.installedVersionCode.toString())})",
                             style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                         Text(
                             text = "نسخه جدید سرور: ${JalaliCalendar.toPersianDigits(latestVerDisplay)}${
@@ -138,14 +139,14 @@ fun OptionalAppUpdateDialog(
                         Text(
                             text = cfg.releaseNotes,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                 } else {
                     Text(
                         text = "بهبود عملکرد، پایداری و امکانات جدید در نسخه تازه‌ی پلتفرم MOK آماده دریافت است.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                 }
 
@@ -157,7 +158,7 @@ fun OptionalAppUpdateDialog(
                     Text(
                         text = "پس از نصب نسخه جدید، حساب کاربری و اطلاعات شما کاملاً حفظ شده و نسخه جدید به‌صورت خودکار بررسی می‌شود.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
@@ -195,7 +196,7 @@ fun OptionalAppUpdateDialog(
                     .heightIn(min = 48.dp)
                     .testTag("app_update_optional_dismiss_btn")
             ) {
-                Text("بعداً یادآوری کن", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("بعداً یادآوری کن", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
     )
@@ -239,12 +240,12 @@ fun ForcedAppUpdateBlockingDialog(
                         text = "به‌روزرسانی ضروری برنامه MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = StageBurgundy,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "برای ادامه استفاده، نسخه ${JalaliCalendar.toPersianDigits(latestVerDisplay)} الزامی است",
                         style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                 }
@@ -268,7 +269,7 @@ fun ForcedAppUpdateBlockingDialog(
                         Text(
                             text = "نسخه نصب‌شده فعلی: ${JalaliCalendar.toPersianDigits(evaluation.installedVersionName)} (کد ${JalaliCalendar.toPersianDigits(evaluation.installedVersionCode.toString())})",
                             style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                         Text(
                             text = "نسخه جدید مورد نیاز: ${JalaliCalendar.toPersianDigits(latestVerDisplay)}${
@@ -283,7 +284,7 @@ fun ForcedAppUpdateBlockingDialog(
                             Text(
                                 text = "حداقل نسخه مجاز سرور: ${JalaliCalendar.toPersianDigits(minStr)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                         if (cfg.releaseDateText.isNotBlank()) {
@@ -307,14 +308,14 @@ fun ForcedAppUpdateBlockingDialog(
                         Text(
                             text = cfg.releaseNotes,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                     }
                 } else {
                     Text(
                         text = "نسخه فعلی شما دیگر پشتیبانی نمی‌شود. لطفاً برای دسترسی امن و کامل، آخرین نسخه برنامه MOK را دریافت و نصب کنید.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                 }
 
@@ -395,7 +396,7 @@ fun ForcedAppUpdateBlockingDialog(
                                 text = "تنظیمات به‌روزرسانی مدیران",
                                 color = ClassicalNavy,
                                 style = com.example.ui.theme.MokTypography.buttonSecondary,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }

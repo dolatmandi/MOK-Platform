@@ -57,13 +57,16 @@ import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.EventParticipationRole
 import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.EventRoleAccessRules
 import com.example.data.model.MokEventKey
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.EventCountdownBanner
 import com.example.ui.components.EventPromoBannerCard
+import com.example.ui.components.EventRoleAccessCard
 import com.example.ui.components.JalaliMonthlyCalendarCard
 import com.example.ui.components.SharedEventRegistrationDialog
 import com.example.ui.components.accentColorForMokEvent
@@ -78,6 +81,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun OrgMusicEventsScreen(
@@ -114,8 +118,8 @@ fun OrgMusicEventsScreen(
             Text(
                 text = "بخش اول: نوازندگان و گروه‌های اجرایی",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
         }
 
@@ -172,8 +176,8 @@ fun OrgMusicEventsScreen(
                                 Text(
                                     text = role.titleFa,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Text(
                                     text = desc,
@@ -205,8 +209,8 @@ fun OrgMusicEventsScreen(
             Text(
                 text = "بخش دوم: تماشاگران علاقه‌مند",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
         }
 
@@ -244,8 +248,8 @@ fun OrgMusicEventsScreen(
                             Text(
                                 text = role.titleFa,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = desc,
@@ -300,7 +304,10 @@ fun NoWinnerContestScreen(
     session: PortalAuthSession,
     contactSettings: ContactSettings,
     onSubmitApplication: (EventRegistrationApplication, () -> Unit) -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    onRequireAuth: () -> Unit = {},
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
 ) {
     val eventKey = MokEventKey.NO_WINNER_CONTEST
     val accent = accentColorForMokEvent(eventKey)
@@ -308,6 +315,12 @@ fun NoWinnerContestScreen(
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
     var selectedDateLabel by remember { mutableStateOf("") }
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+    val viewerAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("BIBARANDEH_VIEWER", session, unifiedMembershipOverview)
+    }
+    val performerAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("BIBARANDEH_PERFORMER", session, unifiedMembershipOverview)
+    }
 
     val infoDescription = banner?.descriptionOverride?.takeIf { it.isNotBlank() } ?: eventKey.defaultDescriptionFa
     val infoHeadline = banner?.headline?.takeIf { it.isNotBlank() } ?: eventKey.titleFa
@@ -334,8 +347,8 @@ fun NoWinnerContestScreen(
             Text(
                 text = "بنر تبلیغ و تقویم برنامه",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier.testTag("no_winner_banner_calendar_heading")
             )
         }
@@ -375,8 +388,8 @@ fun NoWinnerContestScreen(
                             Text(
                                 text = infoHeadline,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = infoDescription,
@@ -443,35 +456,28 @@ fun NoWinnerContestScreen(
                     Text(
                         text = "درخواست حضور در مسابقه بی‌برنده",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
-                    Button(
-                        onClick = { activeRole = EventParticipationRole.PERFORMER },
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = WarmWhite),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("no_winner_btn_PERFORMER")
-                    ) {
-                        Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Normal)
-                    }
-                    OutlinedButton(
-                        onClick = { activeRole = EventParticipationRole.SPECTATOR },
-                        border = BorderStroke(1.2.dp, accent),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("no_winner_btn_SPECTATOR")
-                    ) {
-                        Icon(Icons.Default.Visibility, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Normal)
-                    }
+                    EventRoleAccessCard(
+                        roleState = performerAccess,
+                        accentColor = accent,
+                        requestButtonLabel = "درخواست نقش اجراکننده مسابقه بی‌برنده",
+                        approvedButtonLabel = "ورود و تکمیل اجرا در مسابقه بی‌برنده",
+                        onActionClick = {
+                            when {
+                                !session.authenticated -> onRequireAuth()
+                                performerAccess.allowed -> activeRole = EventParticipationRole.PERFORMER
+                                else -> onSubmitRoleApprovalRequest("BIBARANDEH_PERFORMER", "درخواست نقش اجراکننده مسابقه بی‌برنده")
+                            }
+                        }
+                    )
+                    EventRoleAccessCard(
+                        roleState = viewerAccess,
+                        accentColor = accent,
+                        openButtonLabel = "حضور آزاد به عنوان تماشاگر",
+                        onActionClick = { activeRole = EventParticipationRole.SPECTATOR }
+                    )
                 }
             }
         }
@@ -505,7 +511,10 @@ fun PanjerehEventScreen(
     session: PortalAuthSession,
     contactSettings: ContactSettings,
     onSubmitApplication: (EventRegistrationApplication, () -> Unit) -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    onRequireAuth: () -> Unit = {},
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
 ) {
     val eventKey = MokEventKey.PANJEREH
     val accent = accentColorForMokEvent(eventKey)
@@ -513,6 +522,15 @@ fun PanjerehEventScreen(
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
     var selectedDateLabel by remember { mutableStateOf("") }
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+    val viewerAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("PANJEREH_VIEWER", session, unifiedMembershipOverview)
+    }
+    val builderAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("PANJEREH_BUILDER", session, unifiedMembershipOverview)
+    }
+    val performerAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("PANJEREH_PERFORMER", session, unifiedMembershipOverview)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -565,48 +583,34 @@ fun PanjerehEventScreen(
                     Text(
                         text = "انتخاب نوع حضور در رویداد پنجره",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
-                    Button(
-                        onClick = { activeRole = EventParticipationRole.PERFORMER },
-                        colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("panjereh_btn_PERFORMER")
-                    ) {
-                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Normal)
-                    }
-                    OutlinedButton(
-                        onClick = { activeRole = EventParticipationRole.SPECTATOR },
-                        border = BorderStroke(1.2.dp, MokDeepNavy),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("panjereh_btn_SPECTATOR")
-                    ) {
-                        Icon(Icons.Default.Visibility, contentDescription = null, tint = MokDeepNavy, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = MokDeepNavy, fontWeight = FontWeight.Normal)
-                    }
-                    Button(
-                        onClick = { activeRole = EventParticipationRole.SUSPEND },
-                        colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("panjereh_btn_SUSPEND")
-                    ) {
-                        Icon(Icons.Default.Window, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SUSPEND.actionLabelFa, fontWeight = FontWeight.Normal)
-                    }
+                    EventRoleAccessCard(
+                        roleState = performerAccess,
+                        accentColor = MokDeepNavy,
+                        requestButtonLabel = "درخواست نقش اجراکننده رویداد پنجره",
+                        approvedButtonLabel = "ورود و تکمیل اجرا در رویداد پنجره",
+                        onActionClick = {
+                            when {
+                                !session.authenticated -> onRequireAuth()
+                                performerAccess.allowed -> activeRole = EventParticipationRole.PERFORMER
+                                else -> onSubmitRoleApprovalRequest("PANJEREH_PERFORMER", "درخواست نقش اجراکننده رویداد پنجره")
+                            }
+                        }
+                    )
+                    EventRoleAccessCard(
+                        roleState = viewerAccess,
+                        accentColor = MokDeepNavy,
+                        openButtonLabel = "حضور آزاد به عنوان تماشاگر رویداد پنجره",
+                        onActionClick = { activeRole = EventParticipationRole.SPECTATOR }
+                    )
+                    EventRoleAccessCard(
+                        roleState = builderAccess,
+                        accentColor = StageBurgundy,
+                        openButtonLabel = "انتخاب مستقیم نقش سازنده رویداد پنجره",
+                        onActionClick = { activeRole = EventParticipationRole.PANJEREH_BUILDER }
+                    )
                 }
             }
         }
@@ -643,12 +647,21 @@ fun MusicNightsEventScreen(
     contactSettings: ContactSettings,
     onSubmitApplication: (EventRegistrationApplication, () -> Unit) -> Unit,
     onOpenInAppUrl: (String, String) -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    onRequireAuth: () -> Unit = {},
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
 ) {
     val eventKey = MokEventKey.MUSIC_NIGHTS
     val accent = accentColorForMokEvent(eventKey)
     val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    val viewerAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("MUSIC_NIGHTS_VIEWER", session, unifiedMembershipOverview)
+    }
+    val performerAccess = remember(session, unifiedMembershipOverview) {
+        EventRoleAccessRules.resolve("MUSIC_NIGHTS_PERFORMER", session, unifiedMembershipOverview)
+    }
     val linkedTimer = remember(eventTimers, linkedKermanshahEvent) {
         eventTimers.firstOrNull { t ->
             t.active && (
@@ -708,8 +721,8 @@ fun MusicNightsEventScreen(
                         Text(
                             text = linkedKermanshahEvent.title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         val resolvedDate = linkedKermanshahEvent.resolvedDateText()
                         val resolvedTime = linkedKermanshahEvent.resolvedTimeText()
@@ -722,7 +735,7 @@ fun MusicNightsEventScreen(
                                 Text(
                                     text = "$resolvedDate $resolvedTime".trim(),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown
+                                    color = TextPrimary
                                 )
                             }
                         }
@@ -750,7 +763,7 @@ fun MusicNightsEventScreen(
                             ) {
                                 Icon(Icons.Default.ConfirmationNumber, null, tint = DeepGold, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("لینک تکمیلی برنامه", color = DarkBrown)
+                                Text("لینک تکمیلی برنامه", color = TextPrimary)
                             }
                         }
                     }
@@ -762,8 +775,8 @@ fun MusicNightsEventScreen(
             Text(
                 text = "بنر تبلیغ و تقویم برنامه",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier.testTag("music_nights_banner_calendar_heading")
             )
         }
@@ -800,40 +813,33 @@ fun MusicNightsEventScreen(
                     Text(
                         text = "ثبت درخواست حضور در شب‌های موسیقی",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "با انتخاب هر گزینه، فرم مشخصات برای تیم موک ارسال می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
-                    Button(
-                        onClick = { activeRole = EventParticipationRole.PERFORMER },
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = WarmWhite),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("music_nights_btn_PERFORMER")
-                    ) {
-                        Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Normal)
-                    }
-                    OutlinedButton(
-                        onClick = { activeRole = EventParticipationRole.SPECTATOR },
-                        border = BorderStroke(1.2.dp, accent),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("music_nights_btn_SPECTATOR")
-                    ) {
-                        Icon(Icons.Default.Visibility, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Normal)
-                    }
+                    EventRoleAccessCard(
+                        roleState = performerAccess,
+                        accentColor = accent,
+                        requestButtonLabel = "درخواست نقش اجراکننده شب‌های موسیقی",
+                        approvedButtonLabel = "ورود و تکمیل اجرا در شب‌های موسیقی",
+                        onActionClick = {
+                            when {
+                                !session.authenticated -> onRequireAuth()
+                                performerAccess.allowed -> activeRole = EventParticipationRole.PERFORMER
+                                else -> onSubmitRoleApprovalRequest("MUSIC_NIGHTS_PERFORMER", "درخواست نقش اجراکننده شب‌های موسیقی")
+                            }
+                        }
+                    )
+                    EventRoleAccessCard(
+                        roleState = viewerAccess,
+                        accentColor = accent,
+                        openButtonLabel = "حضور آزاد به عنوان تماشاگر شب‌های موسیقی",
+                        onActionClick = { activeRole = EventParticipationRole.SPECTATOR }
+                    )
                 }
             }
         }
@@ -877,8 +883,8 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                 Text(
                     text = "درخواست‌های ثبت‌شده شما در این رویداد",
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 apps.take(8).forEach { app ->
                     val status = EventApplicationStatus.fromKey(app.statusKey)
@@ -900,8 +906,8 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                                 Text(
                                     text = "${app.applicantName} • ${app.participationRoleLabel}",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(shape = RoundedCornerShape(50), color = bg) {

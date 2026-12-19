@@ -123,7 +123,7 @@ export function createDefaultAppStructureNodes(nowMs = Date.now()) {
     }),
     mk({
       id: "grid_stores",
-      title: "فروشگاه‌ها",
+      title: "نمایشگاه موسیقی",
       iconKey: "storefront",
       placement: "HOME_GRID",
       targetRoute: "stores",

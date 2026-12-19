@@ -32,8 +32,8 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.HomeRepairService
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.School
@@ -113,6 +113,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
 
 @Composable
@@ -211,7 +212,7 @@ fun CommunityScreen(
                     text = "تشکل‌های موسیقی کرمانشاه MOK",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "شما می‌توانید به‌صورت هم‌زمان در بیش از یک تشکل عضو باشید و در فعالیت‌ها مشارکت کنید.",
@@ -274,8 +275,8 @@ fun CommunityScreen(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -338,8 +339,8 @@ fun CommunityScreen(
                             Text(
                                 text = org.shortTitle.ifBlank { org.name },
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
                             if (isOrgHidden) {
@@ -455,7 +456,7 @@ fun CommunityGroupDetailScreen(
                         Text(
                             text = label,
                             color = if (selectedTab == index) TraditionalJade else TextSecondary,
-                            fontWeight = if (selectedTab == index) FontWeight.Medium else FontWeight.Normal
+                            fontWeight = if (selectedTab == index) FontWeight.Normal else FontWeight.Normal
                         )
                     },
                     modifier = Modifier.testTag("community_sub_tab_$key")
@@ -478,7 +479,7 @@ fun CommunityGroupDetailScreen(
                         text = "${group.title} • ${activeSub.second}",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = group.description,
@@ -525,8 +526,8 @@ fun CommunityGroupDetailScreen(
                                         .clip(RoundedCornerShape(12.dp))
                                 )
                             }
-                            Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
-                            Text(page.content, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                            Text(page.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            Text(page.content, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                         }
                     }
                 }
@@ -537,8 +538,8 @@ fun CommunityGroupDetailScreen(
                         Text(
                             text = if (activeSub.first == "barg_rizan") "آثار و ویدئوهای برگ\u200Cریزان" else "ویدئوهای مرتبط",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     items(matchedMedia.take(10)) { media ->
@@ -556,7 +557,7 @@ fun CommunityGroupDetailScreen(
                             ) {
                                 Icon(Icons.Default.PlayCircle, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(34.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(media.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                    Text(media.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                     if (media.description.isNotBlank()) {
                                         Text(media.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -611,75 +612,47 @@ fun StoresScreen(
     onSaveStore: ((Store) -> Unit)? = null,
     onDeleteStore: ((String) -> Unit)? = null
 ) {
-    var activeServiceTarget by remember { mutableStateOf<String?>(null) }
-    var activeServicesMode by remember(servicesOnlyMode) { mutableStateOf(servicesOnlyMode) }
+    @Suppress("UNUSED_VARIABLE")
+    val legacyServicesFlagIgnored = servicesOnlyMode
+    @Suppress("UNUSED_VARIABLE")
+    val legacyServiceCallbackIgnored = onSubmitServiceRequest
     var editingStoreDialog by remember { mutableStateOf<Pair<Boolean, Store?>>(false to null) }
     var deletingStoreTarget by remember { mutableStateOf<Store?>(null) }
     val canManageStores = portalSession.isAdminSession && portalSession.hasPermission("VENUES")
-    val corridors = remember(activeServicesMode) {
-        if (activeServicesMode) {
-            listOf("همه", "ناخن‌کاری برای نوازندگان", "سفارش اکسسوری‌های مرتبط", "نقاشی روی سازها")
-        } else {
-            listOf("همه", "سازفروشی‌ها", "کتاب‌فروشی", "اکسسوری‌های مرتبط با موسیقی", "سایر")
-        }
+
+    val exhibitionCategories = remember {
+        listOf(
+            "نمایشگاه‌های ساز" to Icons.Default.MusicNote,
+            "نمایشگاه‌های کتاب" to Icons.Default.MenuBook,
+            "نمایشگاه‌های اکسسوری مرتبط با موسیقی" to Icons.Default.ShoppingBag,
+            "نمایشگاه نقاشی روی سازها" to Icons.Default.Brush
+        )
     }
-    var selectedCorridor by remember(activeServicesMode) { mutableStateOf("همه") }
-    val filteredStores = remember(stores, selectedCorridor, activeServicesMode) {
-        val isServiceOnlyEntry: (Store) -> Boolean = { st ->
-            val serviceHaystack = "${st.name} ${st.services} ${st.description}"
-            val hasServiceKeyword = serviceHaystack.contains("تعمیر") || serviceHaystack.contains("صدا") ||
-                serviceHaystack.contains("استودیو") || serviceHaystack.contains("تنظیم") || serviceHaystack.contains("خدمات") ||
-                serviceHaystack.contains("پلاتو") || serviceHaystack.contains("کوک") || serviceHaystack.contains("نقاشی") ||
-                serviceHaystack.contains("ناخن") || serviceHaystack.contains("خانه‌کاری")
-            val hasRetailProduct = st.products.isNotBlank() ||
-                "${st.name} ${st.products}".let {
-                    it.contains("فروش") || it.contains("کتاب") || it.contains("نت") || it.contains("پیانو") ||
-                        it.contains("گیتار") || it.contains("تار") || it.contains("ویولن")
-                }
-            (st.services.isNotBlank() || hasServiceKeyword) && !hasRetailProduct
-        }
-        val baseStores = stores.filter { it.active }.let { active ->
-            if (activeServicesMode) {
-                active.filter {
-                    val h = "${it.name} ${it.services} ${it.description}"
-                    it.services.isNotBlank() || h.contains("تعمیر") || h.contains("صدا") ||
-                        h.contains("استودیو") || h.contains("تنظیم") || h.contains("خدمات") ||
-                        h.contains("پلاتو") || h.contains("کوک") || h.contains("نقاشی") ||
-                        h.contains("ناخن") || h.contains("خانه‌کاری")
-                }
-            } else {
-                active.filterNot(isServiceOnlyEntry)
-            }
-        }
-        when (selectedCorridor) {
-            "سازفروشی‌ها", "سازفروشی" -> baseStores.filter {
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+
+    val filteredStores = remember(stores, selectedCategory) {
+        val baseStores = stores.filter { it.active }
+        when (selectedCategory) {
+            "نمایشگاه‌های ساز" -> baseStores.filter {
                 val haystack = "${it.name} ${it.products} ${it.description}"
-                haystack.contains("ساز") || haystack.contains("پیانو") || haystack.contains("گیتار") || haystack.contains("تار") || haystack.contains("ویولن")
+                haystack.contains("ساز") || haystack.contains("پیانو") || haystack.contains("گیتار") ||
+                    haystack.contains("تار") || haystack.contains("ویولن") || haystack.contains("سنتور") ||
+                    haystack.contains("کمانچه") || haystack.contains("دف")
             }
-            "لوازم و اکسسوری موسیقی", "اکسسوری‌های مرتبط با موسیقی" -> baseStores.filter {
+            "نمایشگاه‌های کتاب" -> baseStores.filter {
                 val haystack = "${it.name} ${it.products} ${it.description}"
-                haystack.contains("لوازم") || haystack.contains("اکسسوری") || haystack.contains("سیم") || haystack.contains("کیف") || haystack.contains("تجهیزات")
+                haystack.contains("کتاب") || haystack.contains("نت") || haystack.contains("منابع") ||
+                    haystack.contains("آموزش") || haystack.contains("پارتیتور")
             }
-            "کتاب و منابع موسیقی", "کتاب‌فروشی" -> baseStores.filter {
-                val haystack = "${it.name} ${it.products} ${it.description}"
-                haystack.contains("کتاب") || haystack.contains("نت") || haystack.contains("منابع") || haystack.contains("آموزش")
+            "نمایشگاه‌های اکسسوری مرتبط با موسیقی" -> baseStores.filter {
+                val haystack = "${it.name} ${it.products} ${it.services} ${it.description}"
+                haystack.contains("اکسسوری") || haystack.contains("لوازم") || haystack.contains("سیم") ||
+                    haystack.contains("کیف") || haystack.contains("تجهیزات") || haystack.contains("بند") ||
+                    haystack.contains("پیک") || haystack.contains("قاب") || haystack.contains("استند")
             }
-            "نقاشی روی سازها", "نقاشی روی ساز" -> baseStores.filter {
-                "${it.name} ${it.services} ${it.description}".contains("نقاشی")
-            }
-            "ناخن‌کاری برای نوازندگان", "خدمات خانه‌کاری نوازندگان" -> baseStores.filter {
-                val h = "${it.name} ${it.services} ${it.description}"
-                h.contains("ناخن") || h.contains("خانه‌کاری") || h.contains("خانه") || h.contains("نوازندگان")
-            }
-            "سفارش اکسسوری‌های مرتبط", "اکسسوری طرح موسیقی" -> baseStores.filter {
-                "${it.name} ${it.products} ${it.services}".contains("اکسسوری")
-            }
-            "سایر" -> baseStores.filter {
-                val haystack = "${it.name} ${it.products} ${it.description}"
-                val isInstrument = haystack.contains("ساز") || haystack.contains("پیانو") || haystack.contains("گیتار") || haystack.contains("تار") || haystack.contains("ویولن")
-                val isAccessory = haystack.contains("لوازم") || haystack.contains("اکسسوری") || haystack.contains("سیم") || haystack.contains("کیف") || haystack.contains("تجهیزات")
-                val isBook = haystack.contains("کتاب") || haystack.contains("نت") || haystack.contains("منابع") || haystack.contains("آموزش")
-                !isInstrument && !isAccessory && !isBook
+            "نمایشگاه نقاشی روی سازها" -> baseStores.filter {
+                val haystack = "${it.name} ${it.products} ${it.services} ${it.description}"
+                haystack.contains("نقاشی") || haystack.contains("نگارگری") || haystack.contains("طراحی روی ساز")
             }
             else -> baseStores
         }
@@ -689,31 +662,27 @@ fun StoresScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(com.example.ui.theme.mokScreenBackgroundFallback())
-            .testTag(if (activeServicesMode) "music_services_screen" else "stores_screen"),
+            .testTag("stores_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             BetmoSectionHeroCard(
-                accentColor = if (activeServicesMode) TraditionalJade else FestivalAmber,
-                backgroundImageRes = if (activeServicesMode) R.drawable.img_hero_music_world else R.drawable.img_inst_santoor
+                accentColor = FestivalAmber,
+                backgroundImageRes = R.drawable.img_inst_santoor
             ) {
                 BetmoAccentBadge(
-                    text = if (activeServicesMode) "مراکز ارائه خدمات موسیقی" else "فروشگاه موسیقی MOK",
-                    accentColor = if (activeServicesMode) TraditionalJade else FestivalAmber
+                    text = "نمایشگاه موسیقی MOK",
+                    accentColor = FestivalAmber
                 )
                 Text(
-                    text = if (activeServicesMode) "مراکز ارائه خدمات" else "فروشگاه موسیقی",
+                    text = "نمایشگاه موسیقی",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
-                    text = if (activeServicesMode) {
-                        "ناخن‌کاری برای نوازندگان، سفارش اکسسوری‌های مرتبط و نقاشی روی سازها"
-                    } else {
-                        "فروشگاه‌های موسیقی (سازفروشی، کتاب‌فروشی و اکسسوری‌های مرتبط با موسیقی) و مراکز ارائه خدمات"
-                    },
+                    text = "نمایشگاه‌های ساز، نمایشگاه‌های کتاب، نمایشگاه‌های اکسسوری مرتبط با موسیقی و نمایشگاه نقاشی روی سازها",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
@@ -721,300 +690,83 @@ fun StoresScreen(
         }
 
         item {
-            Column(
+            BetmoLuxuryGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("music_store_two_main_icons"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .testTag("music_exhibition_categories_card"),
+                shape = RoundedCornerShape(18.dp),
+                borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f))
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    BetmoLuxuryGlassCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("music_store_main_stores_icon"),
-                        shape = RoundedCornerShape(18.dp),
-                        borderStroke = BorderStroke(
-                            if (!activeServicesMode) 1.8.dp else 1.dp,
-                            if (!activeServicesMode) FestivalAmber else GoldHairline
-                        ),
-                        onClick = {
-                            activeServicesMode = false
-                            selectedCorridor = "همه"
-                        }
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = FestivalAmber.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.5f))
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Storefront,
-                                        contentDescription = "فروشگاه‌های موسیقی",
-                                        tint = FestivalAmber,
-                                        modifier = Modifier.padding(8.dp).size(22.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "فروشگاه‌های موسیقی",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            listOf(
-                                "سازفروشی" to "سازفروشی‌ها",
-                                "کتاب‌فروشی" to "کتاب‌فروشی",
-                                "اکسسوری‌های مرتبط با موسیقی" to "اکسسوری‌های مرتبط با موسیقی"
-                            ).forEach { (subLabel, corridorKey) ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (!activeServicesMode && selectedCorridor == corridorKey) {
-                                        FestivalAmber.copy(alpha = 0.16f)
-                                    } else {
-                                        WarmWhite
-                                    },
-                                    border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.35f)),
-                                    onClick = {
-                                        activeServicesMode = false
-                                        selectedCorridor = corridorKey
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("music_store_sub_$subLabel")
-                                ) {
-                                    Text(
-                                        text = subLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Normal,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    BetmoLuxuryGlassCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("music_store_main_services_icon"),
-                        shape = RoundedCornerShape(18.dp),
-                        borderStroke = BorderStroke(
-                            if (activeServicesMode) 1.8.dp else 1.dp,
-                            if (activeServicesMode) TraditionalJade else GoldHairline
-                        ),
-                        onClick = {
-                            activeServicesMode = true
-                            selectedCorridor = "همه"
-                        }
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = TraditionalJade.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.5f))
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.HomeRepairService,
-                                        contentDescription = "مراکز ارائه خدمات",
-                                        tint = TraditionalJade,
-                                        modifier = Modifier.padding(8.dp).size(22.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "مراکز ارائه خدمات",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            listOf(
-                                "ناخن‌کاری برای نوازندگان",
-                                "سفارش اکسسوری‌های مرتبط",
-                                "نقاشی روی سازها"
-                            ).forEach { serviceLabel ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (activeServicesMode && selectedCorridor == serviceLabel) {
-                                        TraditionalJade.copy(alpha = 0.16f)
-                                    } else {
-                                        WarmWhite
-                                    },
-                                    border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.35f)),
-                                    onClick = {
-                                        activeServicesMode = true
-                                        selectedCorridor = serviceLabel
-                                        activeServiceTarget = serviceLabel
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("music_service_sub_$serviceLabel")
-                                ) {
-                                    Text(
-                                        text = serviceLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Normal,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (activeServicesMode) {
-            item {
-                val featuredServices = remember {
-                    listOf(
-                        Triple(
-                            "music_service_card_nails",
-                            "ناخن‌کاری برای نوازندگان",
-                            "کاشت و ترمیم تخصصی ناخن متناسب با تکنیک نوازندگی سازهای زهی و کوبه‌ای."
-                        ) to Icons.Default.HomeRepairService,
-                        Triple(
-                            "music_service_card_accessories",
-                            "سفارش اکسسوری‌های مرتبط",
-                            "ثبت سفارش اختصاصی بند ساز، پیک، قاب، استند و اقلام جانبی مرتبط با موسیقی."
-                        ) to Icons.Default.ShoppingBag,
-                        Triple(
-                            "music_service_card_paint",
-                            "نقاشی روی سازها",
-                            "طراحی و اجرای نقاشی هنری اختصاصی روی صفحه و بدنه سازها با رنگ‌های محافظ آکوستیک."
-                        ) to Icons.Default.Brush
-                    )
-                }
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("music_services_featured_cards"),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "مراکز ارائه خدمات موسیقی MOK",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
-                    )
-                    featuredServices.forEach { (meta, iconVec) ->
-                        val (tag, title, desc) = meta
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(tag),
-                            shape = RoundedCornerShape(18.dp),
-                            borderStroke = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.45f)),
-                            onClick = { activeServiceTarget = title }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = FestivalAmber.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.5f))
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = "دسته‌بندی‌های نمایشگاه موسیقی",
+                                tint = FestivalAmber,
+                                modifier = Modifier.padding(8.dp).size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = "دسته‌بندی‌های نمایشگاه موسیقی",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        exhibitionCategories.forEach { (categoryTitle, categoryIcon) ->
+                            val isSelected = selectedCategory == categoryTitle
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) FestivalAmber.copy(alpha = 0.16f) else WarmWhite,
+                                border = BorderStroke(
+                                    if (isSelected) 1.5.dp else 1.dp,
+                                    if (isSelected) FestivalAmber else GoldHairline
+                                ),
+                                onClick = {
+                                    selectedCategory = if (isSelected) null else categoryTitle
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("exhibition_category_$categoryTitle")
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    val servicePhotoRes = when (tag) {
-                                        "music_service_card_paint" -> R.drawable.img_inst_guitar
-                                        "music_service_card_nails" -> R.drawable.img_inst_tar_setar
-                                        else -> R.drawable.img_workshop_studio_1796895864516
-                                    }
-                                    Surface(
-                                        modifier = Modifier.size(60.dp),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MokMidnight,
-                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f))
-                                    ) {
-                                        Box(modifier = Modifier.fillMaxSize()) {
-                                            Image(
-                                                painter = painterResource(id = servicePhotoRes),
-                                                contentDescription = title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(
-                                                        Brush.verticalGradient(
-                                                            listOf(Color.Transparent, MokMidnight.copy(alpha = 0.72f))
-                                                        )
-                                                    )
-                                            )
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = MokMidnight.copy(alpha = 0.88f),
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomStart)
-                                                    .padding(4.dp)
-                                                    .size(22.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = iconVec,
-                                                        contentDescription = null,
-                                                        tint = GoldLight,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
-                                        Text(desc, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                                    }
-                                }
-                                OutlinedButton(
-                                    onClick = { activeServiceTarget = title },
-                                    border = BorderStroke(1.dp, TraditionalJade),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(44.dp)
-                                        .testTag("${tag}_btn")
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text("ثبت سفارش / درخواست خدمت", color = TraditionalJade, fontWeight = FontWeight.Normal)
+                                    Icon(
+                                        imageVector = categoryIcon,
+                                        contentDescription = categoryTitle,
+                                        tint = if (isSelected) FestivalAmber else DeepGold,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = categoryTitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
                     }
-                }
-            }
-        }
-
-        item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                corridors.forEach { corridor ->
-                    FilterChip(
-                        selected = selectedCorridor == corridor,
-                        onClick = { selectedCorridor = corridor },
-                        label = { Text(corridor) },
-                        modifier = Modifier.testTag("store_corridor_$corridor")
-                    )
                 }
             }
         }
@@ -1022,7 +774,7 @@ fun StoresScreen(
         if (canManageStores && onSaveStore != null) {
             item(key = "stores_admin_add_banner") {
                 GlobalAdminAddButton(
-                    label = if (activeServicesMode) "مدیریت مراکز خدمات" else "مدیریت سریع فروشگاه‌ها",
+                    label = "مدیریت سریع نمایشگاه‌های موسیقی",
                     testTagName = "stores_admin_add_btn",
                     onClick = { editingStoreDialog = true to null }
                 )
@@ -1032,12 +784,12 @@ fun StoresScreen(
         if (filteredStores.isEmpty()) {
             item {
                 BetmoEmptyStateCard(
-                    title = if (activeServicesMode) {
-                        if (selectedCorridor == "همه") "هنوز مرکز خدمات موسیقی ثبت نشده است" else "مرکزی در بخش «$selectedCorridor» ثبت نشده است"
+                    title = "هنوز نمایشگاهی ثبت و دایر نشده است",
+                    subtitle = if (selectedCategory == null) {
+                        "نمایشگاه‌های معتبر موسیقی پس از ثبت توسط مدیر مجموعه در این بخش نمایش داده می‌شوند."
                     } else {
-                        if (selectedCorridor == "همه") "هنوز فروشگاهی ثبت نشده است" else "فروشگاهی در راهرو «$selectedCorridor» ثبت نشده است"
+                        "در بخش «$selectedCategory» نمایشگاه‌های معتبر موسیقی پس از ثبت توسط مدیر مجموعه نمایش داده می‌شوند."
                     },
-                    subtitle = "مراکز و فروشگاه‌های معتبر موسیقی پس از ثبت توسط مدیر مجموعه در این بخش نمایش داده می‌شوند.",
                     isEditor = isEditor,
                     onOpenAdmin = onOpenAdmin,
                     onContactSupport = onOpenContact
@@ -1112,7 +864,7 @@ fun StoresScreen(
                                     }
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(store.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                    Text(store.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                                     if (store.address.isNotBlank()) {
                                         Text(store.address, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -1145,23 +897,23 @@ fun StoresScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "ارتباط فروشگاه‌ها و خدمات با برنامه‌های تخصصی",
+                        text = "ارتباط نمایشگاه‌ها با برنامه‌های تخصصی",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = onOpenArcMusic,
                             border = BorderStroke(1.dp, ClassicalNavy),
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("stores_open_arc_btn")
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("stores_open_arc_btn")
                         ) {
                             Text("ARC MUSIC", color = ClassicalNavy, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onOpenClinicMusic,
                             border = BorderStroke(1.dp, TraditionalJade),
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("stores_open_clinic_btn")
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("stores_open_clinic_btn")
                         ) {
                             Text("کلینیک موزیک", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
@@ -1173,20 +925,6 @@ fun StoresScreen(
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
         }
         item { Spacer(Modifier.height(72.dp)) }
-    }
-
-    activeServiceTarget?.let { targetTitle ->
-        RequestSubmissionDialog(
-            title = "سفارش خدمت: $targetTitle",
-            requestType = "MUSIC_SERVICE",
-            targetTitle = targetTitle,
-            defaultName = currentUserName,
-            onDismiss = { activeServiceTarget = null },
-            onSubmit = { userName, phone, reqType, target, desc ->
-                onSubmitServiceRequest(userName, phone, reqType, target, desc)
-                activeServiceTarget = null
-            }
-        )
     }
 
     if (editingStoreDialog.first && canManageStores && onSaveStore != null) {
@@ -1232,7 +970,7 @@ fun StoreDetailScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text("اطلاعات فروشگاه یافت نشد.", style = MaterialTheme.typography.titleMedium, color = DarkBrown)
+            Text("اطلاعات نمایشگاه یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
         return
     }
@@ -1248,8 +986,8 @@ fun StoreDetailScreen(
                 accentColor = FestivalAmber,
                 backgroundImageRes = R.drawable.img_inst_tar_setar
             ) {
-                BetmoAccentBadge(text = "فروشگاه همکار MOK", accentColor = FestivalAmber)
-                Text(store.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Medium)
+                BetmoAccentBadge(text = "نمایشگاه همکار MOK", accentColor = FestivalAmber)
+                Text(store.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
                 if (store.address.isNotBlank()) {
                     Text(store.address, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.88f))
                 }
@@ -1270,16 +1008,16 @@ fun StoreDetailScreen(
                         )
                     }
                     if (store.description.isNotBlank()) {
-                        Text(store.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                        Text(store.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }
                     if (store.address.isNotBlank()) {
-                        Text("نشانی: ${store.address}", style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
+                        Text("نشانی: ${store.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     if (store.products.isNotBlank()) {
-                        Text("محصولات: ${store.products}", style = MaterialTheme.typography.bodyMedium, color = DeepGold)
+                        Text("محصولات و آثار: ${store.products}", style = MaterialTheme.typography.bodyMedium, color = DeepGold)
                     }
                     if (store.services.isNotBlank()) {
-                        Text("خدمات: ${store.services}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Text("مشخصات تخصصی: ${store.services}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         if (store.phone.isNotBlank()) {
@@ -1304,7 +1042,7 @@ fun StoreDetailScreen(
                             ) {
                                 Icon(Icons.Default.Language, contentDescription = null, tint = DarkBrown)
                                 Spacer(Modifier.width(6.dp))
-                                Text("وب‌سایت", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                Text("وب‌سایت", color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -1317,10 +1055,10 @@ fun StoreDetailScreen(
         if (storeProducts.isNotEmpty()) {
             item {
                 Text(
-                    text = "محصولات و خدمات فروشگاه",
+                    text = "آثار و محصولات نمایشگاه",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
             }
             items(storeProducts, key = { it.id }) { prod ->

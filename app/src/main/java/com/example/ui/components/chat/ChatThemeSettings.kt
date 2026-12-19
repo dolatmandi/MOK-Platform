@@ -166,7 +166,7 @@ fun ChatThemeModeSection(
             text = "حالت نمایش گفتگو",
             style = MaterialTheme.typography.titleSmall,
             color = palette.headerContent,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Normal
         )
 
         ChatThemeMode.entries.forEach { mode ->

@@ -247,19 +247,19 @@ fun GoldenElevatorModal(
                 floor = ElevatorFloor(
                     id = "floor_4",
                     floorNumber = 4,
-                    title = "طبقه ۴: فروشگاه‌ها",
-                    sectionName = "فروشگاه‌ها",
-                    intro = "سازفروشی‌ها، لوازم و اکسسوری، کتاب و منابع موسیقی و خدمات تخصصی",
-                    services = "معرفی فروشگاه‌های همکار بدون واسطه",
-                    audience = "هنرجویان، نوازندگان و خریداران ساز",
+                    title = "طبقه ۴: نمایشگاه موسیقی",
+                    sectionName = "نمایشگاه موسیقی",
+                    intro = "نمایشگاه‌های ساز، نمایشگاه‌های کتاب، نمایشگاه‌های اکسسوری مرتبط با موسیقی و نمایشگاه نقاشی روی سازها",
+                    services = "معرفی نمایشگاه‌های همکار بدون واسطه",
+                    audience = "هنرجویان، نوازندگان و علاقه‌مندان",
                     routeKey = "STORES",
                     sortOrder = 4
                 ),
                 corridors = listOf(
-                    ArchitecturalCorridor("STORES_INSTRUMENTS", "سازفروشی‌ها", "STORES"),
-                    ArchitecturalCorridor("STORES_ACCESSORIES", "لوازم و اکسسوری موسیقی", "STORES"),
-                    ArchitecturalCorridor("STORES_BOOKS", "کتاب و منابع موسیقی", "STORES"),
-                    ArchitecturalCorridor("STORES_OTHER", "سایر خدمات", "STORES")
+                    ArchitecturalCorridor("STORES_INSTRUMENTS", "نمایشگاه‌های ساز", "STORES"),
+                    ArchitecturalCorridor("STORES_BOOKS", "نمایشگاه‌های کتاب", "STORES"),
+                    ArchitecturalCorridor("STORES_ACCESSORIES", "نمایشگاه‌های اکسسوری مرتبط با موسیقی", "STORES"),
+                    ArchitecturalCorridor("STORES_PAINTING", "نمایشگاه نقاشی روی سازها", "STORES")
                 )
             ),
             ArchitecturalFloor(
@@ -684,7 +684,7 @@ private fun ElevatorDigitalTransomBar(
                             text = JalaliCalendar.toPersianDigits(num.toString()),
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -708,7 +708,7 @@ private fun ElevatorDigitalTransomBar(
                         text = "آسانسور لوکس ۵ طبقه MOK",
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1051,7 +1051,7 @@ private fun LuxuryElevatorCabinViewport(
                                         },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = WarmWhite,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1202,7 +1202,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                         text = floor.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = WarmWhite,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
@@ -1319,7 +1319,7 @@ private fun LuxuryElevatorFloorControlPanel(
                     text = "سایر طبقات ثبت‌شده در مدیریت",
                     style = MaterialTheme.typography.labelLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
                 )
             }
@@ -1344,7 +1344,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                 text = customFloor.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             if (customFloor.intro.isNotBlank()) {
                                 Text(

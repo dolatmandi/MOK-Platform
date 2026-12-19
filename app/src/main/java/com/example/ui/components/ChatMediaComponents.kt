@@ -117,6 +117,7 @@ import com.example.ui.theme.MokTypography
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import kotlinx.coroutines.delay
 import java.io.File
@@ -464,8 +465,8 @@ fun VoiceMessageRecorderBar(
                                 Text(
                                     text = "در حال بارگذاری و ارسال پیام صوتی...",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             LinearProgressIndicator(
@@ -596,7 +597,7 @@ fun VoiceMessageRecorderBar(
                                         text = JalaliCalendar.toPersianDigits(formatDurationSec(elapsedSeconds)),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (isPaused) DeepGold else StageBurgundy,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     MokLiveWaveformCanvas(
                                         amplitudes = liveAmplitudes,
@@ -671,7 +672,7 @@ fun VoiceMessageRecorderBar(
                                         Text(
                                             text = if (requirePreviewBeforeSend) "پایان و پیش‌نمایش" else "ارسال صدا",
                                             style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Normal
                                         )
                                     }
                                 }
@@ -704,8 +705,8 @@ fun VoiceMessageRecorderBar(
                                     Text(
                                         text = "پیش‌نمایش پیام صوتی قبل از ارسال",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Surface(
@@ -715,7 +716,7 @@ fun VoiceMessageRecorderBar(
                                         Text(
                                             text = JalaliCalendar.toPersianDigits(formatDurationSec(pendingPreviewDuration)),
                                             style = MokTypography.badge,
-                                            color = DarkBrown,
+                                            color = TextPrimary,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -819,8 +820,8 @@ fun VoiceMessageRecorderBar(
                         Text(
                             text = buttonLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -1286,7 +1287,7 @@ fun VideoPlayerDialog(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1431,7 +1432,7 @@ fun MessageReactionsRow(
                         Text(
                             text = voters.size.toString(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                     }

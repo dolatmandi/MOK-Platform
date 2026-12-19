@@ -101,6 +101,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.TextPrimary
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.UrlUtils
 import kotlinx.coroutines.delay
@@ -242,8 +243,8 @@ fun BtmoChatHubScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold)
-                    Text("فضای داخلی گفتگو ویژه اعضا", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
-                    Text("برای حضور در اتاق‌های گفتگوی خانه‌های ساز، کلوب‌ها و ثبت پروژه گروهی ابتدا وارد حساب کاربری خود شوید.", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                    Text("فضای داخلی گفتگو ویژه اعضا", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    Text("برای حضور در اتاق‌های گفتگوی خانه‌های ساز، کلوب‌ها و ثبت پروژه گروهی ابتدا وارد حساب کاربری خود شوید.", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     LuxuryGoldButton(onClick = onOpenAuth, darkStyle = true, modifier = Modifier.fillMaxWidth()) {
                         Text("ورود / ثبت‌نام کاربر", fontWeight = FontWeight.Normal)
                     }
@@ -287,13 +288,13 @@ fun BtmoChatHubScreen(
                     Text(
                         text = deniedTitle,
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = deniedBody,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                 }
             }
@@ -818,13 +819,13 @@ fun BtmoChatHubScreen(
                                         "تأیید عضویت در ${activeRoom?.title.orEmpty()} مورد نیاز است"
                                     },
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Text(
                                     text = activeRoomAccess.message,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = DarkBrown
+                                    color = TextPrimary
                                 )
                                 if (!activeRoomAccess.isAtlasUser && activeRoom != null && activeRoom.roomType.uppercase() in setOf("HOUSE", "CLUB")) {
                                     LuxuryGoldButton(

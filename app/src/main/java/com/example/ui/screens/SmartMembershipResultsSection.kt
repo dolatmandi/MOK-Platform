@@ -74,6 +74,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 internal fun categoryAccentColor(category: SmartMembershipCategory): Color = when (category) {
     SmartMembershipCategory.STUDENT -> TraditionalJade
@@ -161,15 +162,15 @@ fun SmartMembershipResultsSection(
                         Text(
                             text = "دسترسی‌های فعال‌شده شما",
                             style = MaterialTheme.typography.titleLarge,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("smart_results_title")
                         )
                         Text(
                             text = "${submission.category.titleFa} • ${evaluation.activatedSections.size} بخش فعال",
                             style = MaterialTheme.typography.labelLarge,
                             color = accent,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -187,7 +188,7 @@ fun SmartMembershipResultsSection(
                         Text(
                             text = "نام و نام خانوادگی: ${submission.demographics.fullName}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         Text(
@@ -233,7 +234,7 @@ fun SmartMembershipResultsSection(
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("ویرایش پاسخ‌ها", color = DarkBrown, fontWeight = FontWeight.Normal)
+                        Text("ویرایش پاسخ‌ها", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = onEditCategoryOrInfo,
@@ -263,8 +264,8 @@ fun SmartMembershipResultsSection(
                     Text(
                         text = "هنوز هیچ دسترسی فعالی انتخاب نشده است",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "بر اساس پاسخ‌های «خیر» شما در پرسشنامه، بخشی فعال نشده است. هر زمان که مایل باشید می‌توانید پاسخ‌های خود را ویرایش کنید تا بخش‌های مرتبط با علاقه‌مندی شما فعال شوند.",
@@ -278,7 +279,7 @@ fun SmartMembershipResultsSection(
                             .fillMaxWidth()
                             .testTag("smart_results_empty_edit_btn")
                     ) {
-                        Text("ویرایش پاسخ‌های پرسشنامه", color = LuxuryBlack, fontWeight = FontWeight.Normal)
+                        Text("ویرایش پاسخ‌های پرسشنامه", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -338,8 +339,8 @@ private fun SmartAccessSectionCard(
                     Text(
                         text = section.titleFa,
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = section.destinationPathFa,
@@ -377,7 +378,7 @@ private fun SmartAccessSectionCard(
             Text(
                 text = section.shortDescriptionFa,
                 style = MaterialTheme.typography.bodySmall,
-                color = DarkBrown
+                color = TextPrimary
             )
 
             if (grantingQuestionNumbers.isNotEmpty()) {
@@ -457,8 +458,8 @@ fun SmartMembershipEntryCard(
                     Text(
                         text = "پروفایل هوشمند عضویت در تشکل‌های MOK",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -470,7 +471,7 @@ fun SmartMembershipEntryCard(
                     "با تکمیل اطلاعات فردی و پاسخ به ۱۳ پرسش هوشمند، دسترسی‌های متناسب با علایق و سابقه موسیقی شما به‌صورت خودکار فعال می‌شود."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = DarkBrown
+                color = TextPrimary
             )
 
             Row(
@@ -488,7 +489,7 @@ fun SmartMembershipEntryCard(
                     Text(
                         text = if (savedProfile != null) "تکمیل / ویرایش پرسشنامه" else "شروع پروفایل هوشمند",
                         fontWeight = FontWeight.Normal,
-                        color = LuxuryBlack
+                        color = TextPrimary
                     )
                 }
                 if (savedProfile != null) {

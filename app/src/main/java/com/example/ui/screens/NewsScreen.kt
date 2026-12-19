@@ -97,6 +97,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -183,7 +184,7 @@ fun NewsScreen(
                             text = com.example.ui.cms.mokCmsText("news.hub.title", "اخبار جامعه موسیقی کرمانشاه"),
                             style = MaterialTheme.typography.headlineSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("news_screen_title")
                         )
                         Text(
@@ -218,8 +219,8 @@ fun NewsScreen(
                                 Text(
                                     text = "هنوز خبری منتشر نشده است.",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Text(
                                     text = "با انتشار اطلاعیه‌ها و گزارش‌های جدید توسط تشکل‌ها و روابط عمومی MOK، اخبار این بخش به‌صورت خودکار به‌روزرسانی می‌شود.",
@@ -287,7 +288,7 @@ fun NewsScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     Icon(Icons.Default.PushPin, contentDescription = null, tint = DarkBrown, modifier = Modifier.size(14.dp))
-                                                    Text("برگزیده", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Normal)
+                                                    Text("برگزیده", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                                 }
                                             }
                                         }
@@ -345,15 +346,15 @@ fun NewsScreen(
                                 Text(
                                     text = post.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
 
                                 if (post.summary.isNotBlank()) {
                                     Text(
                                         text = post.summary,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
                                 }
 
@@ -396,7 +397,7 @@ fun NewsScreen(
                                             ) {
                                                 Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("مشاهده لینک خبر", color = DarkBrown)
+                                                Text("مشاهده لینک خبر", color = TextPrimary)
                                             }
                                         }
                                     }
@@ -423,7 +424,7 @@ fun NewsScreen(
                                         Text(
                                             text = "${post.likesCount}",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = DarkBrown,
+                                            color = TextPrimary,
                                             modifier = Modifier.testTag("news_like_count_${post.id}")
                                         )
 
@@ -442,7 +443,7 @@ fun NewsScreen(
                                         Text(
                                             text = "$postCommentsCount",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = DarkBrown
+                                            color = TextPrimary
                                         )
                                     }
 
@@ -517,7 +518,7 @@ fun NewsScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("ویرایش", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                                Text("ویرایش", color = TextPrimary, fontWeight = FontWeight.Normal)
                                             }
                                         }
                                         if (onDeleteNewsPost != null) {
@@ -555,7 +556,7 @@ fun NewsScreen(
                             ) {
                                 Text(
                                     text = "نمایش بیشتر (${newsPosts.size - visiblePosts.size} خبر دیگر)",
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
                             }
@@ -594,8 +595,8 @@ fun NewsScreen(
                     Text(
                         text = "دیدگاه‌ها درباره: ${activePost.title}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -621,7 +622,7 @@ fun NewsScreen(
                                         Text(c.userName, style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                                         Text(c.createdAtText, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                     }
-                                    Text(c.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                    Text(c.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                         }
@@ -672,7 +673,7 @@ fun NewsScreen(
                                 .height(48.dp)
                                 .testTag("news_comment_auth_btn")
                         ) {
-                            Text("برای ثبت دیدگاه وارد حساب کاربری شوید", color = DarkBrown, fontWeight = FontWeight.Normal)
+                            Text("برای ثبت دیدگاه وارد حساب کاربری شوید", color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -701,8 +702,8 @@ fun NewsScreen(
         AlertDialog(
             onDismissRequest = { deletingNewsPost = null },
             containerColor = WarmWhite,
-            title = { Text("حذف خبر", color = DarkBrown, fontWeight = FontWeight.Normal) },
-            text = { Text("آیا از حذف خبر «${deleteTarget.title}» اطمینان دارید؟", color = DarkBrown) },
+            title = { Text("حذف خبر", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { Text("آیا از حذف خبر «${deleteTarget.title}» اطمینان دارید؟", color = TextPrimary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -716,7 +717,7 @@ fun NewsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deletingNewsPost = null }) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )

@@ -87,6 +87,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.ServerClock
 import java.text.SimpleDateFormat
@@ -148,8 +149,8 @@ fun LazyListScope.adminTicketDashboardSection(
                         Text(
                             text = "داشبورد مدیریت و پاسخگویی تیکت‌ها",
                             style = MaterialTheme.typography.titleLarge,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("admin_ticket_dashboard_title")
                         )
                         Text(
@@ -409,7 +410,7 @@ private fun TicketSpreadsheetTableCard(
                                     text = JalaliCalendar.toPersianDigits(codeText),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ClassicalNavy,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                     maxLines = 1
                                 )
                                 Text(
@@ -425,8 +426,8 @@ private fun TicketSpreadsheetTableCard(
                                 Text(
                                     text = ticket.userName.ifBlank { "کاربر MOK" },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -443,8 +444,8 @@ private fun TicketSpreadsheetTableCard(
                                 Text(
                                     text = ticket.subject,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -465,7 +466,7 @@ private fun TicketSpreadsheetTableCard(
                             Text(
                                 text = formatCrmDate(ticket.createdAtText),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 modifier = Modifier.width(145.dp),
                                 maxLines = 1
                             )
@@ -482,7 +483,7 @@ private fun TicketSpreadsheetTableCard(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (ticket.assignedAdminUsername.isBlank()) DarkBrown.copy(alpha = 0.55f) else TraditionalJade,
-                                fontWeight = if (ticket.assignedAdminUsername.isBlank()) FontWeight.Normal else FontWeight.Medium,
+                                fontWeight = if (ticket.assignedAdminUsername.isBlank()) FontWeight.Normal else FontWeight.Normal,
                                 modifier = Modifier.width(150.dp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -533,12 +534,12 @@ private fun TicketSpreadsheetTableCard(
                     border = BorderStroke(1.dp, GoldAccent),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ticket_prev_page_btn")
                 ) {
-                    Text("صفحه قبلی", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
+                    Text("صفحه قبلی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
                     text = "صفحه ${JalaliCalendar.toPersianDigits(page.page.toString())} از ${JalaliCalendar.toPersianDigits(page.totalPages.toString())} • کل: ${JalaliCalendar.toPersianDigits(page.total.toString())} تیکت",
                     style = MaterialTheme.typography.labelSmall,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center
                 )
@@ -548,7 +549,7 @@ private fun TicketSpreadsheetTableCard(
                     border = BorderStroke(1.dp, GoldAccent),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ticket_next_page_btn")
                 ) {
-                    Text("صفحه بعدی", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
+                    Text("صفحه بعدی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -657,7 +658,7 @@ fun AdminTicketWorkspaceDialog(
                                 text = "${resolvedTicket.ticketCode.ifBlank { resolvedTicket.id }} • ${resolvedTicket.subject}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -777,7 +778,7 @@ fun AdminTicketWorkspaceDialog(
 
                             if (resolvedTicket.statusHistory.isNotEmpty()) {
                                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                                Text("سابقه تغییر وضعیت تیکت:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Normal)
+                                Text("سابقه تغییر وضعیت تیکت:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 resolvedTicket.statusHistory.takeLast(5).forEach { h ->
                                     val fromLabel = if (h.fromStatus.isBlank()) "ایجاد" else ticketStatusPersian(h.fromStatus)
                                     val toLabel = ticketStatusPersian(h.toStatus)
@@ -795,8 +796,8 @@ fun AdminTicketWorkspaceDialog(
                     Text(
                         text = "تاریخچه مکالمه با کاربر (${JalaliCalendar.toPersianDigits(resolvedMessages.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     if (resolvedMessages.isEmpty()) {
                         Text("هنوز پیامی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
@@ -832,7 +833,7 @@ fun AdminTicketWorkspaceDialog(
                                         )
                                     }
                                     if (m.body.isNotBlank() && (!m.isVoiceMessage || m.body != "پیام صوتی")) {
-                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                     }
                                 }
                             }
@@ -894,7 +895,7 @@ fun AdminTicketWorkspaceDialog(
                                     text = "یادداشت‌های داخلی مدیران (محرمانه • غیرقابل مشاهده برای کاربر)",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = StageBurgundy,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             if (resolvedTicket.internalNotes.isEmpty()) {
@@ -920,7 +921,7 @@ fun AdminTicketWorkspaceDialog(
                                                 )
                                                 Text(formatCrmDate(note.createdAt), style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                             }
-                                            Text(note.note, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                            Text(note.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                         }
                                     }
                                 }

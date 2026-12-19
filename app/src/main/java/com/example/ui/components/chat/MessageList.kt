@@ -221,7 +221,7 @@ fun MessageList(
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = palette.headerContent,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(

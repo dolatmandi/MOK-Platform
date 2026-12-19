@@ -69,6 +69,7 @@ import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MediaItem
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.UserPosition
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
@@ -81,6 +82,7 @@ import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
 import com.example.ui.components.StaggeredLuxuryReveal
+import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.components.clubAccentForGenre
 import com.example.ui.components.clubDrawableForGenre
 import com.example.ui.components.instrumentDrawableForKey
@@ -96,6 +98,7 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 /**
  * Shared explanation card clarifying the difference between:
@@ -121,18 +124,18 @@ fun HouseVsClubDistinctionCard(modifier: Modifier = Modifier) {
             Text(
                 text = "تفاوت «سرای نوازندگان (خانه ساز)» و «کلوب‌ها و باشگاه‌های موسیقی»",
                 style = MaterialTheme.typography.titleSmall,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "• خانه ساز (بر اساس ساز): هر نوازنده حداکثر یک خانه ساز اصلی را برای فعالیت تخصصی انتخاب می‌کند (دارای فضای داخلی گفتگو/تولید اثر و ویترین عمومی برگ\u200Cریزان).",
                 style = MaterialTheme.typography.bodySmall,
-                color = DarkBrown
+                color = TextPrimary
             )
             Text(
                 text = "• کلوب‌ها و باشگاه‌ها (سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی): مشاهده فضا و برنامه‌های کلوب برای اعضا آزاد است، اما ورود به اتاق گفتگوی کلوب منحصراً ویژه اعضای تأییدشده جایگاه «انجلسها» است.",
                 style = MaterialTheme.typography.bodySmall,
-                color = DarkBrown
+                color = TextPrimary
             )
         }
     }
@@ -149,7 +152,19 @@ fun SarayeNavazandeganScreen(
     onOpenContact: () -> Unit,
     onOpenHouseDetail: (String) -> Unit = {},
     portalSession: PortalAuthSession = PortalAuthSession(),
-    onSaveHouse: ((InstrumentHouse) -> Unit)? = null
+    onSaveHouse: ((InstrumentHouse) -> Unit)? = null,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitHouseMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
     var editingHouseDialog by remember { mutableStateOf<Pair<Boolean, InstrumentHouse?>>(false to null) }
@@ -174,7 +189,7 @@ fun SarayeNavazandeganScreen(
                     text = "سرای نوازندگان (خانه‌های تخصصی ساز)",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "شاخه‌های تخصصی ۹ ساز برای گردهمایی، گفتگو، تولید آثار گروهی و معرفی آثار برگزیده به برگ\u200Cریزان. هر نوازنده یک خانه ساز اصلی انتخاب می‌کند.",
@@ -196,6 +211,22 @@ fun SarayeNavazandeganScreen(
         }
 
         item { HouseVsClubDistinctionCard() }
+
+        item {
+            UnifiedTwoIconMembershipCard(
+                entitlementKey = "HOUSE_MEMBER",
+                sectionTitleFa = "عضویت و تمدید سرای نوازنده‌ها (۳۰ روزه)",
+                sectionSubtitleFa = "با تأیید کارشناس، اشتراک ۳۰ روزه سرای نوازنده‌ها فعال شده و دسترسی مجاز برای BTMO باز می‌شود.",
+                overview = unifiedMembershipOverview,
+                portalSession = portalSession,
+                isBusy = isMembershipBusy,
+                requiresNationalId = false,
+                showBtmoBadge = true,
+                onRequireAuth = onRequireAuthForMembership,
+                onSubmitRequest = onSubmitHouseMembership,
+                tagPrefix = "saraye_house"
+            )
+        }
 
         val visibleHouses = houses.filter {
             it.active && (!sarayeCms.isHidden("house_card_${it.id}") || sarayeEditor.canEditCms)
@@ -267,7 +298,7 @@ fun SarayeNavazandeganScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LuxuryBlack, modifier = Modifier.size(14.dp))
-                                            Text("خانه اصلی من", style = MaterialTheme.typography.labelSmall, color = LuxuryBlack, fontWeight = FontWeight.Normal)
+                                            Text("خانه اصلی من", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                         }
                                     }
                                 }
@@ -295,7 +326,7 @@ fun SarayeNavazandeganScreen(
                                     text = house.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = WarmWhite,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -304,7 +335,7 @@ fun SarayeNavazandeganScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(house.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            Text(house.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
 
                             // Dual-Space Callout (Internal vs Public Showcase)
                             Row(
@@ -319,7 +350,7 @@ fun SarayeNavazandeganScreen(
                                     Text(
                                         text = "فضای داخلی: هم‌نوازی و گفتگو",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
@@ -399,7 +430,7 @@ fun SarayeNavazandeganScreen(
                                     ) {
                                         Icon(Icons.Default.Forum, contentDescription = null, tint = DeepGold)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("فضای داخلی", color = DarkBrown, maxLines = 1)
+                                        Text("فضای داخلی", color = TextPrimary, maxLines = 1)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -421,7 +452,7 @@ fun SarayeNavazandeganScreen(
                                     ) {
                                         Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("برگ\u200Cریزان", color = DarkBrown, maxLines = 1)
+                                        Text("برگ\u200Cریزان", color = TextPrimary, maxLines = 1)
                                     }
                                 }
                             }
@@ -489,7 +520,19 @@ fun ClubsScreen(
     onOpenGeneralClub: () -> Unit = {},
     onOpenEvents: () -> Unit = {},
     onSubmitClubMembership: (userName: String, phone: String, targetTitle: String, description: String) -> Unit = { _, _, _, _ -> },
-    onSaveClub: ((GenreClub) -> Unit)? = null
+    onSaveClub: ((GenreClub) -> Unit)? = null,
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isMembershipBusy: Boolean = false,
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitClubMembershipUnified: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     var editingClubDialog by remember { mutableStateOf<Pair<Boolean, GenreClub?>>(false to null) }
     val canManageClubs = !portalSession.isRevoked &&
@@ -525,10 +568,26 @@ fun ClubsScreen(
                     text = "باشگاه‌ها؛ به تولیدات موسیقی کرمانشاه گوش بسپارید",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("clubs_banner_text")
                 )
             }
+        }
+
+        item {
+            UnifiedTwoIconMembershipCard(
+                entitlementKey = "CLUB_MEMBER",
+                sectionTitleFa = "عضویت و تمدید کلوب‌های تخصصی (۳۰ روزه)",
+                sectionSubtitleFa = "عضویت ۳۰ روزه کلوب‌ها پس از تأیید کارشناس فعال شده و دسترسی مجاز برای BTMO نمایش داده می‌شود.",
+                overview = unifiedMembershipOverview,
+                portalSession = portalSession,
+                isBusy = isMembershipBusy,
+                requiresNationalId = false,
+                showBtmoBadge = true,
+                onRequireAuth = onRequireAuthForMembership,
+                onSubmitRequest = onSubmitClubMembershipUnified,
+                tagPrefix = "clubs_section"
+            )
         }
 
         if (internalBanners.isNotEmpty()) {
@@ -581,8 +640,8 @@ fun ClubsScreen(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -630,8 +689,8 @@ fun ClubsScreen(
                     Text(
                         text = "ورود به BTMO",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.weight(1f)
                     )
                     Icon(
@@ -665,7 +724,7 @@ fun ClubsScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                         if (club.description.isNotBlank()) {
                             Text(
                                 text = club.description,
@@ -727,8 +786,8 @@ internal fun DualAudienceModeCard(
             Text(
                 text = sectionTitle,
                 style = MaterialTheme.typography.titleSmall,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

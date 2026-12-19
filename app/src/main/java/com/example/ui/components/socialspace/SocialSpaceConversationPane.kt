@@ -417,7 +417,7 @@ fun SocialSpaceConversationPane(
                         text = if (isManagerChat) "گفتگوی مدیران" else "گفتگوی عمومی",
                         style = MaterialTheme.typography.titleSmall,
                         color = chatPalette.headerContent,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -460,7 +460,7 @@ fun SocialSpaceConversationPane(
                         text = "${formatPersianNumber(selectedMessageIds.size)} پیام انتخاب‌شده",
                         style = MaterialTheme.typography.labelLarge,
                         color = palette.activeBlue,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = {
@@ -971,7 +971,7 @@ private fun LockedConversationCard(
             ) {
                 Icon(icon, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(28.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
             if (!ctaLabel.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))

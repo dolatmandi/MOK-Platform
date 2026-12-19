@@ -773,7 +773,7 @@ fun UnifiedAdminMenuPanel(
                         text = "ابزارهای مدیریت",
                         style = MaterialTheme.typography.titleSmall,
                         color = MokAdminPalette.TextOnNavy,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "مرکز مدیریت ساختارها و اعضای MOK",
@@ -828,7 +828,7 @@ fun UnifiedAdminMenuPanel(
                             text = cat.category.titleFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.weight(1f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -920,7 +920,7 @@ private fun MenuLeafRow(
                 text = item.title,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (selected) MokAdminPalette.TextOnNavy else MokAdminPalette.TextPrimary,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1094,7 +1094,7 @@ fun UnifiedAdminBreadcrumbBar(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isLast) MokAdminPalette.Navy900 else MokAdminPalette.TextSecondary,
-                        fontWeight = if (isLast) FontWeight.Medium else FontWeight.Normal,
+                        fontWeight = if (isLast) FontWeight.Normal else FontWeight.Normal,
                         modifier = if (idx == 0) {
                             crumbTagMod.clickable(onClick = onNavigateRootCenter)
                         } else {

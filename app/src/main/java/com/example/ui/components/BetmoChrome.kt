@@ -64,8 +64,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,10 +86,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.util.IdentityValidators
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
@@ -131,6 +136,7 @@ import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.mokAdaptedColorScheme
 import com.example.ui.theme.rememberMokResolvedColors
+import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -475,7 +481,7 @@ fun GlobalAdminAddButton(
         defaultIconColor = GoldAccent,
         defaultBorderColor = GoldAccent.copy(alpha = 0.7f),
         defaultButtonColor = GoldAccent,
-        defaultButtonContentColor = LuxuryBlack
+        defaultButtonContentColor = TextPrimary
     )
     val grad = if (resolved.hasCustomGradient) resolved.surfaceGradientBrush() else null
     val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else LuxuryBlack
@@ -514,7 +520,7 @@ fun GlobalAdminAddButton(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     color = fg,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -579,7 +585,7 @@ fun GlobalAdminCardActionsRow(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("متن", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("متن", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
         TextButton(
@@ -595,7 +601,7 @@ fun GlobalAdminCardActionsRow(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(4.dp))
-            Text("ویرایش", color = DarkBrown, fontWeight = FontWeight.Normal)
+            Text("ویرایش", color = TextPrimary, fontWeight = FontWeight.Normal)
         }
         if (supportsVisEye) {
             TextButton(
@@ -648,8 +654,8 @@ fun GlobalAdminDeleteConfirmDialog(
         componentId = "dialog_admin_delete_confirm",
         sectionId = MokThemeSections.ADMIN,
         defaultContainerColor = WarmWhite,
-        defaultTitleColor = DarkBrown,
-        defaultTextColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
+        defaultTextColor = TextPrimary,
         defaultButtonColor = ErrorRed,
         defaultButtonContentColor = WarmWhite
     )
@@ -848,9 +854,9 @@ fun SupportHelpDialog(
         componentId = "dialog_support_help",
         sectionId = MokThemeSections.ACCESS,
         defaultContainerColor = WarmWhite,
-        defaultTitleColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
         defaultSubtitleColor = DeepGold,
-        defaultTextColor = DarkBrown,
+        defaultTextColor = TextPrimary,
         defaultIconColor = DeepGold,
         defaultButtonColor = DarkBrown,
         defaultButtonContentColor = WarmWhite
@@ -874,7 +880,7 @@ fun SupportHelpDialog(
                     text = mokCmsText("support.dialog.title", "پشتیبانی و راهنمایی MOK"),
                     style = MaterialTheme.typography.titleLarge,
                     color = titleColor,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
             }
         },
@@ -889,7 +895,7 @@ fun SupportHelpDialog(
                         },
                         style = MaterialTheme.typography.titleSmall,
                         color = subtitleColor,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = contactSettings.supportText.ifBlank {
@@ -998,9 +1004,9 @@ fun CrispChatDialog(
         componentId = "dialog_crisp_chat",
         sectionId = MokThemeSections.ACCESS,
         defaultContainerColor = WarmWhite,
-        defaultTitleColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
         defaultSubtitleColor = DeepGold,
-        defaultTextColor = DarkBrown,
+        defaultTextColor = TextPrimary,
         defaultIconColor = GoldLight,
         defaultButtonColor = DarkBrown,
         defaultButtonContentColor = GoldLight
@@ -1022,7 +1028,7 @@ fun CrispChatDialog(
                     text = "گفتگوی آنلاین پشتیبانی (Crisp)",
                     style = MaterialTheme.typography.titleLarge,
                     color = titleColor,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -1101,7 +1107,7 @@ fun CrispChatDialog(
                             text = "پشتیبانی آنلاین MOK",
                             style = MaterialTheme.typography.titleSmall,
                             color = headerTitle,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1127,7 +1133,7 @@ fun CrispChatDialog(
                                 text = "امکان بارگذاری پنجره گفتگوی آنلاین وجود ندارد.",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = bodyColor,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Button(
                                 onClick = { UrlUtils.openExternalBrowser(context, crispUrl) },
@@ -1185,9 +1191,9 @@ fun GuestAuthPromptDialog(
         componentId = "dialog_guest_auth_prompt",
         sectionId = MokThemeSections.ACCESS,
         defaultContainerColor = WarmWhite,
-        defaultTitleColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
         defaultSubtitleColor = DeepGold,
-        defaultTextColor = DarkBrown,
+        defaultTextColor = TextPrimary,
         defaultIconColor = DeepGold
     )
     val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
@@ -1208,7 +1214,7 @@ fun GuestAuthPromptDialog(
                     text = mokCmsText("dialog.guest.title", "نیاز به حساب کاربری"),
                     style = MaterialTheme.typography.titleLarge,
                     color = titleFg,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
             }
         },
@@ -1272,9 +1278,9 @@ fun PublicSpecializedRedirectDialog(
         componentId = "dialog_public_redirect",
         sectionId = MokThemeSections.ACCESS,
         defaultContainerColor = WarmWhite,
-        defaultTitleColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
         defaultSubtitleColor = DeepGold,
-        defaultTextColor = DarkBrown
+        defaultTextColor = TextPrimary
     )
     val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
     val titleFg = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
@@ -1289,7 +1295,7 @@ fun PublicSpecializedRedirectDialog(
                 text = "پیشنهاد مسیر مناسب‌تر",
                 style = MaterialTheme.typography.titleLarge,
                 color = titleFg,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
         },
         text = {
@@ -1461,7 +1467,7 @@ fun BetmoContactFooter(
                     text = "اخبار MOK",
                     style = MaterialTheme.typography.titleLarge,
                     color = bannerTitleFg,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -1540,7 +1546,7 @@ fun BetmoContactFooter(
                         text = "اخبار MOK",
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("global_mok_news_banner_title")
@@ -1689,7 +1695,7 @@ fun BetmoEmptyStateCard(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = titleFg,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = subtitle,
@@ -1755,7 +1761,7 @@ fun BetmoLinkActionCard(
                     text = link.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = titleFg,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
                 if (link.description.isNotBlank()) {
                     Text(
@@ -1789,18 +1795,23 @@ fun RequestSubmissionDialog(
     val session = LocalPortalSession.current
     val initialName = defaultName.ifBlank { session.displayName }
     val initialPhone = defaultPhone.ifBlank { session.phone }
-    var name by remember(title, targetTitle) { mutableStateOf(initialName) }
-    var phone by remember(title, targetTitle) { mutableStateOf(initialPhone) }
+    var name by remember(title, targetTitle, session.userId) { mutableStateOf(initialName) }
+    var phone by remember(title, targetTitle, session.userId) { mutableStateOf(initialPhone) }
     var description by remember(title, targetTitle) { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(session.displayName, session.phone) {
+        if (name.isBlank() && session.displayName.isNotBlank()) name = session.displayName
+        if (phone.isBlank() && session.phone.isNotBlank()) phone = session.phone
+    }
 
     val resolved = rememberMokResolvedColors(
         componentId = "dialog_request_submission",
         sectionId = MokThemeSections.ACCESS,
         defaultContainerColor = WarmWhite,
-        defaultTitleColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
         defaultSubtitleColor = DeepGold,
-        defaultTextColor = DarkBrown,
+        defaultTextColor = TextPrimary,
         defaultButtonColor = DarkBrown,
         defaultButtonContentColor = WarmWhite
     )
@@ -1812,7 +1823,7 @@ fun RequestSubmissionDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
         title = {
-            Text(text = title, style = MaterialTheme.typography.titleLarge, color = titleFg, fontWeight = FontWeight.Medium)
+            Text(text = title, style = MaterialTheme.typography.titleLarge, color = titleFg, fontWeight = FontWeight.Normal)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1824,7 +1835,7 @@ fun RequestSubmissionDialog(
                 )
                 if (initialName.isNotBlank() || initialPhone.isNotBlank()) {
                     Text(
-                        text = "اطلاعات موجود از پروفایل مرکزی پیش‌پر شد؛ تغییرات اینجا فقط روی همین درخواست ثبت می‌شود.",
+                        text = "اطلاعات موجود از پروفایل مرکزی پیش‌پر شد؛ فیلدهای ناقص پروفایل پس از ثبت تکمیل می‌شوند.",
                         style = MaterialTheme.typography.labelSmall,
                         color = subFg.copy(alpha = 0.85f),
                         fontWeight = FontWeight.Normal
@@ -1842,6 +1853,7 @@ fun RequestSubmissionDialog(
                     onValueChange = { phone = it; validationError = null },
                     label = { Text("شماره تماس") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier.fillMaxWidth().testTag("request_dialog_phone")
                 )
                 OutlinedTextField(
@@ -1921,7 +1933,7 @@ fun InternalBannerStrip(
         defaultTitleColor = GoldLight,
         defaultSubtitleColor = WarmWhite.copy(alpha = 0.86f),
         defaultButtonColor = GoldAccent,
-        defaultButtonContentColor = LuxuryBlack
+        defaultButtonContentColor = TextPrimary
     )
     val stripGrad = if (bannerResolved.hasCustomGradient) bannerResolved.surfaceGradientBrush() else null
     val stripBg = if (bannerResolved.hasSurfaceOverride || bannerResolved.hasBackgroundOverride) bannerResolved.containerColor else LuxuryBlack
@@ -1984,7 +1996,7 @@ fun InternalBannerStrip(
                             text = banner.title,
                             style = MaterialTheme.typography.titleSmall,
                             color = stripTitle,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         if (banner.subtitle.isNotBlank()) {
                             Text(
@@ -2004,7 +2016,7 @@ fun InternalBannerStrip(
                         Text(
                             text = banner.ctaLabel.ifBlank { "مشاهده" },
                             style = MaterialTheme.typography.labelSmall,
-                            color = LuxuryBlack,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
@@ -2024,20 +2036,45 @@ fun PositionApplicationDialog(
     defaultName: String,
     defaultPhone: String = "",
     onDismiss: () -> Unit,
-    onSubmit: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit
+    onSubmit: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit,
+    onSubmitWithIdentity: ((
+        firstName: String,
+        lastName: String,
+        userName: String,
+        phone: String,
+        requestType: String,
+        targetTitle: String,
+        description: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit)? = null
 ) {
-    val nameParts = remember(defaultName) {
-        val parts = defaultName.trim().split(" ").filter { it.isNotBlank() }
+    val session = LocalPortalSession.current
+    val resolvedNameSeed = defaultName.ifBlank { session.displayName }
+    val nameParts = remember(resolvedNameSeed) {
+        val parts = resolvedNameSeed.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         (parts.firstOrNull() ?: "") to parts.drop(1).joinToString(" ")
     }
-    var firstName by remember { mutableStateOf(nameParts.first) }
-    var lastName by remember { mutableStateOf(nameParts.second) }
+    val baselineFirst = session.firstName.ifBlank { nameParts.first }.trim()
+    val baselineLast = session.lastName.ifBlank { nameParts.second }.trim()
+    val baselinePhone = defaultPhone.ifBlank { session.phone }.trim()
+
+    var firstName by remember(session.userId, position) { mutableStateOf(baselineFirst) }
+    var lastName by remember(session.userId, position) { mutableStateOf(baselineLast) }
     var age by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf(defaultPhone) }
+    var phone by remember(session.userId, position) { mutableStateOf(baselinePhone) }
+    var nationalId by remember(position) { mutableStateOf("") }
+    var confirmOverwrite by remember(session.userId, position) { mutableStateOf(false) }
     var selectedOrgTitle by remember(organizations) {
         mutableStateOf(organizations.firstOrNull { it.active }?.name ?: "انجمن موسیقی")
     }
     var orgDropdownExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(session.firstName, session.lastName, session.phone) {
+        if (firstName.isBlank() && session.firstName.isNotBlank()) firstName = session.firstName
+        if (lastName.isBlank() && session.lastName.isNotBlank()) lastName = session.lastName
+        if (phone.isBlank() && session.phone.isNotBlank()) phone = session.phone
+    }
 
     // SPECIALIZED (Students)
     var eduLevel by remember { mutableStateOf("متوسطه اول") }
@@ -2061,6 +2098,11 @@ fun PositionApplicationDialog(
 
     var validationError by remember { mutableStateOf<String?>(null) }
 
+    val hasDifferingExistingProfile =
+        (baselineFirst.isNotBlank() && firstName.trim() != baselineFirst) ||
+            (baselineLast.isNotBlank() && lastName.trim() != baselineLast) ||
+            (baselinePhone.isNotBlank() && IdentityValidators.normalizeDigits(phone.trim()) != IdentityValidators.normalizeDigits(baselinePhone))
+
     val requestType = when (position) {
         UserPosition.SPECIALIZED -> "POSITION_SPECIALIZED"
         UserPosition.ATLAS -> "POSITION_ATLAS"
@@ -2072,9 +2114,9 @@ fun PositionApplicationDialog(
         componentId = "dialog_position_application",
         sectionId = MokThemeSections.PAYKARHA,
         defaultContainerColor = WarmWhite,
-        defaultTitleColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
         defaultSubtitleColor = StageBurgundy,
-        defaultTextColor = DarkBrown,
+        defaultTextColor = TextPrimary,
         defaultBorderColor = GoldAccent,
         defaultButtonColor = DarkBrown,
         defaultButtonContentColor = GoldLight
@@ -2113,7 +2155,7 @@ fun PositionApplicationDialog(
                             text = "فرم درخواست عضویت: ${position.titleFa}",
                             style = MaterialTheme.typography.titleMedium,
                             color = dlgTitleFg,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "ثبت فرم به‌معنای ارسال درخواست جهت بررسی است و تأیید نهایی توسط مدیریت انجام می‌شود.",
@@ -2199,7 +2241,7 @@ fun PositionApplicationDialog(
                             text = "مشخصات دانش‌آموزی (ویژه جامعه اختصاصی)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("دبستان", "متوسطه اول", "متوسطه دوم").forEach { lvl ->
@@ -2259,7 +2301,15 @@ fun PositionApplicationDialog(
                             text = "مشخصات آموزشی خارج از بتمو (اطلس هنرمندان)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
+                        )
+                        OutlinedTextField(
+                            value = nationalId,
+                            onValueChange = { nationalId = it; validationError = null },
+                            label = { Text("کد ملی (۱۰ رقمی — دسترسی محدود کارشناس)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().testTag("pos_atlas_national_id")
                         )
                         OutlinedTextField(
                             value = primaryInstrument,
@@ -2312,7 +2362,7 @@ fun PositionApplicationDialog(
                             text = "پرونده تأیید و دسته‌بندی رنگی انجلسها (Angels)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         OutlinedTextField(
                             value = primaryInstrument,
@@ -2355,6 +2405,25 @@ fun PositionApplicationDialog(
                     }
                 }
 
+                if (hasDifferingExistingProfile) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Checkbox(
+                            checked = confirmOverwrite,
+                            onCheckedChange = { confirmOverwrite = it; validationError = null },
+                            modifier = Modifier.testTag("pos_confirm_overwrite_checkbox")
+                        )
+                        Text(
+                            text = "تغییر اطلاعات ثبت‌شده قبلی در پروفایل اصلی را تأیید می‌کنم.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                }
+
                 if (validationError != null) {
                     Text(
                         text = validationError!!,
@@ -2372,16 +2441,24 @@ fun PositionApplicationDialog(
                     }
                     Button(
                         onClick = {
-                            val fullName = "${firstName.trim()} ${lastName.trim()}".trim()
+                            val cleanFirst = firstName.trim()
+                            val cleanLast = lastName.trim()
+                            val fullName = "$cleanFirst $cleanLast".trim()
+                            val cleanPhone = IdentityValidators.normalizeDigits(phone.trim())
+                            val cleanNationalId = IdentityValidators.normalizeNationalIdDigits(nationalId)
                             when {
-                                firstName.trim().isEmpty() || lastName.trim().isEmpty() ->
+                                cleanFirst.isEmpty() || cleanLast.isEmpty() ->
                                     validationError = "نام و نام خانوادگی را کامل وارد کنید."
                                 age.trim().isEmpty() ->
                                     validationError = "سن خود را وارد کنید."
-                                phone.trim().length < 5 ->
+                                cleanPhone.length < 5 ->
                                     validationError = "شماره تماس معتبر وارد کنید."
+                                hasDifferingExistingProfile && !confirmOverwrite ->
+                                    validationError = "برای جایگزینی اطلاعات قبلی پروفایل، تیک تأیید را فعال کنید."
                                 position == UserPosition.SPECIALIZED && (gradeLevel.isBlank() || schoolName.isBlank()) ->
                                     validationError = "پایه تحصیلی و نام مدرسه را وارد کنید."
+                                position == UserPosition.ATLAS && !IdentityValidators.isValidIranianNationalId(cleanNationalId) ->
+                                    validationError = "کد ملی ۱۰ رقمی معتبر وارد کنید."
                                 position == UserPosition.ATLAS && (primaryInstrument.isBlank() || trainingDuration.isBlank() || trainingPlace.isBlank()) ->
                                     validationError = "ساز تخصصی، مدت آموزش و محل آموزش را وارد کنید."
                                 position == UserPosition.ANGELS && (primaryInstrument.isBlank() || musicHistory.isBlank()) ->
@@ -2409,7 +2486,21 @@ fun PositionApplicationDialog(
                                             UserPosition.PUBLIC -> append("علاقه‌مندی: ${primaryInstrument.ifBlank { "جامعه عمومی" }}")
                                         }
                                     }
-                                    onSubmit(fullName, phone.trim(), requestType, targetTitle, summary)
+                                    if (onSubmitWithIdentity != null) {
+                                        onSubmitWithIdentity(
+                                            cleanFirst,
+                                            cleanLast,
+                                            fullName,
+                                            cleanPhone,
+                                            requestType,
+                                            targetTitle,
+                                            summary,
+                                            if (position == UserPosition.ATLAS) cleanNationalId else "",
+                                            confirmOverwrite
+                                        )
+                                    } else {
+                                        onSubmit(fullName, cleanPhone, requestType, targetTitle, summary)
+                                    }
                                     onDismiss()
                                 }
                             }

@@ -2047,11 +2047,11 @@ class ExampleRobolectricTest {
 
     showStores.value = true
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasTestTag("store_corridor_سازفروشی‌ها"))
-    composeRule.onNodeWithTag("store_corridor_سازفروشی‌ها").performScrollTo().performClick()
+    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasTestTag("exhibition_category_نمایشگاه‌های ساز"))
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه‌های ساز").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasText("فروشگاهی در راهرو «سازفروشی‌ها» ثبت نشده است"))
-    composeRule.onNodeWithText("فروشگاهی در راهرو «سازفروشی‌ها» ثبت نشده است").assertIsDisplayed()
+    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasText("هنوز نمایشگاهی ثبت و دایر نشده است"))
+    composeRule.onNodeWithText("هنوز نمایشگاهی ثبت و دایر نشده است").assertIsDisplayed()
   }
 
   @Test
@@ -2775,9 +2775,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun musicServicesScreen_rendersThreeCoreServicesAndSubmitsRequest() {
-    var submittedType = ""
-    var submittedTarget = ""
+  fun musicExhibitionScreen_rendersFourCanonicalCategoriesEvenWithLegacyFlag() {
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         StoresScreen(
@@ -2788,32 +2786,19 @@ class ExampleRobolectricTest {
           onOpenContact = {},
           onOpenAdmin = {},
           servicesOnlyMode = true,
-          currentUserName = "مبینا رشیدی",
-          onSubmitServiceRequest = { _, _, reqType, target, _ ->
-            submittedType = reqType
-            submittedTarget = target
-          }
+          currentUserName = "مبینا رشیدی"
         )
       }
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("music_services_screen").performScrollToNode(hasTestTag("music_service_card_nails"))
-    composeRule.onNodeWithTag("music_service_card_nails").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_services_screen").performScrollToNode(hasTestTag("music_service_card_accessories"))
-    composeRule.onNodeWithTag("music_service_card_accessories").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_services_screen").performScrollToNode(hasTestTag("music_service_card_paint"))
-    composeRule.onNodeWithTag("music_service_card_paint").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("music_service_card_paint_btn").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("request_dialog_phone").performTextInput("09181112233")
-    composeRule.onNodeWithTag("request_dialog_description").performTextInput("نقاشی سنتی روی صفحه تار")
-    composeRule.onNodeWithTag("submit_request_confirm").performClick()
-    composeRule.waitForIdle()
-
-    assertEquals("MUSIC_SERVICE", submittedType)
-    assertEquals("نقاشی روی سازها", submittedTarget)
+    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasTestTag("music_exhibition_categories_card"))
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه‌های ساز").assertIsDisplayed()
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه‌های کتاب").assertIsDisplayed()
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه‌های اکسسوری مرتبط با موسیقی").assertIsDisplayed()
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه نقاشی روی سازها").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("مراکز خدمات", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("ناخن‌کاری", substring = true).fetchSemanticsNodes().size)
   }
 
   @Test
@@ -5679,7 +5664,7 @@ class ExampleRobolectricTest {
 
     tabState.intValue = 2
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("music_services_featured_cards").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_exhibition_categories_card").assertIsDisplayed()
 
     tabState.intValue = 3
     composeRule.waitForIdle()
@@ -5746,18 +5731,17 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("community_sector_musicians_btn").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithText("برای ثبت‌نام یا ورود به سایت", substring = true).fetchSemanticsNodes().size)
 
-    // Stores: 2 main icons
+    // Music Exhibition: unified 4 categories only
     sectionState.intValue = 1
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("music_store_two_main_icons").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("music_store_main_stores_icon").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_store_main_services_icon").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_store_sub_سازفروشی").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_store_sub_کتاب‌فروشی").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_store_sub_اکسسوری‌های مرتبط با موسیقی").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_service_sub_ناخن‌کاری برای نوازندگان").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_service_sub_سفارش اکسسوری‌های مرتبط").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_service_sub_نقاشی روی سازها").assertIsDisplayed()
+    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasTestTag("music_exhibition_categories_card"))
+    composeRule.onNodeWithTag("music_exhibition_categories_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه‌های ساز").assertIsDisplayed()
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه‌های کتاب").assertIsDisplayed()
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه‌های اکسسوری مرتبط با موسیقی").assertIsDisplayed()
+    composeRule.onNodeWithTag("exhibition_category_نمایشگاه نقاشی روی سازها").assertIsDisplayed()
+    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasText("هنوز نمایشگاهی ثبت و دایر نشده است"))
+    composeRule.onNodeWithText("هنوز نمایشگاهی ثبت و دایر نشده است").assertIsDisplayed()
 
     // Contest: empty until MOK management uploads media/content
     sectionState.intValue = 2

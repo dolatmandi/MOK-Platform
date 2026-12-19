@@ -127,7 +127,7 @@ enum class AngelsColorGroup(val key: String, val titleFa: String, val hexColor: 
 enum class MainSection(val id: String, val titleFa: String) {
     HOME("home", "خانه"),
     COMMUNITY("community", "تشکل‌ها"),
-    STORES("stores", "فروشگاه‌ها"),
+    STORES("stores", "نمایشگاه موسیقی"),
     ARC_MUSIC("arc_music", "ARC MUSIC"),
     PERFORMANCES("performances", "اجراها و خانه‌ها"),
     PROGRAMS("programs", "برنامه‌ها"),
@@ -1268,6 +1268,10 @@ data class UserRequest(
     val codeUsedAt: String = "",
     val reviewedByAdminId: String = "",
     val reviewedAt: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val restrictedNationalId: String = "",
+    val maskedNationalId: String = "",
     val statusHistory: List<RequestStatusHistoryEntry> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -1888,6 +1892,10 @@ object MokAccessPolicy {
             "venue_$normalizedRoomId"
         ).filter { it.isNotBlank() }.toSet()
 
+        if (cleanType == "CLUB" && ("club_public" in candidateTargetIds || "venue_club_public" in candidateTargetIds)) {
+            return AccessCheckResult.Allowed
+        }
+
         val hasActiveSpace = spaceMemberships.any { m ->
             m.targetType.trim().uppercase() == cleanType &&
                 (m.targetId.trim() in candidateTargetIds ||
@@ -1915,16 +1923,19 @@ object MokAccessPolicy {
     }
 
     fun canJoinEventAsSpectator(session: PortalAuthSession): AccessCheckResult =
-        if (session.authenticated) AccessCheckResult.Allowed
-        else AccessCheckResult.Denied("برای ثبت‌نام تماشاگر، لطفاً ابتدا وارد حساب کاربری خود شوید.")
+        AccessCheckResult.Allowed
 
-    fun canJoinEventAsParticipant(session: PortalAuthSession): AccessCheckResult {
+    fun canJoinEventAsParticipant(
+        session: PortalAuthSession,
+        hasExpertApprovedRole: Boolean = false
+    ): AccessCheckResult {
         if (!session.authenticated) {
-            return AccessCheckResult.Denied("برای ثبت‌نام اجراکننده / شرکت‌کننده، ابتدا وارد حساب کاربری خود شوید.")
+            return AccessCheckResult.Denied("برای ثبت‌نام اجراکننده / نقش نیازمند تأیید کارشناس، ابتدا وارد حساب کاربری خود شوید.")
         }
-        if (isSpecializedOrHigher(session)) return AccessCheckResult.Allowed
+        if (session.isAdminSession && !session.isRevoked) return AccessCheckResult.Allowed
+        if (hasExpertApprovedRole) return AccessCheckResult.Allowed
         return AccessCheckResult.Denied(
-            "کاربران جایگاه «جامعه عمومی» تنها مجاز به ثبت‌نام به‌عنوان تماشاگر هستند؛ ثبت‌نام شرکت‌کننده / اجراکننده ویژه جامعه اختصاصی، اطلس هنرمندان و انجلسها است."
+            "این نقش نیازمند ثبت درخواست و تأیید کارشناس است؛ تا زمان تأیید، دسترسی به امکانات اختصاصی آن مسدود است."
         )
     }
 

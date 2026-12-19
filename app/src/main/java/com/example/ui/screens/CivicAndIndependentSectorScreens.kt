@@ -66,6 +66,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun CivicSectorScreen(
@@ -160,11 +161,11 @@ fun CivicSectorScreen(
                         text = "تشکلهای شهروندی موسیقی",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = civicOrg?.description?.ifBlank {
-                            "اتصال شهروندان و علاقه‌مندان موسیقی به اجراها، تالارها، فروشگاه‌ها، پویش‌ها و برگ\u200Cریزان."
+                            "اتصال شهروندان و علاقه‌مندان موسیقی به اجراها، تالارها، نمایشگاه‌ها، پویش‌ها و برگ\u200Cریزان."
                         } ?: "اتصال شهروندان و علاقه‌مندان موسیقی به زیست فرهنگی شهر.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.92f)
@@ -206,7 +207,7 @@ fun CivicSectorScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("عضویت عمومی و تخصصی شهروندی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("عضویت عمومی و تخصصی شهروندی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             LuxuryGoldButton(
                                 onClick = {
@@ -347,7 +348,7 @@ fun IndependentSectorScreen(
                         text = "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "تمامی نوازندگان و موزیسین‌های خارج از مجموعه، انجمن‌ها، آموزشگاه‌ها و کانون‌های مستقل در یک ساختار یکپارچه زیرمجموعه این تشکل مدیریت و نمایش داده می‌شوند.",
@@ -422,7 +423,7 @@ fun IndependentSectorScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(org.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                Text(org.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 Text(org.categoryType, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 Text(org.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                                 if (orgMems.isNotEmpty()) {
@@ -466,7 +467,7 @@ fun IndependentSectorScreen(
                 ) {
                     Icon(Icons.Default.Explore, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("آشنایی با مسیر تخصصی اطلس موسیقی", color = DarkBrown, fontWeight = FontWeight.Normal)
+                    Text("آشنایی با مسیر تخصصی اطلس موسیقی", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
 

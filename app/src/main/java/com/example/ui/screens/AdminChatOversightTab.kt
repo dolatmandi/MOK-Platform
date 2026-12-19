@@ -74,6 +74,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 class AdminChatOversightUiState {
     var categoryFilter by mutableStateOf("ALL")
@@ -177,8 +178,8 @@ fun LazyListScope.adminChatOversightSection(
                             Text(
                                 text = "نظارت متمرکز اتاق‌های گفتگو و رسانه",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "تعداد کل اتاق‌ها: ${mergedRooms.size} | کل پیام‌ها: ${chatMessages.size} | مسدودی فعال: ${moderationState.bans.count { it.banned || it.muted }}",
@@ -229,7 +230,7 @@ fun LazyListScope.adminChatOversightSection(
                                         Text(
                                             text = "● ${user.displayName.ifBlank { user.userId }}$handleSuffix (${user.role})",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = DarkBrown,
+                                            color = TextPrimary,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -272,8 +273,8 @@ fun LazyListScope.adminChatOversightSection(
                             Text(
                                 text = "مدیریت دسترسی تالار هم‌اندیشی و مدیریت MOK",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (onOpenChatRoom != null) {
@@ -369,8 +370,8 @@ fun LazyListScope.adminChatOversightSection(
                         Text(
                             text = room.title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -398,7 +399,7 @@ fun LazyListScope.adminChatOversightSection(
                     ) {
                         Icon(Icons.Default.Forum, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isExpanded) "بستن پیام‌ها" else "پیام‌ها (${roomMsgs.size})", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Text(if (isExpanded) "بستن پیام‌ها" else "پیام‌ها (${roomMsgs.size})", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                     OutlinedButton(
                         onClick = { state.membersDialogRoom = room },
@@ -407,7 +408,7 @@ fun LazyListScope.adminChatOversightSection(
                     ) {
                         Icon(Icons.Default.GroupAdd, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("اعضا (${room.memberIds.size})", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Text("اعضا (${room.memberIds.size})", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                     OutlinedButton(
                         onClick = { state.banDialogRoom = room },
@@ -459,7 +460,7 @@ fun LazyListScope.adminChatOversightSection(
                                         Text(
                                             text = msg.text.ifBlank { msg.attachmentName.ifBlank { "پیوست رسانه‌ای" } },
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = DarkBrown,
+                                            color = TextPrimary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -487,8 +488,8 @@ fun LazyListScope.adminChatOversightSection(
                 Text(
                     text = "گزارش‌های تخلف کاربران (${chatReports.size})",
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
             }
         }
@@ -501,7 +502,7 @@ fun LazyListScope.adminChatOversightSection(
                         color = StageBurgundy,
                         fontWeight = FontWeight.Normal
                     )
-                    Text("دلیل: ${report.reason}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    Text("دلیل: ${report.reason}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { onUpdateReportStatus(report.id, "RESOLVED") }) {
                             Text("تأیید و رسیدگی")
@@ -536,8 +537,8 @@ fun LazyListScope.adminChatOversightSection(
                     Text(
                         text = "گزارش ممیزی اقدامات مدیریتی (${moderationEntries.size})",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 if (moderationEntries.isEmpty()) {
@@ -548,7 +549,7 @@ fun LazyListScope.adminChatOversightSection(
                     )
                 } else {
                     moderationEntries.take(12).forEach { entry ->
-                        Text("• $entry", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Text("• $entry", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                 }
             }
@@ -574,7 +575,7 @@ fun AdminChatOversightDialogs(
         AlertDialog(
             onDismissRequest = { state.banDialogRoom = null },
             containerColor = WarmWhite,
-            title = { Text("مسدودی و سکوت کاربران در «${room.title}»", color = DarkBrown, fontWeight = FontWeight.Normal) },
+            title = { Text("مسدودی و سکوت کاربران در «${room.title}»", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (currentRoomBans.isNotEmpty()) {
@@ -593,7 +594,7 @@ fun AdminChatOversightDialogs(
                                 Text(
                                     text = "${ban.userName.ifBlank { ban.userId }} ($banKindLabel)",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = {
@@ -653,11 +654,11 @@ fun AdminChatOversightDialogs(
         AlertDialog(
             onDismissRequest = { state.membersDialogRoom = null },
             containerColor = WarmWhite,
-            title = { Text("مدیریت اعضای «${room.title}»", color = DarkBrown, fontWeight = FontWeight.Normal) },
+            title = { Text("مدیریت اعضای «${room.title}»", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (room.memberIds.isEmpty()) {
-                        Text("این اتاق عمومی است یا عضو اختصاصی ندارد.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("این اتاق عمومی است یا عضو اختصاصی ندارد.", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     } else {
                         room.memberIds.take(10).forEach { uid ->
                             val label = managedUsers.firstOrNull { it.id == uid }?.name?.ifBlank { uid } ?: uid
@@ -666,7 +667,7 @@ fun AdminChatOversightDialogs(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(label, style = MaterialTheme.typography.bodySmall, color = DarkBrown, modifier = Modifier.weight(1f))
+                                Text(label, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { onManageMembers(room.id, "", uid) }) {
                                     Text("حذف", color = ErrorRed)
                                 }

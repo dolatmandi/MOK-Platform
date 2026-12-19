@@ -586,7 +586,7 @@ fun MessageComposer(
                                 text = JalaliCalendar.toPersianDigits(formatDurationSec(elapsedSeconds)),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = palette.errorTint,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             MokLiveWaveformCanvas(
                                 amplitudes = liveAmplitudes,

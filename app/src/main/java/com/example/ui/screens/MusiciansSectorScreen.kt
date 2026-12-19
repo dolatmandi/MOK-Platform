@@ -62,6 +62,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun MusiciansSectorScreen(
@@ -163,7 +164,7 @@ fun MusiciansSectorScreen(
                             ?: "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = musiciansOrg?.description?.ifBlank {
@@ -221,8 +222,8 @@ fun MusiciansSectorScreen(
                         Text(
                             text = "مسیرهای متصل به تشکل نوازندگان و موزیسین‌ها",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "تشکل نوازندگان مستقیماً به سه بخش مستقل گروه‌نوازی، کلوب‌ها و سراهای نوازندگان متصل است (بدون ادغام کلوپ‌ها و تالارها در گروه‌نوازی).",
@@ -275,8 +276,8 @@ fun MusiciansSectorScreen(
                         Text(
                             text = "عضویت در تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             LuxuryGoldButton(
@@ -317,8 +318,8 @@ fun MusiciansSectorScreen(
                             Text(
                                 text = "آموزشگاه‌های همکار و مجموعه‌های مستقل (${partnerExternalOrgs.size})",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "مجموعه‌ها، آموزشگاه‌ها و کانون‌های موسیقی خارج از مجموعه در قالب همین تشکل یکپارچه نگهداری و پیگیری می‌شوند.",
@@ -336,7 +337,7 @@ fun MusiciansSectorScreen(
                                 ) {
                                     Text(
                                         text = "${partnerOrg.name} (${partnerOrg.categoryType})",
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }

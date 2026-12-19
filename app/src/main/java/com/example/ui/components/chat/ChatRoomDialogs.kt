@@ -66,6 +66,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun ChatRulesGateView(
@@ -88,7 +89,7 @@ fun ChatRulesGateView(
             BetmoAccentBadge(text = "تعهد اخلاقی و هنری جامعه MOK", accentColor = StageBurgundy)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Gavel, contentDescription = null, tint = GoldLight)
-                Text("منشور ۷گانه فضای گفتگوی MOK", style = MaterialTheme.typography.titleLarge, color = GoldLight, fontWeight = FontWeight.Medium)
+                Text("منشور ۷گانه فضای گفتگوی MOK", style = MaterialTheme.typography.titleLarge, color = GoldLight, fontWeight = FontWeight.Normal)
             }
             Text(
                 text = "پیش از ورود به اتاق‌های گفتگو، پیام‌های خصوصی و هماهنگی تولید آثار، پذیرش قوانین ۷گانه زیر الزامی است.",
@@ -102,7 +103,7 @@ fun ChatRulesGateView(
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SeedData.chatRules7.forEach { rule ->
-                    Text(rule, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                    Text(rule, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                 }
             }
         }
@@ -113,7 +114,7 @@ fun ChatRulesGateView(
                 onCheckedChange = { rulesChecked = it },
                 modifier = Modifier.testTag("chat_rules_checkbox")
             )
-            Text("تمامی قوانین ۷گانه را مطالعه کرده و متعهد به رعایت آن هستم.", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+            Text("تمامی قوانین ۷گانه را مطالعه کرده و متعهد به رعایت آن هستم.", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
         }
 
         LuxuryGoldButton(
@@ -141,7 +142,7 @@ fun CreateChatRoomDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text("ایجاد گروه تخصصی یا گفتگوی خصوصی ۱ به ۱", color = DarkBrown, fontWeight = FontWeight.Normal) },
+        title = { Text("ایجاد گروه تخصصی یا گفتگوی خصوصی ۱ به ۱", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,11 +204,11 @@ fun ChatRoomMembersDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text("اعضای اتاق «${activeRoom.title}»", color = DarkBrown, fontWeight = FontWeight.Normal) },
+        title = { Text("اعضای اتاق «${activeRoom.title}»", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (activeRoom.memberIds.isEmpty()) {
-                    Text("فهرست اعضای اختصاصی ثبت نشده یا اتاق عمومی است.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    Text("فهرست اعضای اختصاصی ثبت نشده یا اتاق عمومی است.", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 } else {
                     activeRoom.memberIds.forEach { memberId ->
                         val matchedUser = managedUsers.firstOrNull { it.id == memberId }
@@ -223,7 +224,7 @@ fun ChatRoomMembersDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(userName, style = MaterialTheme.typography.bodySmall, color = DarkBrown, modifier = Modifier.weight(1f))
+                            Text(userName, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
                             if (memberId != portalSession.userId && portalSession.isAdminOrOwner) {
                                 TextButton(onClick = { onManageMembers(activeRoom.id, "", memberId) }) {
                                     Text("حذف", color = MaterialTheme.colorScheme.error)
@@ -281,7 +282,7 @@ fun ReportChatViolationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text("گزارش تخلف از قوانین ۷گانه", color = DarkBrown, fontWeight = FontWeight.Normal) },
+        title = { Text("گزارش تخلف از قوانین ۷گانه", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("کاربر: ${target.senderName}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
@@ -338,7 +339,7 @@ fun TeamForumAccessDialog(
         title = {
             Text(
                 text = "مدیریت دسترسی تالار هم‌اندیشی MOK",
-                color = DarkBrown,
+                color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
         },
@@ -422,8 +423,8 @@ fun GroupProductionRequestTab(
                     Text(
                         text = "فرم درخواست تولید اثر گروهی (تحت نظارت تشکل تأییدشده)",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "تمامی تولیدات آثار گروهی و هماهنگی تمرین‌ها باید تحت نظارت یکی از تشکل‌های رسمی جامعه موسیقی کرمانشاه ثبت و تأیید شوند.",
@@ -502,14 +503,14 @@ fun GroupProductionRequestTab(
 
         if (groupProductions.isNotEmpty()) {
             item {
-                Text("پروژه‌های ثبت‌شده شما", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                Text("پروژه‌های ثبت‌شده شما", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             }
             items(groupProductions, key = { it.id }) { prod ->
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text("تشکل ناظر: ${prod.organizationTitle} • سبک: ${prod.genre}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                        Text(prod.projectDetails, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text(prod.projectDetails, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         if (prod.adminNote.isNotBlank()) {
                             Text("یادداشت مدیریت: ${prod.adminNote}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }

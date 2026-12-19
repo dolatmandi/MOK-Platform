@@ -95,6 +95,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
 import com.example.util.ServerClock
@@ -228,14 +229,14 @@ fun EventPromoBannerCard(
                         text = eventKey.titleFa,
                         style = MaterialTheme.typography.headlineSmall,
                         color = WarmWhite,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     if (headline != eventKey.titleFa) {
                         Text(
                             text = headline,
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -260,7 +261,7 @@ fun EventPromoBannerCard(
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                 }
             }
@@ -357,8 +358,8 @@ fun JalaliMonthlyCalendarCard(
                     Text(
                         text = calendarHeading,
                         style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -425,8 +426,8 @@ fun JalaliMonthlyCalendarCard(
                 Text(
                     text = "${JalaliCalendar.persianMonthName(displayMonth)} ${JalaliCalendar.toPersianDigits(displayYear.toString())}",
                     style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     modifier = Modifier.testTag("cal_month_header_${eventKey.key}")
                 )
@@ -524,7 +525,7 @@ fun JalaliMonthlyCalendarCard(
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 color = if (isSelected) WarmWhite else DarkBrown,
-                                                fontWeight = if (hasEvents || isSelected) FontWeight.Medium else FontWeight.Normal
+                                                fontWeight = if (hasEvents || isSelected) FontWeight.Normal else FontWeight.Normal
                                             )
                                             if (hasEvents) {
                                                 Box(
@@ -584,7 +585,7 @@ fun JalaliMonthlyCalendarCard(
                                 "تاریخ‌های ثبت‌شده توسط مدیریت:"
                             },
                             style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         listToShow.forEach { entry ->
@@ -613,7 +614,7 @@ fun JalaliMonthlyCalendarCard(
                                         Text(
                                             text = entry.title,
                                             style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
-                                            color = DarkBrown,
+                                            color = TextPrimary,
                                             fontWeight = FontWeight.Normal,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -650,7 +651,7 @@ fun JalaliMonthlyCalendarCard(
                                                 Text(
                                                     text = JalaliCalendar.toPersianDigits(entry.timeText),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = DarkBrown
+                                                    color = TextPrimary
                                                 )
                                             }
                                         }
@@ -663,7 +664,7 @@ fun JalaliMonthlyCalendarCard(
                                                 Text(
                                                     text = entry.location,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = DarkBrown
+                                                    color = TextPrimary
                                                 )
                                             }
                                         }
@@ -739,8 +740,8 @@ fun SharedEventRegistrationDialog(
                 Text(
                     text = eventKey.titleFa,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = DarkBrown
+                    fontWeight = FontWeight.Normal,
+                    color = TextPrimary
                 )
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -801,7 +802,7 @@ fun SharedEventRegistrationDialog(
                                 text = "موضوع مسئولیت: $relatedNeedTitle",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Normal,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                         }
                     }
@@ -884,7 +885,7 @@ fun SharedEventRegistrationDialog(
                     Text(
                         text = "نقش شما در تیم مناظره:",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -953,6 +954,7 @@ fun SharedEventRegistrationDialog(
                         localError = "لطفاً توانمندی یا امکانات پیشنهادی خود را بنویسید."
                         return@Button
                     }
+                    val isOpenRole = role.isOpenRole || role == EventParticipationRole.PANJEREH_BUILDER
                     onSubmit(
                         EventRegistrationApplication(
                             eventKey = eventKey.key,
@@ -970,7 +972,8 @@ fun SharedEventRegistrationDialog(
                             relatedNeedId = relatedNeedId,
                             relatedNeedTitle = relatedNeedTitle,
                             selectedDateLabel = selectedDateLabel,
-                            notes = notes.trim()
+                            notes = notes.trim(),
+                            statusKey = if (isOpenRole) EventApplicationStatus.APPROVED.key else EventApplicationStatus.PENDING.key
                         )
                     )
                 },
@@ -982,7 +985,10 @@ fun SharedEventRegistrationDialog(
                     .heightIn(min = 48.dp)
                     .testTag("six_event_reg_submit_btn")
             ) {
-                Text("ثبت درخواست", fontWeight = FontWeight.Normal)
+                Text(
+                    text = if (role.isOpenRole || role == EventParticipationRole.PANJEREH_BUILDER) "تأیید و حضور آزاد" else "ثبت درخواست",
+                    fontWeight = FontWeight.Normal
+                )
             }
         },
         dismissButton = {

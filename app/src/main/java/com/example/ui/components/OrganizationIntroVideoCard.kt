@@ -73,6 +73,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -222,8 +223,8 @@ fun OrganizationIntroVideoCard(
                     Text(
                         text = "ویدیوی معرفی این تشکل",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("org_intro_video_title_${category.key}")
                     )
                 }
@@ -300,7 +301,7 @@ fun OrganizationIntroVideoCard(
                             text = "هنوز ویدیویی برای این تشکل بارگذاری نشده است",
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center
                         )
                         Text(
@@ -351,7 +352,7 @@ fun OrganizationIntroVideoCard(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (hasPlayableVideo) "جایگزینی ویدیو" else "آپلود ویدیو",
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                     }
@@ -369,7 +370,7 @@ fun OrganizationIntroVideoCard(
                     ) {
                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
                         Spacer(Modifier.width(4.dp))
-                        Text("آپلود کاور", color = DarkBrown, fontWeight = FontWeight.Normal)
+                        Text("آپلود کاور", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
                 OutlinedTextField(
@@ -464,7 +465,7 @@ fun OrganizationIntroVideoCard(
                             text = "ویدیوی معرفی این تشکل • ${category.titleFa}",
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { activePlayerUrl = null }) {

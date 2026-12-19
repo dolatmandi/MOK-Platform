@@ -66,7 +66,10 @@ enum class EventParticipationRole(
     val key: String,
     val titleFa: String,
     val actionLabelFa: String,
-    val sqlRequestType: String
+    val sqlRequestType: String,
+    val entitlementKey: String = "",
+    val isOpenRole: Boolean = false,
+    val requiresExpertApproval: Boolean = false
 ) {
     MUSICIAN(
         key = "MUSICIAN",
@@ -84,31 +87,56 @@ enum class EventParticipationRole(
         key = "INTERESTED_SPECTATOR",
         titleFa = "تماشاگران علاقه‌مند",
         actionLabelFa = "ثبت درخواست برای تماشاگران علاقه‌مند",
-        sqlRequestType = "EVENT_SPECTATOR"
+        sqlRequestType = "EVENT_SPECTATOR",
+        isOpenRole = true
     ),
     DEBATE_VOTE_AGREE(
         key = "DEBATE_VOTE_AGREE",
         titleFa = "رای موافق",
         actionLabelFa = "رای موافق",
-        sqlRequestType = "CHAIR_ATTENDEE"
+        sqlRequestType = "CHAIR_ATTENDEE",
+        entitlementKey = "CHAIR_VOTER",
+        isOpenRole = true
     ),
     DEBATE_VOTE_DISAGREE(
         key = "DEBATE_VOTE_DISAGREE",
         titleFa = "رای مخالف",
         actionLabelFa = "رای مخالف",
-        sqlRequestType = "CHAIR_ATTENDEE"
+        sqlRequestType = "CHAIR_ATTENDEE",
+        entitlementKey = "CHAIR_VOTER",
+        isOpenRole = true
     ),
     DEBATER_AGREE(
         key = "DEBATER_AGREE",
         titleFa = "مناظره‌کننده موافق",
         actionLabelFa = "درخواست شرکت به عنوان مناظره کننده موافق",
-        sqlRequestType = "CHAIR_SPEAKER"
+        sqlRequestType = "CHAIR_SPEAKER",
+        entitlementKey = "CHAIR_SPEAKER",
+        requiresExpertApproval = true
     ),
     DEBATER_OPPOSE(
         key = "DEBATER_OPPOSE",
         titleFa = "مناظره‌کننده مخالف",
         actionLabelFa = "درخواست شرکت به عنوان مناظره کننده مخالف",
-        sqlRequestType = "CHAIR_SPEAKER"
+        sqlRequestType = "CHAIR_SPEAKER",
+        entitlementKey = "CHAIR_SPEAKER",
+        requiresExpertApproval = true
+    ),
+    DEBATER_AMBASSADOR(
+        key = "DEBATER_AMBASSADOR",
+        titleFa = "سفیر کرسی آزاداندیشی",
+        actionLabelFa = "درخواست نقش سفیر کرسی آزاداندیشی",
+        sqlRequestType = "CHAIR_AMBASSADOR",
+        entitlementKey = "CHAIR_AMBASSADOR",
+        requiresExpertApproval = true
+    ),
+    DEBATER_RESEARCHER(
+        key = "DEBATER_RESEARCHER",
+        titleFa = "محقق کرسی آزاداندیشی",
+        actionLabelFa = "درخواست نقش محقق کرسی آزاداندیشی",
+        sqlRequestType = "CHAIR_RESEARCHER",
+        entitlementKey = "CHAIR_RESEARCHER",
+        requiresExpertApproval = true
     ),
     OUN_BA_MAN_COMMITMENT(
         key = "OUN_BA_MAN_COMMITMENT",
@@ -120,13 +148,23 @@ enum class EventParticipationRole(
         key = "PERFORMER",
         titleFa = "اجراکننده",
         actionLabelFa = "درخواست شرکت به عنوان اجراکننده",
-        sqlRequestType = "EVENT_PARTICIPANT"
+        sqlRequestType = "EVENT_PARTICIPANT",
+        requiresExpertApproval = true
     ),
     SPECTATOR(
         key = "SPECTATOR",
         titleFa = "تماشاگر",
-        actionLabelFa = "درخواست شرکت به عنوان تماشاگر",
-        sqlRequestType = "EVENT_SPECTATOR"
+        actionLabelFa = "حضور آزاد به عنوان تماشاگر",
+        sqlRequestType = "EVENT_SPECTATOR",
+        isOpenRole = true
+    ),
+    PANJEREH_BUILDER(
+        key = "PANJEREH_BUILDER",
+        titleFa = "سازنده رویداد پنجره",
+        actionLabelFa = "حضور آزاد به عنوان سازنده رویداد پنجره",
+        sqlRequestType = "PANJEREH_BUILDER",
+        entitlementKey = "PANJEREH_BUILDER",
+        isOpenRole = true
     ),
     SUSPEND(
         key = "SUSPEND",
@@ -138,6 +176,36 @@ enum class EventParticipationRole(
     companion object {
         fun fromKey(raw: String?): EventParticipationRole? =
             entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) }
+
+        fun entitlementKeyFor(eventKey: MokEventKey, role: EventParticipationRole, subRole: String = ""): String {
+            if (role.entitlementKey.isNotBlank() && role != DEBATER_AGREE && role != DEBATER_OPPOSE) {
+                return role.entitlementKey
+            }
+            return when (eventKey) {
+                MokEventKey.FREE_THINKING_CHAIRS -> when {
+                    subRole.equals("AMBASSADOR", true) -> "CHAIR_AMBASSADOR"
+                    subRole.equals("RESEARCHER", true) -> "CHAIR_RESEARCHER"
+                    role == DEBATER_AMBASSADOR -> "CHAIR_AMBASSADOR"
+                    role == DEBATER_RESEARCHER -> "CHAIR_RESEARCHER"
+                    role == DEBATER_AGREE || role == DEBATER_OPPOSE -> "CHAIR_SPEAKER"
+                    else -> "CHAIR_VOTER"
+                }
+                MokEventKey.MUSIC_NIGHTS -> when (role) {
+                    PERFORMER, MUSICIAN, ENSEMBLE -> "MUSIC_NIGHTS_PERFORMER"
+                    else -> "MUSIC_NIGHTS_VIEWER"
+                }
+                MokEventKey.NO_WINNER_CONTEST -> when (role) {
+                    PERFORMER, MUSICIAN, ENSEMBLE -> "BIBARANDEH_PERFORMER"
+                    else -> "BIBARANDEH_VIEWER"
+                }
+                MokEventKey.PANJEREH -> when (role) {
+                    PERFORMER, MUSICIAN, ENSEMBLE -> "PANJEREH_PERFORMER"
+                    PANJEREH_BUILDER, SUSPEND -> "PANJEREH_BUILDER"
+                    else -> "PANJEREH_VIEWER"
+                }
+                else -> role.entitlementKey
+            }
+        }
     }
 }
 

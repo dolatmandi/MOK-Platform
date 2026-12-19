@@ -53,6 +53,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 data class MokDropdownOption<T>(
@@ -101,7 +102,7 @@ fun <T> MokStandardDropdown(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             }
@@ -251,7 +252,7 @@ fun <T> MokStandardDropdown(
                                             isSelected -> TraditionalJade
                                             else -> DarkBrown
                                         },
-                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                        fontWeight = if (isSelected) FontWeight.Normal else FontWeight.Normal,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)

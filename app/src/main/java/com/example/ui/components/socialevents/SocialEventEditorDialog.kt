@@ -88,7 +88,7 @@ fun SocialEventEditorDialog(
             Text(
                 text = if (initialEvent == null) "ایجاد رویداد اجتماعی جدید" else "ویرایش رویداد اجتماعی",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
         },
         text = {
@@ -150,7 +150,7 @@ fun SocialEventEditorDialog(
                     modifier = Modifier.fillMaxWidth().testTag("event_editor_capacity")
                 )
 
-                Text("تاریخ و ساعت برگزاری (شمسی)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                Text("تاریخ و ساعت برگزاری (شمسی)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = startYear,

@@ -112,6 +112,7 @@ import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.UrlUtils
 import kotlinx.coroutines.delay
@@ -219,14 +220,14 @@ fun BargRizanScreen(
                                 text = "برگ\u200Cریزان",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("barg_rizan_hero_title")
                             )
                             Text(
                                 text = "اجراهای ما در پلتفرم MOK",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("barg_rizan_hero_subtitle")
                             )
                             Text(
@@ -392,7 +393,7 @@ fun BargRizanScreen(
                         text = playing.title.ifBlank { "پخش ویدئوی برگ\u200Cریزان" },
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     InlineNativeVideoPlayer(
                         videoUrl = playing.videoUrl.trim(),
@@ -546,7 +547,7 @@ private fun ArchiveVideoCard(
                     ) {
                         Text(
                             text = "پیش‌نویس",
-                            color = LuxuryBlack,
+                            color = TextPrimary,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -558,8 +559,8 @@ private fun ArchiveVideoCard(
                 Text(
                     text = video.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -652,8 +653,8 @@ private fun VideoCard(
                 Text(
                     text = media.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -842,7 +843,7 @@ fun VideoPlayerScreen(
         item {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(media.title, style = MaterialTheme.typography.headlineSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text(media.title, style = MaterialTheme.typography.headlineSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     if (media.duration.isNotBlank()) {
                         Text("مدت زمان: ${JalaliCalendar.toPersianDigits(media.duration)}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
                     }
@@ -857,7 +858,7 @@ fun VideoPlayerScreen(
                         }
                     )
                     if (media.description.isNotBlank()) {
-                        Text(media.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                        Text(media.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }
                     if (isAparat && UrlUtils.isSafeWebUrl(watchUrl)) {
                         OutlinedButton(
@@ -870,7 +871,7 @@ fun VideoPlayerScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = DeepGold)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.btmo_watch_aparat), color = DarkBrown)
+                            Text(stringResource(R.string.btmo_watch_aparat), color = TextPrimary)
                         }
                     }
                 }
@@ -956,7 +957,7 @@ fun GlobalSearchScreen(
     ) {
         item {
             BetmoSectionHeroCard(accentColor = ClassicalNavy) {
-                Text("جستجوی یکپارچه در جهان موسیقی MOK", style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Medium)
+                Text("جستجوی یکپارچه در جهان موسیقی MOK", style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Normal)
                 Text("جستجو میان هنرمندان، خانه‌ها، کلوب‌ها، برنامه‌ها، تالارها و آثار برگ\u200Cریزان", style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
             }
         }
@@ -965,7 +966,7 @@ fun GlobalSearchScreen(
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DeepGold) },
-                placeholder = { Text("جستجو در هنرمندان، دسته‌بندی‌ها، برنامه‌ها، کارگاه‌ها، ویدئوها، فروشگاه‌ها و تالارها...") },
+                placeholder = { Text("جستجو در هنرمندان، دسته‌بندی‌ها، برنامه‌ها، کارگاه‌ها، ویدئوها، نمایشگاه‌ها و تالارها...") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -989,7 +990,7 @@ fun GlobalSearchScreen(
                 matchedVenues.size + matchedCampaigns.size + matchedPages.size + matchedProducts.size
             if (total == 0) {
                 item {
-                    Text("نتیجه‌ای برای «$q» یافت نشد.", style = MaterialTheme.typography.titleMedium, color = DarkBrown)
+                    Text("نتیجه‌ای برای «$q» یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 }
             }
             items(matchedProducts) { p ->
@@ -1011,7 +1012,7 @@ fun GlobalSearchScreen(
                 SearchResultItem("کارگاه", w.title) { onOpenPrograms() }
             }
             items(matchedStores) { s ->
-                SearchResultItem("فروشگاه", s.name) { onOpenStore(s.id) }
+                SearchResultItem("نمایشگاه موسیقی", s.name) { onOpenStore(s.id) }
             }
             items(matchedVenues) { v ->
                 SearchResultItem("مکان اجرا", v.name) { onOpenVenue(v.id) }
@@ -1035,7 +1036,7 @@ private fun SearchResultItem(typeLabel: String, title: String, onClick: () -> Un
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(typeLabel, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-            Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
     }
 }

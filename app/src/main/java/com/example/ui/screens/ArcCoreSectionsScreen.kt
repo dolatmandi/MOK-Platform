@@ -45,6 +45,7 @@ import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun ArcCoreSectionDetailScreen(
@@ -101,7 +102,7 @@ fun ArcCoreSectionDetailScreen(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("arc_core_title")
                 )
                 if (subtitle.isNotBlank()) {
@@ -146,19 +147,19 @@ fun ArcCoreSectionDetailScreen(
                                     Text(
                                         text = "مسیر Learning — شکوفایی، پرورش و ساخت در BTMO",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = "بخش Learning در ARC MUSIC مسئولیت هدایت هنرجویان و نوازندگان را در سه رکن شکوفایی، پرورش و ساخت بر عهده دارد و به‌صورت مستقیم به ساختار آموزشی BTMO و کارگاه‌های تخصصی متصل است.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
                                     Text(
                                         text = "• آشنایی با نظام آموزشی BTMO و سطح‌بندی مهارت\n• شرکت در کارگاه‌های رایگان و تخصصی نوازندگی و تئوری\n• آماده‌سازی برای ورود به سراهای نوازندگان و اجرای صحنه",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DeepGold,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     LuxuryGoldButton(
                                         onClick = onOpenAboutBtmo,
@@ -177,7 +178,7 @@ fun ArcCoreSectionDetailScreen(
                                             .height(48.dp)
                                             .testTag("arc_core_learning_workshops_btn")
                                     ) {
-                                        Text("مشاهده کارگاه‌های آموزشی", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                        Text("مشاهده کارگاه‌های آموزشی", color = TextPrimary, fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -200,19 +201,19 @@ fun ArcCoreSectionDetailScreen(
                                     Text(
                                         text = "مسیر Branding — کشف استعداد و هویت هنری MOK",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = "بخش Branding رکن «کشف استعداد» در ARC MUSIC است و استعدادهای برگزیده را به برنامه ارک موسیقی، اطلس هنرمندان و ویترین آثار برگ\u200Cریزان متصل می‌کند.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkBrown
+                                        color = TextPrimary
                                     )
                                     Text(
                                         text = "• ارزیابی اولیه و پذیرش در مراحل چهارگانه ارک موسیقی\n• مستندسازی آثار و پروفایل رسمی زیر چتر برند BTMO\n• معرفی چهره‌های شاخص در اطلس موسیقی و برگ\u200Cریزان",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DeepGold,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     LuxuryGoldButton(
                                         onClick = onOpenTalentPlan,
@@ -231,7 +232,7 @@ fun ArcCoreSectionDetailScreen(
                                             .height(48.dp)
                                             .testTag("arc_core_branding_atlas_btn")
                                     ) {
-                                        Text("مشاهده اطلس هنرمندان", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                        Text("مشاهده اطلس هنرمندان", color = TextPrimary, fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -251,7 +252,7 @@ fun ArcCoreSectionDetailScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         if (page.coverImage.isNotBlank()) {
                             AsyncImage(
                                 model = page.coverImage,
@@ -264,7 +265,7 @@ fun ArcCoreSectionDetailScreen(
                             )
                         }
                         if (page.content.isNotBlank()) {
-                            Text(page.content, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                            Text(page.content, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                         }
                     }
                 }
@@ -283,8 +284,8 @@ fun ArcCoreSectionDetailScreen(
                     Text(
                         text = "کارگاه‌های مرتبط بخش Training",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 760.dp)
@@ -302,10 +303,10 @@ fun ArcCoreSectionDetailScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                             Text("مدرس: ${ws.instructor} • ${if (ws.free) "رایگان" else ws.priceText}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                             if (ws.dateText.isNotBlank()) {
-                                Text("زمان: ${ws.dateText} ${ws.timeText}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                                Text("زمان: ${ws.dateText} ${ws.timeText}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                             }
                         }
                     }
@@ -327,8 +328,8 @@ fun ArcCoreSectionDetailScreen(
                         Text(
                             text = "وضعیت دو حالت ترکیبی رضایت / عدم رضایت در Training",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "پیاده‌سازی این بخش بدون حدس‌زدن و منوط به دریافت تعریف رسمی و جزئیات تاییدشده از مدیریت است.",
@@ -360,7 +361,7 @@ fun ArcCoreSectionDetailScreen(
                     .widthIn(max = 760.dp)
                     .height(48.dp)
             ) {
-                Text("هماهنگی و پرسش درباره این بخش", color = DarkBrown, fontWeight = FontWeight.Normal)
+                Text("هماهنگی و پرسش درباره این بخش", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
 

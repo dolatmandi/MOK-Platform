@@ -101,6 +101,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 /**
  * Floating Smart Treble Clef button placed directly above [QuickAccessFloatingButton].
@@ -564,7 +565,7 @@ fun SmartTrebleClefControlDialog(
                             text = "کنترل کلید سل هوشمند",
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = if (config.enabled) "وضعیت فعلی: فعال و قابل مشاهده برای کاربران" else "وضعیت فعلی: مخفی برای کاربران عادی",
@@ -670,7 +671,7 @@ fun SmartTrebleClefControlDialog(
                         text = "مقصد اتصال کلید سل (۹ بخش قابل انتخاب):",
                         style = MaterialTheme.typography.labelLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
 
                     // Option to leave target empty
@@ -832,7 +833,7 @@ private fun TrebleClefDestinationRow(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (selected) GoldLight else WarmWhite,
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -895,8 +896,8 @@ fun SmartTrebleClefNoticeDialog(
                 Text(
                     text = "کلید سل هوشمند",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = announcementText.ifBlank {

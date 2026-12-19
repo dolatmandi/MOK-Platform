@@ -64,6 +64,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 const val ADMIN_DELETE_CONFIRM_MESSAGE =
@@ -207,8 +208,8 @@ fun AdminItemDeleteConfirmDialog(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
         },
         text = {
@@ -216,7 +217,7 @@ fun AdminItemDeleteConfirmDialog(
                 Text(
                     text = confirmMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = DarkBrown
+                    color = TextPrimary
                 )
                 if (itemLabel.isNotBlank()) {
                     Surface(
@@ -228,7 +229,7 @@ fun AdminItemDeleteConfirmDialog(
                         Text(
                             text = itemLabel.trim(),
                             style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -248,7 +249,7 @@ fun AdminItemDeleteConfirmDialog(
             ) {
                 Text(
                     text = "انصراف",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             }
@@ -346,7 +347,7 @@ fun AdminNotificationDetailDialog(
                                 text = "جزئیات اعلان",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "$categoryLabel • $statusLabel",
@@ -378,8 +379,8 @@ fun AdminNotificationDetailDialog(
                     Text(
                         text = notification.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -390,7 +391,7 @@ fun AdminNotificationDetailDialog(
                         Text(
                             text = notification.body,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             modifier = Modifier.padding(12.dp)
                         )
                     }
@@ -463,7 +464,7 @@ fun AdminNotificationDetailDialog(
                             onClick = onDismiss,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("بستن", color = DarkBrown)
+                            Text("بستن", color = TextPrimary)
                         }
                     }
                 }
@@ -526,7 +527,7 @@ fun AdminTicketQuickDetailDialog(
                                 else "جزئیات تیکت • ${JalaliCalendar.toPersianDigits(codeLabel)}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -634,15 +635,15 @@ fun AdminTicketQuickDetailDialog(
                                 },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("انصراف", color = DarkBrown)
+                                Text("انصراف", color = TextPrimary)
                             }
                         }
                     } else {
                         Text(
                             text = ticket.subject,
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         DetailKeyValueLine("کد تیکت", JalaliCalendar.toPersianDigits(codeLabel))
                         DetailKeyValueLine("وضعیت", formatTicketStatusFa(ticket.status))
@@ -663,8 +664,8 @@ fun AdminTicketQuickDetailDialog(
                     Text(
                         text = "پیام‌ها و مکاتبات (${JalaliCalendar.toPersianDigits(messages.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     if (messages.isEmpty()) {
                         Text(
@@ -699,7 +700,7 @@ fun AdminTicketQuickDetailDialog(
                                         )
                                     }
                                     if (m.body.isNotBlank()) {
-                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                     }
                                 }
                             }
@@ -712,7 +713,7 @@ fun AdminTicketQuickDetailDialog(
                             text = "یادداشت‌های داخلی (${JalaliCalendar.toPersianDigits(ticket.internalNotes.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = StageBurgundy,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         ticket.internalNotes.forEach { note ->
                             Surface(
@@ -728,7 +729,7 @@ fun AdminTicketQuickDetailDialog(
                                         color = StageBurgundy,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(note.note, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                    Text(note.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                         }
@@ -773,7 +774,7 @@ fun AdminTicketQuickDetailDialog(
                             onClick = onDismiss,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("بستن", color = DarkBrown)
+                            Text("بستن", color = TextPrimary)
                         }
                     }
                 }
@@ -799,7 +800,7 @@ private fun DetailKeyValueLine(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
-            color = DarkBrown,
+            color = TextPrimary,
             modifier = Modifier.weight(1f)
         )
     }

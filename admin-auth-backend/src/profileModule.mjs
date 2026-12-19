@@ -47,6 +47,36 @@ export function isValidIranianMobileLoose(raw) {
   return /^09\d{9}$/.test(norm) ? norm : "";
 }
 
+export function isValidIranianNationalId(raw) {
+  const digits = normalizeDigitsForProfile(raw).replace(/[\s\-]/g, "");
+  if (!digits) {
+    return { valid: false, normalized: "", code: "NATIONAL_ID_REQUIRED", message: "کد ملی ۱۰ رقمی الزامی است." };
+  }
+  if (!/^\d{10}$/.test(digits)) {
+    return { valid: false, normalized: "", code: "INVALID_NATIONAL_ID", message: "کد ملی باید دقیقاً ۱۰ رقم باشد." };
+  }
+  if (/^(\d)\1{9}$/.test(digits)) {
+    return { valid: false, normalized: "", code: "INVALID_NATIONAL_ID", message: "کد ملی واردشده معتبر نیست." };
+  }
+  const check = Number(digits[9]);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    sum += Number(digits[i]) * (10 - i);
+  }
+  const rem = sum % 11;
+  const expected = rem < 2 ? rem : 11 - rem;
+  if (check !== expected) {
+    return { valid: false, normalized: "", code: "INVALID_NATIONAL_ID", message: "رقم کنترلی کد ملی معتبر نیست." };
+  }
+  return { valid: true, normalized: digits };
+}
+
+export function maskNationalId(raw) {
+  const digits = normalizeDigitsForProfile(raw).replace(/\D/g, "");
+  if (digits.length < 4) return "";
+  return `${"*".repeat(Math.max(4, digits.length - 4))}${digits.slice(-4)}`;
+}
+
 export function normalizeOptionalProfileFields(input = {}, existing = {}) {
   const src = input && typeof input === "object" ? input : {};
   const cur = existing && typeof existing === "object" ? existing : {};
@@ -143,9 +173,13 @@ export function computeProfileState(record = {}) {
 
   const coreFields = ["firstName", "lastName", "city", "primaryInstrument", "bio"];
   const missingFields = coreFields.filter((f) => !filledFields.includes(f));
+  const missingIdentityFields = [];
+  if (firstName.length < 2) missingIdentityFields.push("firstName");
+  if (lastName.length < 2) missingIdentityFields.push("lastName");
+  if (!isValidIranianMobileLoose(u.phone)) missingIdentityFields.push("phone");
   const hasAnyDetail = filledFields.length > 0 || fullName.length > 0;
   const isProfileCreated = Boolean(u.isProfileCreated) || hasAnyDetail;
-  const isProfileComplete = firstName.length >= 2 && lastName.length >= 2 && Boolean(isValidIranianMobileLoose(u.phone));
+  const isProfileComplete = missingIdentityFields.length === 0;
   const completionPercent = Math.min(100, Math.round((filledFields.length / 7) * 100));
 
   return {
@@ -155,7 +189,142 @@ export function computeProfileState(record = {}) {
     profileCompletedBy: isProfileCreated ? String(u.profileCompletedBy || "USER") : "",
     filledFields,
     missingFields,
+    missingIdentityFields,
     completionPercent,
+  };
+}
+
+function splitNameParts(rawFull) {
+  const parts = String(rawFull || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { firstName: "", lastName: "" };
+  if (parts.length === 1) return { firstName: parts[0], lastName: "" };
+  return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
+}
+
+function normTextCmp(v) {
+  return String(v || "").trim().replace(/\s+/g, " ");
+}
+
+/**
+ * Synchronizes submitted form identity (firstName, lastName, phone) back into the user's
+ * main profile (keyed strictly by userId) when the profile is incomplete, while NEVER
+ * silently overwriting already-populated/verified differing fields unless confirmOverwrite=true.
+ * National ID is strictly excluded from the general user profile.
+ */
+export function syncUserProfileFromSubmission(
+  userRecord,
+  submitted = {},
+  { usersMap = null, nowIso = new Date().toISOString(), confirmOverwrite = false } = {}
+) {
+  if (!userRecord || typeof userRecord !== "object" || !userRecord.userId) {
+    return {
+      changed: false,
+      updatedFields: [],
+      hasConflict: false,
+      conflicts: [],
+      profileState: computeProfileState({}),
+      userSnapshot: null,
+    };
+  }
+
+  for (const k of NATIONAL_ID_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(userRecord, k)) {
+      delete userRecord[k];
+    }
+  }
+
+  const src = stripNationalIdKeys(submitted && typeof submitted === "object" ? submitted : {});
+  const snapSrc = stripNationalIdKeys(
+    src.applicantProfileSnapshot && typeof src.applicantProfileSnapshot === "object"
+      ? src.applicantProfileSnapshot
+      : {}
+  );
+  const fullParts = splitNameParts(src.userName ?? src.applicantName ?? src.fullName ?? snapSrc.fullName ?? "");
+  const inFirst = normTextCmp(src.firstName ?? snapSrc.firstName ?? fullParts.firstName).slice(0, 80);
+  const inLast = normTextCmp(src.lastName ?? snapSrc.lastName ?? fullParts.lastName).slice(0, 80);
+  const rawPhone = src.phone ?? src.userPhone ?? src.contactPhone ?? snapSrc.phone ?? "";
+  const inPhone = isValidIranianMobileLoose(rawPhone);
+
+  const curFirst = normTextCmp(userRecord.firstName);
+  const curLast = normTextCmp(userRecord.lastName);
+  const curPhone = normalizeProfilePhone(userRecord.phone);
+
+  const updatedFields = [];
+  const conflicts = [];
+
+  if (inFirst) {
+    if (!curFirst) {
+      userRecord.firstName = inFirst;
+      updatedFields.push("firstName");
+    } else if (curFirst !== inFirst) {
+      if (confirmOverwrite) {
+        userRecord.firstName = inFirst;
+        updatedFields.push("firstName");
+      } else {
+        conflicts.push({ field: "firstName", profileValue: curFirst, submittedValue: inFirst });
+      }
+    }
+  }
+
+  if (inLast) {
+    if (!curLast) {
+      userRecord.lastName = inLast;
+      updatedFields.push("lastName");
+    } else if (curLast !== inLast) {
+      if (confirmOverwrite) {
+        userRecord.lastName = inLast;
+        updatedFields.push("lastName");
+      } else {
+        conflicts.push({ field: "lastName", profileValue: curLast, submittedValue: inLast });
+      }
+    }
+  }
+
+  if (inPhone) {
+    if (!curPhone) {
+      const clash = usersMap && usersMap[inPhone] && usersMap[inPhone].userId !== userRecord.userId;
+      if (!clash) {
+        userRecord.phone = inPhone;
+        if (usersMap) usersMap[inPhone] = userRecord;
+        updatedFields.push("phone");
+      } else {
+        conflicts.push({ field: "phone", profileValue: curPhone, submittedValue: inPhone });
+      }
+    } else if (curPhone !== inPhone) {
+      conflicts.push({ field: "phone", profileValue: curPhone, submittedValue: inPhone });
+    }
+  }
+
+  const nextCombined = `${normTextCmp(userRecord.firstName)} ${normTextCmp(userRecord.lastName)}`.trim().slice(0, 160);
+  if (nextCombined && normTextCmp(userRecord.fullName) !== nextCombined && (updatedFields.includes("firstName") || updatedFields.includes("lastName") || !userRecord.fullName)) {
+    userRecord.fullName = nextCombined;
+  }
+
+  const changed = updatedFields.length > 0;
+  if (changed) {
+    userRecord.isProfileCreated = true;
+    if (!userRecord.profileCreatedAt) userRecord.profileCreatedAt = nowIso;
+    userRecord.profileUpdatedAt = nowIso;
+    if (!userRecord.profileCompletedBy) userRecord.profileCompletedBy = "FORM_SYNC";
+    userRecord.updatedAt = nowIso;
+  }
+
+  const profileState = computeProfileState(userRecord);
+  return {
+    changed,
+    updatedFields,
+    hasConflict: conflicts.length > 0,
+    conflicts,
+    profileState,
+    userSnapshot: {
+      userId: userRecord.userId,
+      firstName: userRecord.firstName || "",
+      lastName: userRecord.lastName || "",
+      fullName: userRecord.fullName || "",
+      phone: userRecord.phone || "",
+      isProfileComplete: profileState.isProfileComplete,
+      missingIdentityFields: profileState.missingIdentityFields,
+    },
   };
 }
 
@@ -248,6 +417,7 @@ export function migrateLegacyProfilesAndSnapshots(state, nowIso = new Date().toI
     sectionMembershipsBackfilled: 0,
     chairRegistrationsBackfilled: 0,
     unifiedMembershipsBackfilled: 0,
+    unifiedRequestKindNormalized: 0,
     nationalIdFieldsRemoved: 0,
   };
 
@@ -280,6 +450,11 @@ export function migrateLegacyProfilesAndSnapshots(state, nowIso = new Date().toI
     if (user.city === undefined && meta.city) { user.city = String(meta.city).trim().slice(0, 100); changed = true; }
     if (user.specialty === undefined && meta.specialty) { user.specialty = String(meta.specialty).trim().slice(0, 140); changed = true; }
     if (user.bio === undefined && meta.bio) { user.bio = String(meta.bio).trim().slice(0, 600); changed = true; }
+    if ((!user.firstName || !user.lastName) && user.fullName) {
+      const split = splitNameParts(user.fullName);
+      if (!user.firstName && split.firstName) { user.firstName = split.firstName; changed = true; }
+      if (!user.lastName && split.lastName) { user.lastName = split.lastName; changed = true; }
+    }
     const pState = computeProfileState(user);
     if (typeof user.isProfileCreated !== "boolean") {
       user.isProfileCreated = pState.isProfileCreated;
@@ -351,7 +526,13 @@ export function migrateLegacyProfilesAndSnapshots(state, nowIso = new Date().toI
       userName: m.userName || "",
       phone: m.userPhone || "",
     }), "unifiedMembershipsBackfilled");
+    if (!um.requestKind) {
+      um.requestKind = "MEMBERSHIP";
+      stats.unifiedRequestKindNormalized++;
+      changed = true;
+    }
   }
 
   return { changed, stats };
 }
+

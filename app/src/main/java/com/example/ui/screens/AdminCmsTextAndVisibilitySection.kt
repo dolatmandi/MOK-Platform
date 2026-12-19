@@ -68,6 +68,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 enum class CmsStudioAuditTab(val key: String, val labelFa: String) {
     ALL_TEXTS("ALL_TEXTS", "همه متن‌ها"),
@@ -116,8 +117,8 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                         Text(
                             text = "مدیریت هوشمند متن‌ها و نمایش اجزا (CMS)",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "${MokAppCmsRegistry.textEntries.size} کلید متن • ${MokAppCmsRegistry.visibilityEntries.size} جزء تحت کنترل چشم • ${MokAppCmsRegistry.protectedEntries().size} جزء سیستمی محافظت‌شده",
@@ -161,8 +162,8 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                             Text(
                                 text = "نمایش آیکون مداد و چشم روی صفحات واقعی",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "با فعال‌سازی، روی کارت‌ها و بخش‌های برنامه آیکون مداد و چشم ظاهر می‌شود.",
@@ -214,7 +215,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                             label = {
                                 Text(
                                     text = "${tab.labelFa} ($countLabel)",
-                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                                    fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -426,14 +427,14 @@ fun AdminCmsStudioDialogs(
             title = {
                 Text(
                     text = "بازگردانی پیش‌فرض CMS",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
                 Text(
                     text = "آیا تمام متن‌های ویرایش‌شده و وضعیت چشم (مخفی/نمایش) به حالت پیش‌فرض اولیه MOK بازگردانده شوند؟",
-                    color = DarkBrown
+                    color = TextPrimary
                 )
             },
             confirmButton = {
@@ -455,7 +456,7 @@ fun AdminCmsStudioDialogs(
                     onClick = { state.confirmResetAll = false },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -516,8 +517,8 @@ private fun CmsTextRegistryRow(
                     Text(
                         text = entry.titleFa,
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "${entry.role.titleFa} • کلید: ${entry.textKey}",
@@ -563,8 +564,8 @@ private fun CmsTextRegistryRow(
                     Text(
                         text = resolved,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown,
-                        fontWeight = if (isCustomized) FontWeight.Medium else FontWeight.Normal,
+                        color = TextPrimary,
+                        fontWeight = if (isCustomized) FontWeight.Normal else FontWeight.Normal,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -595,7 +596,7 @@ private fun CmsTextRegistryRow(
                         border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f)),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("ویرایش کل بخش", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Text("ویرایش کل بخش", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                 }
             }
@@ -636,8 +637,8 @@ private fun CmsVisibilityRegistryRow(
                     Text(
                         text = entry.titleFa,
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 if (isHidden) {
@@ -710,7 +711,7 @@ private fun CmsEmptyCard(message: String) {
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = DarkBrown
+                color = TextPrimary
             )
         }
     }

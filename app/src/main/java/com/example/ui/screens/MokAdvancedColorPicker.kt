@@ -81,6 +81,7 @@ import com.example.ui.theme.hsvToColor
 import com.example.ui.theme.normalizeHexColor
 import com.example.ui.theme.parseHexColorOrDefault
 import com.example.ui.theme.wcagContrastRatio
+import com.example.ui.theme.TextPrimary
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -202,8 +203,8 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                             Text(
                                 text = "انتخابگر پیشرفته رنگ (دایره رنگ، HSV و HEX)",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "هدف: $targetTitleFa • ویژگی: ${activeRole.titleFa}",
@@ -286,7 +287,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                     Text(
                         text = "نقاط رنگ گرادیانت (یک نقطه را انتخاب کنید و از دایره/پالت رنگ بدهید):",
                         style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                     FlowRow(
@@ -454,8 +455,8 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                     Text(
                         text = "کد فعال: ${pickerState.currentHex}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "Hue: ${pickerState.hue.toInt()}° | Sat: ${(pickerState.saturation * 100).toInt()}% | Val: ${(pickerState.valueBrightness * 100).toInt()}%",
@@ -500,7 +501,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                 Text(
                     text = "فام رنگ (Hue: ${pickerState.hue.toInt()}°)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
                 Box(
@@ -542,7 +543,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                 Text(
                     text = "اشباع رنگ (Saturation: ${(pickerState.saturation * 100).toInt()}٪)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
                 Slider(
@@ -565,7 +566,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                 Text(
                     text = "روشنایی (Brightness / Value: ${(pickerState.valueBrightness * 100).toInt()}٪)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
                 Slider(

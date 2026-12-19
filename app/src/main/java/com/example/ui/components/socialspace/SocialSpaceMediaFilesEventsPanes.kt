@@ -337,7 +337,7 @@ fun SocialSpaceEventsPane(
                 text = "رویدادها و تقویم اجتماعی",
                 style = MaterialTheme.typography.titleSmall,
                 color = palette.textPrimary,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             )
             if (canCreateEvent && onCreateEventClick != null) {
                 androidx.compose.material3.Button(
@@ -377,7 +377,7 @@ fun SocialSpaceEventsPane(
         }
 
         if (programs.isNotEmpty()) {
-            Text("برنامه‌های عمومی مجموعه", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+            Text("برنامه‌های عمومی مجموعه", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
             programs.forEach { prog ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -386,7 +386,7 @@ fun SocialSpaceEventsPane(
                     border = BorderStroke(1.dp, palette.cardBorder)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(prog.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+                        Text(prog.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                         if (prog.dateTimeText.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(16.dp))
@@ -444,7 +444,7 @@ fun SocialSpaceEventsPane(
         }
 
         if (workshops.isNotEmpty()) {
-            Text("کارگاه‌ها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+            Text("کارگاه‌ها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
             workshops.forEach { ws ->
                 Surface(
                     modifier = Modifier
@@ -465,7 +465,7 @@ fun SocialSpaceEventsPane(
                             Icon(Icons.Default.School, contentDescription = null, tint = palette.activeBlue)
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                             if (ws.instructor.isNotBlank()) {
                                 Text("مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }

@@ -159,7 +159,7 @@ fun ChatSettingsScreenDialog(
                                     text = "ظاهر و پس‌زمینه گفتگو",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = draftPalette.headerContent,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             Button(
@@ -196,7 +196,7 @@ fun ChatSettingsScreenDialog(
                             text = "پیش‌نمایش زنده گفتگو",
                             style = MaterialTheme.typography.titleSmall,
                             color = draftPalette.headerContent,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
 
                         ChatLivePreviewCard(

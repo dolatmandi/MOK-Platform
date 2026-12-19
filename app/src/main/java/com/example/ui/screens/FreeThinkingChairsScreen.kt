@@ -88,6 +88,7 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import kotlin.math.roundToInt
 
 private data class ChairFormModalState(
@@ -168,7 +169,7 @@ fun FreeThinkingChairsScreen(
                         text = "کرسی‌های آزاداندیشی موسیقی کرمانشاه",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید.",
@@ -191,7 +192,7 @@ fun FreeThinkingChairsScreen(
                     ) {
                         Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = LuxuryBlack)
                         Spacer(Modifier.width(8.dp))
-                        Text("پیشنهاد موضوع جدید برای کرسی", fontWeight = FontWeight.Normal, color = LuxuryBlack)
+                        Text("پیشنهاد موضوع جدید برای کرسی", fontWeight = FontWeight.Normal, color = TextPrimary)
                     }
                 }
             }
@@ -218,8 +219,8 @@ fun FreeThinkingChairsScreen(
                             Text(
                                 text = "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است.",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد.",
@@ -265,8 +266,8 @@ fun FreeThinkingChairsScreen(
                                     Text(
                                         text = chair.title,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                                 Surface(
@@ -289,11 +290,11 @@ fun FreeThinkingChairsScreen(
                                     text = "موضوع کرسی: ${chair.topic}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DeepGold,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             if (chair.description.isNotBlank()) {
-                                Text(chair.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text(chair.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             if (chair.dateText.isNotBlank() || chair.timeText.isNotBlank()) {
                                 Row(
@@ -304,7 +305,7 @@ fun FreeThinkingChairsScreen(
                                     Text(
                                         text = listOf(chair.dateText, chair.timeText).filter { it.isNotBlank() }.joinToString(" • "),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
@@ -315,7 +316,7 @@ fun FreeThinkingChairsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
-                                    Text("مکان: ${chair.location}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                    Text("مکان: ${chair.location}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                             if (chair.moderatorName.isNotBlank()) {
@@ -337,8 +338,8 @@ fun FreeThinkingChairsScreen(
                                 Text(
                                     text = "سخنرانان نشست:",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 LazyRow(
                                     modifier = Modifier
@@ -391,8 +392,8 @@ fun FreeThinkingChairsScreen(
                                                 Text(
                                                     text = speaker.name,
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = DarkBrown,
-                                                    fontWeight = FontWeight.Medium,
+                                                    color = TextPrimary,
+                                                    fontWeight = FontWeight.Normal,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -432,8 +433,8 @@ fun FreeThinkingChairsScreen(
                                         Text(
                                             text = "نظرسنجی موضوع کرسی",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = DarkBrown,
-                                            fontWeight = FontWeight.Medium
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.Normal
                                         )
                                     }
                                     Row(
@@ -545,7 +546,7 @@ fun FreeThinkingChairsScreen(
                                                 Text(
                                                     text = "می‌توانید دیدگاه خود را در مناظره مطرح کنید؛ نقش حضور خود را انتخاب و ثبت‌نام کنید:",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = DarkBrown,
+                                                    color = TextPrimary,
                                                     fontWeight = FontWeight.Normal
                                                 )
                                                 Row(
@@ -679,8 +680,8 @@ fun FreeThinkingChairsScreen(
                         Text(
                             text = "سوابق ثبت‌نام و پیشنهادهای من (${myRegistrations.size})",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         if (myRegistrations.isEmpty()) {
                             Text(
@@ -707,8 +708,8 @@ fun FreeThinkingChairsScreen(
                                             Text(
                                                 text = reg.chairTitle.ifBlank { reg.proposedTopic.ifBlank { "درخواست کرسی" } },
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Medium,
+                                                color = TextPrimary,
+                                                fontWeight = FontWeight.Normal,
                                                 modifier = Modifier.weight(1f)
                                             )
                                             Text(
@@ -728,7 +729,7 @@ fun FreeThinkingChairsScreen(
                                             color = DeepGold
                                         )
                                         if (reg.proposedTopic.isNotBlank()) {
-                                            Text("موضوع: ${reg.proposedTopic}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                            Text("موضوع: ${reg.proposedTopic}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                         }
                                         if (reg.adminNote.isNotBlank()) {
                                             Text(
@@ -768,7 +769,7 @@ fun FreeThinkingChairsScreen(
                         Text(
                             text = "این مناظره با حضور داوران و متخصصان این حوزه ضبط شده و ویدیوی آن برای تماشاچیان بارگذاری خواهد شد.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                     }
@@ -865,7 +866,7 @@ private fun ChairRegistrationDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(titleText, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+            Text(titleText, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
         },
         text = {
             Column(

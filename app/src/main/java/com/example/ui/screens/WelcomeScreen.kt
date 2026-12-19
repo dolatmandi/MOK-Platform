@@ -71,6 +71,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun WelcomeScreen(
@@ -158,7 +159,7 @@ fun WelcomeScreen(
                     fontFamily = CinzelFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -167,7 +168,7 @@ fun WelcomeScreen(
                     text = mokCmsText("welcome.hero.title", stringResource(R.string.btmo_welcome_title)),
                     style = MaterialTheme.typography.headlineMedium,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -188,7 +189,7 @@ fun WelcomeScreen(
                             Text(
                                 text = mokCmsText("welcome.hero.desc", stringResource(R.string.btmo_welcome_body)),
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 textAlign = TextAlign.Justify
                             )
                         StaggeredLuxuryReveal(index = 0) {
@@ -243,8 +244,8 @@ fun WelcomeScreen(
                         Text(
                             text = mokCmsText("welcome.btn.enter", "ورود آزاد و مشاهده بدون ثبت‌نام"),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MokMidnight
+                            fontWeight = FontWeight.Normal,
+                            color = TextPrimary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
@@ -335,7 +336,7 @@ private fun WelcomeHighlightRow(
             Icon(imageVector = icon, contentDescription = null, tint = DeepGold)
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+            Text(text = title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

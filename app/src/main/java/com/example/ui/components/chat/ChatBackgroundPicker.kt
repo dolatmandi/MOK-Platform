@@ -81,7 +81,7 @@ fun ChatBackgroundPickerSection(
             text = "انتخاب پس‌زمینه گفتگو",
             style = MaterialTheme.typography.titleSmall,
             color = palette.headerContent,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Normal
         )
 
         Row(
@@ -194,7 +194,7 @@ fun ChatBackgroundPickerSection(
                             text = "تصویر انتخاب‌شده از گالری",
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         if (isCustomSelected) {
                             Box(

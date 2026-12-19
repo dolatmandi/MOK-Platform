@@ -125,6 +125,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.IdentityValidators
 import java.io.ByteArrayOutputStream
 
@@ -322,7 +323,7 @@ fun ProfileScreen(
                                 },
                                 style = MaterialTheme.typography.titleLarge,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("profile_display_name")
                             )
                             if (portalSession.authenticated && portalSession.resolvedPublicUsername.isNotBlank()) {
@@ -330,7 +331,7 @@ fun ProfileScreen(
                                     text = portalSession.formattedPublicUsername,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = GoldLight,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.testTag("profile_public_username_badge")
                                 )
                             }
@@ -361,13 +362,13 @@ fun ProfileScreen(
                             Text(
                                 text = "ورود یا ثبت‌نام یکپارچه",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "مشاهده بخش‌های عمومی بدون ثبت‌نام آزاد است. برای ذخیره پروفایل، پیگیری درخواست‌ها و امکانات عضویت می‌توانید وارد حساب خود شوید یا ثبت‌نام کنید.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -427,8 +428,8 @@ fun ProfileScreen(
                                             "تشکیل پروفایل (کاملاً اختیاری)"
                                         },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                                 Text(
@@ -480,8 +481,8 @@ fun ProfileScreen(
                                 Text(
                                     text = "خلاصه حساب کاربری و مشخصات پروفایل",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
@@ -535,7 +536,7 @@ fun ProfileScreen(
                                         ) {
                                             Icon(Icons.Default.AlternateEmail, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(2.dp))
-                                            Text("تغییر", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                            Text("تغییر", color = TextPrimary, fontWeight = FontWeight.Normal)
                                         }
                                     }
                                 }
@@ -602,7 +603,7 @@ fun ProfileScreen(
                                             text = profilePhotoUploadState.message,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = DeepGold,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Normal
                                         )
                                     }
                                     is ProfilePhotoUploadState.Error -> {
@@ -660,8 +661,8 @@ fun ProfileScreen(
                                     Text(
                                         text = "عضویت‌ها و گروه‌های فعال",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Medium
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                                 if (selectedHouseName != null) {
@@ -731,8 +732,8 @@ fun ProfileScreen(
                                 Text(
                                     text = "پیگیری درخواست‌ها و سوابق (${requests.size})",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 if (requests.isEmpty()) {
                                     Text(
@@ -757,8 +758,8 @@ fun ProfileScreen(
                                                     Text(
                                                         text = req.targetTitle.ifBlank { req.requestType },
                                                         style = MaterialTheme.typography.labelLarge,
-                                                        color = DarkBrown,
-                                                        fontWeight = FontWeight.Medium,
+                                                        color = TextPrimary,
+                                                        fontWeight = FontWeight.Normal,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                     Text(
@@ -800,13 +801,13 @@ fun ProfileScreen(
                                 Text(
                                     text = "حساب مدیریت فعال است",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Text(
                                     text = "نشست مدیریت شما به‌صورت امن ذخیره شده است. مدیریت محتوا، درخواست‌ها و تنظیمات سیستم از طریق پنل مدیریت انجام می‌شود.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown
+                                    color = TextPrimary
                                 )
                                 LuxuryGoldButton(
                                     onClick = onOpenAdmin,
@@ -817,7 +818,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = LuxuryBlack)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = LuxuryBlack)
+                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = TextPrimary)
                                 }
                             }
                         }
@@ -834,8 +835,8 @@ fun ProfileScreen(
                         Text(
                             text = "امکانات حساب و تنظیمات",
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
 
                         Row(
@@ -846,7 +847,7 @@ fun ProfileScreen(
                             Text(
                                 text = "کاهش انیمیشن و حرکت‌ها",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = DarkBrown
+                                color = TextPrimary
                             )
                             Switch(
                                 checked = reduceMotion,
@@ -874,7 +875,7 @@ fun ProfileScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = if (unreadNotificationsCount > 0) "اعلان‌ها ($unreadNotificationsCount)" else "اعلان‌ها",
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     maxLines = 1
                                 )
                             }
@@ -888,7 +889,7 @@ fun ProfileScreen(
                             ) {
                                 Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("تیکت‌ها", color = DarkBrown, maxLines = 1)
+                                Text("تیکت‌ها", color = TextPrimary, maxLines = 1)
                             }
                         }
 
@@ -953,8 +954,8 @@ fun ProfileScreen(
                             Text(
                                 text = "درباره ما",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("profile_about_us_label")
                             )
                             Text(
@@ -1146,8 +1147,8 @@ private fun ProfileEditDialog(
             Text(
                 text = "ویرایش مشخصات کاربری",
                 style = MaterialTheme.typography.titleLarge,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
         },
         text = {
@@ -1192,8 +1193,8 @@ private fun ProfileEditDialog(
                                 Text(
                                     text = "تصویر پروفایل",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(
@@ -1212,7 +1213,7 @@ private fun ProfileEditDialog(
                                         Text(
                                             text = if (avatarUploading) "بارگذاری..." else if (avatarUrl.isBlank()) "انتخاب تصویر" else "تغییر",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = DarkBrown
+                                            color = TextPrimary
                                         )
                                     }
                                     if (avatarUrl.isNotBlank()) {
@@ -1267,8 +1268,8 @@ private fun ProfileEditDialog(
                     Text(
                         text = "دسته‌بندی عضویت",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1291,8 +1292,8 @@ private fun ProfileEditDialog(
                     Text(
                         text = "تشکل فعال",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1334,8 +1335,8 @@ private fun ProfileEditDialog(
                         Text(
                             text = "سطح کاربری",
                             style = MaterialTheme.typography.labelLarge,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     if (canEditAdminFields) {
@@ -1388,8 +1389,8 @@ private fun ProfileEditDialog(
                         Text(
                             text = "وضعیت عضویت",
                             style = MaterialTheme.typography.labelLarge,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     if (canEditAdminFields) {
@@ -1545,7 +1546,7 @@ private fun ProfileEditDialog(
         },
         dismissButton = {
             TextButton(enabled = !saving, onClick = onDismiss) {
-                Text("انصراف", color = DarkBrown)
+                Text("انصراف", color = TextPrimary)
             }
         }
     )
@@ -1605,6 +1606,6 @@ private fun ProfileInfoRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
+        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
 }

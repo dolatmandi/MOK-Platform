@@ -79,6 +79,7 @@ import com.example.ui.theme.MokNavySlate
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.rememberMokResolvedColors
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
 import com.example.util.ServerClock
@@ -325,7 +326,7 @@ fun EventCountdownBanner(
                                 text = resolvedTitle,
                                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                                 color = bannerTitleColor,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -573,7 +574,7 @@ fun EventCountdownBanner(
                                     Text(
                                         text = "مکان: $resolvedLocation",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown,
+                                        color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
@@ -582,7 +583,7 @@ fun EventCountdownBanner(
                                 Text(
                                     text = selectedTimer.description,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown
+                                    color = TextPrimary
                                 )
                             }
                             Row(
@@ -636,7 +637,7 @@ fun EventCountdownBanner(
                                     border = BorderStroke(1.dp, DeepGold),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
-                                    Text("لینک مستقیم ثبت‌نام رویداد", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                    Text("لینک مستقیم ثبت‌نام رویداد", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                             }
                             if (onOpenAllEvents != null) {
@@ -655,7 +656,7 @@ fun EventCountdownBanner(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("مشاهده برنامه‌ها و رویدادها", color = DarkBrown, fontWeight = FontWeight.Normal)
+                                    Text("مشاهده برنامه‌ها و رویدادها", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -691,7 +692,7 @@ private fun CountdownUnitCell(
                 text = formatted,
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                 color = if (expired) WarmWhite.copy(alpha = 0.65f) else GoldLight,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag(tag)
             )
@@ -827,7 +828,7 @@ fun SlimCampaignCountdownStrip(
                         text = formatCompactClock(remaining),
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                             .testTag("campaign_countdown_clock")
@@ -937,7 +938,7 @@ fun SlimEventCountdownBar(
                         text = formatCompactClock(remaining),
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }

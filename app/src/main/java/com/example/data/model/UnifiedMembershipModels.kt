@@ -30,11 +30,18 @@ data class MembershipCatalogItem(
     val categoryFa: String = "",
     val requiresApproval: Boolean = false,
     val requiresSubscription: Boolean = false,
+    val requiresNationalId: Boolean = false,
+    val btmoEligibleSection: Boolean = false,
     val isClinicRequest: Boolean = false,
     val clinicLabelFa: String = "",
     val allowed: Boolean = false,
     val accessStatus: String = "NONE",
+    val effectiveUiStatus: String = "NONE",
     val accessReason: String = "",
+    val latestRejectionReason: String = "",
+    val hasPendingRenewal: Boolean = false,
+    val btmoEligible: Boolean = false,
+    val btmoStatusLabelFa: String = "",
     val startAtMs: Long = 0L,
     val endAtMs: Long = 0L,
     val daysRemaining: Int = 0,
@@ -46,6 +53,8 @@ data class MembershipCatalogItem(
 data class UnifiedMembershipRecord(
     val id: String = "",
     val userId: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
     val userName: String = "",
     val userPhone: String = "",
     val entitlementKey: String = "",
@@ -54,13 +63,24 @@ data class UnifiedMembershipRecord(
     val categoryFa: String = "",
     val requiresApproval: Boolean = false,
     val requiresSubscription: Boolean = false,
+    val requestKind: String = "MEMBERSHIP",
+    val requestKindLabelFa: String = "درخواست عضویت",
+    val parentRecordId: String = "",
+    val appliedToRecordId: String = "",
     val source: String = "APP",
     val isClinicRequest: Boolean = false,
     val targetRef: String = "",
     val requestNote: String = "",
     val adminNote: String = "",
+    val rejectionReason: String = "",
     val status: String = "PENDING",
+    val effectiveUiStatus: String = "PENDING",
     val hasAccess: Boolean = false,
+    val btmoEligible: Boolean = false,
+    val btmoStatusLabelFa: String = "",
+    val maskedNationalId: String = "",
+    val restrictedNationalId: String = "",
+    val hasIdentityConflict: Boolean = false,
     val startAt: String = "",
     val startAtMs: Long = 0L,
     val endAt: String = "",
@@ -84,6 +104,7 @@ data class UnifiedUserSubscriptionCountdown(
     val entitlementKey: String = "",
     val entitlementTitleFa: String = "",
     val status: String = "NONE",
+    val effectiveUiStatus: String = "NONE",
     val startAtMs: Long = 0L,
     val endAtMs: Long = 0L,
     val daysRemaining: Int = 0,
@@ -99,6 +120,7 @@ data class UnifiedMembershipAuditEntry(
     val recordId: String = "",
     val userId: String = "",
     val entitlementKey: String = "",
+    val requestKind: String = "MEMBERSHIP",
     val action: String = "",
     val previousStatus: String = "",
     val newStatus: String = "",
@@ -112,10 +134,13 @@ data class UnifiedMembershipAuditEntry(
 data class UnifiedMembershipAdminCounts(
     val total: Int = 0,
     val pending: Int = 0,
+    val renewalPending: Int = 0,
     val clinicPending: Int = 0,
     val clinicTotal: Int = 0,
     val activePermanent: Int = 0,
     val activeSubscription: Int = 0,
+    val eventRolesPending: Int = 0,
+    val atlasPending: Int = 0,
     val expiringSoon: Int = 0,
     val expired: Int = 0,
     val rejected: Int = 0,
@@ -202,17 +227,24 @@ object UnifiedMembershipCountdown {
     }
 
     fun statusLabelFa(status: String): String = when (status.trim().uppercase()) {
-        "ACTIVE", "APPROVED" -> "فعال"
+        "ACTIVE" -> "اشتراک فعال"
+        "APPROVED" -> "تأییدشده"
         "PENDING", "UNDER_REVIEW" -> "در انتظار بررسی کارشناس"
+        "RENEWAL_PENDING" -> "درخواست تمدید در انتظار تأیید کارشناس"
         "REJECTED" -> "ردشده"
-        "EXPIRED" -> "منقضی‌شده"
+        "EXPIRED" -> "اشتراک منقضی‌شده"
         "DEACTIVATED", "SUSPENDED", "REVOKED" -> "غیرفعال"
+        "NONE" -> "بدون درخواست"
         "GUEST" -> "مهمان"
         else -> "نامشخص"
     }
 
+    fun requestKindLabelFa(requestKind: String): String =
+        if (requestKind.trim().equals("RENEWAL", ignoreCase = true)) "تمدید عضویت" else "درخواست عضویت"
+
     fun actionLabelFa(action: String): String = when (action.trim().uppercase()) {
-        "REQUEST_CREATED" -> "ثبت درخواست"
+        "REQUEST_CREATED" -> "ثبت درخواست عضویت"
+        "RENEWAL_REQUEST_CREATED" -> "ثبت درخواست تمدید عضویت"
         "AUTO_ACTIVATE_PERMANENT" -> "فعال‌سازی دائمی خودکار"
         "APPROVE" -> "تأیید کارشناس"
         "REJECT" -> "رد درخواست"
@@ -242,3 +274,172 @@ object UnifiedMembershipCountdown {
         )
     )
 }
+
+enum class EventRoleAccessStatus(val labelFa: String) {
+    OPEN_DIRECT("دسترسی آزاد"),
+    REQUIRES_LOGIN("نیازمند ورود"),
+    NOT_REQUESTED("نیازمند تأیید کارشناس"),
+    PENDING("در انتظار بررسی"),
+    APPROVED("تأیید شده"),
+    REJECTED("رد شده"),
+    EXPIRED_OR_INACTIVE("منقضی / غیرفعال");
+}
+
+@Immutable
+data class EventRoleAccessState(
+    val entitlementKey: String,
+    val titleFa: String,
+    val isOpenRole: Boolean,
+    val requiresApproval: Boolean,
+    val allowed: Boolean,
+    val status: EventRoleAccessStatus,
+    val messageFa: String,
+    val adminNote: String = ""
+)
+
+object EventRoleAccessRules {
+    val GUEST_OPEN_SECTION_KEYS: Set<String> = setOf(
+        "GENERAL_CLUB",
+        "STORE",
+        "HALL",
+        "EVENTS_OPEN"
+    )
+
+    val OPEN_EVENT_ROLE_KEYS: Set<String> = setOf(
+        "WORKSHOP_VIEWER",
+        "CHAIR_VOTER",
+        "BIBARANDEH_VIEWER",
+        "PANJEREH_VIEWER",
+        "MUSIC_NIGHTS_VIEWER",
+        "PANJEREH_BUILDER"
+    )
+
+    val APPROVAL_REQUIRED_EVENT_ROLE_KEYS: Set<String> = setOf(
+        "CHAIR_AMBASSADOR",
+        "CHAIR_RESEARCHER",
+        "MUSIC_NIGHTS_PERFORMER",
+        "BIBARANDEH_PERFORMER",
+        "PANJEREH_PERFORMER"
+    )
+
+    val EVENT_ROLE_TITLES_FA: Map<String, String> = mapOf(
+        "WORKSHOP_VIEWER" to "تماشاگر کارگاه رایگان",
+        "CHAIR_VOTER" to "تماشاگر کرسی آزاداندیشی",
+        "BIBARANDEH_VIEWER" to "تماشاگر مسابقه بی‌برنده",
+        "PANJEREH_VIEWER" to "تماشاگر رویداد پنجره",
+        "MUSIC_NIGHTS_VIEWER" to "تماشاگر شب‌های موسیقی",
+        "PANJEREH_BUILDER" to "سازنده رویداد پنجره",
+        "CHAIR_AMBASSADOR" to "سفیر کرسی آزاداندیشی",
+        "CHAIR_RESEARCHER" to "محقق کرسی آزاداندیشی",
+        "MUSIC_NIGHTS_PERFORMER" to "اجراکننده شب‌های موسیقی",
+        "BIBARANDEH_PERFORMER" to "اجراکننده مسابقه بی‌برنده",
+        "PANJEREH_PERFORMER" to "اجراکننده رویداد پنجره"
+    )
+
+    fun isOpenRole(entitlementKey: String): Boolean =
+        entitlementKey.trim().uppercase() in OPEN_EVENT_ROLE_KEYS
+
+    fun requiresExpertApproval(entitlementKey: String): Boolean =
+        entitlementKey.trim().uppercase() in APPROVAL_REQUIRED_EVENT_ROLE_KEYS
+
+    fun resolve(
+        entitlementKey: String,
+        session: PortalAuthSession,
+        overview: UnifiedMembershipUserOverview,
+        nowMs: Long = System.currentTimeMillis()
+    ): EventRoleAccessState {
+        val key = entitlementKey.trim().uppercase()
+        val title = EVENT_ROLE_TITLES_FA[key] ?: key
+        if (key in OPEN_EVENT_ROLE_KEYS || key in GUEST_OPEN_SECTION_KEYS) {
+            return EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = true,
+                requiresApproval = false,
+                allowed = true,
+                status = EventRoleAccessStatus.OPEN_DIRECT,
+                messageFa = "دسترسی آزاد بدون نیاز به ثبت‌نام، درخواست عضویت یا تأیید کارشناس."
+            )
+        }
+        if (session.isAdminSession && !session.isRevoked) {
+            return EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = false,
+                requiresApproval = true,
+                allowed = true,
+                status = EventRoleAccessStatus.APPROVED,
+                messageFa = "دسترسی کامل مدیر و کارشناس فعال است."
+            )
+        }
+        if (!session.authenticated) {
+            return EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = false,
+                requiresApproval = true,
+                allowed = false,
+                status = EventRoleAccessStatus.REQUIRES_LOGIN,
+                messageFa = "برای ارسال درخواست «$title» ابتدا وارد حساب کاربری خود شوید."
+            )
+        }
+        val latest = overview.records
+            .filter { it.entitlementKey.equals(key, ignoreCase = true) }
+            .maxByOrNull { it.updatedAt.ifBlank { it.createdAt } }
+        val catalogEntry = overview.catalog.firstOrNull { it.key.equals(key, ignoreCase = true) }
+        val resolvedStatus = (latest?.status ?: catalogEntry?.accessStatus ?: "NONE").trim().uppercase()
+        val isExpiredSub = latest != null && latest.requiresSubscription && latest.endAtMs in 1..nowMs
+        return when {
+            (resolvedStatus == "ACTIVE" || resolvedStatus == "APPROVED") && !isExpiredSub -> EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = false,
+                requiresApproval = true,
+                allowed = true,
+                status = EventRoleAccessStatus.APPROVED,
+                messageFa = "نقش «$title» پس از تأیید کارشناس برای شما فعال شده است.",
+                adminNote = latest?.adminNote.orEmpty()
+            )
+            resolvedStatus == "PENDING" || resolvedStatus == "UNDER_REVIEW" -> EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = false,
+                requiresApproval = true,
+                allowed = false,
+                status = EventRoleAccessStatus.PENDING,
+                messageFa = "درخواست «$title» در انتظار بررسی کارشناس است. تا زمان تأیید، امکانات اختصاصی قفل می‌ماند.",
+                adminNote = latest?.adminNote.orEmpty()
+            )
+            resolvedStatus == "REJECTED" -> EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = false,
+                requiresApproval = true,
+                allowed = false,
+                status = EventRoleAccessStatus.REJECTED,
+                messageFa = "درخواست «$title» توسط کارشناس رد شده است.",
+                adminNote = latest?.adminNote.orEmpty()
+            )
+            resolvedStatus == "EXPIRED" || resolvedStatus == "DEACTIVATED" || isExpiredSub -> EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = false,
+                requiresApproval = true,
+                allowed = false,
+                status = EventRoleAccessStatus.EXPIRED_OR_INACTIVE,
+                messageFa = "اعتبار نقش «$title» به پایان رسیده یا غیرفعال شده است. برای فعال‌سازی مجدد درخواست ثبت کنید.",
+                adminNote = latest?.adminNote.orEmpty()
+            )
+            else -> EventRoleAccessState(
+                entitlementKey = key,
+                titleFa = title,
+                isOpenRole = false,
+                requiresApproval = true,
+                allowed = false,
+                status = EventRoleAccessStatus.NOT_REQUESTED,
+                messageFa = "این نقش نیازمند ثبت درخواست و تأیید کارشناس است."
+            )
+        }
+    }
+}
+

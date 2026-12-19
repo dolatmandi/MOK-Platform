@@ -85,6 +85,7 @@ import com.example.ui.theme.MokRoyalNavy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -400,8 +401,8 @@ fun UniversalMediaUploadField(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MokDeepNavy
+                        fontWeight = FontWeight.Normal,
+                        color = TextPrimary
                     )
                 }
                 if (value.isNotBlank() && !isUploading) {
@@ -595,7 +596,7 @@ fun UniversalMediaUploadField(
                                             text = if (isAparat) "لینک آپارات آماده پخش" else "ویدئو آماده پخش در برنامه",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Normal,
-                                            color = MokDeepNavy
+                                            color = TextPrimary
                                         )
                                         uploadedSummary?.let {
                                             Text(
@@ -644,7 +645,7 @@ fun UniversalMediaUploadField(
                                         text = uploadedSummary ?: "فایل پیوست آماده انتشار است",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Normal,
-                                        color = MokDeepNavy,
+                                        color = TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -760,7 +761,7 @@ fun UniversalMediaUploadField(
                             text = "پیش‌نمایش ویدئو",
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         IconButton(onClick = { showVideoPreviewDialog = false }) {
                             Icon(

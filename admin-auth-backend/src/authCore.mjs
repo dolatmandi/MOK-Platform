@@ -58,12 +58,22 @@ import {
 } from "./bargRizanVideoModule.mjs";
 import {
   applyAdminMembershipAction,
+  APPROVAL_REQUIRED_EVENT_ROLE_KEYS,
+  CHAIR_EXPERT_ROLE_KEYS,
   createUnifiedMembershipRequest,
+  evaluateEventRoleFeatureAccess,
   evaluateUserAccess,
+  getAtlasRestrictedNationalId,
+  GUEST_OPEN_SECTIONS,
+  isAtlasEntitlementKey,
+  isOpenGuestEntitlement,
   listUnifiedMembershipsForAdmin,
   listUnifiedMembershipsForUser,
   MEMBERSHIP_ACCESS_CATALOG,
+  OPEN_EVENT_ROLE_KEYS,
+  resolveEventRoleEntitlement,
   runMembershipLifecycleSweep,
+  storeAtlasRestrictedNationalId,
   SUBSCRIPTION_EXPIRY_WARNING_TEXT,
 } from "./unifiedMembershipModule.mjs";
 import {
@@ -98,6 +108,26 @@ import {
   normalizeMembershipStatus,
   queryAdminTickets,
 } from "./adminCrmModule.mjs";
+import {
+  APP_UPDATE_LIFECYCLE_STATES,
+  APP_UPDATE_SCHEDULE_MODES,
+  DEFAULT_UPDATE_MAIN_MESSAGE,
+  applyDueScheduledRelease,
+  buildDefaultDraftConfig,
+  buildDefaultUpdateAudio,
+  buildDefaultUpdateCopy,
+  buildDefaultUpdateVideo,
+  canAdminManageAppUpdates,
+  deriveLifecycleState,
+  listBuiltInUpdateVideoPresets,
+  recordAppUpdateTelemetryEvent,
+  sanitizeDraftConfig,
+  sanitizeUpdateAudioSettings,
+  sanitizeUpdateCopy,
+  sanitizeUpdateVideoSettings,
+  summarizeAppUpdateTelemetry,
+  validateUpdateMediaPayload,
+} from "./appUpdateCenterModule.mjs";
 import {
   TEAM_FORUM_PERMISSION_KEY,
   TEAM_FORUM_PUBLIC_INFO,
@@ -139,10 +169,13 @@ import {
 import {
   buildApplicantProfileSnapshot,
   computeProfileState,
+  isValidIranianNationalId,
+  maskNationalId,
   migrateLegacyProfilesAndSnapshots,
   normalizeOptionalProfileFields,
   resolveSubmittedContact,
   stripNationalIdKeys,
+  syncUserProfileFromSubmission,
 } from "./profileModule.mjs";
 
 const BCRYPT_ROUNDS = 10;
@@ -790,8 +823,58 @@ export function sanitizeAppUpdateConfig(raw, fallbackActor = "", previous = null
       ].slice(0, 30)
     : normalizedHistory;
 
+  const lifecycleState = deriveLifecycleState(
+    APP_UPDATE_LIFECYCLE_STATES.has(String(src.lifecycleState || "").trim().toUpperCase())
+      ? src
+      : { ...prev, ...src, enabled }
+  );
+  const rawScheduleMode = String(src.scheduleMode ?? prev.scheduleMode ?? "IMMEDIATE").trim().toUpperCase();
+  const scheduleMode = APP_UPDATE_SCHEDULE_MODES.has(rawScheduleMode) ? rawScheduleMode : "IMMEDIATE";
+  const scheduledAtEpochMs = Math.max(0, Number(src.scheduledAtEpochMs ?? prev.scheduledAtEpochMs ?? 0) || 0);
+  const video = sanitizeUpdateVideoSettings(src.video, prev.video);
+  const audio = sanitizeUpdateAudioSettings(src.audio, prev.audio);
+  const copy = sanitizeUpdateCopy(src.copy, prev.copy);
+  const draft = src.draft !== undefined
+    ? sanitizeDraftConfig(src.draft, prev.draft, {
+        latestVersionCode,
+        latestVersionName,
+        minSupportedVersionCode,
+        minSupportedVersionName,
+        updateMode,
+        releaseDateText,
+        releaseNotes,
+        downloadUrl,
+        actionLabel,
+        scheduleMode,
+        scheduledAtEpochMs,
+        video,
+        audio,
+        copy,
+      })
+    : (prev.draft && typeof prev.draft === "object"
+        ? sanitizeDraftConfig(prev.draft, prev.draft)
+        : buildDefaultDraftConfig({
+            latestVersionCode,
+            latestVersionName,
+            minSupportedVersionCode,
+            minSupportedVersionName,
+            updateMode,
+            releaseDateText,
+            releaseNotes,
+            downloadUrl,
+            actionLabel,
+            scheduleMode,
+            scheduledAtEpochMs,
+            video,
+            audio,
+            copy,
+          }));
+
   return {
     enabled,
+    lifecycleState,
+    scheduleMode,
+    scheduledAtEpochMs,
     latestVersionCode,
     latestVersionName,
     minSupportedVersionCode,
@@ -801,6 +884,17 @@ export function sanitizeAppUpdateConfig(raw, fallbackActor = "", previous = null
     releaseNotes,
     downloadUrl,
     actionLabel,
+    video,
+    audio,
+    copy,
+    draft,
+    draftUpdatedAtEpochMs: Number(src.draftUpdatedAtEpochMs ?? prev.draftUpdatedAtEpochMs ?? 0) || 0,
+    draftUpdatedBy: String(src.draftUpdatedBy ?? prev.draftUpdatedBy ?? "").trim().slice(0, 120),
+    publishedAtEpochMs: Number(src.publishedAtEpochMs ?? prev.publishedAtEpochMs ?? 0) || 0,
+    publishedBy: String(src.publishedBy ?? prev.publishedBy ?? "").trim().slice(0, 120),
+    startedAtEpochMs: Number(src.startedAtEpochMs ?? prev.startedAtEpochMs ?? 0) || 0,
+    pausedAtEpochMs: Number(src.pausedAtEpochMs ?? prev.pausedAtEpochMs ?? 0) || 0,
+    cancelledAtEpochMs: Number(src.cancelledAtEpochMs ?? prev.cancelledAtEpochMs ?? 0) || 0,
     highestPublishedVersionCode,
     updatedAtEpochMs,
     ...(updatedBy ? { updatedBy } : {}),
@@ -1156,6 +1250,7 @@ export class BetmoAuthService {
       bargRizanEngagement: { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
       unifiedMembershipRequests: [],
       unifiedMembershipAuditLogs: [],
+      atlasRestrictedIdentities: {},
     };
   }
 
@@ -2418,6 +2513,67 @@ export class BetmoAuthService {
     u.updatedAt = nowIso;
     this._persist();
     return { ok: true, status: 200, data: this._formatUserSessionResponse(u, nextToken) };
+  }
+
+  getOwnProfileIdentity({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.user) {
+      const pState = computeProfileState(auth.user);
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          userId: auth.user.userId,
+          firstName: auth.user.firstName || "",
+          lastName: auth.user.lastName || "",
+          fullName: auth.user.fullName || "",
+          phone: auth.user.phone || "",
+          isProfileComplete: pState.isProfileComplete,
+          isProfileCreated: pState.isProfileCreated,
+          missingIdentityFields: pState.missingIdentityFields,
+        },
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: `admin:${auth.admin.username}`,
+        firstName: auth.admin.firstName || "",
+        lastName: auth.admin.lastName || "",
+        fullName: auth.admin.displayTitle || auth.admin.username,
+        phone: auth.admin.phone || "",
+        isProfileComplete: true,
+        isProfileCreated: true,
+        missingIdentityFields: [],
+      },
+    };
+  }
+
+  syncOwnProfileIdentity({ token, firstName = "", lastName = "", phone = "", confirmOverwrite = false }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!auth.user) {
+      return { ok: false, status: 403, code: "USER_REQUIRED", message: "همگام‌سازی پروفایل فقط برای حساب کاربر انجام می‌شود." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const syncRes = syncUserProfileFromSubmission(
+      auth.user,
+      { firstName, lastName, phone },
+      { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(confirmOverwrite) }
+    );
+    if (syncRes.changed) {
+      this._persist();
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ...syncRes,
+        profile: this._formatUserSessionResponse(auth.user, token),
+      },
+    };
   }
 
   loginUser({ phone, password, clientIp = "unknown" }) {
@@ -5776,6 +5932,8 @@ export class BetmoAuthService {
     lastName = "",
     city = "",
     specialty = "",
+    nationalId = "",
+    confirmProfileOverwrite = false,
     applicantProfileSnapshot = null,
   }) {
     const auth = this.verifyToken(token);
@@ -5783,6 +5941,27 @@ export class BetmoAuthService {
     const actorObj = auth.audience === "user" ? auth.user : auth.admin;
     const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
     const nowIso = new Date(this.nowFn()).toISOString();
+    const upperReqType = String(requestType || "CONTACT").trim().toUpperCase();
+    const isAtlasReq = upperReqType === "POSITION_ATLAS" || upperReqType === "ATLAS" || upperReqType === "ATLAS_PORTAL";
+    const cleanNationalIdInput = String(nationalId || "").trim();
+    if (isAtlasReq && !isValidIranianNationalId(cleanNationalIdInput)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_NATIONAL_ID",
+        message: "برای ثبت درخواست در بخش آتلس‌ها، وارد کردن کد ملی ۱۰ رقمی معتبر الزامی است.",
+      };
+    }
+
+    let profileSync = null;
+    if (auth.audience === "user" && auth.user) {
+      profileSync = syncUserProfileFromSubmission(
+        auth.user,
+        { firstName, lastName, userName, phone, applicantProfileSnapshot },
+        { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(confirmProfileOverwrite) }
+      );
+    }
+
     const snapshot = buildApplicantProfileSnapshot(
       actorObj,
       {
@@ -5799,9 +5978,32 @@ export class BetmoAuthService {
       nowIso
     );
     const contact = resolveSubmittedContact(actorObj, { firstName, lastName, userName, phone });
+    const resolvedEntitlementKey = resolveEventRoleEntitlement({
+      eventKey: requestType,
+      roleKey: participantRole || requestType,
+      subRole: "",
+    });
+    const isOpenEventRole = Boolean(resolvedEntitlementKey && isOpenGuestEntitlement(resolvedEntitlementKey));
+    const isApprovalEventRole = Boolean(
+      resolvedEntitlementKey && APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(resolvedEntitlementKey)
+    );
+    const initialStatus = isOpenEventRole ? "ACTIVE" : "NEW";
+    const reqId = `req_${crypto.randomBytes(6).toString("hex")}`;
+    const atlasRef = isAtlasReq
+      ? storeAtlasRestrictedNationalId(this.state, {
+          recordId: reqId,
+          userId: actorId,
+          entitlementKey: "ATLAS_PORTAL",
+          nationalId: cleanNationalIdInput,
+          nowMs: this.nowFn(),
+        })
+      : null;
+
     const item = {
-      id: `req_${crypto.randomBytes(6).toString("hex")}`,
+      id: reqId,
       userId: actorId,
+      firstName: String(snapshot.firstName || "").trim().slice(0, 80),
+      lastName: String(snapshot.lastName || "").trim().slice(0, 80),
       userName: String(contact.fullName || snapshot.fullName || "").trim().slice(0, 120),
       phone: String(contact.phone || snapshot.phone || "").trim().slice(0, 40),
       requestType: String(requestType || "CONTACT"),
@@ -5809,11 +6011,16 @@ export class BetmoAuthService {
       description: String(description || "").trim().slice(0, 4000),
       organizationId: String(organizationId || "").trim().slice(0, 128),
       participantRole: String(participantRole || "").trim().slice(0, 40),
+      entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (resolvedEntitlementKey || ""),
+      requiresExpertApproval: isApprovalEventRole || isAtlasReq,
+      accessTier: isOpenEventRole ? "OPEN_FREE" : ((isApprovalEventRole || isAtlasReq) ? "APPROVAL_REQUIRED" : ""),
       instrument: String(instrument || snapshot.primaryInstrument || "").trim().slice(0, 120),
       ambassadorId: String(ambassadorId || "").trim().slice(0, 128),
       ambassadorName: String(ambassadorName || "").trim().slice(0, 120),
+      ...(atlasRef ? { atlasRestrictedRef: atlasRef.refId, maskedNationalId: atlasRef.maskedNationalId } : {}),
+      ...(profileSync?.hasConflict ? { identityConflict: { hasConflict: true, conflicts: profileSync.conflicts } } : {}),
       applicantProfileSnapshot: snapshot,
-      status: "NEW",
+      status: initialStatus,
       assignedTo: "",
       reviewNotes: "",
       oneTimeCode: "",
@@ -5821,15 +6028,16 @@ export class BetmoAuthService {
       codeUsedAt: "",
       reviewedByAdminId: "",
       reviewedAt: "",
+      unifiedMembershipRecordId: "",
       statusHistory: [
         {
           fromStatus: "",
-          toStatus: "NEW",
+          toStatus: initialStatus,
           adminId: actorId,
           adminRole: auth.audience === "user" ? (auth.user.role || "USER") : auth.admin.role,
           timestamp: nowIso,
           codeGenerated: false,
-          note: "ثبت اولیه درخواست",
+          note: isOpenEventRole ? "دسترسی آزاد بدون نیاز به تأیید کارشناس" : "ثبت اولیه درخواست",
         },
       ],
       createdAt: nowIso,
@@ -5839,9 +6047,34 @@ export class BetmoAuthService {
       auth.user.angelsStatus = "PENDING";
       auth.user.updatedAt = nowIso;
     }
+    if ((isApprovalEventRole || isAtlasReq) && auth.audience === "user" && auth.user?.userId) {
+      const mirrored = createUnifiedMembershipRequest(this.state, {
+        user: auth.user,
+        entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : resolvedEntitlementKey,
+        source: isAtlasReq ? "ATLAS_POSITION" : "EVENT_REQUEST",
+        note: item.description || item.targetTitle,
+        targetRef: item.id,
+        nationalId: isAtlasReq ? cleanNationalIdInput : "",
+        identityConflict: profileSync?.hasConflict ? { hasConflict: true, conflicts: profileSync.conflicts } : null,
+        applicantProfileSnapshot: snapshot,
+        nowMs: this.nowFn(),
+      });
+      if (mirrored.ok && mirrored.data?.id) {
+        item.unifiedMembershipRecordId = mirrored.data.id;
+      } else if (mirrored.record?.id) {
+        item.unifiedMembershipRecordId = mirrored.record.id;
+      }
+    }
     this.state.requests.push(item);
     this._persist();
-    return { ok: true, status: 201, data: item };
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        ...item,
+        ...(profileSync ? { profileSync } : {}),
+      },
+    };
   }
 
   submitAmbassadorRequest({
@@ -5913,7 +6146,16 @@ export class BetmoAuthService {
   listRequests({ token }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
     if (!auth.ok) return auth;
-    return { ok: true, status: 200, data: { requests: this.state.requests } };
+    const canViewAtlasNationalId = auth.admin.role === "Owner" || auth.admin.role === "Admin"
+      || hasAdminPermission(auth, ["ATLAS", "USERS", "REQUESTS"]);
+    const requests = (this.state.requests || []).map((r) => {
+      if (!r || !r.atlasRestrictedRef) return r;
+      const isAtlas = String(r.requestType || "").toUpperCase().includes("ATLAS") || isAtlasEntitlementKey(r.entitlementKey);
+      if (!isAtlas || !canViewAtlasNationalId) return r;
+      const restrictedNationalId = getAtlasRestrictedNationalId(this.state, r.atlasRestrictedRef);
+      return restrictedNationalId ? { ...r, restrictedNationalId } : r;
+    });
+    return { ok: true, status: 200, data: { requests } };
   }
 
   updateUserRequestStatus({ token, requestId, status, reviewNotes = "", assignedTo = "" }) {
@@ -5957,6 +6199,20 @@ export class BetmoAuthService {
       codeGenerated,
       note: cleanNotes,
     });
+    if (target.unifiedMembershipRecordId && ["APPROVED", "REJECTED", "SUSPENDED"].includes(normalizedStatus)) {
+      const mappedAction = normalizedStatus === "APPROVED"
+        ? "APPROVE"
+        : normalizedStatus === "REJECTED"
+          ? "REJECT"
+          : "DEACTIVATE";
+      applyAdminMembershipAction(this.state, {
+        recordId: target.unifiedMembershipRecordId,
+        action: mappedAction,
+        admin: auth.admin,
+        note: cleanNotes,
+        nowMs: this.nowFn(),
+      });
+    }
     this._recordAuditLog({
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
@@ -6747,7 +7003,14 @@ export class BetmoAuthService {
     if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." };
     }
-    const validKind = ["ATTENDEE", "SPEAKER", "TOPIC_PROPOSAL"].includes(submissionKind) ? submissionKind : "ATTENDEE";
+    const allowedKinds = ["ATTENDEE", "VIEWER", "SPEAKER", "AMBASSADOR", "RESEARCHER", "TOPIC_PROPOSAL"];
+    const upperKind = String(submissionKind || "ATTENDEE").trim().toUpperCase();
+    const validKind = allowedKinds.includes(upperKind) ? upperKind : "ATTENDEE";
+    const isOpenViewer = validKind === "ATTENDEE" || validKind === "VIEWER";
+    const chairEntitlementKey = resolveEventRoleEntitlement({
+      eventKey: "FREE_THINKING_CHAIRS",
+      roleKey: validKind,
+    });
     const nowIso = new Date(this.nowFn()).toISOString();
     const contact = resolveSubmittedContact(auth.user, { firstName, lastName, userName, phone });
     const cleanName = String(contact.fullName || "").trim();
@@ -6771,13 +7034,32 @@ export class BetmoAuthService {
       userName: (cleanName || cleanPhone).slice(0, 120),
       phone: cleanPhone.slice(0, 40),
       submissionKind: validKind,
+      entitlementKey: chairEntitlementKey || "",
+      requiresExpertApproval: !isOpenViewer,
       proposedTopic: String(proposedTopic || "").trim().slice(0, 400),
       notes: String(notes || "").trim().slice(0, 2000),
       applicantProfileSnapshot: snapshot,
-      status: "PENDING",
-      adminNote: "",
+      status: isOpenViewer ? "APPROVED" : "PENDING",
+      adminNote: isOpenViewer ? "دسترسی آزاد تماشاگر کرسی آزاداندیشی" : "",
+      unifiedMembershipRecordId: "",
       createdAt: nowIso,
     };
+    if (["AMBASSADOR", "RESEARCHER", "SPEAKER"].includes(validKind) && chairEntitlementKey) {
+      const mirrored = createUnifiedMembershipRequest(this.state, {
+        user: auth.user,
+        entitlementKey: chairEntitlementKey,
+        source: "FREE_THINKING_CHAIRS",
+        note: item.notes || item.proposedTopic || `درخواست ${validKind} در کرسی آزاداندیشی`,
+        targetRef: item.id,
+        applicantProfileSnapshot: snapshot,
+        nowMs: this.nowFn(),
+      });
+      if (mirrored.ok && mirrored.data?.id) {
+        item.unifiedMembershipRecordId = mirrored.data.id;
+      } else if (mirrored.record?.id) {
+        item.unifiedMembershipRecordId = mirrored.record.id;
+      }
+    }
     this.state.chairRegistrations.unshift(item);
     this._persist();
     return { ok: true, status: 201, data: item };
@@ -6815,6 +7097,15 @@ export class BetmoAuthService {
     target.status = status;
     if (adminNote) target.adminNote = String(adminNote).trim().slice(0, 1000);
     target.updatedAt = new Date(this.nowFn()).toISOString();
+    if (target.unifiedMembershipRecordId && (status === "APPROVED" || status === "REJECTED")) {
+      applyAdminMembershipAction(this.state, {
+        recordId: target.unifiedMembershipRecordId,
+        action: status === "APPROVED" ? "APPROVE" : "REJECT",
+        admin: auth.admin,
+        note: target.adminNote || "",
+        nowMs: this.nowFn(),
+      });
+    }
     this._recordAuditLog({
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
@@ -6914,7 +7205,18 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { memberships: items } };
   }
 
-  requestOrgMembership({ token, organizationId, trackKey = "PUBLIC", subUnit = "" }) {
+  requestOrgMembership({
+    token,
+    organizationId,
+    trackKey = "PUBLIC",
+    subUnit = "",
+    firstName = "",
+    lastName = "",
+    userName = "",
+    phone = "",
+    applicantProfileSnapshot = null,
+    confirmProfileOverwrite = false,
+  }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (!auth.user) {
@@ -6926,6 +7228,18 @@ export class BetmoAuthService {
     }
     const validTrack = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"].includes(trackKey) ? trackKey : "PUBLIC";
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 160);
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const profileSync = syncUserProfileFromSubmission(
+      auth.user,
+      { firstName, lastName, userName, phone, applicantProfileSnapshot },
+      { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(confirmProfileOverwrite) }
+    );
+    const contact = resolveSubmittedContact(auth.user, { firstName, lastName, userName, phone });
+    const snapshot = buildApplicantProfileSnapshot(
+      auth.user,
+      { firstName, lastName, userName: contact.fullName, phone: contact.phone, organizationId: cleanOrg, applicantProfileSnapshot },
+      nowIso
+    );
     const existing = this.state.orgMemberships.find(
       (m) =>
         m.userId === auth.user.userId &&
@@ -6934,14 +7248,25 @@ export class BetmoAuthService {
         m.subUnit === cleanSubUnit
     );
     if (existing) {
-      return { ok: true, status: 200, data: this._enrichMembership({ ...existing, organizationId: cleanOrg }) };
+      if (profileSync.changed) this._persist();
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          ...this._enrichMembership({ ...existing, organizationId: cleanOrg }),
+          profileSync,
+        },
+      };
     }
-    const nowIso = new Date(this.nowFn()).toISOString();
     const item = {
       id: `mem_${crypto.randomBytes(6).toString("hex")}`,
       userId: auth.user.userId,
-      userName: auth.user.fullName || "",
-      userPhone: auth.user.phone || "",
+      firstName: (snapshot.firstName || auth.user.firstName || "").slice(0, 80),
+      lastName: (snapshot.lastName || auth.user.lastName || "").slice(0, 80),
+      userName: (contact.fullName || auth.user.fullName || "").slice(0, 120),
+      userPhone: (contact.phone || auth.user.phone || "").slice(0, 40),
+      applicantProfileSnapshot: snapshot,
+      ...(profileSync.hasConflict ? { identityConflict: { hasConflict: true, conflicts: profileSync.conflicts } } : {}),
       organizationId: cleanOrg,
       trackKey: validTrack,
       subUnit: cleanSubUnit,
@@ -6968,7 +7293,14 @@ export class BetmoAuthService {
     };
     this.state.orgMemberships.push(item);
     this._persist();
-    return { ok: true, status: 201, data: this._enrichMembership(item) };
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        ...this._enrichMembership(item),
+        profileSync,
+      },
+    };
   }
 
   updateOrgMembershipStatus({ token, membershipId, status, reviewNotes = "" }) {
@@ -7358,7 +7690,8 @@ export class BetmoAuthService {
     }
     if ((isCardThemeKey || isCmsConfigKey || isTrebleClefKey || isAppUpdateKey || isActiveEnsemblesKey) && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
       const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
-      if (!hasEffectivePermission(perms, "PAGES")) {
+      const hasUpdatePerm = isAppUpdateKey && (hasEffectivePermission(perms, "APP_UPDATES") || hasEffectivePermission(perms, "PAGES"));
+      if (!(isAppUpdateKey ? hasUpdatePerm : hasEffectivePermission(perms, "PAGES"))) {
         return {
           ok: false,
           status: 403,
@@ -7366,7 +7699,7 @@ export class BetmoAuthService {
           message: isTrebleClefKey
             ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به کنترل کلید سل هوشمند است."
             : isAppUpdateKey
-              ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت به‌روزرسانی برنامه است."
+              ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی مدیریت به‌روزرسانی مجاز به مدیریت به‌روزرسانی برنامه است."
             : isActiveEnsemblesKey
               ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت گروه‌نوازی‌های فعال است."
             : isCmsConfigKey
@@ -7554,34 +7887,84 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { key, value: this.state.portalConfig[key] } };
   }
 
-  getAppUpdateStatus({ installedVersionCode = 0, installedVersionName = "" } = {}) {
+  _requireAppUpdateAdmin(token) {
+    const auth = this.requireActiveAdmin(token, {});
+    if (!auth.ok) return auth;
+    if (!canAdminManageAppUpdates(auth.admin, hasEffectivePermission)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "INSUFFICIENT_PERMISSION",
+        message: "فقط مالک، مدیر ارشد یا مدیر دارای مجوز «مدیریت به‌روزرسانی برنامه» به این بخش دسترسی دارد.",
+      };
+    }
+    return auth;
+  }
+
+  evaluateScheduledAppUpdate() {
     const rawCfg = this.state.portalConfig?.mok_app_update_config;
-    const config = rawCfg && typeof rawCfg === "object"
-      ? sanitizeAppUpdateConfig(rawCfg, rawCfg.updatedBy || "", rawCfg, rawCfg.updatedAtEpochMs || this.nowFn())
-      : {
-          enabled: false,
-          latestVersionCode: 0,
-          latestVersionName: "",
-          minSupportedVersionCode: 0,
-          minSupportedVersionName: "",
-          updateMode: "OPTIONAL",
-          releaseDateText: "",
-          releaseNotes: "",
-          downloadUrl: "",
-          actionLabel: "دریافت نسخه جدید",
-          highestPublishedVersionCode: 0,
-          updatedAtEpochMs: 0,
-          releaseHistory: [],
-        };
+    if (!rawCfg || typeof rawCfg !== "object") return { changed: false };
+    const result = applyDueScheduledRelease(rawCfg, this.nowFn());
+    if (result.changed) {
+      this.state.portalConfig.mok_app_update_config = result.config;
+      this._recordAuditLog({
+        actorUsername: "system-scheduler",
+        actorRole: "System",
+        action: "SCHEDULED_APP_UPDATE_ACTIVATED",
+        targetType: "portal_config",
+        targetId: "mok_app_update_config",
+        summary: `فعال‌سازی خودکار به‌روزرسانی زمان‌بندی‌شده: نسخه ${result.config.latestVersionName || result.config.latestVersionCode}`,
+      });
+      this._persist();
+      return { changed: true, config: result.config };
+    }
+    return { changed: false, config: rawCfg };
+  }
+
+  _buildNormalizedAppUpdateConfig() {
+    this.evaluateScheduledAppUpdate();
+    const rawCfg = this.state.portalConfig?.mok_app_update_config;
+    if (rawCfg && typeof rawCfg === "object") {
+      return sanitizeAppUpdateConfig(rawCfg, rawCfg.updatedBy || "", rawCfg, rawCfg.updatedAtEpochMs || this.nowFn());
+    }
+    return sanitizeAppUpdateConfig(
+      {
+        enabled: false,
+        lifecycleState: "IDLE",
+        scheduleMode: "IMMEDIATE",
+        scheduledAtEpochMs: 0,
+        latestVersionCode: 0,
+        latestVersionName: "",
+        minSupportedVersionCode: 0,
+        minSupportedVersionName: "",
+        updateMode: "OPTIONAL",
+        releaseDateText: "",
+        releaseNotes: "",
+        downloadUrl: "",
+        actionLabel: "دریافت نسخه جدید",
+        video: buildDefaultUpdateVideo(),
+        audio: buildDefaultUpdateAudio(),
+        copy: buildDefaultUpdateCopy(),
+        updatedAtEpochMs: 0,
+      },
+      "",
+      null,
+      0
+    );
+  }
+
+  getAppUpdateStatus({ installedVersionCode = 0, installedVersionName = "" } = {}) {
+    const config = this._buildNormalizedAppUpdateConfig();
+    const isClientEligibleState = config.enabled && config.lifecycleState !== "PAUSED" && config.lifecycleState !== "CANCELLED" && config.lifecycleState !== "SCHEDULED";
     const installedCode = Math.max(0, Number.parseInt(String(installedVersionCode || 0), 10) || 0);
     const belowMin = Boolean(
-      config.enabled &&
+      isClientEligibleState &&
       config.minSupportedVersionCode > 0 &&
       installedCode > 0 &&
       installedCode < config.minSupportedVersionCode
     );
     const hasNewerLatest = Boolean(
-      config.enabled && (
+      isClientEligibleState && (
         (config.latestVersionCode > 0 && installedCode > 0 && config.latestVersionCode > installedCode) ||
         (config.latestVersionCode === installedCode &&
           config.latestVersionName &&
@@ -7589,7 +7972,7 @@ export class BetmoAuthService {
           config.latestVersionName.trim() !== String(installedVersionName).trim())
       )
     );
-    const hasUpdate = config.enabled && (belowMin || hasNewerLatest);
+    const hasUpdate = isClientEligibleState && (belowMin || hasNewerLatest);
     const isMandatory = hasUpdate && (belowMin || config.updateMode === "FORCED");
     return {
       ok: true,
@@ -7598,10 +7981,436 @@ export class BetmoAuthService {
         config,
         hasUpdate,
         isMandatory,
+        lifecycleState: config.lifecycleState,
+        scheduleMode: config.scheduleMode,
+        scheduledAtEpochMs: config.scheduledAtEpochMs,
         updateMode: isMandatory ? "FORCED" : (hasUpdate ? "OPTIONAL" : "NONE"),
+        presentation: {
+          video: config.video,
+          audio: config.audio,
+          copy: config.copy,
+        },
         serverNowMs: this.nowFn(),
       },
     };
+  }
+
+  getAppUpdateCenterState({ token } = {}) {
+    const auth = this._requireAppUpdateAdmin(token);
+    if (!auth.ok) return auth;
+    const config = this._buildNormalizedAppUpdateConfig();
+    const telemetry = summarizeAppUpdateTelemetry(
+      this.state,
+      config.latestVersionName,
+      config.latestVersionCode
+    );
+    const auditLogs = (Array.isArray(this.state.auditLogs) ? this.state.auditLogs : [])
+      .filter((log) => log && (log.targetId === "mok_app_update_config" || String(log.action || "").includes("APP_UPDATE") || String(log.action || "").includes("APP_RELEASE")))
+      .slice(0, 25)
+      .map((log) => ({
+        id: log.id || "",
+        action: log.action || "",
+        actorUsername: log.actorUsername || "",
+        actorRole: log.actorRole || "",
+        summary: log.summary || "",
+        timestampMs: Number(log.timestampMs || log.createdAtMs || 0) || 0,
+      }));
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        published: config,
+        draft: config.draft || buildDefaultDraftConfig(config),
+        lifecycleState: config.lifecycleState,
+        scheduleMode: config.scheduleMode,
+        scheduledAtEpochMs: config.scheduledAtEpochMs,
+        builtInVideoPresets: listBuiltInUpdateVideoPresets(),
+        telemetry,
+        auditLogs,
+        defaultMainMessage: DEFAULT_UPDATE_MAIN_MESSAGE,
+        serverNowMs: this.nowFn(),
+      },
+    };
+  }
+
+  saveAppUpdateDraft({ token, draft } = {}) {
+    const auth = this._requireAppUpdateAdmin(token);
+    if (!auth.ok) return auth;
+    const rawDraft = draft && typeof draft === "object" && !Array.isArray(draft) ? draft : {};
+    const cleanUrl = String(rawDraft.downloadUrl || "").trim();
+    if (cleanUrl && !isSafeUpdateDownloadUrl(cleanUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_DOWNLOAD_URL",
+        message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+      };
+    }
+    const mediaValidation = validateUpdateMediaPayload(rawDraft.video, rawDraft.audio);
+    if (!mediaValidation.ok) {
+      return { ok: false, status: 400, code: mediaValidation.code, message: mediaValidation.message };
+    }
+    const prevCfg = this._buildNormalizedAppUpdateConfig();
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const nowMs = this.nowFn();
+    const sanitizedDraft = sanitizeDraftConfig(rawDraft, prevCfg.draft, prevCfg);
+    const nextCfg = {
+      ...prevCfg,
+      draft: sanitizedDraft,
+      draftUpdatedAtEpochMs: nowMs,
+      draftUpdatedBy: actor,
+    };
+    this.state.portalConfig.mok_app_update_config = nextCfg;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "SAVE_APP_UPDATE_DRAFT",
+      targetType: "portal_config",
+      targetId: "mok_app_update_config",
+      summary: `ذخیره پیش‌نویس مرکز به‌روزرسانی (نسخه آماده: ${sanitizedDraft.latestVersionName || sanitizedDraft.latestVersionCode || "تعیین‌نشده"}) بدون فعال‌سازی برای کاربران`,
+    });
+    this._persist();
+    return this.getAppUpdateCenterState({ token });
+  }
+
+  publishAppUpdateConfig({ token, config, confirmRollback = false } = {}) {
+    const auth = this._requireAppUpdateAdmin(token);
+    if (!auth.ok) return auth;
+    const prevCfg = this._buildNormalizedAppUpdateConfig();
+    const incoming = config && typeof config === "object" && !Array.isArray(config)
+      ? config
+      : (prevCfg.draft || buildDefaultDraftConfig(prevCfg));
+    const cleanUrl = String(incoming.downloadUrl || "").trim();
+    if (cleanUrl && !isSafeUpdateDownloadUrl(cleanUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_DOWNLOAD_URL",
+        message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+      };
+    }
+    const mediaValidation = validateUpdateMediaPayload(incoming.video, incoming.audio);
+    if (!mediaValidation.ok) {
+      return { ok: false, status: 400, code: mediaValidation.code, message: mediaValidation.message };
+    }
+    const nextLatest = Math.max(0, Number.parseInt(String(incoming.latestVersionCode ?? prevCfg.latestVersionCode ?? 0), 10) || 0);
+    const nextMin = Math.max(0, Number.parseInt(String(incoming.minSupportedVersionCode ?? prevCfg.minSupportedVersionCode ?? 0), 10) || 0);
+    const prevHighest = Math.max(
+      Number.parseInt(String(prevCfg.highestPublishedVersionCode ?? 0), 10) || 0,
+      Number.parseInt(String(prevCfg.latestVersionCode ?? 0), 10) || 0
+    );
+    const prevMin = Number.parseInt(String(prevCfg.minSupportedVersionCode ?? 0), 10) || 0;
+    const isDowngrade = (prevHighest > 0 && nextLatest > 0 && nextLatest < prevHighest) ||
+      (prevMin > 0 && nextMin > 0 && nextMin < prevMin);
+    if (isDowngrade && !confirmRollback) {
+      return {
+        ok: false,
+        status: 409,
+        code: "ROLLBACK_CONFIRMATION_REQUIRED",
+        message: "بازگشت به نسخه قبلی بدون تأیید صریح مدیر مجاز نیست.",
+      };
+    }
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const nowMs = this.nowFn();
+    // Publishing config updates screen presentation & release metadata WITHOUT auto-starting rollout!
+    const nextLifecycle = prevCfg.lifecycleState === "ACTIVE" ? "ACTIVE" : (prevCfg.lifecycleState === "PAUSED" ? "PAUSED" : "READY");
+    const nextDraft = sanitizeDraftConfig(incoming, prevCfg.draft, prevCfg);
+    const sanitized = sanitizeAppUpdateConfig(
+      {
+        ...prevCfg,
+        ...nextDraft,
+        enabled: prevCfg.enabled,
+        lifecycleState: nextLifecycle,
+        draft: nextDraft,
+        publishedAtEpochMs: nowMs,
+        publishedBy: actor,
+        updatedAtEpochMs: nowMs,
+        updatedBy: actor,
+        ...(confirmRollback ? { confirmRollback: true } : {}),
+      },
+      actor,
+      prevCfg,
+      nowMs
+    );
+    this.state.portalConfig.mok_app_update_config = sanitized;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "PUBLISH_APP_UPDATE_CONFIG",
+      targetType: "portal_config",
+      targetId: "mok_app_update_config",
+      summary: `انتشار تنظیمات صفحه و متادیتای نسخه ${sanitized.latestVersionName || sanitized.latestVersionCode || "-"} (وضعیت انتشار: ${sanitized.lifecycleState})`,
+    });
+    this._persist();
+    return this.getAppUpdateCenterState({ token });
+  }
+
+  startAppUpdateRollout({
+    token,
+    confirmStart = false,
+    confirmRollback = false,
+    scheduleMode = "",
+    scheduledAtEpochMs = 0,
+    fromDraft = true,
+  } = {}) {
+    const auth = this._requireAppUpdateAdmin(token);
+    if (!auth.ok) return auth;
+    if (confirmStart !== true) {
+      return {
+        ok: false,
+        status: 409,
+        code: "START_CONFIRMATION_REQUIRED",
+        message: "برای شروع به‌روزرسانی واقعی برنامه، تأیید نهایی مدیر الزامی است.",
+      };
+    }
+    const prevCfg = this._buildNormalizedAppUpdateConfig();
+    const source = fromDraft && prevCfg.draft ? prevCfg.draft : prevCfg;
+    const nextLatest = Math.max(0, Number.parseInt(String(source.latestVersionCode ?? 0), 10) || 0);
+    const nextLatestName = String(source.latestVersionName || "").trim();
+    if (nextLatest <= 0 && !nextLatestName) {
+      return {
+        ok: false,
+        status: 400,
+        code: "VERSION_NOT_READY",
+        message: "ابتدا نام یا کد نسخه جدید را در بخش مدیریت نسخه‌ها تنظیم کنید.",
+      };
+    }
+    const cleanUrl = String(source.downloadUrl || "").trim();
+    if (cleanUrl && !isSafeUpdateDownloadUrl(cleanUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_DOWNLOAD_URL",
+        message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+      };
+    }
+    const mediaValidation = validateUpdateMediaPayload(source.video, source.audio);
+    if (!mediaValidation.ok) {
+      return { ok: false, status: 400, code: mediaValidation.code, message: mediaValidation.message };
+    }
+    const nowMs = this.nowFn();
+    const resolvedScheduleMode = APP_UPDATE_SCHEDULE_MODES.has(String(scheduleMode || source.scheduleMode || "IMMEDIATE").toUpperCase())
+      ? String(scheduleMode || source.scheduleMode || "IMMEDIATE").toUpperCase()
+      : "IMMEDIATE";
+    const resolvedScheduledAt = Number(scheduledAtEpochMs || source.scheduledAtEpochMs || 0) || 0;
+    if (resolvedScheduleMode === "SCHEDULED" && resolvedScheduledAt <= nowMs) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_SCHEDULE_TIME",
+        message: "زمان‌بندی انتشار باید در آینده باشد (بر اساس ساعت سرور).",
+      };
+    }
+    const prevHighest = Math.max(
+      Number.parseInt(String(prevCfg.highestPublishedVersionCode ?? 0), 10) || 0,
+      Number.parseInt(String(prevCfg.latestVersionCode ?? 0), 10) || 0
+    );
+    if (prevHighest > 0 && nextLatest > 0 && nextLatest < prevHighest && !confirmRollback) {
+      return {
+        ok: false,
+        status: 409,
+        code: "ROLLBACK_CONFIRMATION_REQUIRED",
+        message: "نسخه انتخاب‌شده پایین‌تر از آخرین نسخه منتشرشده است و نیاز به تأیید بازگشت دارد.",
+      };
+    }
+
+    const isScheduledFuture = resolvedScheduleMode === "SCHEDULED" && resolvedScheduledAt > nowMs;
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const nextDraft = sanitizeDraftConfig(
+      {
+        ...source,
+        scheduleMode: resolvedScheduleMode,
+        scheduledAtEpochMs: isScheduledFuture ? resolvedScheduledAt : 0,
+      },
+      prevCfg.draft,
+      prevCfg
+    );
+    const sanitized = sanitizeAppUpdateConfig(
+      {
+        ...prevCfg,
+        ...nextDraft,
+        enabled: !isScheduledFuture,
+        lifecycleState: isScheduledFuture ? "SCHEDULED" : "ACTIVE",
+        scheduleMode: resolvedScheduleMode,
+        scheduledAtEpochMs: isScheduledFuture ? resolvedScheduledAt : 0,
+        draft: nextDraft,
+        publishedAtEpochMs: nowMs,
+        publishedBy: actor,
+        startedAtEpochMs: isScheduledFuture ? 0 : nowMs,
+        pausedAtEpochMs: 0,
+        cancelledAtEpochMs: 0,
+        updatedAtEpochMs: nowMs,
+        updatedBy: actor,
+        ...(confirmRollback ? { confirmRollback: true } : {}),
+      },
+      actor,
+      prevCfg,
+      nowMs
+    );
+    this.state.portalConfig.mok_app_update_config = sanitized;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: isScheduledFuture ? "SCHEDULE_APP_UPDATE_ROLLOUT" : "START_APP_UPDATE_ROLLOUT",
+      targetType: "portal_config",
+      targetId: "mok_app_update_config",
+      summary: isScheduledFuture
+        ? `زمان‌بندی انتشار نسخه ${sanitized.latestVersionName || sanitized.latestVersionCode} برای ${new Date(resolvedScheduledAt).toISOString()}`
+        : `شروع رسمی به‌روزرسانی برنامه: نسخه ${sanitized.latestVersionName || sanitized.latestVersionCode} (${sanitized.updateMode === "FORCED" ? "اجباری" : "اختیاری"})`,
+    });
+    this._persist();
+    return this.getAppUpdateCenterState({ token });
+  }
+
+  pauseAppUpdateRollout({ token } = {}) {
+    const auth = this._requireAppUpdateAdmin(token);
+    if (!auth.ok) return auth;
+    const prevCfg = this._buildNormalizedAppUpdateConfig();
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const nowMs = this.nowFn();
+    const nextCfg = sanitizeAppUpdateConfig(
+      {
+        ...prevCfg,
+        enabled: false,
+        lifecycleState: "PAUSED",
+        pausedAtEpochMs: nowMs,
+        updatedAtEpochMs: nowMs,
+        updatedBy: actor,
+      },
+      actor,
+      prevCfg,
+      nowMs
+    );
+    this.state.portalConfig.mok_app_update_config = nextCfg;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "PAUSE_APP_UPDATE_ROLLOUT",
+      targetType: "portal_config",
+      targetId: "mok_app_update_config",
+      summary: `توقف موقت نمایش به‌روزرسانی نسخه ${nextCfg.latestVersionName || nextCfg.latestVersionCode || "-"} برای کاربران جدید`,
+    });
+    this._persist();
+    return this.getAppUpdateCenterState({ token });
+  }
+
+  cancelAppUpdateRollout({ token, restoreNormal = true } = {}) {
+    const auth = this._requireAppUpdateAdmin(token);
+    if (!auth.ok) return auth;
+    const prevCfg = this._buildNormalizedAppUpdateConfig();
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const nowMs = this.nowFn();
+    const nextCfg = sanitizeAppUpdateConfig(
+      {
+        ...prevCfg,
+        enabled: false,
+        lifecycleState: restoreNormal ? "IDLE" : "CANCELLED",
+        scheduledAtEpochMs: 0,
+        cancelledAtEpochMs: nowMs,
+        updatedAtEpochMs: nowMs,
+        updatedBy: actor,
+      },
+      actor,
+      prevCfg,
+      nowMs
+    );
+    this.state.portalConfig.mok_app_update_config = nextCfg;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: restoreNormal ? "RESTORE_NORMAL_APP_STATE" : "CANCEL_APP_UPDATE_ROLLOUT",
+      targetType: "portal_config",
+      targetId: "mok_app_update_config",
+      summary: restoreNormal
+        ? "بازگردانی برنامه به حالت عادی و غیرفعال‌سازی حالت به‌روزرسانی"
+        : `لغو فرآیند به‌روزرسانی نسخه ${nextCfg.latestVersionName || nextCfg.latestVersionCode || "-"}`,
+    });
+    this._persist();
+    return this.getAppUpdateCenterState({ token });
+  }
+
+  rollbackAppUpdateVersion({ token, versionCode = 0, versionName = "", confirmRollback = false } = {}) {
+    const auth = this._requireAppUpdateAdmin(token);
+    if (!auth.ok) return auth;
+    if (confirmRollback !== true) {
+      return {
+        ok: false,
+        status: 409,
+        code: "ROLLBACK_CONFIRMATION_REQUIRED",
+        message: "برای بازگشت به نسخه قبلی، تأیید صریح مدیر الزامی است.",
+      };
+    }
+    const prevCfg = this._buildNormalizedAppUpdateConfig();
+    const targetCode = Math.max(0, Number.parseInt(String(versionCode || 0), 10) || 0);
+    const targetName = String(versionName || "").trim();
+    const history = Array.isArray(prevCfg.releaseHistory) ? prevCfg.releaseHistory : [];
+    const matched = history.find((item) =>
+      (targetCode > 0 && Number(item.versionCode) === targetCode) ||
+      (targetName && String(item.versionName || "").trim() === targetName)
+    );
+    if (!matched) {
+      return {
+        ok: false,
+        status: 404,
+        code: "VERSION_NOT_FOUND",
+        message: "نسخه انتخاب‌شده در تاریخچه نسخه‌ها یافت نشد.",
+      };
+    }
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const nowMs = this.nowFn();
+    const nextDraft = sanitizeDraftConfig(
+      {
+        ...(prevCfg.draft || {}),
+        latestVersionCode: matched.versionCode,
+        latestVersionName: matched.versionName,
+        minSupportedVersionCode: matched.minSupportedVersionCode,
+        updateMode: matched.updateMode,
+        releaseDateText: matched.releaseDateText,
+        releaseNotes: matched.releaseNotes,
+        downloadUrl: matched.downloadUrl,
+      },
+      prevCfg.draft,
+      prevCfg
+    );
+    const nextCfg = sanitizeAppUpdateConfig(
+      {
+        ...prevCfg,
+        enabled: prevCfg.enabled,
+        lifecycleState: prevCfg.enabled ? "ACTIVE" : "READY",
+        latestVersionCode: matched.versionCode,
+        latestVersionName: matched.versionName,
+        minSupportedVersionCode: matched.minSupportedVersionCode,
+        updateMode: matched.updateMode,
+        releaseDateText: matched.releaseDateText,
+        releaseNotes: matched.releaseNotes,
+        downloadUrl: matched.downloadUrl,
+        draft: nextDraft,
+        updatedAtEpochMs: nowMs,
+        updatedBy: actor,
+        confirmRollback: true,
+      },
+      actor,
+      prevCfg,
+      nowMs
+    );
+    this.state.portalConfig.mok_app_update_config = nextCfg;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ROLLBACK_APP_RELEASE_VERSION",
+      targetType: "portal_config",
+      targetId: "mok_app_update_config",
+      summary: `بازگشت کنترل‌شده به نسخه سالم قبلی: ${matched.versionName || matched.versionCode}`,
+    });
+    this._persist();
+    return this.getAppUpdateCenterState({ token });
+  }
+
+  recordAppUpdateTelemetry(payload = {}) {
+    const result = recordAppUpdateTelemetryEvent(this.state, payload, this.nowFn());
+    if (!result.ok) return result;
+    this._persist();
+    return result;
   }
 
   saveAppUpdateConfig({ token, config, confirmRollback = false } = {}) {
@@ -9982,7 +10791,12 @@ export class BetmoAuthService {
       };
     }
     const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
-    if (sectionReq && auth.audience !== "admin") {
+    const isPublicClubRoom = Boolean(
+      sectionReq &&
+      sectionReq.sectionType === "CLUB" &&
+      String(sectionReq.scopeKey || "").trim().toLowerCase() === "club_public"
+    );
+    if (sectionReq && !isPublicClubRoom && auth.audience !== "admin") {
       const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canReadPublicChat);
       if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
         return {
@@ -10529,6 +11343,7 @@ export class BetmoAuthService {
     userName = "",
     phone = "",
     applicantProfileSnapshot = null,
+    confirmProfileOverwrite = false,
   }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -10553,6 +11368,11 @@ export class BetmoAuthService {
     const cleanNote = String(requestNote || "").trim().slice(0, 1000);
     const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
+    syncUserProfileFromSubmission(
+      auth.user,
+      { firstName, lastName, userName, phone, applicantProfileSnapshot },
+      { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(confirmProfileOverwrite) }
+    );
     const contact = resolveSubmittedContact(auth.user, { firstName, lastName, userName, phone });
     const snapshot = buildApplicantProfileSnapshot(
       auth.user,
@@ -13334,7 +14154,18 @@ export class BetmoAuthService {
       ...item,
       access: evaluateUserAccess(this.state, userId, item.key, nowMs),
     }));
-    return { ok: true, status: 200, data: { catalog, warningText: SUBSCRIPTION_EXPIRY_WARNING_TEXT, serverTimeMs: nowMs } };
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        catalog,
+        guestOpenSections: GUEST_OPEN_SECTIONS,
+        openEventRoles: OPEN_EVENT_ROLE_KEYS,
+        approvalRequiredEventRoles: APPROVAL_REQUIRED_EVENT_ROLE_KEYS,
+        warningText: SUBSCRIPTION_EXPIRY_WARNING_TEXT,
+        serverTimeMs: nowMs,
+      },
+    };
   }
   getMyUnifiedMemberships({ token }) {
     const auth = this.verifyToken(token);
@@ -13346,7 +14177,21 @@ export class BetmoAuthService {
     const data = listUnifiedMembershipsForUser(this.state, auth.user.userId, this.nowFn());
     return { ok: true, status: 200, data };
   }
-  submitUnifiedMembershipRequest({ token, entitlementKey, source = "APP", note = "", targetRef = "", firstName = "", lastName = "", userName = "", phone = "", applicantProfileSnapshot = null }) {
+  submitUnifiedMembershipRequest({
+    token,
+    entitlementKey,
+    source = "APP",
+    note = "",
+    targetRef = "",
+    requestKind = "MEMBERSHIP",
+    nationalId = "",
+    confirmProfileOverwrite = false,
+    firstName = "",
+    lastName = "",
+    userName = "",
+    phone = "",
+    applicantProfileSnapshot = null,
+  }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (auth.audience !== "user" || !auth.user?.userId) {
@@ -13354,10 +14199,16 @@ export class BetmoAuthService {
     }
     this._expireTimedOutMemberships();
     const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const profileSync = syncUserProfileFromSubmission(
+      auth.user,
+      { firstName, lastName, userName, phone, applicantProfileSnapshot },
+      { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(confirmProfileOverwrite) }
+    );
     const snapshot = buildApplicantProfileSnapshot(
       auth.user,
       { firstName, lastName, userName, phone, applicantProfileSnapshot },
-      new Date(nowMs).toISOString()
+      nowIso
     );
     const res = createUnifiedMembershipRequest(this.state, {
       user: auth.user,
@@ -13365,6 +14216,9 @@ export class BetmoAuthService {
       source,
       note,
       targetRef,
+      requestKind,
+      nationalId,
+      identityConflict: profileSync.hasConflict ? { hasConflict: true, conflicts: profileSync.conflicts } : null,
       applicantProfileSnapshot: snapshot,
       nowMs,
     });
@@ -13372,12 +14226,20 @@ export class BetmoAuthService {
       this._recordAuditLog({
         actorUsername: auth.user.phone || auth.user.userId,
         actorRole: "USER",
-        action: "UNIFIED_MEMBERSHIP_REQUEST",
+        action: res.data.requestKind === "RENEWAL" ? "UNIFIED_MEMBERSHIP_RENEWAL_REQUEST" : "UNIFIED_MEMBERSHIP_REQUEST",
         targetType: "unified_membership",
         targetId: res.data.id,
-        summary: `ثبت درخواست ${res.data.entitlementTitleFa} (${res.data.source})`,
+        summary: `ثبت ${res.data.requestKindLabelFa || "درخواست"} «${res.data.entitlementTitleFa}» (${res.data.source})`,
       });
       this._persist();
+      return {
+        ...res,
+        data: {
+          ...res.data,
+          profileSync,
+          userProfile: profileSync.userSnapshot,
+        },
+      };
     }
     return res;
   }
@@ -13390,18 +14252,67 @@ export class BetmoAuthService {
     const userId = auth.ok && auth.audience === "user" ? auth.user?.userId || "" : "";
     return { ok: true, status: 200, data: evaluateUserAccess(this.state, userId, key, this.nowFn()) };
   }
+  checkEventRoleFeatureAccess({ token = "", entitlementKey = "", eventKey = "", roleKey = "", subRole = "" }) {
+    this._expireTimedOutMemberships();
+    const resolvedKey = entitlementKey || resolveEventRoleEntitlement({ eventKey, roleKey, subRole });
+    const auth = token ? this.verifyToken(token) : { ok: false };
+    const isAdmin = Boolean(auth.ok && auth.audience === "admin");
+    const userId = auth.ok && auth.audience === "user" ? auth.user?.userId || "" : "";
+    const decision = evaluateEventRoleFeatureAccess(this.state, userId, resolvedKey, this.nowFn(), { isAdmin });
+    return {
+      ok: decision.ok,
+      status: decision.status,
+      code: decision.code,
+      message: decision.reason,
+      data: decision,
+    };
+  }
   listAdminUnifiedMemberships({ token, category = "ALL", status = "ALL", q = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (auth.audience !== "admin") {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "این بخش فقط برای مدیران و کارشناسان در دسترس است." };
     }
-    if (auth.admin.role !== "Owner" && auth.admin.role !== "Admin" && auth.admin.role !== "Org Manager"
-      && !hasAdminPermission(auth, ["USERS", "REQUESTS"])) {
+    const isFullReviewer = auth.admin.role === "Owner" || auth.admin.role === "Admin"
+      || auth.admin.role === "Org Manager" || hasAdminPermission(auth, ["USERS", "REQUESTS"]);
+    const canReviewEvents = hasAdminPermission(auth, ["EVENTS"]);
+    const canReviewChairs = hasAdminPermission(auth, ["CHAIRS"]);
+    const canReviewAtlas = hasAdminPermission(auth, ["ATLAS", "BASES"]);
+    const canReviewClubs = hasAdminPermission(auth, ["CLUBS", "BTMO"]);
+    const canReviewBands = hasAdminPermission(auth, ["BANDS", "ENSEMBLES"]);
+    if (!isFullReviewer && !canReviewEvents && !canReviewChairs && !canReviewAtlas && !canReviewClubs && !canReviewBands) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز مشاهده و مدیریت عضویت‌ها را ندارید." };
     }
+    const canViewAtlasNationalId = auth.admin.role === "Owner" || auth.admin.role === "Admin"
+      || hasAdminPermission(auth, ["ATLAS", "USERS", "REQUESTS"]);
     this._expireTimedOutMemberships();
-    const data = listUnifiedMembershipsForAdmin(this.state, { category, status, q, nowMs: this.nowFn() });
+    const data = listUnifiedMembershipsForAdmin(this.state, {
+      category,
+      status,
+      q,
+      nowMs: this.nowFn(),
+      canViewAtlasNationalId,
+    });
+    if (!isFullReviewer) {
+      const allowedKeys = new Set([
+        ...(canReviewEvents ? APPROVAL_REQUIRED_EVENT_ROLE_KEYS : []),
+        ...(canReviewChairs ? CHAIR_EXPERT_ROLE_KEYS : []),
+        ...(canReviewAtlas ? ["ATLAS_PORTAL", "AMBASSADOR_PORTAL", "GOLDEN_ANGELS_PORTAL"] : []),
+        ...(canReviewClubs ? ["CLUB_MEMBER", "HOUSE_MEMBER", "BTMO_SUBSCRIPTION"] : []),
+        ...(canReviewBands ? ["ENSEMBLE_SUBSCRIPTION"] : []),
+      ]);
+      const scopedRecords = data.records.filter((r) => allowedKeys.has(r.entitlementKey));
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          ...data,
+          records: scopedRecords,
+          auditLogs: data.auditLogs.filter((l) => allowedKeys.has(l.entitlementKey)),
+          byUserCountdown: {},
+        },
+      };
+    }
     return { ok: true, status: 200, data };
   }
   performAdminUnifiedMembershipAction({ token, recordId, action, note = "", durationDays = 30 }) {
@@ -13410,9 +14321,21 @@ export class BetmoAuthService {
     if (auth.audience !== "admin") {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "تأیید و تغییر وضعیت عضویت فقط توسط کارشناس یا مدیر مجاز است." };
     }
-    if (auth.admin.role !== "Owner" && auth.admin.role !== "Admin"
-      && !hasAdminPermission(auth, ["USERS", "REQUESTS"])) {
-      return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز تغییر وضعیت عضویت‌ها را ندارید." };
+    const isFullReviewer = auth.admin.role === "Owner" || auth.admin.role === "Admin"
+      || auth.admin.role === "Org Manager" || hasAdminPermission(auth, ["USERS", "REQUESTS"]);
+    const targetRecord = (this.state.unifiedMembershipRequests || []).find((r) => r && r.id === String(recordId || "").trim());
+    const targetKey = targetRecord?.entitlementKey || "";
+    const canReviewTargetAsExpert = Boolean(
+      targetKey && (
+        (hasAdminPermission(auth, ["EVENTS"]) && APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(targetKey)) ||
+        (hasAdminPermission(auth, ["CHAIRS"]) && CHAIR_EXPERT_ROLE_KEYS.includes(targetKey)) ||
+        (hasAdminPermission(auth, ["ATLAS", "BASES"]) && ["ATLAS_PORTAL", "AMBASSADOR_PORTAL", "GOLDEN_ANGELS_PORTAL"].includes(targetKey)) ||
+        (hasAdminPermission(auth, ["CLUBS", "BTMO"]) && ["CLUB_MEMBER", "HOUSE_MEMBER", "BTMO_SUBSCRIPTION"].includes(targetKey)) ||
+        (hasAdminPermission(auth, ["BANDS", "ENSEMBLES"]) && targetKey === "ENSEMBLE_SUBSCRIPTION")
+      )
+    );
+    if (!isFullReviewer && !canReviewTargetAsExpert) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز تغییر وضعیت این عضویت را ندارید." };
     }
     this._expireTimedOutMemberships();
     const res = applyAdminMembershipAction(this.state, {
@@ -13492,10 +14415,18 @@ export class BetmoAuthService {
     }
     this._expireTimedOutMemberships({ persist: false });
     const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    if (auth.audience === "user" && auth.user) {
+      syncUserProfileFromSubmission(
+        auth.user,
+        body && typeof body === "object" ? body : {},
+        { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(body?.confirmProfileOverwrite) }
+      );
+    }
     const snapshot = buildApplicantProfileSnapshot(
       actorUser,
       body && typeof body === "object" ? body : {},
-      new Date(nowMs).toISOString()
+      nowIso
     );
     const enrichedBody = {
       ...(body && typeof body === "object" ? stripNationalIdKeys(body) : {}),

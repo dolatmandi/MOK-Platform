@@ -367,7 +367,7 @@ object AppStructureDefaults {
             AppStructureNode(id = "home_clubs_featured", title = "باشگاه‌ها", subtitle = "به تولیدات موسیقی کرمانشاه گوش بسپارید.", iconKey = "video_library", placement = "HOME_FEATURED", targetRoute = "clubs", sortOrder = 0, isSystem = true),
             AppStructureNode(id = "home_active_ensembles_featured", title = "گروه‌نوازی‌های فعال", subtitle = "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK", iconKey = "library_music", placement = "HOME_FEATURED", targetRoute = "active-ensembles", sortOrder = 1, isSystem = true),
             AppStructureNode(id = "grid_band", title = "گروه‌نوازی", iconKey = "library_music", placement = "HOME_GRID", targetRoute = "band", sortOrder = 0, isSystem = true),
-            AppStructureNode(id = "grid_stores", title = "فروشگاه‌ها", iconKey = "storefront", placement = "HOME_GRID", targetRoute = "stores", sortOrder = 1, isSystem = true),
+            AppStructureNode(id = "grid_stores", title = "نمایشگاه موسیقی", iconKey = "storefront", placement = "HOME_GRID", targetRoute = "stores", sortOrder = 1, isSystem = true),
             AppStructureNode(id = "grid_community", title = "تشکل‌ها", iconKey = "groups", placement = "HOME_GRID", targetRoute = "community", sortOrder = 2, isSystem = true),
             AppStructureNode(id = "grid_paykarha", title = "پای‌کارها", iconKey = "verified_user", placement = "HOME_GRID", targetRoute = "paykarha", sortOrder = 3, isSystem = true),
             AppStructureNode(id = "grid_programs", title = "برنامه‌ها", iconKey = "event", placement = "HOME_GRID", targetRoute = "programs", sortOrder = 4, isSystem = true),

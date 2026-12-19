@@ -1167,6 +1167,10 @@ object PortalJsonMappers {
             codeUsedAt = obj.str("codeUsedAt", "code_used_at"),
             reviewedByAdminId = obj.str("reviewedByAdminId", "reviewed_by_admin_id"),
             reviewedAt = obj.str("reviewedAt", "reviewed_at"),
+            firstName = obj.str("firstName", "first_name"),
+            lastName = obj.str("lastName", "last_name"),
+            restrictedNationalId = obj.str("restrictedNationalId", "restricted_national_id"),
+            maskedNationalId = obj.str("maskedNationalId", "masked_national_id"),
             statusHistory = history
         )
     }

@@ -140,7 +140,7 @@ fun ChatHeader(
                             text = "${JalaliCalendar.toPersianDigits(selectedMessageCount.toString())} پیام انتخاب‌شده",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.headerContent,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -254,7 +254,7 @@ fun ChatHeader(
                                                 text = displayTitle.trim().take(1).ifBlank { "گ" },
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = avatarBg,
-                                                fontWeight = FontWeight.Medium
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -280,7 +280,7 @@ fun ChatHeader(
                                 text = displayTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.headerContent,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier

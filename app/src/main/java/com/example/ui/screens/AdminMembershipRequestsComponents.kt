@@ -57,6 +57,7 @@ import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 private val ApproveGreen = Color(0xFF1B7A43)
@@ -125,8 +126,8 @@ fun FixedPhoneActionButtonsRow(
                         Text(
                             text = phoneText.ifBlank { "شماره ثبت‌نشده" },
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         if (secondarySubtitle.isNotBlank()) {
                             Text(
@@ -276,7 +277,7 @@ fun ApprovalCodeAndHistoryBlock(
                                 if (codeUsedAt.isNotBlank()) " (استفاده‌شده)" else " (فعال)",
                             style = MaterialTheme.typography.labelLarge,
                             color = ApproveGreen,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -285,7 +286,7 @@ fun ApprovalCodeAndHistoryBlock(
                     text = "این درخواست معلق شده و بدون تولید کد است؛ در هر زمان می‌توانید آن را تأیید یا رد کنید.",
                     style = MaterialTheme.typography.labelSmall,
                     color = SuspendBlue,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
             }
 
@@ -339,7 +340,7 @@ fun ApprovalCodeAndHistoryBlock(
                         Text(
                             text = "تاریخچه تغییرات وضعیت",
                             style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         statusHistory.asReversed().forEach { entry ->
@@ -393,8 +394,8 @@ fun AdminOrgMembershipRequestCard(
                     Text(
                         text = "$orgName • ${membership.trackKey}",
                         style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.weight(1f)
                     )
                     RequestStatusBadgePill(
@@ -464,8 +465,8 @@ fun AdminGeneralMembershipRequestCard(
                     Text(
                         text = "${request.userName} (${request.phone})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.weight(1f)
                     )
                     RequestStatusBadgePill(
@@ -496,11 +497,11 @@ fun AdminGeneralMembershipRequestCard(
                     Text(
                         text = "نقش: ${request.participantRole} • ساز: ${request.instrument}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                 }
 
-                Text(request.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
+                Text(request.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
 
                 if (request.reviewNotes.isNotBlank() || request.assignedTo.isNotBlank()) {
                     Text(
@@ -530,7 +531,7 @@ fun AdminGeneralMembershipRequestCard(
                         .height(48.dp)
                         .testTag("admin_req_review_btn_${request.id}")
                 ) {
-                    Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.Normal)
+                    Text("ثبت یادداشت / ارجاع بررسی", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -551,7 +552,7 @@ fun ConfirmRejectRequestDialog(
                     text = "تأیید نهایی رد درخواست",
                     style = MaterialTheme.typography.titleMedium,
                     color = RejectRed,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -559,7 +560,7 @@ fun ConfirmRejectRequestDialog(
                     Text(
                         text = "آیا از رد درخواست «${target.displayTitle}» با شماره موبایل ${target.phoneNumber} اطمینان دارید؟",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown
+                        color = TextPrimary
                     )
                     Text(
                         text = "• پس از رد، وضعیت درخواست به‌صورت دائمی در سوابق و گزارش ممیزی ثبت می‌شود (درخواست حذف نخواهد شد) و هر کد تأیید صادرشده غیرفعال می‌گردد.",
@@ -582,7 +583,7 @@ fun ConfirmRejectRequestDialog(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("admin_cancel_reject_btn")
                 ) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )

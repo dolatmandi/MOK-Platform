@@ -163,7 +163,7 @@ fun AdminCreateUserProfileDialog(
                                         text = "ایجاد کاربر و تشکیل پروفایل",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MokAdminPalette.TextOnNavy,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = "پروفایل اختیاری و تدریجی برای ثبت و تکمیل اطلاعات عضو",
@@ -581,7 +581,7 @@ fun AdminEditUserProfileDialog(
                                         text = if (member.isProfileCreated) "ویرایش پروفایل کاربر" else "تشکیل پروفایل برای کاربر",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MokAdminPalette.TextOnNavy,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = member.fullName.ifBlank { member.phone.ifBlank { member.userId } },

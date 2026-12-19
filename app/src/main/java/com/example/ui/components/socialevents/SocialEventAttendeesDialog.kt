@@ -52,7 +52,7 @@ fun SocialEventAttendeesDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("فهرست شرکت‌کنندگان", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
+                Text("فهرست شرکت‌کنندگان", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.titleMedium)
                 Text(eventTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

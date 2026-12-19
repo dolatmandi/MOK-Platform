@@ -82,6 +82,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -94,8 +95,8 @@ fun LazyListScope.adminSixEventsBannersSection(
         Text(
             text = "مدیریت بنرها و معرفی رویدادهای اصلی",
             style = MaterialTheme.typography.titleMedium,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal
         )
     }
 
@@ -126,8 +127,8 @@ fun LazyListScope.adminSixEventsBannersSection(
                         Text(
                             text = eventKey.titleFa,
                             style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = existing.headline.ifBlank { "تیتر پیش‌فرض" },
@@ -198,7 +199,7 @@ private fun AdminBannerEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text("ویرایش بنر ${eventKey.titleFa}", color = DarkBrown, fontWeight = FontWeight.Normal) },
+        title = { Text("ویرایش بنر ${eventKey.titleFa}", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -257,7 +258,7 @@ private fun AdminBannerEditDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("نمایش فعال", color = DarkBrown)
+                    Text("نمایش فعال", color = TextPrimary)
                     Switch(checked = active, onCheckedChange = { active = it })
                 }
             }
@@ -341,8 +342,8 @@ private fun AdminCalendarEditorCard(
                     Text(
                         text = "مدیریت تقویم شمسی رویدادها",
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Medium
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Button(
@@ -395,8 +396,8 @@ private fun AdminCalendarEditorCard(
                                 Text(
                                     text = "${entry.formattedJalaliDateFa()} • ${entry.title}",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Medium
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
                                 )
                                 if (entry.timeText.isNotBlank() || entry.location.isNotBlank()) {
                                     Text(
@@ -441,7 +442,7 @@ private fun AdminCalendarEditorCard(
         AlertDialog(
             onDismissRequest = { showEntryDialog = false },
             containerColor = WarmWhite,
-            title = { Text("ثبت تاریخ اجرایی — ${selectedEventKey.titleFa}", color = DarkBrown, fontWeight = FontWeight.Normal) },
+            title = { Text("ثبت تاریخ اجرایی — ${selectedEventKey.titleFa}", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -463,7 +464,7 @@ private fun AdminCalendarEditorCard(
                             modifier = Modifier.weight(1f).testTag("admin_cal_day_input")
                         )
                     }
-                    Text("ماه شمسی:", style = MaterialTheme.typography.labelMedium, color = DarkBrown)
+                    Text("ماه شمسی:", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         (1..12).forEach { m ->
                             FilterChip(
@@ -607,15 +608,15 @@ private fun AdminDebateControlCard(
             Text(
                 text = "مدیریت «کرسی‌های آزاداندیشی»",
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
 
             Text(
                 text = "اعلام برنده و اختتام مناظره توسط داوران",
                 style = MaterialTheme.typography.titleSmall,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
+                color = TextPrimary,
+                fontWeight = FontWeight.Normal
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("AGREE" to "برنده: موافق", "OPPOSE" to "برنده: مخالف", "DRAW" to "تساوی / جمع‌بندی").forEach { (k, lbl) ->
@@ -648,8 +649,8 @@ private fun AdminDebateControlCard(
                 Text(
                     text = "شرکت‌کنندگان و مناظره‌کنندگان ثبت‌شده",
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 participants.forEach { p ->
                     val status = EventApplicationStatus.fromKey(p.statusKey)
@@ -662,8 +663,8 @@ private fun AdminDebateControlCard(
                             Text(
                                 text = "${p.fullName} (${p.phone}) — ${if (p.side == "AGREE") "موافق" else "مخالف"} • ${status.labelFa}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 EventApplicationStatus.entries.forEach { st ->
@@ -715,8 +716,8 @@ private fun AdminOunBaManNeedsCard(
                 Text(
                     text = "مدیریت کاستی‌ها و نیازمندی‌های «اون با من»",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
                 Button(
@@ -750,8 +751,8 @@ private fun AdminOunBaManNeedsCard(
                             Text(
                                 text = need.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(onClick = { editingNeed = need; showNeedDialog = true }) {
@@ -787,8 +788,8 @@ private fun AdminOunBaManNeedsCard(
                 Text(
                     text = "دیدگاه‌های ثبت‌شده در بخش اون با من",
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 viewpoints.forEach { vp ->
                     Row(
@@ -797,7 +798,7 @@ private fun AdminOunBaManNeedsCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(vp.title, style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                            Text(vp.title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                             Text("${vp.authorName}: ${vp.statement}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         }
                         Switch(
@@ -821,7 +822,7 @@ private fun AdminOunBaManNeedsCard(
         AlertDialog(
             onDismissRequest = { showNeedDialog = false },
             containerColor = WarmWhite,
-            title = { Text("ثبت یا ویرایش نیاز پویش اون با من", color = DarkBrown, fontWeight = FontWeight.Normal) },
+            title = { Text("ثبت یا ویرایش نیاز پویش اون با من", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -854,7 +855,7 @@ private fun AdminOunBaManNeedsCard(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isBandReq, onCheckedChange = { isBandReq = it })
-                        Text("مرتبط با نیازمندی گروه‌نوازی شهر کرمانشاه", color = DarkBrown)
+                        Text("مرتبط با نیازمندی گروه‌نوازی شهر کرمانشاه", color = TextPrimary)
                     }
                 }
             },
@@ -913,8 +914,8 @@ fun LazyListScope.adminEventApplicationsSection(
                 Text(
                     text = "بررسی و مدیریت درخواست‌های رویدادها",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
@@ -988,8 +989,8 @@ fun LazyListScope.adminEventApplicationsSection(
                             Text(
                                 text = "${app.applicantName} • ${app.phone}",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "${app.eventTitle} — ${app.participationRoleLabel}",
@@ -1010,16 +1011,16 @@ fun LazyListScope.adminEventApplicationsSection(
                     }
 
                     if (app.instrumentOrSkill.isNotBlank()) {
-                        Text("ساز / تخصص: ${app.instrumentOrSkill}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("ساز / تخصص: ${app.instrumentOrSkill}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (app.ensembleName.isNotBlank()) {
-                        Text("گروه اجرایی: ${app.ensembleName} (${app.ensembleMemberCount.ifBlank { "نامشخص" }})", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("گروه اجرایی: ${app.ensembleName} (${app.ensembleMemberCount.ifBlank { "نامشخص" }})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (app.debaterSubRole.isNotBlank()) {
-                        Text("نقش مناظره: ${app.debaterSubRole}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("نقش مناظره: ${app.debaterSubRole}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (app.selectedDateLabel.isNotBlank()) {
-                        Text("تاریخ انتخابی: ${app.selectedDateLabel}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("تاریخ انتخابی: ${app.selectedDateLabel}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (app.relatedNeedTitle.isNotBlank()) {
                         Text("کاستی مرتبط: ${app.relatedNeedTitle}", style = MaterialTheme.typography.bodySmall, color = TraditionalJade)

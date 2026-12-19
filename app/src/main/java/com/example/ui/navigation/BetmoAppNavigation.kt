@@ -144,6 +144,7 @@ import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.model.AccessCheckResult
 import com.example.data.model.AppNotification
+import com.example.data.model.ApplicantProfileSnapshot
 import com.example.data.model.Artist
 import com.example.data.model.AuthAudience
 import com.example.data.model.BargRizanEmoji
@@ -203,6 +204,7 @@ import com.example.ui.components.SmartTrebleClefButton
 import com.example.ui.components.SmartTrebleClefControlDialog
 import com.example.ui.components.SmartTrebleClefNoticeDialog
 import com.example.ui.components.SupportHelpDialog
+import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.components.clubDrawableForGenre
 import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.screens.AboutBtmoScreen
@@ -302,6 +304,7 @@ import com.example.ui.theme.MokThemedScreenContainer
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.mokScreenBackgroundFallback
 import com.example.ui.theme.rememberMokResolvedColors
+import com.example.ui.theme.TextPrimary
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.UrlUtils
 import kotlinx.coroutines.launch
@@ -955,10 +958,25 @@ private fun BetmoMainPortal(
                 it.active &&
                 it.slug != "arc-music" &&
                 it.id != "menu_arc_music" &&
-                !it.title.contains("آرک موسیقی")
+                it.slug != "music-services" &&
+                it.id != "menu_music_services" &&
+                !it.title.contains("آرک موسیقی") &&
+                !it.title.contains("مراکز خدمات")
         }
         val bySlug = fromRepo.associateBy { it.slug }
-        SeedData.mainMenuCategories.map { seed -> bySlug[seed.slug] ?: seed }
+        SeedData.mainMenuCategories.map { seed ->
+            val raw = bySlug[seed.slug] ?: seed
+            if (raw.slug == "stores" || raw.id == "menu_stores") {
+                if (raw.title.contains("فروشگاه") || raw.title.isBlank()) {
+                    raw.copy(
+                        title = "نمایشگاه موسیقی",
+                        description = "معرفی نمایشگاه‌های ساز، کتاب، اکسسوری مرتبط با موسیقی و نقاشی روی سازها"
+                    )
+                } else raw
+            } else {
+                raw
+            }
+        }
     }
 
     val navigateWithSpecializedCheck: (String) -> Unit = { route ->
@@ -1014,8 +1032,7 @@ private fun BetmoMainPortal(
             "BARG_RIZAN" -> navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
             "PROGRAMS" -> navigateToMainTab(BetmoRoutes.PROGRAMS)
             "CAMPAIGNS" -> navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
-            "STORES" -> navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
-            "MUSIC_SERVICES" -> navController.navigate(BetmoRoutes.MUSIC_SERVICES) { launchSingleTop = true }
+            "STORES", "MUSIC_SERVICES" -> navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
             "ARC_MUSIC" -> navController.navigate(BetmoRoutes.ARC_MUSIC) { launchSingleTop = true }
             "CHAT_HUB" -> navigateWithSpecializedCheck(BetmoRoutes.chatHub())
             "AMBASSADOR_PORTAL" -> navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
@@ -1267,8 +1284,8 @@ private fun BetmoMainPortal(
                 sectionId = MokThemeSections.ACCESS,
                 defaultContainerColor = WarmWhite,
                 defaultBackgroundColor = WarmWhite,
-                defaultTitleColor = DarkBrown,
-                defaultTextColor = DarkBrown,
+                defaultTitleColor = TextPrimary,
+                defaultTextColor = TextPrimary,
                 defaultIconColor = DarkBrown.copy(alpha = 0.72f),
                 defaultSelectedColor = GoldLight.copy(alpha = 0.30f),
                 defaultUnselectedColor = DarkBrown.copy(alpha = 0.72f)
@@ -1348,7 +1365,7 @@ private fun BetmoMainPortal(
                                     text = mokCmsText("chrome.drawer.header_title", stringResource(R.string.btmo_persian_title)),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = drawerHeaderTitle,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1447,7 +1464,7 @@ private fun BetmoMainPortal(
                             label = {
                                 Text(
                                     text = if (isMenuHidden) "$menuLabel (مخفی)" else menuLabel,
-                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                                    fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
                                 )
                             },
                             selected = selected,
@@ -1798,7 +1815,7 @@ private fun BetmoMainPortal(
                             Text(
                                 text = "کاهش انیمیشن‌ها (دسترسی‌پذیری)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
@@ -1913,7 +1930,7 @@ private fun BetmoMainPortal(
                             defaultContainerColor = WarmWhite,
                             defaultBackgroundColor = WarmWhite,
                             defaultBorderColor = GoldHairline,
-                            defaultTextColor = DarkBrown,
+                            defaultTextColor = TextPrimary,
                             defaultIconColor = DarkBrown,
                             defaultSelectedColor = DeepGold,
                             defaultUnselectedColor = DarkBrown.copy(alpha = 0.72f)
@@ -2014,7 +2031,7 @@ private fun BetmoMainPortal(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 textAlign = TextAlign.Center,
-                                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                                fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                                                 color = if (selected) selectedLabelColor else unselectedLabelColor,
                                                 style = com.example.ui.theme.MokTypography.navLabel
                                             )
@@ -2038,7 +2055,7 @@ private fun BetmoMainPortal(
                             componentId = "chrome_nav_rail",
                             sectionId = MokThemeSections.ACCESS,
                             defaultContainerColor = WarmWhite,
-                            defaultTextColor = DarkBrown,
+                            defaultTextColor = TextPrimary,
                             defaultIconColor = DarkBrown,
                             defaultSelectedColor = DeepGold,
                             defaultUnselectedColor = DarkBrown.copy(alpha = 0.72f)
@@ -2138,6 +2155,72 @@ private fun BetmoMainPortal(
                                 else -> action()
                             }
                         }
+                        val submitUnifiedAction: (
+                            entitlementKey: String,
+                            source: String,
+                            requestKind: String,
+                            firstName: String,
+                            lastName: String,
+                            phone: String,
+                            note: String,
+                            nationalId: String,
+                            confirmOverwrite: Boolean
+                        ) -> Unit = { key, src, kind, fName, lName, ph, note, natId, overwrite ->
+                            val snapshot = ApplicantProfileSnapshot(
+                                userId = portalSession.userId,
+                                fullName = "$fName $lName".trim().ifBlank { portalSession.displayName },
+                                firstName = fName.trim(),
+                                lastName = lName.trim(),
+                                phone = ph.trim().ifBlank { portalSession.phone },
+                                publicUsername = portalSession.publicUsername,
+                                primaryInstrument = portalSession.primaryInstrument,
+                                ageGroup = portalSession.ageGroup,
+                                bio = portalSession.goalSummary,
+                                position = portalSession.position.key
+                            )
+                            if (kind.equals("RENEWAL", ignoreCase = true)) {
+                                viewModel.submitUnifiedRenewalRequest(
+                                    entitlementKey = key,
+                                    source = src,
+                                    note = note,
+                                    nationalId = natId,
+                                    confirmProfileOverwrite = overwrite,
+                                    applicantProfileSnapshot = snapshot
+                                )
+                            } else {
+                                viewModel.submitUnifiedMembershipRequest(
+                                    entitlementKey = key,
+                                    source = src,
+                                    note = note,
+                                    nationalId = natId,
+                                    confirmProfileOverwrite = overwrite,
+                                    applicantProfileSnapshot = snapshot
+                                )
+                            }
+                        }
+                        val submitRequestWithIdentityAction: (
+                            firstName: String,
+                            lastName: String,
+                            userName: String,
+                            phone: String,
+                            requestType: String,
+                            targetTitle: String,
+                            description: String,
+                            nationalId: String,
+                            confirmOverwrite: Boolean
+                        ) -> Unit = { fName, lName, uName, ph, reqType, target, desc, natId, overwrite ->
+                            viewModel.submitRequest(
+                                userName = uName,
+                                phone = ph,
+                                requestType = reqType,
+                                targetTitle = target,
+                                description = desc,
+                                firstName = fName,
+                                lastName = lName,
+                                nationalId = natId,
+                                confirmProfileOverwrite = overwrite
+                            )
+                        }
 
                         MokThemedScreenContainer(
                             componentId = MokAppColorRegistry.screenComponentIdForRoute(currentRoute),
@@ -2189,6 +2272,16 @@ private fun BetmoMainPortal(
                                             node.targetRoute.isNotBlank() -> {
                                                 navigateToElevatorFloorKey(node.targetRoute.uppercase())
                                             }
+                                        }
+                                    },
+                                    portalSession = portalSession,
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    onRequireAuthForMembership = {
+                                        onOpenAuth(false, BetmoRoutes.ACCESS)
+                                    },
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.ACCESS) {
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "SPLASH", kind, f, l, p, note, nid, ow)
                                         }
                                     }
                                 )
@@ -3022,6 +3115,11 @@ private fun BetmoMainPortal(
                                         requireAuthOr(BetmoRoutes.positionDetail(posKey)) {
                                             viewModel.submitRequest(name, phone, type, target, desc)
                                         }
+                                    },
+                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.positionDetail(posKey)) {
+                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, nid, ow)
+                                        }
                                     }
                                 )
                             }
@@ -3070,7 +3168,18 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.house(houseId)) { launchSingleTop = true }
                                     },
                                     portalSession = portalSession,
-                                    onSaveHouse = viewModel::saveHouse
+                                    onSaveHouse = viewModel::saveHouse,
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.SARAYE_NAVAZANDEGAN
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitHouseMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.SARAYE_NAVAZANDEGAN) {
+                                            submitUnifiedAction("HOUSE_MEMBER", "SARAYE", kind, f, l, p, note, nid, ow)
+                                        }
+                                    }
                                 )
                             }
 
@@ -3136,7 +3245,18 @@ private fun BetmoMainPortal(
                                     onOpenEvents = {
                                         navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
                                     },
-                                    onSaveClub = viewModel::saveClub
+                                    onSaveClub = viewModel::saveClub,
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.CLUBS
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitClubMembershipUnified = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.CLUBS) {
+                                            submitUnifiedAction("CLUB_MEMBER", "CLUBS", kind, f, l, p, note, nid, ow)
+                                        }
+                                    }
                                 )
                             }
 
@@ -3373,6 +3493,17 @@ private fun BetmoMainPortal(
                                                 notes = notes
                                             )
                                         }
+                                    },
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.AMBASSADOR_PORTAL
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitUnifiedMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.AMBASSADOR_PORTAL) {
+                                            submitUnifiedAction("AMBASSADOR_PORTAL", "AMBASSADOR_PORTAL", kind, f, l, p, note, nid, ow)
+                                        }
                                     }
                                 )
                             }
@@ -3401,7 +3532,23 @@ private fun BetmoMainPortal(
                                         viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
                                     },
                                     onSaveNotableMember = viewModel::saveNotableMember,
-                                    onDeleteNotableMember = viewModel::deleteNotableMember
+                                    onDeleteNotableMember = viewModel::deleteNotableMember,
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.ATLAS_PORTAL
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitUnifiedMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
+                                            submitUnifiedAction("ATLAS_PORTAL", "ATLAS_PORTAL", kind, f, l, p, note, nid, ow)
+                                        }
+                                    },
+                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
+                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, nid, ow)
+                                        }
+                                    }
                                 )
                             }
 
@@ -3447,6 +3594,22 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.GOLDEN_ANGELS_PORTAL
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitUnifiedMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
+                                            submitUnifiedAction("GOLDEN_ANGELS_PORTAL", "GOLDEN_ANGELS_PORTAL", kind, f, l, p, note, nid, ow)
+                                        }
+                                    },
+                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
+                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, nid, ow)
+                                        }
                                     }
                                 )
                             }
@@ -3903,13 +4066,8 @@ private fun BetmoMainPortal(
                                     onOpenStore = { id -> navController.navigate(BetmoRoutes.store(id)) },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
                                     onOpenAdmin = openAdminPanelOrAuth,
-                                    servicesOnlyMode = true,
+                                    servicesOnlyMode = false,
                                     currentUserName = currentUserName,
-                                    onSubmitServiceRequest = { name, phone, type, target, desc ->
-                                        requireAuthOr(BetmoRoutes.MUSIC_SERVICES) {
-                                            viewModel.submitRequest(name, phone, type, target, desc)
-                                        }
-                                    },
                                     onOpenArcMusic = {
                                         navController.navigate(BetmoRoutes.programs(2)) { launchSingleTop = true }
                                     },
@@ -3918,7 +4076,7 @@ private fun BetmoMainPortal(
                                     },
                                     isAuthenticated = portalSession.authenticated,
                                     onOpenAuth = { registerMode ->
-                                        onOpenAuth(registerMode, BetmoRoutes.MUSIC_SERVICES)
+                                        onOpenAuth(registerMode, BetmoRoutes.STORES)
                                     },
                                     onOpenProfile = {
                                         navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
@@ -4398,6 +4556,28 @@ private fun BetmoMainPortal(
                                                 SpaceLegacyInfoCard("برنامه‌های پیش‌رو", venue.upcomingPrograms)
                                                 SpaceLegacyInfoCard("تلفن تماس", venue.phone)
                                             }
+                                            if (isClub) {
+                                                UnifiedTwoIconMembershipCard(
+                                                    entitlementKey = "CLUB_MEMBER",
+                                                    sectionTitleFa = "عضویت و تمدید ۳۰ روزه کلوب",
+                                                    sectionSubtitleFa = "تمدید یا درخواست عضویت ۳۰ روزه کلوب‌ها با تأیید کارشناس فعال می‌شود.",
+                                                    overview = myUnifiedMemberships,
+                                                    portalSession = portalSession,
+                                                    isBusy = unifiedMembershipSubmitting,
+                                                    requiresNationalId = false,
+                                                    showBtmoBadge = true,
+                                                    onRequireAuth = {
+                                                        pendingAuthRoute = BetmoRoutes.venue(venueId)
+                                                        showGuestAuthDialog = true
+                                                    },
+                                                    onSubmitRequest = { kind, f, l, p, note, nid, ow ->
+                                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                                            submitUnifiedAction("CLUB_MEMBER", "CLUB_DETAIL", kind, f, l, p, note, nid, ow)
+                                                        }
+                                                    },
+                                                    tagPrefix = "venue_club_${venueId}"
+                                                )
+                                            }
                                             SectionMembershipUserCard(
                                                 sectionType = sectionTypeEnum,
                                                 sectionId = venueId,
@@ -4594,38 +4774,51 @@ private fun BetmoMainPortal(
                                         onOpenContact = openContactPage
                                     )
                                     MokEventKey.FREE_THINKING_CHAIRS -> {
-                                        val debateChairMeta = chairMetaConfigs.firstOrNull { it.chairId == debateTopicConfig.chairId }
-                                        FreeThinkingDebateEventScreen(
-                                            banner = eventBanner,
-                                            topicConfig = debateTopicConfig,
-                                            participants = debateParticipants,
-                                            applications = eventRegistrations,
-                                            session = portalSession,
-                                            contactSettings = contactSettings,
-                                            currentPollVote = chairPollVotes[debateTopicConfig.chairId],
-                                            pollAgreeCount = debateChairMeta?.agreeCount ?: 0,
-                                            pollDisagreeCount = debateChairMeta?.disagreeCount ?: 0,
-                                            onVotePoll = { voteAgree ->
-                                                viewModel.voteOnFreeThinkingChair(debateTopicConfig.chairId, voteAgree)
-                                            },
-                                            onSubmitDebateParticipation = { chairId, fullName, phone, side, participationKind, debaterSubRole, statement, onDone ->
-                                                viewModel.submitDebateParticipation(
-                                                    chairId = chairId,
-                                                    fullName = fullName,
-                                                    phone = phone,
-                                                    side = side,
-                                                    participationKind = participationKind,
-                                                    debaterSubRole = debaterSubRole,
-                                                    statement = statement,
-                                                    onSuccessSubmitted = onDone
-                                                )
-                                            },
-                                            onOpenLegacyChairs = {
-                                                navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
-                                            },
-                                            onOpenContact = openContactPage
-                                        )
-                                    }
+                                         val debateChairMeta = chairMetaConfigs.firstOrNull { it.chairId == debateTopicConfig.chairId }
+                                         FreeThinkingDebateEventScreen(
+                                             banner = eventBanner,
+                                             topicConfig = debateTopicConfig,
+                                             participants = debateParticipants,
+                                             applications = eventRegistrations,
+                                             session = portalSession,
+                                             contactSettings = contactSettings,
+                                             currentPollVote = chairPollVotes[debateTopicConfig.chairId],
+                                             pollAgreeCount = debateChairMeta?.agreeCount ?: 0,
+                                             pollDisagreeCount = debateChairMeta?.disagreeCount ?: 0,
+                                             onVotePoll = { voteAgree ->
+                                                 viewModel.voteOnFreeThinkingChair(debateTopicConfig.chairId, voteAgree)
+                                             },
+                                             onSubmitDebateParticipation = { chairId, fullName, phone, side, participationKind, debaterSubRole, statement, onDone ->
+                                                 viewModel.submitDebateParticipation(
+                                                     chairId = chairId,
+                                                     fullName = fullName,
+                                                     phone = phone,
+                                                     side = side,
+                                                     participationKind = participationKind,
+                                                     debaterSubRole = debaterSubRole,
+                                                     statement = statement,
+                                                     onSuccessSubmitted = onDone
+                                                 )
+                                             },
+                                             onOpenLegacyChairs = {
+                                                 navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
+                                             },
+                                             onOpenContact = openContactPage,
+                                             unifiedMembershipOverview = myUnifiedMemberships,
+                                             onRequireAuth = {
+                                                 pendingAuthRoute = BetmoRoutes.eventHub(MokEventKey.FREE_THINKING_CHAIRS.key)
+                                                 showGuestAuthDialog = true
+                                             },
+                                             onSubmitRoleApprovalRequest = { key, note ->
+                                                 viewModel.submitUnifiedMembershipRequest(
+                                                     entitlementKey = key,
+                                                     source = "EVENT_HUB",
+                                                     note = note,
+                                                     targetRef = MokEventKey.FREE_THINKING_CHAIRS.key
+                                                 )
+                                             }
+                                         )
+                                     }
                                     MokEventKey.OUN_BA_MAN -> OunBaManEventScreen(
                                         banner = eventBanner,
                                         viewpoints = ounBaManViewpoints,
@@ -4677,7 +4870,20 @@ private fun BetmoMainPortal(
                                         onSubmitApplication = { app, onDone ->
                                             viewModel.submitSixEventRegistration(app, onDone)
                                         },
-                                        onOpenContact = openContactPage
+                                        onOpenContact = openContactPage,
+                                        unifiedMembershipOverview = myUnifiedMemberships,
+                                        onRequireAuth = {
+                                            pendingAuthRoute = BetmoRoutes.eventHub(MokEventKey.NO_WINNER_CONTEST.key)
+                                            showGuestAuthDialog = true
+                                        },
+                                        onSubmitRoleApprovalRequest = { key, note ->
+                                            viewModel.submitUnifiedMembershipRequest(
+                                                entitlementKey = key,
+                                                source = "EVENT_HUB",
+                                                note = note,
+                                                targetRef = MokEventKey.NO_WINNER_CONTEST.key
+                                            )
+                                        }
                                     )
                                     MokEventKey.PANJEREH -> PanjerehEventScreen(
                                         banner = eventBanner,
@@ -4688,7 +4894,20 @@ private fun BetmoMainPortal(
                                         onSubmitApplication = { app, onDone ->
                                             viewModel.submitSixEventRegistration(app, onDone)
                                         },
-                                        onOpenContact = openContactPage
+                                        onOpenContact = openContactPage,
+                                        unifiedMembershipOverview = myUnifiedMemberships,
+                                        onRequireAuth = {
+                                            pendingAuthRoute = BetmoRoutes.eventHub(MokEventKey.PANJEREH.key)
+                                            showGuestAuthDialog = true
+                                        },
+                                        onSubmitRoleApprovalRequest = { key, note ->
+                                            viewModel.submitUnifiedMembershipRequest(
+                                                entitlementKey = key,
+                                                source = "EVENT_HUB",
+                                                note = note,
+                                                targetRef = MokEventKey.PANJEREH.key
+                                            )
+                                        }
                                     )
                                     MokEventKey.MUSIC_NIGHTS -> {
                                         val linkedKermanshah = events.firstOrNull { it.id == "event_kermanshah_nights" }
@@ -4705,7 +4924,20 @@ private fun BetmoMainPortal(
                                                 viewModel.submitSixEventRegistration(app, onDone)
                                             },
                                             onOpenInAppUrl = openInAppUrl,
-                                            onOpenContact = openContactPage
+                                            onOpenContact = openContactPage,
+                                            unifiedMembershipOverview = myUnifiedMemberships,
+                                            onRequireAuth = {
+                                                pendingAuthRoute = BetmoRoutes.eventHub(MokEventKey.MUSIC_NIGHTS.key)
+                                                showGuestAuthDialog = true
+                                            },
+                                            onSubmitRoleApprovalRequest = { key, note ->
+                                                viewModel.submitUnifiedMembershipRequest(
+                                                    entitlementKey = key,
+                                                    source = "EVENT_HUB",
+                                                    note = note,
+                                                    targetRef = MokEventKey.MUSIC_NIGHTS.key
+                                                )
+                                            }
                                         )
                                     }
                                 }
@@ -4978,7 +5210,19 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
                                     eventTimers = eventTimers,
-                                    onOpenInAppUrl = openInAppUrl
+                                    onOpenInAppUrl = openInAppUrl,
+                                    portalSession = portalSession,
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.OUN_BA_MAN
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.OUN_BA_MAN) {
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "OUN_BA_MAN", kind, f, l, p, note, nid, ow)
+                                        }
+                                    }
                                 )
                             }
 
@@ -5132,6 +5376,26 @@ private fun BetmoMainPortal(
                                                 SpaceLegacyInfoCard("درباره فضای داخلی خانه", house.internalSpaceNote)
                                                 SpaceLegacyInfoCard("هماهنگی و مسئول خانه", house.coordinatorInfo)
                                             }
+                                            UnifiedTwoIconMembershipCard(
+                                                entitlementKey = "HOUSE_MEMBER",
+                                                sectionTitleFa = "عضویت و تمدید ۳۰ روزه سرای نوازنده‌ها",
+                                                sectionSubtitleFa = "تمدید یا درخواست عضویت ۳۰ روزه خانه ساز با تأیید کارشناس فعال می‌شود.",
+                                                overview = myUnifiedMemberships,
+                                                portalSession = portalSession,
+                                                isBusy = unifiedMembershipSubmitting,
+                                                requiresNationalId = false,
+                                                showBtmoBadge = true,
+                                                onRequireAuth = {
+                                                    pendingAuthRoute = BetmoRoutes.house(houseId)
+                                                    showGuestAuthDialog = true
+                                                },
+                                                onSubmitRequest = { kind, f, l, p, note, nid, ow ->
+                                                    requireAuthOr(BetmoRoutes.house(houseId)) {
+                                                        submitUnifiedAction("HOUSE_MEMBER", "HOUSE_DETAIL", kind, f, l, p, note, nid, ow)
+                                                    }
+                                                },
+                                                tagPrefix = "house_space_${houseId}"
+                                            )
                                             SectionMembershipUserCard(
                                                 sectionType = SectionType.HOUSE,
                                                 sectionId = houseId,
@@ -5331,6 +5595,32 @@ private fun BetmoMainPortal(
                                                 SpaceLegacyInfoCard("درباره فضای داخلی کلوب", matchedClub.internalSpaceNote)
                                                 SpaceLegacyInfoCard("هماهنگی و مسئول کلوب", matchedClub.coordinatorInfo)
                                             }
+                                            if (normType == "CLUB" || normType == "HOUSE") {
+                                                UnifiedTwoIconMembershipCard(
+                                                    entitlementKey = if (normType == "CLUB") "CLUB_MEMBER" else "HOUSE_MEMBER",
+                                                    sectionTitleFa = if (normType == "CLUB") "عضویت و تمدید ۳۰ روزه کلوب" else "عضویت و تمدید ۳۰ روزه خانه ساز",
+                                                    sectionSubtitleFa = "تمدید یا درخواست عضویت ۳۰ روزه با تأیید کارشناس فعال شده و دسترسی BTMO فعال می‌شود.",
+                                                    overview = myUnifiedMemberships,
+                                                    portalSession = portalSession,
+                                                    isBusy = unifiedMembershipSubmitting,
+                                                    requiresNationalId = false,
+                                                    showBtmoBadge = true,
+                                                    onRequireAuth = {
+                                                        pendingAuthRoute = selfRoute
+                                                        showGuestAuthDialog = true
+                                                    },
+                                                    onSubmitRequest = { kind, f, l, p, note, nid, ow ->
+                                                        requireAuthOr(selfRoute) {
+                                                            submitUnifiedAction(
+                                                                if (normType == "CLUB") "CLUB_MEMBER" else "HOUSE_MEMBER",
+                                                                "SOCIAL_SPACE",
+                                                                kind, f, l, p, note, nid, ow
+                                                            )
+                                                        }
+                                                    },
+                                                    tagPrefix = "social_${normType.lowercase()}_${rawId}"
+                                                )
+                                            }
                                             if (secTypeEnum != null) {
                                                 SectionMembershipUserCard(
                                                     sectionType = secTypeEnum,
@@ -5472,7 +5762,19 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
                                     eventTimers = eventTimers,
-                                    onOpenInAppUrl = openInAppUrl
+                                    onOpenInAppUrl = openInAppUrl,
+                                    portalSession = portalSession,
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.BAND
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.BAND) {
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "BAND_EXPLORER", kind, f, l, p, note, nid, ow)
+                                        }
+                                    }
                                 )
                             }
 
@@ -5510,6 +5812,18 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    portalSession = portalSession,
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.ACTIVE_ENSEMBLES
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.ACTIVE_ENSEMBLES) {
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "ACTIVE_ENSEMBLES", kind, f, l, p, note, nid, ow)
+                                        }
                                     }
                                 )
                             }
@@ -5547,6 +5861,17 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isMembershipBusy = unifiedMembershipSubmitting,
+                                    onRequireAuthForMembership = {
+                                        pendingAuthRoute = BetmoRoutes.bandDetail(resolvedPath.pathId)
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                        requireAuthOr(BetmoRoutes.bandDetail(resolvedPath.pathId)) {
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "BAND_DETAIL", kind, f, l, p, note, nid, ow)
+                                        }
                                     }
                                 )
                             }
@@ -5790,7 +6115,7 @@ private fun BetmoMainPortal(
                                                     "شما مجوز دسترسی به این بخش را ندارید.\nبرای ورود به پنل مدیریت با حساب مدیر وارد شوید."
                                                 },
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = DarkBrown,
+                                                color = TextPrimary,
                                                 textAlign = TextAlign.Center,
                                                 modifier = Modifier.testTag("admin_access_denied_text")
                                             )
@@ -6030,7 +6355,7 @@ private fun BetmoMainPortal(
             title = {
                 Text(
                     text = "دسترسی به گفتگوی کلوب",
-                    color = DarkBrown,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
@@ -6038,7 +6363,7 @@ private fun BetmoMainPortal(
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = DarkBrown
+                    color = TextPrimary
                 )
             },
             confirmButton = {
@@ -6054,7 +6379,7 @@ private fun BetmoMainPortal(
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { clubChatBlockedNotice = null }) {
-                    Text("متوجه شدم", color = DarkBrown)
+                    Text("متوجه شدم", color = TextPrimary)
                 }
             }
         )
@@ -6168,18 +6493,52 @@ private fun BetmoMainPortal(
     }
 
     val isInsideAdminRoute = currentRoute == BetmoRoutes.ADMIN
+    LaunchedEffect(
+        appUpdateEvaluation.status,
+        appUpdateEvaluation.config.latestVersionCode,
+        appUpdateEvaluation.config.latestVersionName
+    ) {
+        if (appUpdateEvaluation.isServerVerified && appUpdateEvaluation.status != com.example.data.model.AppUpdateRequirementStatus.UP_TO_DATE) {
+            viewModel.reportAppUpdateTelemetry(
+                eventType = "NOTIFIED",
+                targetVersionCode = appUpdateEvaluation.config.latestVersionCode,
+                targetVersionName = appUpdateEvaluation.config.latestVersionName
+            )
+        }
+    }
     if (appUpdateEvaluation.shouldForceBlock && !isInsideAdminRoute) {
-        ForcedAppUpdateBlockingDialog(
-            evaluation = appUpdateEvaluation,
-            isChecking = appUpdateChecking,
-            canOpenAdminSettings = viewModel.canManageAppUpdates(portalSession),
-            onRecheckServer = { viewModel.checkAppUpdateFromServer(silent = false) },
-            onOpenAdminSettings = {
-                if (viewModel.canManageAppUpdates(portalSession)) {
-                    navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
-                }
-            }
-        )
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            )
+        ) {
+            com.example.ui.components.MokUpdateScreenContent(
+                video = appUpdateEvaluation.config.video,
+                audio = appUpdateEvaluation.config.audio,
+                copy = appUpdateEvaluation.config.copy,
+                versionLabel = appUpdateEvaluation.config.latestVersionName.ifBlank {
+                    appUpdateEvaluation.config.latestVersionCode.takeIf { it > 0 }?.toString().orEmpty()
+                },
+                downloadUrl = appUpdateEvaluation.config.downloadUrl,
+                isMandatory = true,
+                isPreviewMode = false,
+                phase = com.example.ui.components.MokUpdateScreenPhase.IDLE,
+                onStartDownload = {
+                    viewModel.reportAppUpdateTelemetry(
+                        eventType = "DOWNLOAD_STARTED",
+                        targetVersionCode = appUpdateEvaluation.config.latestVersionCode,
+                        targetVersionName = appUpdateEvaluation.config.latestVersionName
+                    )
+                },
+                onRetry = { viewModel.checkAppUpdateFromServer(silent = false) },
+                onOpenAdminSettings = if (viewModel.canManageAppUpdates(portalSession)) {
+                    { navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true } }
+                } else null
+            )
+        }
     } else if (
         appUpdateEvaluation.shouldShowOptionalPrompt &&
         !appUpdateEvaluation.shouldForceBlock &&
@@ -6288,8 +6647,8 @@ private fun resolveScreenTitle(
         BetmoRoutes.SECTOR_INDEPENDENT -> "تشکل نوازندگان و موزیسین‌های خارج از مجموعه"
         BetmoRoutes.ACCESS -> "صفحه دسترسی‌ها"
         BetmoRoutes.COMMUNITY -> "تشکل‌های موسیقی کرمانشاه"
-        BetmoRoutes.STORES -> "فروشگاه‌های موسیقی"
-        BetmoRoutes.MUSIC_SERVICES -> "مراکز خدمات موسیقی"
+        BetmoRoutes.STORES -> "نمایشگاه موسیقی"
+        BetmoRoutes.MUSIC_SERVICES -> "نمایشگاه موسیقی"
         BetmoRoutes.ARC_MUSIC -> "ART MUSIC"
         BetmoRoutes.PERFORMANCES, BetmoRoutes.PERFORMANCES_PATTERN -> "اجراها و فضاها"
         BetmoRoutes.PROGRAMS -> "برنامه‌ها و کارگاه‌ها"
@@ -6357,7 +6716,7 @@ private fun resolveScreenTitle(
         }
         BetmoRoutes.STORE_DETAIL -> {
             val id = Uri.decode(args?.getString("storeId").orEmpty())
-            stores.firstOrNull { it.id == id }?.name ?: "جزئیات فروشگاه"
+            stores.firstOrNull { it.id == id }?.name ?: "جزئیات نمایشگاه"
         }
         BetmoRoutes.ARC_SUB -> {
             val id = Uri.decode(args?.getString("subId").orEmpty())

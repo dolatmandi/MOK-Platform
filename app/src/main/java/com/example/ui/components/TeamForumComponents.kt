@@ -71,6 +71,7 @@ import com.example.ui.theme.MokRoyalNavy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 /**
@@ -160,7 +161,7 @@ fun ManagementForumEntryCard(
                         text = "تالار هم‌اندیشی و مدیریت MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = if (canAccessTeamForum) GoldLight else WarmWhite,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -365,8 +366,8 @@ fun TeamForumAccessManagementSection(
         Text(
             text = "جست‌وجو و دعوت کاربر واقعی",
             style = MaterialTheme.typography.labelLarge,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal
         )
         Text(
             text = "کاربر را با شماره موبایل، نام کاربری یا شناسه کاربری (User ID) جست‌وجو کرده، مشخصات حساب را بررسی و سپس دسترسی را تأیید کنید.",
@@ -459,7 +460,7 @@ fun TeamForumAccessManagementSection(
                             Text(
                                 text = candidate.fullName.ifBlank { candidate.userId },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown,
+                                color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             val metaLine = buildList {
@@ -511,13 +512,13 @@ fun TeamForumAccessManagementSection(
                         )
                     }
                     if (candidate.fullName.isNotBlank()) {
-                        Text("نام و نام خانوادگی: ${candidate.fullName}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("نام و نام خانوادگی: ${candidate.fullName}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (candidate.phone.isNotBlank()) {
-                        Text("شماره موبایل: ${candidate.phone}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("شماره موبایل: ${candidate.phone}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (candidate.username.isNotBlank()) {
-                        Text("نام کاربری: @${candidate.username.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("نام کاربری: @${candidate.username.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     Text("شناسه کاربری: ${candidate.userId}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     if (candidate.role.isNotBlank()) {
@@ -560,8 +561,8 @@ fun TeamForumAccessManagementSection(
         Text(
             text = "فهرست اعضای مجاز و سابقه دسترسی (${mergedMembers.size})",
             style = MaterialTheme.typography.labelLarge,
-            color = DarkBrown,
-            fontWeight = FontWeight.Medium
+            color = TextPrimary,
+            fontWeight = FontWeight.Normal
         )
         if (mergedMembers.isEmpty()) {
             Text(
@@ -597,7 +598,7 @@ fun TeamForumAccessManagementSection(
                                 Text(
                                     text = member.fullName.ifBlank { member.userId },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown,
+                                    color = TextPrimary,
                                     fontWeight = FontWeight.Normal,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1,

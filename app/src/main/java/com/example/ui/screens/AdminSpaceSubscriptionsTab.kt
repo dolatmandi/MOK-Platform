@@ -64,6 +64,7 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.FestivalAmber
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.TraditionalJade
+import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
 
 @Stable
@@ -148,7 +149,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                            Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                             Text(
                                 text = "عضویت: آزاد و نامحدود",
                                 style = MaterialTheme.typography.bodySmall,
@@ -221,7 +222,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         Text(
                             text = if (memberships.isEmpty()) "هنوز درخواست یا عضویتی برای خانه‌ها و کلوب‌ها ثبت نشده است." else "موردی مطابق فیلتر انتخاب‌شده یافت نشد.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -239,7 +240,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("${mem.userName.ifBlank { mem.userId }} • ${mem.targetTitle}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                    Text("${mem.userName.ifBlank { mem.userId }} • ${mem.targetTitle}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                     Text(
                                         text = "${if (mem.targetType == "HOUSE") "خانه ساز" else "کلوب"} | تلفن: ${mem.phone.ifBlank { "—" }}",
                                         style = MaterialTheme.typography.labelSmall,
@@ -249,7 +250,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 SpaceMembershipStatusPill(membership = mem)
                             }
                             if (mem.notes.isNotBlank()) {
-                                Text("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
@@ -257,7 +258,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                     border = BorderStroke(1.dp, DeepGold),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("بررسی / تأیید / رد درخواست", color = DarkBrown)
+                                    Text("بررسی / تأیید / رد درخواست", color = TextPrimary)
                                 }
                                 if (onDeleteSpaceMembership != null) {
                                     IconButton(
@@ -338,7 +339,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 "درخواست یا پیشنهادی با فیلترهای انتخاب‌شده یافت نشد."
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -356,7 +357,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
                                 Text(req.statusTitleFa(), style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                             }
                             Text(
@@ -380,7 +381,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 )
                             }
                             if (req.description.isNotBlank()) {
-                                Text(req.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             if (req.hallAssignment.isNotBlank() || req.scheduledDateTimeText.isNotBlank()) {
                                 Text(
@@ -400,7 +401,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                         .weight(1f)
                                         .testTag("admin_review_exec_${req.id}")
                                 ) {
-                                    Text("مراحل ۹گانه و پشتیبانی", color = DarkBrown)
+                                    Text("مراحل ۹گانه و پشتیبانی", color = TextPrimary)
                                 }
                                 if (!isIdea) {
                                     Button(
@@ -427,7 +428,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         Text(
                             text = "هنوز پیشنهاد قطعه یا فراخوان هم‌نوازی ثبت نشده است.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -444,10 +445,10 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("${prop.pieceTitle} (${prop.statusTitleFa()})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                                Text("${prop.pieceTitle} (${prop.statusTitleFa()})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 Text("${prop.spaceTitle} • پیشنهاددهنده: ${prop.proposerName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 if (prop.neededInstruments.isNotEmpty()) {
-                                    Text("سازها: ${prop.neededInstruments.joinToString("، ")} • علاقه‌مندان: ${prop.interestedUserIds.size}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                    Text("سازها: ${prop.neededInstruments.joinToString("، ")} • علاقه‌مندان: ${prop.interestedUserIds.size}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                             if (onDeletePieceProposal != null) {
@@ -471,7 +472,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         Text(
                             text = "هنوز نظری برای فیلم‌های آرشیو کلوب‌ها ثبت نشده است.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -489,7 +490,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text("${comment.userName} • ${comment.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                                Text(comment.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text(comment.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 Text("پسند: ${comment.likedByUserIds.size}${if (comment.parentCommentId.isNotBlank()) " • پاسخ به نظر" else ""}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                             }
                             if (onDeleteArchiveComment != null) {
@@ -517,7 +518,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                     Text(
                         text = "توجه: زیرساخت تالارها و بنرهای اجرا آماده ثبت و ویرایش توسط مدیریت است؛ اما نمایش تالارها در بخش عمومی کاربران تا زمان اعلام و فعال‌سازی نهایی مدیریت پنهان می‌ماند.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown,
+                        color = TextPrimary,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -553,14 +554,14 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(banner.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
+                            Text(banner.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                             Text(
                                 text = "${banner.eventDateTimeText.ifBlank { "بدون تاریخ" }} | ${if (isBannerHidden) "مخفی از کاربران" else if (banner.active) "آماده انتشار" else "پیش‌نویس"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isBannerHidden) MaterialTheme.colorScheme.error else DeepGold
                             )
                             if (banner.address.isNotBlank()) {
-                                Text(banner.address, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text(banner.address, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                         }
                         Row {

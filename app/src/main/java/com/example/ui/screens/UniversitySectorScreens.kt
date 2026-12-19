@@ -63,6 +63,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun UniversitySectorScreen(
@@ -156,10 +157,10 @@ fun UniversitySectorScreen(
                         text = "تشکلهای دانشجویی موسیقی کرمانشاه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
-                        text = "اتصال کانون‌های هنری دانشگاه آزاد اسلامی، علمی‌کاربردی و سایر دانشگاه‌ها به رویدادها، تالارها، فروشگاه‌ها و هم‌افزایی با کل جامعه موسیقی.",
+                        text = "اتصال کانون‌های هنری دانشگاه آزاد اسلامی، علمی‌کاربردی و سایر دانشگاه‌ها به رویدادها، تالارها، نمایشگاه‌ها و هم‌افزایی با کل جامعه موسیقی.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
@@ -304,7 +305,7 @@ fun AzadKanoonScreen(
                         text = "کانون هنری دانشگاه آزاد",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = organization?.description?.ifBlank {
@@ -320,11 +321,11 @@ fun AzadKanoonScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("عضویت عمومی و تخصصی در کانون هنری دانشگاه آزاد", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
+                        Text("عضویت عمومی و تخصصی در کانون هنری دانشگاه آزاد", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Text(
                             text = organization?.services?.ifBlank { "برگزاری کارگاه‌های دانشجویی، تشکیل گروه‌های اجرا و معرفی آثار دانشجویی" } ?: "",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown
+                            color = TextPrimary
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             LuxuryGoldButton(

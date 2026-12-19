@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.FloatingMusicalAtmosphere
+import com.example.ui.components.CompactTwoIconMembershipRow
+import com.example.ui.components.LocalPortalSession
 import com.example.ui.components.LoopingVideoBackground
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
@@ -113,7 +115,19 @@ fun SplashScreen(
     onGuestEnterClick: () -> Unit = onEnterApp,
     onNavigateQuickTarget: (String) -> Unit = { onEnterApp() },
     appStructure: com.example.data.model.AppStructurePayload = com.example.data.model.AppStructureDefaults.defaultPayload(),
-    onOpenDynamicNode: (com.example.data.model.AppStructureNode) -> Unit = {}
+    onOpenDynamicNode: (com.example.data.model.AppStructureNode) -> Unit = {},
+    portalSession: com.example.data.model.PortalAuthSession = LocalPortalSession.current,
+    unifiedMembershipOverview: com.example.data.model.UnifiedMembershipUserOverview = com.example.data.model.UnifiedMembershipUserOverview(),
+    onRequireAuthForMembership: () -> Unit = {},
+    onSubmitEnsembleMembership: (
+        requestKind: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        note: String,
+        nationalId: String,
+        confirmOverwrite: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
     val reduceMotion = LocalReduceMotion.current
     val logoScale = remember { Animatable(if (reduceMotion) 1f else 0.88f) }
@@ -129,12 +143,12 @@ fun SplashScreen(
         }
     }
 
-    // RTL ordering: Row 1 = گروه‌نوازی, فروشگاه‌ها, تشکل‌ها, پای‌کارها
+    // RTL ordering: Row 1 = گروه‌نوازی, نمایشگاه موسیقی, تشکل‌ها, پای‌کارها
     //               Row 2 = برنامه‌ها, CLINIC MUSIC, ARC MUSIC, انتقادات، پیشنهادات و پشتیبانی
     val quickRow1 = remember {
         listOf(
             SplashQuickTileSpec("BAND", "گروه‌نوازی", Icons.Default.LibraryMusic, MokNavySlate, GoldLight),
-            SplashQuickTileSpec("STORES", "فروشگاه‌ها", Icons.Default.Storefront, DeepGold, WarmWhite),
+            SplashQuickTileSpec("STORES", "نمایشگاه موسیقی", Icons.Default.Storefront, DeepGold, WarmWhite),
             SplashQuickTileSpec("COMMUNITY", "تشکل‌ها", Icons.Default.Groups, TraditionalJade, WarmWhite),
             SplashQuickTileSpec("PAYKARHA", "پای‌کارها", Icons.Default.VerifiedUser, StageBurgundy, GoldLight)
         )
@@ -261,7 +275,7 @@ fun SplashScreen(
                             fontFamily = CinzelFontFamily,
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             letterSpacing = androidx.compose.ui.unit.TextUnit(3.5f, androidx.compose.ui.unit.TextUnitType.Sp)
                         )
 
@@ -276,7 +290,7 @@ fun SplashScreen(
                                 text = stringResource(R.string.btmo_persian_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                             )
@@ -350,7 +364,7 @@ fun SplashScreen(
                                         text = com.example.ui.cms.mokCmsText("home.hero.title", "باشگاه‌ها"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = com.example.ui.cms.mokCmsText("home.hero.desc", "به تولیدات موسیقی کرمانشاه گوش بسپارید."),
@@ -413,7 +427,7 @@ fun SplashScreen(
                                         text = com.example.ui.cms.mokCmsText("home.active_ensembles.title", "گروه‌نوازی‌های فعال"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(
                                         text = com.example.ui.cms.mokCmsText("home.active_ensembles.desc", "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK"),
@@ -428,6 +442,16 @@ fun SplashScreen(
                                 )
                             }
                         }
+                        CompactTwoIconMembershipRow(
+                            entitlementKey = "ENSEMBLE_SUBSCRIPTION",
+                            sectionTitleFa = "گروه‌نوازی‌ها و ارکسترهای فعال MOK",
+                            overview = unifiedMembershipOverview,
+                            portalSession = portalSession,
+                            onRequireAuth = onRequireAuthForMembership,
+                            onSubmitRequest = onSubmitEnsembleMembership,
+                            tagPrefix = "splash_ensemble",
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                         }
 
                         // Server-Driven custom menu cards published via Admin Panel ("مدیریت ساختار برنامه")
@@ -479,7 +503,7 @@ fun SplashScreen(
                                                 text = dynNode.title,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = GoldLight,
-                                                fontWeight = FontWeight.Medium
+                                                fontWeight = FontWeight.Normal
                                             )
                                             if (dynNode.subtitle.isNotBlank()) {
                                                 Text(
@@ -530,7 +554,7 @@ fun SplashScreen(
                             text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("splash_quick_access_title"),
@@ -585,7 +609,7 @@ fun SplashScreen(
                                 Text(
                                     text = "ورود به عنوان مهمان",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                     color = GoldLight
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -692,7 +716,7 @@ private fun SplashQuickRow(
                             text = tile.subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = tileSubtitleColor,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

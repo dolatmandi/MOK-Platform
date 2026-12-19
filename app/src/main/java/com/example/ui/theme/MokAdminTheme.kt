@@ -29,9 +29,9 @@ object MokAdminPalette {
     val Navy50 = Color(0xFFF0F4FA)
 
     // Text & Hairlines
-    val TextPrimary = Color(0xFF0F172A)
-    val TextSecondary = Color(0xFF475569)
-    val TextMuted = Color(0xFF64748B)
+    val TextPrimary = Color(0xFF1F2E42)
+    val TextSecondary = Color(0xFF4A5A70)
+    val TextMuted = Color(0xFF6B7B90)
     val TextOnNavy = Color(0xFFFFFFFF)
     val TextOnNavyMuted = Color(0xFFCBD5E1)
     val Border = Color(0xFFDCE3EC)

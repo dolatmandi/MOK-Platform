@@ -106,8 +106,8 @@ object MokAppColorRegistry {
         ),
         MokThemeRegistryCategory(
             id = "news_barg_stores_arc",
-            titleFa = "اخبار، برگ‌ریزان، فروشگاه‌ها، آرک و BTMO",
-            subtitleFa = "فید اخبار، آرشیو برگ‌ریزان، روزنامه افتخار، فروشگاه‌های ساز، خدمات، آرک و BTMO",
+            titleFa = "اخبار، برگ‌ریزان، نمایشگاه موسیقی، آرک و BTMO",
+            subtitleFa = "فید اخبار، آرشیو برگ‌ریزان، روزنامه افتخار، نمایشگاه‌های موسیقی، آرک و BTMO",
             sectionId = MokThemeSections.NEWS
         ),
         MokThemeRegistryCategory(
@@ -983,8 +983,8 @@ object MokAppColorRegistry {
             componentId = "screen_stores",
             categoryId = "news_barg_stores_arc",
             sectionId = MokThemeSections.STORES,
-            titleFa = "صفحه فروشگاه‌های موسیقی",
-            descriptionFa = "فروشگاه‌های معتبر ساز و تجهیزات موسیقی",
+            titleFa = "صفحه نمایشگاه موسیقی",
+            descriptionFa = "نمایشگاه‌های معتبر ساز، کتاب، اکسسوری مرتبط با موسیقی و نقاشی روی سازها",
             supportedRoles = screenRoles,
             routeKey = "stores"
         ),
@@ -992,8 +992,8 @@ object MokAppColorRegistry {
             componentId = "screen_store_detail",
             categoryId = "news_barg_stores_arc",
             sectionId = MokThemeSections.STORES,
-            titleFa = "صفحه جزئیات فروشگاه",
-            descriptionFa = "نمایش محصولات، نشانی و تماس فروشگاه",
+            titleFa = "صفحه جزئیات نمایشگاه",
+            descriptionFa = "نمایش آثار، محصولات، نشانی و تماس نمایشگاه",
             supportedRoles = screenRoles,
             routeKey = "store"
         ),
@@ -1010,8 +1010,8 @@ object MokAppColorRegistry {
             componentId = "screen_music_services",
             categoryId = "news_barg_stores_arc",
             sectionId = MokThemeSections.STORES,
-            titleFa = "صفحه خدمات تخصصی موسیقی",
-            descriptionFa = "خدمات استودیو، کوک، تعمیر ساز و پشتیبانی فنی",
+            titleFa = "بخش نمایشگاه‌های تخصصی موسیقی",
+            descriptionFa = "نمایشگاه‌های ساز، کتاب، اکسسوری و نقاشی روی سازها",
             supportedRoles = screenRoles,
             routeKey = "music_services"
         ),

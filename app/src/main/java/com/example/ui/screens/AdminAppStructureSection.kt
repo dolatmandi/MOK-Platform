@@ -74,6 +74,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 class AdminAppStructureUiState {
     var editingNode by mutableStateOf<AppStructureNode?>(null)
@@ -115,7 +116,7 @@ fun LazyListScope.adminAppStructureSection(
                             text = "مدیریت ساختار برنامه (Server-Driven)",
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Normal
                         )
                         val verText = if (state != null) {
                             "نسخه منتشرشده: v${state.publishedVersion} • ${if (state.hasUnpublishedChanges) "تغییرات منتشرنشده" else "همگام با نسخه زنده"}"
@@ -195,9 +196,9 @@ fun LazyListScope.adminAppStructureSection(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("کلیدهای کنترل قابلیت (Feature Flags)", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
+                    Text("کلیدهای کنترل قابلیت (Feature Flags)", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("منوهای پویای سروری", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("منوهای پویای سروری", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         Switch(
                             checked = state.featureFlags.dynamicMenusEnabled,
                             onCheckedChange = { checked ->
@@ -206,7 +207,7 @@ fun LazyListScope.adminAppStructureSection(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("نمایش بخش کارگاه‌ها", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("نمایش بخش کارگاه‌ها", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         Switch(
                             checked = state.featureFlags.workshopsEnabled,
                             onCheckedChange = { checked ->
@@ -243,7 +244,7 @@ fun LazyListScope.adminAppStructureSection(
                                 text = node.title + if (!node.enabled) " (مخفی)" else "",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (node.enabled) DarkBrown else TextSecondary,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "${node.placement} • ${node.targetType} • دسترسی: ${node.visibleToRoles.joinToString(",")}",

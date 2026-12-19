@@ -43,8 +43,8 @@ val CampaignBlue = Color(0xFF1565C0)
 val CampaignGreen = Color(0xFF2E7D32)
 
 // Semantic UI Colors (WCAG AAA high-contrast ink on cream/white & cream/gold on deep navy)
-val TextPrimary = MokDeepNavy
-val TextSecondary = Color(0xFF3E4F69)
+val TextPrimary = Color(0xFF1F2E42)
+val TextSecondary = Color(0xFF4A5A70)
 val DarkSurface = Color(0xFF081F3D)
 val DarkSurfaceVariant = Color(0xFF102E57)
 val DarkOnSurface = CreamBg
@@ -55,8 +55,8 @@ val ForumShieldBlueSoft = Color(0xFFD6EAFF)
 
 // Band Categorization System Exact Colors (Reference Image)
 val BandHeaderGray = Color(0xFFE5E7EB)
-val BandHeaderText = Color(0xFF1E2430)
-val BandInkDark = Color(0xFF1A1D24)
+val BandHeaderText = Color(0xFF283548)
+val BandInkDark = Color(0xFF233042)
 
 val BandWaterPrimary = Color(0xFF079ED5)
 val BandWaterLevel2 = Color(0xFFAEE2F7)

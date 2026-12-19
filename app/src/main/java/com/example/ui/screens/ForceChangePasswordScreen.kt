@@ -60,6 +60,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 
 @Composable
 fun ForceChangePasswordScreen(
@@ -85,8 +86,8 @@ fun ForceChangePasswordScreen(
         sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
         defaultContainerColor = WarmWhite,
         defaultBackgroundColor = LuxuryBlack,
-        defaultTitleColor = DarkBrown,
-        defaultTextColor = DarkBrown,
+        defaultTitleColor = TextPrimary,
+        defaultTextColor = TextPrimary,
         defaultBorderColor = GoldAccent
     )
     val hasScreenBg = com.example.ui.theme.LocalMokScreenComponentId.current != null &&
@@ -139,8 +140,8 @@ fun ForceChangePasswordScreen(
                 Text(
                     text = "به امنیت حساب مدیریت خود خوش آمدید",
                     style = MaterialTheme.typography.titleLarge,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.testTag("force_change_password_title")
                 )
@@ -153,7 +154,7 @@ fun ForceChangePasswordScreen(
                         Text(
                             text = "حساب مدیریت: $username",
                             style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown,
+                            color = TextPrimary,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )

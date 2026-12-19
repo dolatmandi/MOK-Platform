@@ -80,6 +80,7 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.TextPrimary
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.IdentityValidators
 import com.example.util.ProfileMediaActions
@@ -138,8 +139,8 @@ fun TelegramAvatarActionSheetDialog(
                             Text(
                                 text = displayName.ifBlank { "تصویر پروفایل" },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                             if (publicUsername.isNotBlank()) {
                                 Text(
@@ -252,8 +253,8 @@ fun TelegramAvatarActionSheetDialog(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = WarmWhite,
-            title = { Text("حذف تصویر پروفایل", color = DarkBrown, fontWeight = FontWeight.Normal) },
-            text = { Text("آیا مطمئن هستید که می‌خواهید تصویر پروفایل خود را حذف کنید؟", color = DarkBrown) },
+            title = { Text("حذف تصویر پروفایل", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { Text("آیا مطمئن هستید که می‌خواهید تصویر پروفایل خود را حذف کنید؟", color = TextPrimary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -269,7 +270,7 @@ fun TelegramAvatarActionSheetDialog(
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
-                    Text("انصراف", color = DarkBrown)
+                    Text("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -358,7 +359,7 @@ fun ProfileAvatarFullscreenViewerDialog(
                                 text = displayName.ifBlank { "تصویر پروفایل" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                             if (publicUsername.isNotBlank()) {
                                 Text(
@@ -546,8 +547,8 @@ fun PublicUsernameEditDialog(
                             Text(
                                 text = "تنظیم نام کاربری عمومی",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         IconButton(
@@ -596,7 +597,7 @@ fun PublicUsernameEditDialog(
                             onClick = onDismiss,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("انصراف", color = DarkBrown)
+                            Text("انصراف", color = TextPrimary)
                         }
                         Button(
                             enabled = !saving && liveValidationError == null && liveNormalized.length >= 3,
@@ -662,8 +663,8 @@ fun PublicMemberProfileDialog(
                         Text(
                             text = "پروفایل عمومی عضو",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
                         )
                         IconButton(
                             onClick = onDismiss,
@@ -701,8 +702,8 @@ fun PublicMemberProfileDialog(
                             Text(
                                 text = profile.displayName.ifBlank { "عضو جامعه MOK" },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("public_member_display_name")
                             )
                             if (profile.formattedUsername.isNotBlank()) {
@@ -710,7 +711,7 @@ fun PublicMemberProfileDialog(
                                     text = profile.formattedUsername,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DeepGold,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.testTag("public_member_username")
                                 )
                             }
@@ -754,7 +755,7 @@ fun PublicMemberProfileDialog(
                         if (profile.goalSummary.isNotBlank()) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("معرفی و هدف هنری", style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.7f))
-                                Text(profile.goalSummary, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text(profile.goalSummary, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                         }
                         if (viewerIsAdminOrOwner && profile.internalUserId.isNotBlank()) {
@@ -813,6 +814,6 @@ private fun PublicProfileInfoRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
+        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
 }

@@ -156,7 +156,7 @@ fun BargRizanSortFilterButton(
                     text = "مرتب‌سازی ویدیوها",
                     style = MaterialTheme.typography.labelLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
@@ -194,7 +194,7 @@ fun BargRizanSortFilterButton(
                                     text = option.labelFa,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (selected) GoldLight else WarmWhite,
-                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -442,7 +442,7 @@ fun BargRizanVideoCommentsSection(
             text = "دیدگاه‌ها (${JalaliCalendar.toPersianDigits(comments.size.toString())})",
             style = MaterialTheme.typography.titleSmall,
             color = if (darkSurface) GoldLight else DarkBrown,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Normal
         )
 
         if (isAuthenticated) {

@@ -146,6 +146,11 @@ class MokBtmoNetworkManagementTest {
         )
         assertEquals(0, composeRule.onAllNodesWithText("حقیقی", substring = true).fetchSemanticsNodes().size)
 
+        assertEquals(0, composeRule.onAllNodesWithTag("btmo_ind_role_input").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("btmo_ind_field_dropdown").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("جایگاه / نقش", substring = true).fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("ساز تخصصی یا رشته آموزشی موردنظر").assertExists()
+
         composeRule.onNodeWithTag("btmo_ind_first_name_input").performScrollTo().performTextInput("کیانوش")
         composeRule.onNodeWithTag("btmo_ind_last_name_input").performScrollTo().performTextInput("نادری")
         composeRule.onNodeWithTag("btmo_ind_phone_input").performScrollTo().performTextInput("09187771122")

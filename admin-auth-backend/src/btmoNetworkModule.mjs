@@ -544,7 +544,7 @@ export function submitBtmoRequest(state, {
   const phone = String(body.phone || user.phone || "").trim().slice(0, 32);
   const city = String(body.city || "").trim().slice(0, 100);
   const address = String(body.address || "").trim().slice(0, 300);
-  const roleTitle = String(body.roleTitle || (cleanTrack === "INDIVIDUAL" ? "هنرجو" : "مدیر آموزشگاه")).trim().slice(0, 80);
+  const roleTitle = String(body.roleTitle || (cleanTrack === "INDIVIDUAL" ? "" : "مدیر آموزشگاه")).trim().slice(0, 80);
   const instrumentOrField = String(body.instrumentOrField || "").trim().slice(0, 120);
   const details = String(body.details || "").trim().slice(0, 1200);
   const centerId = String(body.centerId || "").trim().slice(0, 100);
@@ -1143,7 +1143,7 @@ export function reviewBtmoRequest(state, {
           lastName: req.lastName || "",
           fullName: full,
           phone: req.phone || "",
-          roleTitle: req.roleTitle || "هنرجو",
+          roleTitle: req.roleTitle || "",
           instrumentOrField: req.instrumentOrField || "",
           city: req.city || "کرمانشاه",
           notes: req.details || "",

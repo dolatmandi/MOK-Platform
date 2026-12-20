@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.data.model.BtmoCenterItem
 import com.example.data.model.BtmoDisplayConfig
@@ -990,7 +992,6 @@ internal fun JoinBtmoIndividualDialog(
         firstName: String,
         lastName: String,
         phone: String,
-        roleTitle: String,
         instrumentOrField: String,
         city: String,
         details: String
@@ -999,19 +1000,24 @@ internal fun JoinBtmoIndividualDialog(
     var firstName by remember(initialFirstName) { mutableStateOf(initialFirstName) }
     var lastName by remember(initialLastName) { mutableStateOf(initialLastName) }
     var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
-    var roleTitle by remember { mutableStateOf("هنرجو") }
     var instrumentOrField by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("کرمانشاه") }
     var details by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Dialog(onDismissRequest = onDismiss) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
                 border = BorderStroke(1.2.dp, DeepGold),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                    .widthIn(max = 560.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -1058,18 +1064,9 @@ internal fun JoinBtmoIndividualDialog(
                             .testTag("btmo_ind_phone_input")
                     )
                     OutlinedTextField(
-                        value = roleTitle,
-                        onValueChange = { roleTitle = it },
-                        label = { Text("جایگاه / نقش (هنرجو، کارآموز، نوازنده، ...)") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("btmo_ind_role_input")
-                    )
-                    OutlinedTextField(
                         value = instrumentOrField,
-                        onValueChange = { instrumentOrField = it },
-                        label = { Text("ساز تخصصی یا رشته آموزشی") },
+                        onValueChange = { instrumentOrField = it; errorMsg = null },
+                        label = { Text("ساز تخصصی یا رشته آموزشی موردنظر") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1129,7 +1126,6 @@ internal fun JoinBtmoIndividualDialog(
                                         firstName.trim(),
                                         lastName.trim(),
                                         phone.trim(),
-                                        roleTitle.trim().ifBlank { "هنرجو" },
                                         instrumentOrField.trim(),
                                         city.trim(),
                                         details.trim()

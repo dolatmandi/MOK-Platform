@@ -823,7 +823,7 @@ fun AboutBtmoScreen(
             isAuthenticated = isAuthenticated,
             isSubmitting = btmoSubmitting,
             onDismiss = { showIndividualJoinDialog = false },
-            onSubmit = { firstName, lastName, phone, roleTitle, instrumentOrField, city, details ->
+            onSubmit = { firstName, lastName, phone, instrumentOrField, city, details ->
                 onSubmitBtmoRequest?.invoke(
                     BtmoTrackType.INDIVIDUAL,
                     BtmoServiceType.JOIN,
@@ -835,7 +835,7 @@ fun AboutBtmoScreen(
                     "",
                     city,
                     "",
-                    roleTitle,
+                    "",
                     instrumentOrField,
                     details
                 )

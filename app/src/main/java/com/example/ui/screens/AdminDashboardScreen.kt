@@ -286,6 +286,8 @@ fun AdminDashboardScreen(
     val appUpdateChecking by viewModel.appUpdateChecking.collectAsStateWithLifecycle()
     val appUpdateCenterState by viewModel.appUpdateCenterState.collectAsStateWithLifecycle()
     val appUpdateCenterBusy by viewModel.appUpdateCenterBusy.collectAsStateWithLifecycle()
+    val releaseRepositoryState by viewModel.releaseRepositoryState.collectAsStateWithLifecycle()
+    val releaseUploadProgress by viewModel.releaseUploadProgress.collectAsStateWithLifecycle()
     val btmoAdminWorkspace by viewModel.btmoAdminWorkspace.collectAsStateWithLifecycle()
     val btmoLoading by viewModel.btmoLoading.collectAsStateWithLifecycle()
     val btmoSubmitting by viewModel.btmoSubmitting.collectAsStateWithLifecycle()
@@ -545,6 +547,7 @@ fun AdminDashboardScreen(
             "APP_UPDATE_MANAGEMENT" -> {
                 viewModel.checkAppUpdateFromServer(silent = true)
                 viewModel.refreshAppUpdateCenter(silent = true)
+                viewModel.refreshReleaseRepository(silent = true)
             }
             "APP_STRUCTURE_MANAGER" -> {
                 viewModel.refreshAdminAppStructure()
@@ -1091,7 +1094,37 @@ fun AdminDashboardScreen(
                         onRollbackVersion = { code, name, confirm, cb ->
                             viewModel.rollbackAppUpdateVersion(code, name, confirm, cb)
                         },
-                        onUploadMedia = viewModel::uploadMediaWithResult
+                        onUploadMedia = viewModel::uploadMediaWithResult,
+                        releaseRepository = releaseRepositoryState,
+                        releaseUploadProgress = releaseUploadProgress,
+                        onRefreshReleaseRepository = { viewModel.refreshReleaseRepository(silent = false) },
+                        onUploadReleasePackage = { fileName, bytes, vCode, vName, minCode, mode, notes, sha ->
+                            viewModel.uploadReleasePackage(
+                                fileName = fileName,
+                                bytes = bytes,
+                                versionCode = vCode,
+                                versionName = vName,
+                                minSupportedVersionCode = minCode,
+                                updateMode = mode,
+                                releaseNotes = notes,
+                                expectedSha256 = sha
+                            )
+                        },
+                        onVerifyStagedRelease = { releaseId -> viewModel.verifyStagedRelease(releaseId) },
+                        onPromoteCentralRelease = { releaseId, confirmPublish, confirmRollback, mode, minCode, notes ->
+                            viewModel.promoteCentralRelease(
+                                releaseId = releaseId,
+                                confirmPublish = confirmPublish,
+                                confirmRollback = confirmRollback,
+                                updateMode = mode,
+                                minSupportedVersionCode = minCode,
+                                releaseNotes = notes
+                            )
+                        },
+                        onRollbackCentralRelease = { releaseId, confirmRollback ->
+                            viewModel.rollbackCentralRelease(releaseId, confirmRollback)
+                        },
+                        onDeleteStagedRelease = { releaseId -> viewModel.deleteStagedRelease(releaseId) }
                     )
                     "CARD_COLOR_THEME" -> adminCardColorThemeSection(
                         state = cardColorThemeState,

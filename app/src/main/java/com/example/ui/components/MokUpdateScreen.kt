@@ -84,6 +84,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.model.AppReleaseManifest
+import com.example.data.model.ReleaseDownloadPhase
+import com.example.data.model.ReleaseDownloadProgressState
 import com.example.data.model.UpdateAudioSettings
 import com.example.data.model.UpdateDisplayMode
 import com.example.data.model.UpdateScreenCopy
@@ -93,6 +96,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
+import com.example.util.AppReleaseDownloader
 import com.example.util.UrlUtils
 
 enum class MokUpdatePreviewViewport(val labelFa: String) {
@@ -374,6 +378,10 @@ fun MokUpdateScreenContent(
     onRetry: (() -> Unit)? = null,
     onDismissLater: (() -> Unit)? = null,
     onOpenAdminSettings: (() -> Unit)? = null,
+    manifest: AppReleaseManifest? = null,
+    downloadState: ReleaseDownloadProgressState = ReleaseDownloadProgressState(),
+    onDownloadVerifiedRelease: (() -> Unit)? = null,
+    onOpenDownloads: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -403,7 +411,19 @@ fun MokUpdateScreenContent(
         label = "progress_offset"
     )
 
-    val displayProgress = if (isPreviewMode) progress else progress
+    val useRealDownloadState = !isPreviewMode && downloadState.phase != ReleaseDownloadPhase.IDLE
+    val effectivePhase = if (useRealDownloadState) {
+        when (downloadState.phase) {
+            ReleaseDownloadPhase.DOWNLOADING,
+            ReleaseDownloadPhase.VERIFYING -> MokUpdateScreenPhase.DOWNLOADING
+            ReleaseDownloadPhase.VERIFIED_READY -> MokUpdateScreenPhase.SUCCESS
+            ReleaseDownloadPhase.FAILED -> MokUpdateScreenPhase.ERROR
+            ReleaseDownloadPhase.IDLE -> localPhase
+        }
+    } else {
+        localPhase
+    }
+    val displayProgress = if (useRealDownloadState) downloadState.progressFraction else progress
     val percentInt = (displayProgress * 100f).toInt().coerceIn(0, 100)
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -528,17 +548,23 @@ fun MokUpdateScreenContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val statusLabel = when (localPhase) {
-                            MokUpdateScreenPhase.DOWNLOADING -> copy.downloadingText
-                            MokUpdateScreenPhase.SUCCESS -> copy.successText
-                            MokUpdateScreenPhase.ERROR -> copy.errorText
-                            MokUpdateScreenPhase.IDLE -> "آماده دریافت نسخه جدید"
+                        val statusLabel = when {
+                            useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.VERIFYING ->
+                                "در حال بررسی صحت و یکپارچگی فایل..."
+                            useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.VERIFIED_READY ->
+                                "فایل تأیید‌شده آماده نصب است"
+                            useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.FAILED ->
+                                downloadState.errorMessage.ifBlank { copy.errorText }
+                            effectivePhase == MokUpdateScreenPhase.DOWNLOADING -> copy.downloadingText
+                            effectivePhase == MokUpdateScreenPhase.SUCCESS -> copy.successText
+                            effectivePhase == MokUpdateScreenPhase.ERROR -> copy.errorText
+                            else -> "آماده دریافت نسخه جدید"
                         }
                         Text(
                             text = statusLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Normal,
-                            color = when (localPhase) {
+                            color = when (effectivePhase) {
                                 MokUpdateScreenPhase.ERROR -> Color(0xFFFCA5A5)
                                 MokUpdateScreenPhase.SUCCESS -> Color(0xFF86EFAC)
                                 else -> Color.White.copy(alpha = 0.88f)
@@ -560,7 +586,7 @@ fun MokUpdateScreenContent(
                             .clip(RoundedCornerShape(50))
                             .background(Color.White.copy(alpha = 0.16f))
                     ) {
-                        val barFraction = if (localPhase == MokUpdateScreenPhase.IDLE && !isPreviewMode) {
+                        val barFraction = if (effectivePhase == MokUpdateScreenPhase.IDLE && !isPreviewMode) {
                             0.18f + (0.14f * indeterminateOffset)
                         } else {
                             displayProgress.coerceIn(0.04f, 1f)
@@ -576,6 +602,32 @@ fun MokUpdateScreenContent(
                                     )
                                 )
                         )
+                    }
+                    if (!isPreviewMode && (useRealDownloadState || manifest != null)) {
+                        val metaLine = when {
+                            useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.DOWNLOADING && downloadState.totalBytes > 0L -> {
+                                val doneMb = String.format(java.util.Locale.US, "%.1f", downloadState.bytesDownloaded / (1024.0 * 1024.0))
+                                val totalMb = String.format(java.util.Locale.US, "%.1f", downloadState.totalBytes / (1024.0 * 1024.0))
+                                "$doneMb از $totalMb مگابایت"
+                            }
+                            useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.VERIFIED_READY ->
+                                "امضای SHA-256 تأیید شد • ${downloadState.savedFileLabel}"
+                            manifest != null && manifest.sha256.isNotBlank() ->
+                                "حجم: ${manifest.sizeLabelFa} • SHA-256: ${manifest.shortSha256}"
+                            else -> ""
+                        }
+                        if (metaLine.isNotBlank()) {
+                            Text(
+                                text = metaLine,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.White.copy(alpha = 0.7f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("mok_update_integrity_meta")
+                            )
+                        }
                     }
                     if (isPreviewMode) {
                         Slider(
@@ -597,11 +649,20 @@ fun MokUpdateScreenContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val isDownloadingOrVerifying = useRealDownloadState &&
+                    (downloadState.phase == ReleaseDownloadPhase.DOWNLOADING || downloadState.phase == ReleaseDownloadPhase.VERIFYING)
+                val isVerifiedReady = useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.VERIFIED_READY
+
                 Button(
                     onClick = {
                         if (isPreviewMode) {
                             localPhase = MokUpdateScreenPhase.DOWNLOADING
                             progress = if (progress >= 0.96f) 0.2f else (progress + 0.18f).coerceAtMost(1f)
+                        } else if (isVerifiedReady) {
+                            onOpenDownloads?.invoke() ?: AppReleaseDownloader.openSystemDownloads(context)
+                        } else if (onDownloadVerifiedRelease != null && downloadUrl.isNotBlank()) {
+                            onStartDownload?.invoke()
+                            onDownloadVerifiedRelease()
                         } else {
                             localPhase = MokUpdateScreenPhase.DOWNLOADING
                             onStartDownload?.invoke()
@@ -623,10 +684,11 @@ fun MokUpdateScreenContent(
                             }
                         }
                     },
+                    enabled = !isDownloadingOrVerifying,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldAccent,
-                        contentColor = MokMidnight
+                        containerColor = if (isVerifiedReady) Color(0xFF1F6F5B) else GoldAccent,
+                        contentColor = if (isVerifiedReady) Color.White else MokMidnight
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -636,7 +698,13 @@ fun MokUpdateScreenContent(
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (localPhase == MokUpdateScreenPhase.ERROR) copy.retryButtonText else copy.primaryButtonText,
+                        text = when {
+                            isVerifiedReady -> "باز کردن پوشه دانلودها"
+                            downloadState.phase == ReleaseDownloadPhase.VERIFYING -> "در حال تأیید فایل..."
+                            downloadState.phase == ReleaseDownloadPhase.DOWNLOADING -> "در حال دریافت ($percentInt٪)..."
+                            effectivePhase == MokUpdateScreenPhase.ERROR -> copy.retryButtonText
+                            else -> copy.primaryButtonText
+                        },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Normal
                     )

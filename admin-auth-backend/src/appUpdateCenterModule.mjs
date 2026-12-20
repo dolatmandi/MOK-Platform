@@ -29,6 +29,9 @@ export const APP_UPDATE_TELEMETRY_EVENTS = new Set([
   "NOTIFIED",
   "DOWNLOAD_STARTED",
   "DOWNLOAD_COMPLETED",
+  "DOWNLOAD_FAILED",
+  "CHECKSUM_VERIFIED",
+  "CHECKSUM_FAILED",
   "INSTALL_SUCCESS",
   "ERROR",
   "HEARTBEAT",
@@ -406,6 +409,7 @@ export function recordAppUpdateTelemetryEvent(state, payload = {}, nowMs = Date.
         notified: [],
         downloadStarted: [],
         downloadCompleted: [],
+        checksumVerified: [],
         installSuccess: [],
         errors: [],
         lastEventAtMs: nowMs,
@@ -416,8 +420,11 @@ export function recordAppUpdateTelemetryEvent(state, payload = {}, nowMs = Date.
       NOTIFIED: "notified",
       DOWNLOAD_STARTED: "downloadStarted",
       DOWNLOAD_COMPLETED: "downloadCompleted",
+      CHECKSUM_VERIFIED: "checksumVerified",
       INSTALL_SUCCESS: "installSuccess",
       ERROR: "errors",
+      DOWNLOAD_FAILED: "errors",
+      CHECKSUM_FAILED: "errors",
     };
     const field = fieldMap[eventType];
     if (field) {
@@ -427,12 +434,12 @@ export function recordAppUpdateTelemetryEvent(state, payload = {}, nowMs = Date.
       }
       bucket.lastEventAtMs = nowMs;
     }
-    if (eventType === "ERROR") {
+    if (eventType === "ERROR" || eventType === "DOWNLOAD_FAILED" || eventType === "CHECKSUM_FAILED") {
       const errorMessage = String(payload.errorMessage || "").trim().slice(0, 220);
       telemetry.recentErrors.unshift({
         versionKey,
         versionName: targetVersionName,
-        message: errorMessage || "خطای نامشخص هنگام دریافت یا نصب",
+        message: errorMessage || (eventType === "CHECKSUM_FAILED" ? "عدم تطابق امضای SHA-256 فایل دریافتی" : "خطای نامشخص هنگام دریافت یا نصب"),
         recordedAtMs: nowMs,
       });
       if (telemetry.recentErrors.length > 50) {

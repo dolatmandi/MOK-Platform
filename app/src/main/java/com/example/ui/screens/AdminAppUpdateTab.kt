@@ -115,7 +115,24 @@ fun LazyListScope.adminAppUpdateManagementSection(
     onRollbackVersion: (Int, String, Boolean, (Result<AppUpdateCenterState>) -> Unit) -> Unit = { _, _, _, cb ->
         cb(Result.failure(IllegalStateException("سرویس بازگشت نسخه در دسترس نیست.")))
     },
-    onUploadMedia: MediaUploadHandler? = null
+    onUploadMedia: MediaUploadHandler? = null,
+    releaseRepository: com.example.data.model.ReleaseRepositorySnapshot = com.example.data.model.ReleaseRepositorySnapshot(),
+    releaseUploadProgress: Float = 0f,
+    onRefreshReleaseRepository: () -> Unit = {},
+    onUploadReleasePackage: (
+        fileName: String,
+        bytes: ByteArray,
+        versionCode: Int,
+        versionName: String,
+        minSupportedVersionCode: Int,
+        updateMode: String,
+        releaseNotes: String,
+        expectedSha256: String
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onVerifyStagedRelease: (String) -> Unit = {},
+    onPromoteCentralRelease: (String, Boolean, Boolean, String, Int, String) -> Unit = { _, _, _, _, _, _ -> },
+    onRollbackCentralRelease: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteStagedRelease: (String) -> Unit = {}
 ) {
     item(key = "mok_update_center_root") {
         MokUpdateCenterPanel(
@@ -129,7 +146,15 @@ fun LazyListScope.adminAppUpdateManagementSection(
             onPauseRollout = onPauseRollout,
             onCancelRollout = onCancelRollout,
             onRollbackVersion = onRollbackVersion,
-            onUploadMedia = onUploadMedia
+            onUploadMedia = onUploadMedia,
+            releaseRepository = releaseRepository,
+            releaseUploadProgress = releaseUploadProgress,
+            onRefreshReleaseRepository = onRefreshReleaseRepository,
+            onUploadReleasePackage = onUploadReleasePackage,
+            onVerifyStagedRelease = onVerifyStagedRelease,
+            onPromoteCentralRelease = onPromoteCentralRelease,
+            onRollbackCentralRelease = onRollbackCentralRelease,
+            onDeleteStagedRelease = onDeleteStagedRelease
         )
     }
 }
@@ -146,7 +171,24 @@ fun MokUpdateCenterPanel(
     onPauseRollout: ((Result<AppUpdateCenterState>) -> Unit) -> Unit,
     onCancelRollout: (Boolean, (Result<AppUpdateCenterState>) -> Unit) -> Unit,
     onRollbackVersion: (Int, String, Boolean, (Result<AppUpdateCenterState>) -> Unit) -> Unit,
-    onUploadMedia: MediaUploadHandler?
+    onUploadMedia: MediaUploadHandler?,
+    releaseRepository: com.example.data.model.ReleaseRepositorySnapshot = com.example.data.model.ReleaseRepositorySnapshot(),
+    releaseUploadProgress: Float = 0f,
+    onRefreshReleaseRepository: () -> Unit = {},
+    onUploadReleasePackage: (
+        fileName: String,
+        bytes: ByteArray,
+        versionCode: Int,
+        versionName: String,
+        minSupportedVersionCode: Int,
+        updateMode: String,
+        releaseNotes: String,
+        expectedSha256: String
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onVerifyStagedRelease: (String) -> Unit = {},
+    onPromoteCentralRelease: (String, Boolean, Boolean, String, Int, String) -> Unit = { _, _, _, _, _, _ -> },
+    onRollbackCentralRelease: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteStagedRelease: (String) -> Unit = {}
 ) {
     val activePublished = if (centerState.isServerLoaded) centerState.published else fallbackConfig
     var draft by remember {
@@ -485,6 +527,19 @@ fun MokUpdateCenterPanel(
                 }
             }
         }
+
+        // 6. Central Release Repository on Server (Part 15)
+        AdminReleaseRepositorySection(
+            snapshot = releaseRepository,
+            isBusy = isBusy,
+            uploadProgress = releaseUploadProgress,
+            onRefreshRepository = onRefreshReleaseRepository,
+            onUploadPackage = onUploadReleasePackage,
+            onVerifyRelease = onVerifyStagedRelease,
+            onPromoteRelease = onPromoteCentralRelease,
+            onRollbackRelease = onRollbackCentralRelease,
+            onDeleteStagedRelease = onDeleteStagedRelease
+        )
 
         // 7. Real Telemetry & Release History / Audit Log
         UpdateTelemetryReportCard(telemetry = centerState.telemetry)

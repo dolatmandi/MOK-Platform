@@ -2617,6 +2617,279 @@ object AdminAuthClient {
         requestJson("POST", "$baseUrl/api/app/update-telemetry", body, token = null).map { true }
     }
 
+    // === Central MOK Release Repository APIs ===
+
+    suspend fun fetchLatestReleaseManifest(
+        installedVersionCode: Int,
+        installedVersionName: String,
+        overrideBaseUrl: String? = null
+    ): Result<Pair<com.example.data.model.AppUpdateConfig, com.example.data.model.AppReleaseManifest?>> =
+        withContext(Dispatchers.IO) {
+            val baseUrl = baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val encodedName = URLEncoder.encode(installedVersionName, Charsets.UTF_8.name())
+            val res = requestJson(
+                "GET",
+                "$baseUrl/api/app/releases/latest?versionCode=$installedVersionCode&versionName=$encodedName",
+                payload = null,
+                token = null
+            )
+            if (res.isSuccess) {
+                return@withContext res.map { obj ->
+                    val serverNow = obj.optLong("serverNowMs", 0L)
+                    if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
+                    val cfg = com.example.data.model.AppUpdateConfig.fromJson(obj.optJSONObject("config"))
+                        ?: com.example.data.model.AppUpdateConfig()
+                    val manifest = com.example.data.model.AppReleaseManifest.fromJson(obj.optJSONObject("manifest"))
+                    cfg to manifest
+                }
+            }
+            // Fallback to legacy update-status endpoint on older backend versions
+            fetchAppUpdateStatus(
+                installedVersionCode = installedVersionCode,
+                installedVersionName = installedVersionName,
+                overrideBaseUrl = overrideBaseUrl
+            ).map { it to null }
+        }
+
+    suspend fun fetchReleaseRepository(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.ReleaseRepositorySnapshot> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/app-update/releases", payload = null, token = token).map { obj ->
+            com.example.data.model.ReleaseRepositorySnapshot.fromJson(obj.optJSONObject("repository"))
+        }
+    }
+
+    private fun postRawBytes(
+        endpoint: String,
+        bytes: ByteArray,
+        offset: Int,
+        length: Int,
+        token: String
+    ): Result<JSONObject> {
+        var connection: HttpURLConnection? = null
+        return try {
+            val url = URL(endpoint)
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 120_000
+                doOutput = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "application/octet-stream")
+                setRequestProperty("Authorization", "Bearer $token")
+                setFixedLengthStreamingMode(length)
+            }
+            connection.outputStream.use { out ->
+                out.write(bytes, offset, length)
+                out.flush()
+            }
+            val statusCode = connection.responseCode
+            val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val rawResponse = stream?.let {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { br -> br.readText() }
+            }.orEmpty()
+            val json = runCatching { JSONObject(rawResponse) }.getOrNull() ?: JSONObject()
+            if (statusCode in 200..299) {
+                Result.success(json)
+            } else {
+                val msg = json.optString("message", "").ifBlank {
+                    json.optString("error", "خطا در ارسال بخش فایل (کد $statusCode).")
+                }
+                Result.failure(BackendHttpException(statusCode = statusCode, errorCode = json.optString("error", ""), message = msg))
+            }
+        } catch (err: Exception) {
+            Result.failure(err)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun uploadReleasePackageChunked(
+        token: String,
+        fileName: String,
+        bytes: ByteArray,
+        versionCode: Int,
+        versionName: String,
+        minSupportedVersionCode: Int,
+        updateMode: String,
+        releaseNotes: String,
+        expectedSha256: String,
+        onProgress: (Float) -> Unit = {},
+        overrideBaseUrl: String? = null
+    ): Result<Pair<com.example.data.model.AppReleaseManifest, com.example.data.model.ReleaseRepositorySnapshot>> =
+        withContext(Dispatchers.IO) {
+            val baseUrl = baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            if (bytes.isEmpty()) {
+                return@withContext Result.failure(IllegalArgumentException("فایل انتخاب‌شده خالی است."))
+            }
+            val initBody = JSONObject().apply {
+                put("fileName", fileName)
+                put("versionCode", versionCode)
+                put("versionName", versionName)
+                put("minSupportedVersionCode", minSupportedVersionCode)
+                put("updateMode", updateMode)
+                put("releaseNotes", releaseNotes)
+                put("expectedSizeBytes", bytes.size.toLong())
+                if (expectedSha256.isNotBlank()) put("expectedSha256", expectedSha256.trim().lowercase())
+            }
+            val initRes = requestJson(
+                "POST",
+                "$baseUrl/api/admin/app-update/releases/upload/init",
+                initBody,
+                token = token
+            ).getOrElse { return@withContext Result.failure(it) }
+            val uploadId = initRes.optString("uploadId", "").trim()
+            if (uploadId.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("شناسه بارگذاری از سرور دریافت نشد."))
+            }
+            val serverMaxChunk = initRes.optInt("maxChunkBytes", 4 * 1024 * 1024).coerceIn(256 * 1024, 8 * 1024 * 1024)
+            val chunkSize = minOf(serverMaxChunk, 4 * 1024 * 1024)
+            val encodedUploadId = URLEncoder.encode(uploadId, Charsets.UTF_8.name())
+
+            var offset = 0
+            while (offset < bytes.size) {
+                val len = minOf(chunkSize, bytes.size - offset)
+                val chunkRes = postRawBytes(
+                    endpoint = "$baseUrl/api/admin/app-update/releases/upload/$encodedUploadId/chunk",
+                    bytes = bytes,
+                    offset = offset,
+                    length = len,
+                    token = token
+                )
+                chunkRes.getOrElse { return@withContext Result.failure(it) }
+                offset += len
+                onProgress((offset.toFloat() / bytes.size.toFloat()).coerceIn(0f, 0.96f))
+            }
+
+            val completeBody = JSONObject().apply {
+                if (expectedSha256.isNotBlank()) put("expectedSha256", expectedSha256.trim().lowercase())
+            }
+            requestJson(
+                "POST",
+                "$baseUrl/api/admin/app-update/releases/upload/$encodedUploadId/complete",
+                completeBody,
+                token = token
+            ).mapCatching { obj ->
+                onProgress(1f)
+                val manifest = com.example.data.model.AppReleaseManifest.fromJson(obj.optJSONObject("manifest"))
+                    ?: error("اطلاعات نسخه بارگذاری‌شده از سرور دریافت نشد.")
+                val repo = com.example.data.model.ReleaseRepositorySnapshot.fromJson(obj.optJSONObject("repository"))
+                manifest to repo
+            }
+        }
+
+    suspend fun verifyStagedRelease(
+        token: String,
+        releaseId: String,
+        overrideBaseUrl: String? = null
+    ): Result<Pair<com.example.data.model.AppReleaseManifest, com.example.data.model.ReleaseRepositorySnapshot>> =
+        withContext(Dispatchers.IO) {
+            val baseUrl = baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val encodedId = URLEncoder.encode(releaseId, Charsets.UTF_8.name())
+            requestJson(
+                "POST",
+                "$baseUrl/api/admin/app-update/releases/$encodedId/verify",
+                JSONObject(),
+                token = token
+            ).mapCatching { obj ->
+                val manifest = com.example.data.model.AppReleaseManifest.fromJson(obj.optJSONObject("manifest"))
+                    ?: error("پاسخ بررسی صحت فایل نامعتبر است.")
+                val repo = com.example.data.model.ReleaseRepositorySnapshot.fromJson(obj.optJSONObject("repository"))
+                manifest to repo
+            }
+        }
+
+    suspend fun promoteCentralRelease(
+        token: String,
+        releaseId: String,
+        confirmPublish: Boolean,
+        confirmRollback: Boolean,
+        updateMode: String,
+        minSupportedVersionCode: Int,
+        releaseNotes: String,
+        scheduleMode: String,
+        scheduledAtEpochMs: Long,
+        overrideBaseUrl: String? = null
+    ): Result<Triple<com.example.data.model.AppReleaseManifest, com.example.data.model.AppUpdateCenterState?, com.example.data.model.ReleaseRepositorySnapshot>> =
+        withContext(Dispatchers.IO) {
+            val baseUrl = baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val encodedId = URLEncoder.encode(releaseId, Charsets.UTF_8.name())
+            val body = JSONObject().apply {
+                put("confirmPublish", confirmPublish)
+                put("confirmRollback", confirmRollback)
+                put("updateMode", updateMode)
+                put("minSupportedVersionCode", minSupportedVersionCode)
+                put("releaseNotes", releaseNotes)
+                put("scheduleMode", scheduleMode)
+                put("scheduledAtEpochMs", scheduledAtEpochMs)
+            }
+            requestJson(
+                "POST",
+                "$baseUrl/api/admin/app-update/releases/$encodedId/promote",
+                body,
+                token = token
+            ).mapCatching { obj ->
+                val manifest = com.example.data.model.AppReleaseManifest.fromJson(obj.optJSONObject("manifest"))
+                    ?: error("پاسخ انتشار نسخه نامعتبر است.")
+                val center = obj.optJSONObject("center")?.let { com.example.data.model.AppUpdateCenterState.fromJson(it) }
+                val repo = com.example.data.model.ReleaseRepositorySnapshot.fromJson(obj.optJSONObject("repository"))
+                Triple(manifest, center, repo)
+            }
+        }
+
+    suspend fun rollbackCentralRelease(
+        token: String,
+        releaseId: String,
+        confirmRollback: Boolean,
+        overrideBaseUrl: String? = null
+    ): Result<Triple<com.example.data.model.AppReleaseManifest, com.example.data.model.AppUpdateCenterState?, com.example.data.model.ReleaseRepositorySnapshot>> =
+        withContext(Dispatchers.IO) {
+            val baseUrl = baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val encodedId = URLEncoder.encode(releaseId, Charsets.UTF_8.name())
+            val body = JSONObject().apply {
+                put("confirmRollback", confirmRollback)
+            }
+            requestJson(
+                "POST",
+                "$baseUrl/api/admin/app-update/releases/$encodedId/rollback",
+                body,
+                token = token
+            ).mapCatching { obj ->
+                val manifest = com.example.data.model.AppReleaseManifest.fromJson(obj.optJSONObject("manifest"))
+                    ?: error("پاسخ بازگشت به نسخه قبلی نامعتبر است.")
+                val center = obj.optJSONObject("center")?.let { com.example.data.model.AppUpdateCenterState.fromJson(it) }
+                val repo = com.example.data.model.ReleaseRepositorySnapshot.fromJson(obj.optJSONObject("repository"))
+                Triple(manifest, center, repo)
+            }
+        }
+
+    suspend fun deleteStagedRelease(
+        token: String,
+        releaseId: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.ReleaseRepositorySnapshot> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encodedId = URLEncoder.encode(releaseId, Charsets.UTF_8.name())
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/admin/app-update/releases/$encodedId",
+            payload = null,
+            token = token
+        ).map { obj ->
+            com.example.data.model.ReleaseRepositorySnapshot.fromJson(obj.optJSONObject("repository"))
+        }
+    }
+
+
     suspend fun listTickets(
         token: String,
         overrideBaseUrl: String? = null

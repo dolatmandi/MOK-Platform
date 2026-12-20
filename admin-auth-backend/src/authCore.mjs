@@ -427,6 +427,7 @@ export function isSafeUpdateDownloadUrl(raw) {
   const s = String(raw || "").trim();
   if (!s) return true;
   if (/^(javascript|data|vbscript|file|content|intent):/i.test(s)) return false;
+  if (/^\/api\/app\/releases\/[A-Za-z0-9._-]+\/download$/.test(s)) return true;
   if (/^https:\/\/.+/i.test(s)) return true;
   return /^http:\/\/(5\.160\.203\.192(:\d+)?|localhost(:\d+)?|127\.0\.0\.1(:\d+)?|10\.0\.2\.2(:\d+)?)(\/.*)?$/i.test(s);
 }

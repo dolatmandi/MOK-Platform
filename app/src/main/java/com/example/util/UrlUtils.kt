@@ -35,6 +35,9 @@ object UrlUtils {
         ) {
             return false
         }
+        if (Regex("^/api/app/releases/[A-Za-z0-9._-]+/download$").matches(trimmed)) {
+            return true
+        }
         if (lower.startsWith("https://")) return trimmed.length > "https://".length
         return Regex("^http://(5\\.160\\.203\\.192(:\\d+)?|localhost(:\\d+)?|127\\.0\\.0\\.1(:\\d+)?|10\\.0\\.2\\.2(:\\d+)?)(/.*)?$", RegexOption.IGNORE_CASE)
             .matches(trimmed)

@@ -821,6 +821,15 @@ class BetmoViewModel(
     val appUpdateCenterState: StateFlow<com.example.data.model.AppUpdateCenterState> = _appUpdateCenterState.asStateFlow()
     private val _appUpdateCenterBusy = MutableStateFlow(false)
     val appUpdateCenterBusy: StateFlow<Boolean> = _appUpdateCenterBusy.asStateFlow()
+    private val _latestReleaseManifest = MutableStateFlow<com.example.data.model.AppReleaseManifest?>(null)
+    val latestReleaseManifest: StateFlow<com.example.data.model.AppReleaseManifest?> = _latestReleaseManifest.asStateFlow()
+    private val _releaseRepositoryState = MutableStateFlow(com.example.data.model.ReleaseRepositorySnapshot())
+    val releaseRepositoryState: StateFlow<com.example.data.model.ReleaseRepositorySnapshot> = _releaseRepositoryState.asStateFlow()
+    private val _releaseDownloadProgress = MutableStateFlow(com.example.data.model.ReleaseDownloadProgressState())
+    val releaseDownloadProgress: StateFlow<com.example.data.model.ReleaseDownloadProgressState> = _releaseDownloadProgress.asStateFlow()
+    private val _releaseUploadProgress = MutableStateFlow(0f)
+    val releaseUploadProgress: StateFlow<Float> = _releaseUploadProgress.asStateFlow()
+    private var lastAppUpdateCheckEpochMs: Long = 0L
     private val _dismissedOptionalUpdate = MutableStateFlow(0 to "")
 
     val appUpdateEvaluation: StateFlow<AppUpdateEvaluationResult> = combine(
@@ -1495,6 +1504,12 @@ class BetmoViewModel(
                     performSyncWithBackend(force = false, overrideBaseUrl = null, silent = true)
                     repository.community.refreshTeamForumAccess(_portalSession.value)
                 }
+                // Periodic silent server release check every 10 minutes while foregrounded
+                val updateCheckIntervalMs = 10L * 60L * 1000L
+                if (lastAppUpdateCheckEpochMs == 0L || (now - lastAppUpdateCheckEpochMs) >= updateCheckIntervalMs) {
+                    lastAppUpdateCheckEpochMs = now
+                    checkAppUpdateFromServer(silent = true)
+                }
                 delay(intervalMs)
             }
         }
@@ -1514,12 +1529,14 @@ class BetmoViewModel(
                 return@launch
             }
             _appUpdateChecking.value = true
+            lastAppUpdateCheckEpochMs = System.currentTimeMillis()
             try {
-                AdminAuthClient.fetchAppUpdateStatus(
+                AdminAuthClient.fetchLatestReleaseManifest(
                     installedVersionCode = BuildConfig.VERSION_CODE,
                     installedVersionName = BuildConfig.VERSION_NAME
                 ).fold(
-                    onSuccess = { serverCfg ->
+                    onSuccess = { (serverCfg, manifest) ->
+                        _latestReleaseManifest.value = manifest
                         repository.community.applyLocalAppUpdateConfig(serverCfg)
                         preferencesRepository?.saveAppUpdateConfig(serverCfg)
                         _appUpdateServerVerified.value = true
@@ -5343,6 +5360,248 @@ class BetmoViewModel(
             } finally {
                 _appUpdateCenterBusy.value = false
             }
+        }
+    }
+
+    // === Central MOK Release Repository Actions ===
+
+    fun refreshReleaseRepository(silent: Boolean = false) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        viewModelScope.launch {
+            if (!silent) _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.fetchReleaseRepository(session.token).fold(
+                    onSuccess = { repo ->
+                        _releaseRepositoryState.value = repo
+                        if (repo.activeRelease != null) _latestReleaseManifest.value = repo.activeRelease
+                    },
+                    onFailure = { err ->
+                        if (!silent) _toastMessage.tryEmit(err.localizedMessage ?: "خطا در دریافت وضعیت مخزن نسخه‌های سرور")
+                    }
+                )
+            } finally {
+                if (!silent) _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun uploadReleasePackage(
+        fileName: String,
+        bytes: ByteArray,
+        versionCode: Int,
+        versionName: String,
+        minSupportedVersionCode: Int,
+        updateMode: String,
+        releaseNotes: String,
+        expectedSha256: String,
+        onResult: (Result<com.example.data.model.AppReleaseManifest>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            _releaseUploadProgress.value = 0.02f
+            try {
+                AdminAuthClient.uploadReleasePackageChunked(
+                    token = session.token,
+                    fileName = fileName,
+                    bytes = bytes,
+                    versionCode = versionCode,
+                    versionName = versionName,
+                    minSupportedVersionCode = minSupportedVersionCode,
+                    updateMode = updateMode,
+                    releaseNotes = releaseNotes,
+                    expectedSha256 = expectedSha256,
+                    onProgress = { _releaseUploadProgress.value = it }
+                ).fold(
+                    onSuccess = { (manifest, repo) ->
+                        _releaseRepositoryState.value = repo
+                        _toastMessage.tryEmit("فایل نسخه ${manifest.versionName.ifBlank { manifest.versionCode.toString() }} در فضای انتظار (staging) ذخیره شد و هنوز برای کاربران فعال نیست.")
+                        onResult(Result.success(manifest))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "بارگذاری فایل نسخه ناموفق بود.")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _releaseUploadProgress.value = 0f
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun verifyStagedRelease(
+        releaseId: String,
+        onResult: (Result<com.example.data.model.AppReleaseManifest>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.verifyStagedRelease(session.token, releaseId).fold(
+                    onSuccess = { (manifest, repo) ->
+                        _releaseRepositoryState.value = repo
+                        _toastMessage.tryEmit(
+                            if (manifest.integrityVerified) "صحت و امضای SHA-256 فایل تأیید شد."
+                            else "فایل نسخه نامعتبر یا آسیب‌دیده است."
+                        )
+                        onResult(Result.success(manifest))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بررسی صحت فایل")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun promoteCentralRelease(
+        releaseId: String,
+        confirmPublish: Boolean,
+        confirmRollback: Boolean,
+        updateMode: String,
+        minSupportedVersionCode: Int,
+        releaseNotes: String,
+        scheduleMode: String = "IMMEDIATE",
+        scheduledAtEpochMs: Long = 0L,
+        onResult: (Result<com.example.data.model.AppReleaseManifest>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank() || !confirmPublish) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.promoteCentralRelease(
+                    token = session.token,
+                    releaseId = releaseId,
+                    confirmPublish = true,
+                    confirmRollback = confirmRollback,
+                    updateMode = updateMode,
+                    minSupportedVersionCode = minSupportedVersionCode,
+                    releaseNotes = releaseNotes,
+                    scheduleMode = scheduleMode,
+                    scheduledAtEpochMs = scheduledAtEpochMs
+                ).fold(
+                    onSuccess = { (manifest, center, repo) ->
+                        _releaseRepositoryState.value = repo
+                        _latestReleaseManifest.value = manifest
+                        if (center != null) {
+                            _appUpdateCenterState.value = center
+                            repository.community.applyLocalAppUpdateConfig(center.published)
+                            preferencesRepository?.saveAppUpdateConfig(center.published)
+                        }
+                        _toastMessage.tryEmit("نسخه ${manifest.versionName.ifBlank { manifest.versionCode.toString() }} به‌صورت رسمی از مخزن مرکزی سرور منتشر شد.")
+                        onResult(Result.success(manifest))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در انتشار رسمی نسخه")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun rollbackCentralRelease(
+        releaseId: String,
+        confirmRollback: Boolean,
+        onResult: (Result<com.example.data.model.AppReleaseManifest>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank() || !confirmRollback) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.rollbackCentralRelease(session.token, releaseId, true).fold(
+                    onSuccess = { (manifest, center, repo) ->
+                        _releaseRepositoryState.value = repo
+                        _latestReleaseManifest.value = manifest
+                        if (center != null) {
+                            _appUpdateCenterState.value = center
+                            repository.community.applyLocalAppUpdateConfig(center.published)
+                            preferencesRepository?.saveAppUpdateConfig(center.published)
+                        }
+                        _toastMessage.tryEmit("بازگشت مخزن مرکزی به نسخه سالم ${manifest.versionName.ifBlank { manifest.versionCode.toString() }} انجام شد.")
+                        onResult(Result.success(manifest))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بازگشت به نسخه قبلی")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun deleteStagedRelease(
+        releaseId: String,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session) || session.token.isBlank()) return
+        viewModelScope.launch {
+            _appUpdateCenterBusy.value = true
+            try {
+                AdminAuthClient.deleteStagedRelease(session.token, releaseId).fold(
+                    onSuccess = { repo ->
+                        _releaseRepositoryState.value = repo
+                        _toastMessage.tryEmit("فایل نسخه در انتظار تأیید از سرور حذف شد.")
+                        onResult(Result.success(Unit))
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "حذف فایل نسخه ناموفق بود.")
+                        onResult(Result.failure(err))
+                    }
+                )
+            } finally {
+                _appUpdateCenterBusy.value = false
+            }
+        }
+    }
+
+    fun downloadAndVerifyReleaseUpdate(
+        context: Context,
+        downloadUrl: String,
+        versionCode: Int,
+        versionName: String
+    ) {
+        val manifest = _latestReleaseManifest.value?.takeIf {
+            it.versionCode == versionCode || it.downloadUrl == downloadUrl
+        }
+        val targetUrl = manifest?.downloadUrl?.takeIf { it.isNotBlank() } ?: downloadUrl
+        val targetFileName = manifest?.fileName?.takeIf { it.isNotBlank() }
+            ?: "mok-${versionName.ifBlank { versionCode.toString() }}.apk"
+        viewModelScope.launch {
+            val result = com.example.util.AppReleaseDownloader.downloadAndVerify(
+                context = context.applicationContext,
+                rawUrl = targetUrl,
+                fileName = targetFileName,
+                expectedSizeBytes = manifest?.sizeBytes ?: 0L,
+                expectedSha256 = manifest?.sha256.orEmpty(),
+                onProgress = { progress ->
+                    _releaseDownloadProgress.value = progress
+                }
+            )
+            result.fold(
+                onSuccess = {
+                    reportAppUpdateTelemetry("CHECKSUM_VERIFIED", versionCode, versionName)
+                    reportAppUpdateTelemetry("DOWNLOAD_COMPLETED", versionCode, versionName)
+                },
+                onFailure = { err ->
+                    val ev = if (err is SecurityException) "CHECKSUM_FAILED" else "DOWNLOAD_FAILED"
+                    reportAppUpdateTelemetry(ev, versionCode, versionName, err.localizedMessage.orEmpty())
+                }
+            )
         }
     }
 

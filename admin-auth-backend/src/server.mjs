@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { BtmoAuthService } from "./authCore.mjs";
 import { ATTACHED_VIDEO_ROUTE, resolveAttachedUpdateVideoPath } from "./appUpdateCenterModule.mjs";
+import { RELEASE_CHUNK_MAX_BYTES, createReleaseRepository } from "./releaseRepositoryModule.mjs";
 import { createPortalMediaStore } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 import { ChatSocketCoordinator } from "./chatSocketServer.mjs";
@@ -27,6 +28,11 @@ const { mode: defaultMode, service: defaultService } = createConfiguredAuthServi
 const defaultMediaDir = process.env.PORTAL_MEDIA_DIR ||
   (process.env.MOK_STORAGE_DIR ? path.join(process.env.MOK_STORAGE_DIR, "media") : "./data/media");
 const defaultMediaStore = createPortalMediaStore(defaultMediaDir);
+const defaultReleasesDir = process.env.MOK_RELEASES_DIR ||
+  (process.env.MOK_STORAGE_DIR ? path.join(process.env.MOK_STORAGE_DIR, "release-repo") : "./data/release-repo");
+const defaultReleaseRepo = createReleaseRepository(defaultReleasesDir, {
+  nowFn: () => (typeof defaultService?.nowFn === "function" ? defaultService.nowFn() : Date.now()),
+});
 
 function readRawBody(req, maxBytes = 12 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
@@ -103,7 +109,12 @@ function extractBearer(req) {
   return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 }
 
-export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode, mediaStore = defaultMediaStore) {
+export function createBetmoHttpServer(
+  authService = defaultService,
+  storageMode = defaultMode,
+  mediaStore = defaultMediaStore,
+  releaseRepo = defaultReleaseRepo
+) {
   const nowMs = () => (typeof authService?.nowFn === "function" ? authService.nowFn() : Date.now());
   const sfuCoordinator = new AudioRoomSfuCoordinator(authService);
   if (typeof authService?.setAudioRoomBroadcaster === "function") {
@@ -2228,6 +2239,285 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           result.ok ? result.data : { error: result.code, message: result.message },
           nowMs()
         );
+      }
+
+      // === Central MOK Release Repository APIs (Public Client + RBAC Admin) ===
+      if (req.method === "GET" && url.pathname === "/api/app/releases/latest") {
+        const installedVersionCode = url.searchParams.get("versionCode") || "0";
+        const installedVersionName = url.searchParams.get("versionName") || "";
+        const statusRes = authService.getAppUpdateStatus({ installedVersionCode, installedVersionName });
+        const snap = releaseRepo.getRepositorySnapshot();
+        const activeManifest = snap.activeRelease ? releaseRepo.toPublicManifest(snap.activeRelease) : null;
+        return sendJson(
+          res,
+          200,
+          {
+            ...statusRes.data,
+            manifest: activeManifest,
+          },
+          nowMs()
+        );
+      }
+
+      const publicManifestMatch = req.method === "GET" && /^\/api\/app\/releases\/([A-Za-z0-9._-]+)\/manifest$/.exec(url.pathname);
+      if (publicManifestMatch) {
+        const m = releaseRepo.readManifest(decodeURIComponent(publicManifestMatch[1]));
+        if (!m || m.storageArea !== "releases") {
+          return sendJson(res, 404, { error: "RELEASE_NOT_FOUND", message: "نسخه منتشرشده یافت نشد." }, nowMs());
+        }
+        return sendJson(res, 200, { manifest: releaseRepo.toPublicManifest(m), serverNowMs: nowMs() }, nowMs());
+      }
+
+      const publicDownloadMatch = req.method === "GET" && /^\/api\/app\/releases\/([A-Za-z0-9._-]+)\/download$/.exec(url.pathname);
+      if (publicDownloadMatch) {
+        const art = releaseRepo.getPublishedArtifactForDownload(decodeURIComponent(publicDownloadMatch[1]));
+        if (!art.ok) {
+          return sendJson(res, art.status, { error: art.code, message: art.message }, nowMs());
+        }
+        const stat = fs.statSync(art.filePath);
+        const fileSize = stat.size;
+        const safeDlName = String(art.manifest.originalFileName || art.manifest.storedFileName).replace(/[^A-Za-z0-9._-]/g, "_");
+        const commonHeaders = {
+          "Content-Type": art.contentType,
+          "Content-Disposition": `attachment; filename="${safeDlName}"`,
+          "Accept-Ranges": "bytes",
+          "X-Content-SHA256": String(art.manifest.sha256 || ""),
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, max-age=300",
+        };
+        const range = req.headers.range;
+        if (range) {
+          const rm = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+          if (!rm) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+            return res.end();
+          }
+          const start = rm[1] ? Number.parseInt(rm[1], 10) : 0;
+          const end = rm[2] ? Number.parseInt(rm[2], 10) : fileSize - 1;
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end >= fileSize || start > end) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+            return res.end();
+          }
+          res.writeHead(206, {
+            ...commonHeaders,
+            "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+            "Content-Length": end - start + 1,
+          });
+          return fs.createReadStream(art.filePath, { start, end }).pipe(res);
+        }
+        res.writeHead(200, { ...commonHeaders, "Content-Length": fileSize });
+        return fs.createReadStream(art.filePath).pipe(res);
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/app-update/releases") {
+        const auth = authService._requireAppUpdateAdmin(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        return sendJson(res, 200, { repository: releaseRepo.getRepositorySnapshot(), serverNowMs: nowMs() }, nowMs());
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/releases/upload/init") {
+        const auth = authService._requireAppUpdateAdmin(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req);
+        const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+        const initRes = releaseRepo.initChunkedUpload({ ...body, uploadedBy: actor });
+        return sendJson(res, initRes.status, initRes.ok ? initRes.data : { error: initRes.code, message: initRes.message }, nowMs());
+      }
+
+      const relChunkMatch = req.method === "POST" && /^\/api\/admin\/app-update\/releases\/upload\/([A-Za-z0-9._-]+)\/chunk$/.exec(url.pathname);
+      if (relChunkMatch) {
+        const auth = authService._requireAppUpdateAdmin(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const chunkBuf = await readRawBody(req, RELEASE_CHUNK_MAX_BYTES);
+        const cRes = releaseRepo.appendUploadChunk(decodeURIComponent(relChunkMatch[1]), chunkBuf);
+        return sendJson(res, cRes.status, cRes.ok ? cRes.data : { error: cRes.code, message: cRes.message }, nowMs());
+      }
+
+      const relCompleteMatch = req.method === "POST" && /^\/api\/admin\/app-update\/releases\/upload\/([A-Za-z0-9._-]+)\/complete$/.exec(url.pathname);
+      if (relCompleteMatch) {
+        const auth = authService._requireAppUpdateAdmin(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req).catch(() => ({}));
+        const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+        const compRes = releaseRepo.completeChunkedUpload(decodeURIComponent(relCompleteMatch[1]), {
+          expectedSha256: body?.expectedSha256 || "",
+          uploadedBy: actor,
+        });
+        if (compRes.ok) {
+          authService._recordAuditLog({
+            actorUsername: auth.admin.username,
+            actorRole: auth.admin.role,
+            action: "STAGE_APP_RELEASE",
+            targetType: "release_repo",
+            targetId: compRes.data.manifest.releaseId,
+            summary: `بارگذاری نسخه ${compRes.data.manifest.versionName || compRes.data.manifest.versionCode} در فضای انتظار (staging) بدون فعال‌سازی برای کاربران`,
+          });
+          authService._persist();
+        }
+        return sendJson(res, compRes.status, compRes.ok ? { ...compRes.data, repository: releaseRepo.getRepositorySnapshot() } : { error: compRes.code, message: compRes.message }, nowMs());
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update/releases/upload") {
+        const auth = authService._requireAppUpdateAdmin(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readRawBody(req, 50 * 1024 * 1024);
+        const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+        const stageRes = releaseRepo.stageReleaseBuffer({
+          buffer: body,
+          fileName: req.headers["x-release-filename"] || url.searchParams.get("fileName") || "mok-release.apk",
+          versionCode: req.headers["x-release-version-code"] || url.searchParams.get("versionCode") || "0",
+          versionName: decodeURIComponent(String(req.headers["x-release-version-name"] || url.searchParams.get("versionName") || "")),
+          minSupportedVersionCode: req.headers["x-release-min-code"] || url.searchParams.get("minSupportedVersionCode") || "0",
+          updateMode: req.headers["x-release-mode"] || url.searchParams.get("updateMode") || "OPTIONAL",
+          expectedSha256: req.headers["x-release-sha256"] || url.searchParams.get("expectedSha256") || "",
+          releaseNotes: decodeURIComponent(String(req.headers["x-release-notes"] || url.searchParams.get("releaseNotes") || "")),
+          uploadedBy: actor,
+        });
+        if (stageRes.ok) {
+          authService._recordAuditLog({
+            actorUsername: auth.admin.username,
+            actorRole: auth.admin.role,
+            action: "STAGE_APP_RELEASE",
+            targetType: "release_repo",
+            targetId: stageRes.data.manifest.releaseId,
+            summary: `بارگذاری نسخه ${stageRes.data.manifest.versionName || stageRes.data.manifest.versionCode} در فضای انتظار (staging)`,
+          });
+          authService._persist();
+        }
+        return sendJson(res, stageRes.status, stageRes.ok ? { ...stageRes.data, repository: releaseRepo.getRepositorySnapshot() } : { error: stageRes.code, message: stageRes.message }, nowMs());
+      }
+
+      const relVerifyMatch = req.method === "POST" && /^\/api\/admin\/app-update\/releases\/([A-Za-z0-9._-]+)\/verify$/.exec(url.pathname);
+      if (relVerifyMatch) {
+        const auth = authService._requireAppUpdateAdmin(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const vRes = releaseRepo.verifyRelease(decodeURIComponent(relVerifyMatch[1]));
+        return sendJson(res, vRes.status, vRes.ok ? { ...vRes.data, repository: releaseRepo.getRepositorySnapshot() } : { error: vRes.code, message: vRes.message }, nowMs());
+      }
+
+      const relPromoteMatch = req.method === "POST" && /^\/api\/admin\/app-update\/releases\/([A-Za-z0-9._-]+)\/promote$/.exec(url.pathname);
+      if (relPromoteMatch) {
+        const token = extractBearer(req);
+        const auth = authService._requireAppUpdateAdmin(token);
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req).catch(() => ({}));
+        if (body?.confirmPublish !== true) {
+          return sendJson(res, 409, { error: "PUBLISH_CONFIRMATION_REQUIRED", message: "برای انتشار رسمی نسخه جدید، تأیید نهایی مدیر الزامی است." }, nowMs());
+        }
+        const prevCfg = authService._buildNormalizedAppUpdateConfig();
+        const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+        const prevActive = releaseRepo.getRepositorySnapshot().activeRelease;
+        const pRes = releaseRepo.promoteRelease(decodeURIComponent(relPromoteMatch[1]), {
+          actor,
+          previousConfig: prevCfg,
+          previousReleaseId: prevActive?.releaseId || "",
+        });
+        if (!pRes.ok) return sendJson(res, pRes.status, { error: pRes.code, message: pRes.message }, nowMs());
+        const m = pRes.data.manifest;
+        // Connect promoted release directly to Update Center draft + publish/start
+        const draftPayload = {
+          ...(prevCfg.draft || {}),
+          latestVersionCode: m.versionCode,
+          latestVersionName: m.versionName,
+          minSupportedVersionCode: body?.minSupportedVersionCode ?? m.minSupportedVersionCode ?? 0,
+          minSupportedVersionName: body?.minSupportedVersionName ?? m.minSupportedVersionName ?? "",
+          updateMode: body?.updateMode || m.updateMode || "OPTIONAL",
+          releaseNotes: body?.releaseNotes ?? m.releaseNotes ?? "",
+          downloadUrl: m.downloadPath,
+          scheduleMode: body?.scheduleMode || "IMMEDIATE",
+          scheduledAtEpochMs: Number(body?.scheduledAtEpochMs || 0) || 0,
+        };
+        authService.saveAppUpdateDraft({ token, draft: draftPayload });
+        const startRes = authService.startAppUpdateRollout({
+          token,
+          confirmStart: true,
+          confirmRollback: Boolean(body?.confirmRollback),
+          scheduleMode: draftPayload.scheduleMode,
+          scheduledAtEpochMs: draftPayload.scheduledAtEpochMs,
+          fromDraft: true,
+        });
+        if (!startRes.ok) {
+          return sendJson(res, startRes.status, { error: startRes.code, message: startRes.message, manifest: m }, nowMs());
+        }
+        authService._recordAuditLog({
+          actorUsername: auth.admin.username,
+          actorRole: auth.admin.role,
+          action: "PROMOTE_APP_RELEASE",
+          targetType: "release_repo",
+          targetId: m.releaseId,
+          summary: `انتشار رسمی نسخه ${m.versionName || m.versionCode} از مخزن مرکزی سرور (پشتیبان: ${pRes.data.backup.backupId})`,
+        });
+        authService._persist();
+        return sendJson(res, 200, { manifest: m, backup: pRes.data.backup, center: startRes.data, repository: releaseRepo.getRepositorySnapshot() }, nowMs());
+      }
+
+      const relRollbackMatch = req.method === "POST" && /^\/api\/admin\/app-update\/releases\/([A-Za-z0-9._-]+)\/rollback$/.exec(url.pathname);
+      if (relRollbackMatch) {
+        const token = extractBearer(req);
+        const auth = authService._requireAppUpdateAdmin(token);
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req).catch(() => ({}));
+        if (body?.confirmRollback !== true) {
+          return sendJson(res, 409, { error: "ROLLBACK_CONFIRMATION_REQUIRED", message: "برای بازگشت به نسخه سالم قبلی، تأیید صریح مدیر الزامی است." }, nowMs());
+        }
+        const prevCfg = authService._buildNormalizedAppUpdateConfig();
+        const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+        const prevActive = releaseRepo.getRepositorySnapshot().activeRelease;
+        const pRes = releaseRepo.promoteRelease(decodeURIComponent(relRollbackMatch[1]), {
+          actor,
+          previousConfig: prevCfg,
+          previousReleaseId: prevActive?.releaseId || "",
+        });
+        if (!pRes.ok) return sendJson(res, pRes.status, { error: pRes.code, message: pRes.message }, nowMs());
+        const m = pRes.data.manifest;
+        authService.saveAppUpdateDraft({
+          token,
+          draft: {
+            ...(prevCfg.draft || {}),
+            latestVersionCode: m.versionCode,
+            latestVersionName: m.versionName,
+            minSupportedVersionCode: m.minSupportedVersionCode,
+            updateMode: m.updateMode,
+            releaseNotes: m.releaseNotes,
+            downloadUrl: m.downloadPath,
+          },
+        });
+        const startRes = authService.startAppUpdateRollout({
+          token,
+          confirmStart: true,
+          confirmRollback: true,
+          scheduleMode: "IMMEDIATE",
+          fromDraft: true,
+        });
+        authService._recordAuditLog({
+          actorUsername: auth.admin.username,
+          actorRole: auth.admin.role,
+          action: "ROLLBACK_CENTRAL_RELEASE",
+          targetType: "release_repo",
+          targetId: m.releaseId,
+          summary: `بازگشت اضطراری مخزن مرکزی به نسخه سالم ${m.versionName || m.versionCode}`,
+        });
+        authService._persist();
+        return sendJson(res, 200, { manifest: m, backup: pRes.data.backup, center: startRes.ok ? startRes.data : null, repository: releaseRepo.getRepositorySnapshot() }, nowMs());
+      }
+
+      const relDeleteMatch = req.method === "DELETE" && /^\/api\/admin\/app-update\/releases\/([A-Za-z0-9._-]+)$/.exec(url.pathname);
+      if (relDeleteMatch) {
+        const auth = authService._requireAppUpdateAdmin(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const dRes = releaseRepo.deleteStagedRelease(decodeURIComponent(relDeleteMatch[1]));
+        if (dRes.ok) {
+          authService._recordAuditLog({
+            actorUsername: auth.admin.username,
+            actorRole: auth.admin.role,
+            action: "DELETE_STAGED_RELEASE",
+            targetType: "release_repo",
+            targetId: dRes.data.deletedReleaseId,
+            summary: "حذف فایل نسخه در انتظار تأیید از مخزن سرور",
+          });
+          authService._persist();
+        }
+        return sendJson(res, dRes.status, dRes.ok ? { ...dRes.data, repository: releaseRepo.getRepositorySnapshot() } : { error: dRes.code, message: dRes.message }, nowMs());
       }
 
       if (req.method === "GET" && url.pathname === "/api/portal/tickets") {

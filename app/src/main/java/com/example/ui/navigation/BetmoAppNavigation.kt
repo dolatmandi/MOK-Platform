@@ -740,6 +740,8 @@ private fun BetmoMainPortal(
     val activeEnsemblesConfig by viewModel.activeEnsemblesConfig.collectAsStateWithLifecycle()
     val appUpdateEvaluation by viewModel.appUpdateEvaluation.collectAsStateWithLifecycle()
     val appUpdateChecking by viewModel.appUpdateChecking.collectAsStateWithLifecycle()
+    val latestReleaseManifest by viewModel.latestReleaseManifest.collectAsStateWithLifecycle()
+    val releaseDownloadProgress by viewModel.releaseDownloadProgress.collectAsStateWithLifecycle()
     val btmoPublicOverview by viewModel.btmoPublicOverview.collectAsStateWithLifecycle()
     val btmoUserStatus by viewModel.btmoUserStatus.collectAsStateWithLifecycle()
     val btmoSubmitting by viewModel.btmoSubmitting.collectAsStateWithLifecycle()
@@ -6536,7 +6538,20 @@ private fun BetmoMainPortal(
                 onRetry = { viewModel.checkAppUpdateFromServer(silent = false) },
                 onOpenAdminSettings = if (viewModel.canManageAppUpdates(portalSession)) {
                     { navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true } }
-                } else null
+                } else null,
+                manifest = latestReleaseManifest,
+                downloadState = releaseDownloadProgress,
+                onDownloadVerifiedRelease = {
+                    viewModel.downloadAndVerifyReleaseUpdate(
+                        context = context,
+                        downloadUrl = appUpdateEvaluation.config.downloadUrl,
+                        versionCode = appUpdateEvaluation.config.latestVersionCode,
+                        versionName = appUpdateEvaluation.config.latestVersionName
+                    )
+                },
+                onOpenDownloads = {
+                    com.example.util.AppReleaseDownloader.openSystemDownloads(context)
+                }
             )
         }
     } else if (

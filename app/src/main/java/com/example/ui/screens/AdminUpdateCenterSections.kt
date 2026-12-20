@@ -198,7 +198,13 @@ internal fun UpdateCenterOverviewGrid(
     scheduledAtEpochMs: Long,
     installSuccessCount: Int,
     lastUpdatedEpochMs: Long,
-    draftUpdatedEpochMs: Long
+    draftUpdatedEpochMs: Long,
+    serverVersionName: String = "",
+    serverVersionCode: Int = 0,
+    serverReleaseDateText: String = "",
+    serverReleaseNotes: String = "",
+    serverUpdateMode: String = "",
+    isServerLoaded: Boolean = false
 ) {
     val lastTimeLabel = when {
         lastUpdatedEpochMs > 0L -> JalaliCalendar.formatEpochJalaliDate(lastUpdatedEpochMs)
@@ -213,6 +219,23 @@ internal fun UpdateCenterOverviewGrid(
         lifecycleState == AppUpdateLifecycleState.CANCELLED -> "لغوشده"
         else -> "آماده تنظیم"
     }
+    val effectiveServerLabel = when {
+        serverVersionName.isNotBlank() && serverVersionCode > 0 -> "$serverVersionName (کد $serverVersionCode)"
+        serverVersionName.isNotBlank() -> serverVersionName
+        serverVersionCode > 0 -> "کد $serverVersionCode"
+        readyVersionLabel.isNotBlank() -> readyVersionLabel
+        !isServerLoaded -> "در حال دریافت..."
+        else -> "تعریف نشده"
+    }
+    val isUpdateAvailable = isServerLoaded && (
+        serverVersionCode > BuildConfig.VERSION_CODE ||
+            (lifecycleState == AppUpdateLifecycleState.ACTIVE && serverVersionName.isNotBlank() && serverVersionName != BuildConfig.VERSION_NAME)
+        )
+    val availabilityLabel = when {
+        !isServerLoaded -> "در حال استعلام از سرور..."
+        isUpdateAvailable -> "نسخه جدید موجود است"
+        else -> "به‌روز / آماده انتشار"
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -222,36 +245,69 @@ internal fun UpdateCenterOverviewGrid(
                 modifier = Modifier.weight(1f)
             )
             UpdateStatMiniCard(
-                label = "نسخه آماده انتشار",
-                value = readyVersionLabel.ifBlank { "تعریف نشده" },
+                label = "آخرین نسخه سرور",
+                value = effectiveServerLabel,
                 modifier = Modifier.weight(1f)
             )
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             UpdateStatMiniCard(
+                label = "دسترسی آپدیت",
+                value = availabilityLabel,
+                modifier = Modifier.weight(1f)
+            )
+            UpdateStatMiniCard(
                 label = "وضعیت انتشار",
                 value = scheduleLabel,
                 modifier = Modifier.weight(1f)
             )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             UpdateStatMiniCard(
                 label = "نصب موفق ثبت‌شده",
                 value = "$installSuccessCount کاربر",
                 modifier = Modifier.weight(1f)
             )
+            UpdateStatMiniCard(
+                label = "آخرین ویرایش",
+                value = lastTimeLabel,
+                modifier = Modifier.weight(1f)
+            )
         }
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MokAdminPalette.Surface,
-            border = BorderStroke(0.8.dp, MokAdminPalette.Border),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        if (isServerLoaded || serverReleaseDateText.isNotBlank() || serverReleaseNotes.isNotBlank()) {
+            val modeLabel = when (serverUpdateMode.trim().uppercase()) {
+                "FORCED" -> "اجباری"
+                "OPTIONAL" -> "اختیاری"
+                else -> ""
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MokAdminPalette.Surface,
+                border = BorderStroke(0.8.dp, MokAdminPalette.Border),
+                modifier = Modifier.fillMaxWidth().testTag("update_server_release_info_card")
             ) {
-                Text("زمان آخرین به‌روزرسانی تنظیمات", fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
-                Text(lastTimeLabel, fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = buildString {
+                            append("اطلاعات انتشار سرور")
+                            if (serverVersionCode > 0) append(" • کد نسخه ").append(serverVersionCode)
+                            if (modeLabel.isNotBlank()) append(" • ").append(modeLabel)
+                            if (serverReleaseDateText.isNotBlank()) append(" • ").append(serverReleaseDateText)
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = MokDeepNavy
+                    )
+                    Text(
+                        text = serverReleaseNotes.ifBlank { "توضیحات انتشاری روی سرور ثبت نشده است." },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = MokAdminPalette.TextSecondary
+                    )
+                }
             }
         }
     }
@@ -276,24 +332,49 @@ private fun UpdateStatMiniCard(label: String, value: String, modifier: Modifier 
 internal fun UpdateVideoManagementCard(
     video: UpdateVideoSettings,
     presets: List<UpdateBuiltInVideoPreset>,
+    customVideos: List<UpdateBuiltInVideoPreset> = emptyList(),
     onVideoChange: (UpdateVideoSettings) -> Unit,
-    onRequestDeleteVideo: () -> Unit,
+    onAddCustomVideo: (UpdateBuiltInVideoPreset, Boolean) -> Unit = { _, _ -> },
+    onRemoveCustomVideo: (UpdateBuiltInVideoPreset) -> Unit = {},
     onOpenPreview: () -> Unit,
     onUploadMedia: MediaUploadHandler?
 ) {
+    val allUploadedVideos = remember(customVideos, video.sourceType, video.url) {
+        val base = customVideos.toMutableList()
+        if (video.parsedSourceType == UpdateVideoSourceType.UPLOADED_URL &&
+            video.url.isNotBlank() &&
+            base.none { it.url == video.url }
+        ) {
+            base.add(
+                0,
+                UpdateBuiltInVideoPreset(
+                    sourceType = UpdateVideoSourceType.UPLOADED_URL.key,
+                    label = video.fileName.ifBlank { video.url.substringAfterLast('/').take(60) },
+                    description = "ویدئوی پس‌زمینه بارگذاری‌شده",
+                    url = video.url,
+                    sizeBytes = video.sizeBytes,
+                    mimeType = video.mimeType.ifBlank { "video/mp4" },
+                    available = true
+                )
+            )
+        }
+        base
+    }
+
     UpdateSectionShell(
         title = "مدیریت ویدئوی پس‌زمینه",
-        subtitle = "انتخاب ویدئوی پیش‌فرض، بارگذاری فایل جدید، پوستر، نحوه نمایش و میزان تاریکی",
+        subtitle = "انتخاب از میان ویدئوهای پیش‌فرض و بارگذاری‌شده، یا افزودن فایل جدید در بخش مجزای بارگذاری",
         icon = Icons.Default.Videocam
     ) {
-        Text("منبع ویدئوی پس‌زمینه:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+        // Section A: Selectable video library (built-in defaults + uploaded custom videos)
+        Text("۱) انتخاب ویدئوی فعال پس‌زمینه:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             presets.forEach { preset ->
                 val selected = video.sourceType == preset.sourceType
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (selected) MokDeepNavy.copy(alpha = 0.08f) else MokAdminPalette.SurfaceAlt,
-                    border = BorderStroke(if (selected) 1.2.dp else 0.8.dp, if (selected) GoldAccent else MokAdminPalette.Border),
+                    border = BorderStroke(if (selected) 1.4.dp else 0.8.dp, if (selected) GoldAccent else MokAdminPalette.Border),
                     onClick = {
                         onVideoChange(
                             video.copy(
@@ -308,6 +389,7 @@ internal fun UpdateVideoManagementCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
+                        .testTag("update_video_preset_${preset.sourceType}")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -316,32 +398,141 @@ internal fun UpdateVideoManagementCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(preset.label, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
-                            Text(preset.description, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                            Text("پیش‌فرض برنامه • ${preset.description}", fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
                         }
                         if (selected) {
-                            Text("انتخاب‌شده", fontSize = 11.sp, fontWeight = FontWeight.Normal, color = GoldAccent)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = GoldAccent.copy(alpha = 0.18f),
+                                border = BorderStroke(0.8.dp, GoldAccent)
+                            ) {
+                                Text(
+                                    text = "انتخاب‌شده",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MokDeepNavy,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (allUploadedVideos.isNotEmpty()) {
+                Text(
+                    text = "ویدئوهای بارگذاری‌شده (${allUploadedVideos.size}):",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = MokAdminPalette.TextSecondary,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                allUploadedVideos.forEachIndexed { idx, uploaded ->
+                    val selected = video.parsedSourceType == UpdateVideoSourceType.UPLOADED_URL && video.url == uploaded.url
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MokDeepNavy.copy(alpha = 0.08f) else MokAdminPalette.SurfaceAlt,
+                        border = BorderStroke(if (selected) 1.4.dp else 0.8.dp, if (selected) GoldAccent else MokAdminPalette.Border),
+                        onClick = {
+                            onVideoChange(
+                                video.copy(
+                                    sourceType = UpdateVideoSourceType.UPLOADED_URL.key,
+                                    url = uploaded.url,
+                                    fileName = uploaded.label,
+                                    sizeBytes = uploaded.sizeBytes,
+                                    mimeType = uploaded.mimeType.ifBlank { "video/mp4" }
+                                )
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("update_video_custom_$idx")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(uploaded.label, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+                                Text(uploaded.description.ifBlank { "ویدئوی پس‌زمینه بارگذاری‌شده" }, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                            }
+                            if (selected) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = GoldAccent.copy(alpha = 0.18f),
+                                    border = BorderStroke(0.8.dp, GoldAccent)
+                                ) {
+                                    Text(
+                                        text = "انتخاب‌شده",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = MokDeepNavy,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            androidx.compose.material3.IconButton(
+                                onClick = { onRemoveCustomVideo(uploaded) },
+                                modifier = Modifier.testTag("update_video_remove_custom_$idx")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "حذف ${uploaded.label} از فهرست ویدئوها",
+                                    tint = MokAdminPalette.Danger,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
+        HorizontalDivider(color = MokAdminPalette.Border)
+
+        // Section B: Separate upload action (appends new video to selectable list & selects it)
+        Text("۲) بارگذاری ویدئوی جدید و افزودن به فهرست:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+        var lastUploadedVideoUrl by remember { mutableStateOf("") }
         UniversalMediaUploadField(
-            label = "بارگذاری یا جایگزینی ویدئوی سفارشی (MP4 / WebM / MOV — حداکثر ۵۰ مگابایت)",
-            value = if (video.parsedSourceType == UpdateVideoSourceType.UPLOADED_URL) video.url else "",
+            label = "آپلود فایل ویدئوی جدید (MP4 / WebM / MOV — حداکثر ۵۰ مگابایت)",
+            value = "",
             onValueChange = { url ->
-                if (url.isBlank()) {
-                    onVideoChange(video.copy(sourceType = UpdateVideoSourceType.BUILTIN_PIANO.key, url = "", fileName = "bg_piano_mok.mp4"))
-                } else {
-                    onVideoChange(
-                        video.copy(
+                val cleanUrl = url.trim()
+                if (cleanUrl.isNotBlank() && cleanUrl != lastUploadedVideoUrl) {
+                    val label = cleanUrl.substringAfterLast('/').substringBefore('?').ifBlank { "ویدئوی جدید" }.take(120)
+                    onAddCustomVideo(
+                        UpdateBuiltInVideoPreset(
                             sourceType = UpdateVideoSourceType.UPLOADED_URL.key,
-                            url = url,
-                            fileName = url.substringAfterLast('/').take(120),
-                            mimeType = "video/mp4"
-                        )
+                            label = label,
+                            description = "ویدئوی پس‌زمینه بارگذاری‌شده توسط مدیریت",
+                            url = cleanUrl,
+                            mimeType = "video/mp4",
+                            available = true
+                        ),
+                        true
                     )
                 }
+            },
+            onUploadSuccessMetadata = { cleanUrl, rawFileName, sizeBytes, mimeType ->
+                lastUploadedVideoUrl = cleanUrl
+                val readableName = rawFileName.trim().ifBlank {
+                    cleanUrl.substringAfterLast('/').substringBefore('?').ifBlank { "ویدئوی جدید" }
+                }.take(120)
+                val safeMime = mimeType.trim().ifBlank { "video/mp4" }.take(80)
+                onAddCustomVideo(
+                    UpdateBuiltInVideoPreset(
+                        sourceType = UpdateVideoSourceType.UPLOADED_URL.key,
+                        label = readableName,
+                        description = "ویدئوی بارگذاری‌شده توسط مدیریت",
+                        url = cleanUrl,
+                        sizeBytes = sizeBytes.coerceAtLeast(0L),
+                        mimeType = safeMime,
+                        available = true
+                    ),
+                    true
+                )
             },
             kind = MediaUploadKind.VIDEO,
             folder = "app-update",
@@ -394,32 +585,16 @@ internal fun UpdateVideoManagementCard(
             )
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = onOpenPreview,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-            ) {
-                Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("مشاهده ویدئو", fontSize = 12.sp, fontWeight = FontWeight.Normal)
-            }
-            if (video.parsedSourceType == UpdateVideoSourceType.UPLOADED_URL && video.url.isNotBlank()) {
-                OutlinedButton(
-                    onClick = onRequestDeleteVideo,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MokAdminPalette.Danger),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("حذف ویدئوی سفارشی", fontSize = 12.sp, fontWeight = FontWeight.Normal)
-                }
-            }
+        OutlinedButton(
+            onClick = onOpenPreview,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+        ) {
+            Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("مشاهده ویدئوی انتخاب‌شده در پیش‌نمایش", fontSize = 12.sp, fontWeight = FontWeight.Normal)
         }
     }
 }

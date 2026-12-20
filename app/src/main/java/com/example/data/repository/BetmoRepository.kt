@@ -745,13 +745,6 @@ class BetmoRepository(
             }
             val normalizedType = requestType.trim().uppercase()
             val normalizedRole = participantRole.trim().uppercase()
-            if ((normalizedType == "POSITION_ATLAS" || normalizedType == "ATLAS" || normalizedType == "ATLAS_PORTAL") &&
-                !com.example.util.IdentityValidators.isValidIranianNationalId(nationalId)
-            ) {
-                return Result.failure(
-                    IllegalArgumentException("برای ثبت درخواست بخش آتلس‌ها، کد ملی ۱۰ رقمی معتبر الزامی است.")
-                )
-            }
             val accessResult: AccessCheckResult = when {
                 normalizedType == "EVENT_PARTICIPANT" || normalizedRole == "PARTICIPANT" ->
                     MokAccessPolicy.canJoinEventAsParticipant(session)
@@ -1733,7 +1726,9 @@ class BetmoRepository(
                 "title" to clean.title.trim().take(160),
                 "instructor" to clean.instructor.trim().take(120),
                 "free" to clean.free,
-                "priceText" to clean.priceText.trim().take(80),
+                "workshopCategory" to if (clean.free) "PUBLIC" else "EXCLUSIVE",
+                "workshopCategoryFa" to clean.categoryLabelFa(),
+                "priceText" to clean.displayTypeOrPriceLabel().take(80),
                 "dateText" to clean.dateText.trim().take(60),
                 "timeText" to clean.timeText.trim().take(40),
                 "location" to clean.location.trim().take(300),

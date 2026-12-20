@@ -433,31 +433,6 @@ private fun SubscriptionActionDialog(
                         if (record.firstName.isNotBlank()) MokAdminInfoRow("نام", record.firstName)
                         if (record.lastName.isNotBlank()) MokAdminInfoRow("نام خانوادگی", record.lastName)
                         MokAdminInfoRow("شماره تماس", JalaliCalendar.toPersianDigits(record.userPhone.ifBlank { "—" }))
-                        if (record.entitlementKey.contains("ATLAS", ignoreCase = true) && record.restrictedNationalId.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MokAdminPalette.Navy50,
-                                border = BorderStroke(1.dp, MokAdminPalette.Navy700.copy(alpha = 0.4f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("admin_atlas_restricted_national_id")
-                            ) {
-                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "کد ملی متقاضی آتلس (دسترسی محدود کارشناس مجاز)",
-                                        style = MokTypography.adminLabel,
-                                        color = MokAdminPalette.Navy800,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                    Text(
-                                        text = JalaliCalendar.toPersianDigits(record.restrictedNationalId),
-                                        style = MokTypography.bodySecondary,
-                                        color = MokAdminPalette.Navy900,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                }
-                            }
-                        }
                         MokAdminInfoRow(
                             "نوع درخواست",
                             record.requestKindLabelFa.ifBlank { UnifiedMembershipCountdown.requestKindLabelFa(record.requestKind) }

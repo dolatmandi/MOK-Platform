@@ -923,7 +923,7 @@ fun AuthScreen(
                                     } else {
                                         Result.failure(
                                             IllegalStateException(
-                                                "برای ورود مدیر، سرویس احراز هویت (ADMIN_AUTH_URL) باید پیکربندی شده باشد."
+                                                "سرویس احراز هویت مدیریت در دسترس نیست. لطفاً اتصال خود را بررسی کنید."
                                             )
                                         )
                                     }

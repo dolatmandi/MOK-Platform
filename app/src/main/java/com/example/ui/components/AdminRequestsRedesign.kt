@@ -278,12 +278,6 @@ fun AdminRequestDetailDialog(
                                 if (request.firstName.isNotBlank()) MokAdminInfoRow("نام", request.firstName)
                                 if (request.lastName.isNotBlank()) MokAdminInfoRow("نام خانوادگی", request.lastName)
                                 MokAdminInfoRow("شماره تماس", JalaliCalendar.toPersianDigits(request.phone))
-                                if (request.requestType == "POSITION_ATLAS" && request.restrictedNationalId.isNotBlank()) {
-                                    MokAdminInfoRow(
-                                        "کد ملی (دسترسی محدود آتلس)",
-                                        JalaliCalendar.toPersianDigits(request.restrictedNationalId)
-                                    )
-                                }
                                 MokAdminInfoRow("نام کاربری", resolvedUsername.ifBlank { "ثبت‌نشده" })
                                 MokAdminInfoRow("بخش / مجموعه هدف", request.targetTitle.ifBlank { request.organizationId.ifBlank { "عمومی" } })
                                 MokAdminInfoRow("نوع عضویت / دسترسی", request.requestType)

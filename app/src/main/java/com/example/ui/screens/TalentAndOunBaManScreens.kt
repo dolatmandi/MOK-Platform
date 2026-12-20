@@ -665,7 +665,7 @@ fun EventDetailScreen(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(ws.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text("${ws.instructor} • ${if (ws.free) "رایگان" else ws.priceText}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                        Text("${ws.instructor} • ${ws.displayTypeOrPriceLabel()}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                     }
                 }
             }
@@ -892,9 +892,9 @@ fun WorkshopDetailScreen(
                 accentColor = TraditionalJade,
                 backgroundImageRes = R.drawable.img_hero_music_world
             ) {
-                BetmoAccentBadge(text = if (workshop.free) "کارگاه رایگان" else "کارگاه تخصصی", accentColor = TraditionalJade)
+                BetmoAccentBadge(text = workshop.badgeLabelFa(), accentColor = TraditionalJade)
                 Text(workshop.title, style = MaterialTheme.typography.headlineSmall, color = WarmWhite, fontWeight = FontWeight.Normal)
-                Text("مدرس: ${workshop.instructor} • ${if (workshop.free) "رایگان" else workshop.priceText}", style = MaterialTheme.typography.bodySmall, color = GoldLight)
+                Text("مدرس: ${workshop.instructor} • ${workshop.displayTypeOrPriceLabel()}", style = MaterialTheme.typography.bodySmall, color = GoldLight)
             }
         }
 

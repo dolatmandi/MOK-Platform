@@ -3720,7 +3720,7 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("programs_tab_1").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("کارگاه‌های موسیقی (رایگان و غیررایگان)").assertIsDisplayed()
+    composeRule.onNodeWithText("کارگاه‌های موسیقی (عمومی و اختصاصی)").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("workshops_open_education_btn").fetchSemanticsNodes().size)
     assertFalse(openedEducation)
   }

@@ -23,6 +23,9 @@ object BargRizanVideoApiClient {
         q: String = "",
         scope: String = "ALL",
         clubId: String = "",
+        eventKey: String = "",
+        genreTag: String = "",
+        mediaType: String = "",
         includeUnpublished: Boolean = false,
         token: String? = null,
         guestId: String? = null,
@@ -38,6 +41,9 @@ object BargRizanVideoApiClient {
             if (q.isNotBlank()) append("&q=").append(Uri.encode(q.trim()))
             if (scope.isNotBlank() && !scope.equals("ALL", ignoreCase = true)) append("&scope=").append(Uri.encode(scope.trim()))
             if (clubId.isNotBlank()) append("&clubId=").append(Uri.encode(clubId.trim()))
+            if (eventKey.isNotBlank()) append("&eventKey=").append(Uri.encode(eventKey.trim()))
+            if (genreTag.isNotBlank() && !genreTag.equals("ALL", ignoreCase = true)) append("&genreTag=").append(Uri.encode(genreTag.trim()))
+            if (mediaType.isNotBlank() && !mediaType.equals("ALL", ignoreCase = true)) append("&mediaType=").append(Uri.encode(mediaType.trim()))
             if (!guestId.isNullOrBlank()) append("&guestId=").append(Uri.encode(guestId.trim()))
             if (includeUnpublished) append("&includeUnpublished=true")
         }

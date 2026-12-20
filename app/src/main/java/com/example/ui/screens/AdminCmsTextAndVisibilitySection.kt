@@ -307,6 +307,11 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                         },
                         onRestoreSingle = {
                             onSaveConfig(config.restoreTextKey(entry.textKey))
+                        },
+                        onToggleVisibility = {
+                            if (entry.componentId !in MokCmsConfig.PROTECTED_COMPONENT_IDS) {
+                                onToggleVisibility(entry.componentId, entry.titleFa)
+                            }
                         }
                     )
                 }
@@ -491,15 +496,24 @@ private fun CmsTextRegistryRow(
     config: MokCmsConfig,
     onOpenEditor: () -> Unit,
     onOpenComponentEditor: () -> Unit,
-    onRestoreSingle: () -> Unit
+    onRestoreSingle: () -> Unit,
+    onToggleVisibility: () -> Unit
 ) {
     val resolved = config.resolveText(entry.textKey, entry.defaultText)
     val isCustomized = config.hasTextOverride(entry.textKey)
+    val meta = config.metaForText(entry.textKey)
+    val isProtected = config.isProtectedComponent(entry.componentId)
+    val isHidden = !isProtected && config.isHidden(entry.componentId)
+    val lastUpdatedStamp = meta?.updatedAtEpochMs?.takeIf { it > 0L }
+        ?: if (isCustomized) config.updatedAtEpochMs else 0L
+    val lastUpdatedBy = meta?.updatedBy?.ifBlank { "" }
+        ?: if (isCustomized) config.updatedBy else ""
 
     BetmoLuxuryGlassCard(
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (isHidden) 0.62f else 1f)
             .testTag("cms_text_row_${entry.textKey}")
     ) {
         Column(
@@ -513,7 +527,7 @@ private fun CmsTextRegistryRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = entry.titleFa,
                         style = MaterialTheme.typography.titleSmall,
@@ -525,8 +539,30 @@ private fun CmsTextRegistryRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
                     )
+                    if (isHidden) {
+                        MokCmsHiddenStatusPill(label = "مخفی از کاربران (بدون حذف)")
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!isProtected) {
+                        IconButton(
+                            onClick = onToggleVisibility,
+                            modifier = Modifier.testTag("cms_studio_eye_${entry.textKey}")
+                        ) {
+                            Icon(
+                                imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (isHidden) "نمایان کردن" else "مخفی کردن بدون حذف",
+                                tint = if (isHidden) ErrorRed else TraditionalJade
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "سیستمی و غیرقابل مخفی‌سازی",
+                            tint = DeepGold,
+                            modifier = Modifier.padding(horizontal = 8.dp).size(18.dp)
+                        )
+                    }
                     if (isCustomized) {
                         IconButton(
                             onClick = onRestoreSingle,
@@ -565,7 +601,7 @@ private fun CmsTextRegistryRow(
                         text = resolved,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
-                        fontWeight = if (isCustomized) FontWeight.Normal else FontWeight.Normal,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -580,13 +616,34 @@ private fun CmsTextRegistryRow(
                     }
                 }
             }
+            if (entry.descriptionFa.isNotBlank()) {
+                Text(
+                    text = "محل نمایش: ${entry.descriptionFa}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkBrown.copy(alpha = 0.72f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (lastUpdatedStamp > 0L || lastUpdatedBy.isNotBlank()) {
+                val datePart = if (lastUpdatedStamp > 0L) {
+                    com.example.util.JalaliCalendar.formatEpochJalaliDate(lastUpdatedStamp)
+                } else ""
+                val actorPart = if (lastUpdatedBy.isNotBlank()) "توسط $lastUpdatedBy" else ""
+                val metaLine = listOf("آخرین ویرایش:", datePart, actorPart).filter { it.isNotBlank() }.joinToString(" ")
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ClassicalNavy
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "بخش: ${entry.componentId}",
+                    text = "بخش: ${entry.componentId} • وضعیت: ${if (isHidden) "مخفی" else "نمایش"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown.copy(alpha = 0.65f)
                 )

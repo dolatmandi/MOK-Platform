@@ -198,6 +198,7 @@ data class UpdateDraftConfig(
     val scheduleMode: String = AppUpdateScheduleMode.IMMEDIATE.key,
     val scheduledAtEpochMs: Long = 0L,
     val video: UpdateVideoSettings = UpdateVideoSettings(),
+    val customVideos: List<UpdateBuiltInVideoPreset> = emptyList(),
     val audio: UpdateAudioSettings = UpdateAudioSettings(),
     val copy: UpdateScreenCopy = UpdateScreenCopy()
 ) {
@@ -217,6 +218,23 @@ data class UpdateDraftConfig(
         put("scheduleMode", parsedScheduleMode.key)
         put("scheduledAtEpochMs", scheduledAtEpochMs.coerceAtLeast(0L))
         put("video", video.toJson())
+        val customArr = JSONArray()
+        customVideos.take(24).forEach { cv ->
+            if (cv.url.isNotBlank()) {
+                customArr.put(
+                    JSONObject().apply {
+                        put("sourceType", UpdateVideoSourceType.UPLOADED_URL.key)
+                        put("label", cv.label.take(120))
+                        put("description", cv.description.take(220))
+                        put("url", cv.url.take(600))
+                        put("sizeBytes", cv.sizeBytes.coerceAtLeast(0L))
+                        put("mimeType", cv.mimeType.ifBlank { "video/mp4" }.take(80))
+                        put("available", cv.available)
+                    }
+                )
+            }
+        }
+        put("customVideos", customArr)
         put("audio", audio.toJson())
         put("copy", copy.toJson())
     }
@@ -224,6 +242,12 @@ data class UpdateDraftConfig(
     companion object {
         fun fromJson(obj: JSONObject?): UpdateDraftConfig {
             if (obj == null) return UpdateDraftConfig()
+            val customArr = obj.optJSONArray("customVideos") ?: JSONArray()
+            val parsedCustom = buildList {
+                for (i in 0 until customArr.length()) {
+                    UpdateBuiltInVideoPreset.fromJson(customArr.optJSONObject(i))?.let { add(it) }
+                }
+            }
             return UpdateDraftConfig(
                 latestVersionCode = obj.optInt("latestVersionCode", 0).coerceAtLeast(0),
                 latestVersionName = obj.optString("latestVersionName", "").trim(),
@@ -237,6 +261,7 @@ data class UpdateDraftConfig(
                 scheduleMode = AppUpdateScheduleMode.fromRaw(obj.optString("scheduleMode", "IMMEDIATE")).key,
                 scheduledAtEpochMs = obj.optLong("scheduledAtEpochMs", 0L).coerceAtLeast(0L),
                 video = UpdateVideoSettings.fromJson(obj.optJSONObject("video")),
+                customVideos = parsedCustom,
                 audio = UpdateAudioSettings.fromJson(obj.optJSONObject("audio")),
                 copy = UpdateScreenCopy.fromJson(obj.optJSONObject("copy"))
             )
@@ -398,6 +423,7 @@ data class AppUpdateCenterState(
             sizeBytes = 2600L * 1024L
         )
     ),
+    val customVideos: List<UpdateBuiltInVideoPreset> = emptyList(),
     val telemetry: AppUpdateTelemetrySummary = AppUpdateTelemetrySummary(),
     val auditLogs: List<AppUpdateAuditEntry> = emptyList(),
     val serverNowMs: Long = 0L,
@@ -414,6 +440,12 @@ data class AppUpdateCenterState(
                     UpdateBuiltInVideoPreset.fromJson(presetsArr.optJSONObject(i))?.let { add(it) }
                 }
             }
+            val customArr = obj.optJSONArray("customVideos") ?: JSONArray()
+            val customList = buildList {
+                for (i in 0 until customArr.length()) {
+                    UpdateBuiltInVideoPreset.fromJson(customArr.optJSONObject(i))?.let { add(it) }
+                }
+            }.ifEmpty { draft.customVideos }
             val auditArr = obj.optJSONArray("auditLogs") ?: JSONArray()
             val audits = buildList {
                 for (i in 0 until auditArr.length()) {
@@ -422,11 +454,12 @@ data class AppUpdateCenterState(
             }
             return AppUpdateCenterState(
                 published = published,
-                draft = draft,
+                draft = draft.copy(customVideos = customList),
                 lifecycleState = AppUpdateLifecycleState.fromRaw(obj.optString("lifecycleState", published.lifecycleState)),
                 scheduleMode = AppUpdateScheduleMode.fromRaw(obj.optString("scheduleMode", published.scheduleMode)),
                 scheduledAtEpochMs = obj.optLong("scheduledAtEpochMs", published.scheduledAtEpochMs).coerceAtLeast(0L),
                 builtInVideoPresets = if (presets.isNotEmpty()) presets else AppUpdateCenterState().builtInVideoPresets,
+                customVideos = customList,
                 telemetry = AppUpdateTelemetrySummary.fromJson(obj.optJSONObject("telemetry")),
                 auditLogs = audits,
                 serverNowMs = obj.optLong("serverNowMs", 0L),

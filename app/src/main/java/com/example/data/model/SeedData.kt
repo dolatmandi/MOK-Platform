@@ -195,7 +195,7 @@ object SeedData {
         ElevatorFloor(id = "floor_4", floorNumber = 4, title = "تشکل‌های جامعه موسیقی", sectionName = "تشکل‌ها", intro = "انجمن‌های دانش‌آموزی، دانشجویی، شهروندی، آموزشگاه‌ها و دانشگاه‌ها", services = "معرفی تشکل‌های مستقل و ثبت درخواست عضویت", audience = "اعضا و متقاضیان عضویت", routeKey = "COMMUNITY", sortOrder = 4, active = true),
         ElevatorFloor(id = "floor_5", floorNumber = 5, title = "۴ دسته‌بندی و پورتال‌های ویژه", sectionName = "دسته‌بندی‌ها", intro = "جامعه عمومی، جامعه اختصاصی، اطلس هنرمندان و انجلسها", services = "تعیین دسته‌بندی، پورتال سفیران، اطلس و Golden Angels", audience = "تمامی کاربران", routeKey = "POSITIONS", sortOrder = 5, active = true),
         ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگ‌ریزان — اجراهای برتر ماه", sectionName = "برگ‌ریزان", intro = "نمایش برگزیدگان ماهانه، آرشیو ماه‌های گذشته و واکنش‌های مخاطبان", services = "مشاهده آثار برگزیده ماهانه و شرکت در رقابت ماهانه", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
-        ElevatorFloor(id = "floor_7", floorNumber = 7, title = "برنامه‌ها: رویدادها، کارگاه‌ها، طرح‌ها و پویش‌ها", sectionName = "برنامه‌ها", intro = "شب‌های موسیقی کرمانشاه، کارگاه‌های رایگان و غیررایگان، ارک موسیقی و پویش‌ها", services = "ثبت‌نام شرکت‌کنندگان، تماشاگران، کارگاه‌ها و طرح‌ها", audience = "شرکت‌کنندگان و تماشاگران", routeKey = "PROGRAMS", sortOrder = 7, active = true),
+        ElevatorFloor(id = "floor_7", floorNumber = 7, title = "برنامه‌ها: رویدادها، کارگاه‌ها، طرح‌ها و پویش‌ها", sectionName = "برنامه‌ها", intro = "شب‌های موسیقی کرمانشاه، کارگاه‌های عمومی و اختصاصی، ارک موسیقی و پویش‌ها", services = "ثبت‌نام شرکت‌کنندگان، تماشاگران، کارگاه‌ها و طرح‌ها", audience = "شرکت‌کنندگان و تماشاگران", routeKey = "PROGRAMS", sortOrder = 7, active = true),
         ElevatorFloor(id = "floor_8", floorNumber = 8, title = "گروه‌نوازی", sectionName = "گروه‌نوازی", intro = "ساختار چهارلایه گروه‌نوازی (Water، Crust، Mantle، Core) و مرکز رویداد شب‌های موسیقی کرمانشاه", services = "انتخاب مسیر گروه‌نوازی و پیگیری رویدادها", audience = "تمامی علاقه‌مندان و نوازندگان", routeKey = "BAND", sortOrder = 8, active = true),
         ElevatorFloor(id = "floor_9", floorNumber = 9, title = "نمایشگاه موسیقی", sectionName = "نمایشگاه موسیقی", intro = "معرفی نمایشگاه‌های ساز، کتاب، اکسسوری مرتبط با موسیقی و نقاشی روی سازها", services = "نشانی، معرفی آثار و ارتباط با نمایشگاه‌ها", audience = "هنرجویان، نوازندگان و علاقه‌مندان", routeKey = "STORES", sortOrder = 9, active = true),
         ElevatorFloor(id = "floor_10", floorNumber = 10, title = "ARC MUSIC و مراکز همکار", sectionName = "ARC MUSIC", intro = "ساختار مستقل ARC MUSIC، مراکز همکار و مدارک موسیقی", services = "بخش‌های تخصصی ARC MUSIC و معرفی مراکز همکار", audience = "متقاضیان ویژه و سفیران", routeKey = "ARC_MUSIC", sortOrder = 10, active = true)
@@ -695,7 +695,7 @@ object SeedData {
             name = "انجمن موسیقی دانش‌آموزی کرمانشاه",
             badge = "مرکز همکار مدارس",
             shortIntro = "شبکه رسمی استعدادیابی و پیوند دانش‌آموزان علاقه‌مند به موسیقی با سفیران و رابطین مدارس.",
-            servicesAndCertificates = "معرفی‌نامه اجرایی، کارگاه‌های رایگان استعدادیابی و صدور گواهی شرکت در رویدادهای دانش‌آموزی.",
+            servicesAndCertificates = "معرفی‌نامه اجرایی، کارگاه‌های عمومی استعدادیابی و صدور گواهی شرکت در رویدادهای دانش‌آموزی.",
             conditions = "ویژه دانش‌آموزان دبستان، متوسطه اول و متوسطه دوم دارای معرفی یا ثبت‌نام در جایگاه اختصاصی.",
             routeKey = "SECTOR_STUDENT",
             accentHex = 0xFF2D6A4F

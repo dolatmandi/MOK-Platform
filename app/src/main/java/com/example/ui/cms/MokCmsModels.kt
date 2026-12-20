@@ -98,8 +98,33 @@ fun sanitizeCmsKey(raw: String?): String? {
 }
 
 @Immutable
+data class MokCmsTextMeta(
+    val visible: Boolean = true,
+    val updatedAtEpochMs: Long = 0L,
+    val updatedBy: String = ""
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("visible", visible)
+        put("updatedAtEpochMs", updatedAtEpochMs)
+        if (updatedBy.isNotBlank()) put("updatedBy", updatedBy.take(120))
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject?): MokCmsTextMeta? {
+            if (obj == null) return null
+            return MokCmsTextMeta(
+                visible = obj.optBoolean("visible", true),
+                updatedAtEpochMs = obj.optLong("updatedAtEpochMs", 0L),
+                updatedBy = obj.optString("updatedBy", "").take(120)
+            )
+        }
+    }
+}
+
+@Immutable
 data class MokCmsConfig(
     val textOverrides: Map<String, String> = emptyMap(),
+    val textMetadata: Map<String, MokCmsTextMeta> = emptyMap(),
     val visibilityOverrides: Map<String, MokComponentVisibility> = emptyMap(),
     val updatedAtEpochMs: Long = 0L,
     val updatedBy: String = ""
@@ -112,6 +137,9 @@ data class MokCmsConfig(
 
     val hasAnyCustomization: Boolean
         get() = customizedTextCount > 0 || hiddenComponentCount > 0
+
+    fun metaForText(textKey: String): MokCmsTextMeta? =
+        sanitizeCmsKey(textKey)?.let { textMetadata[it] }
 
     fun isProtectedComponent(componentId: String): Boolean =
         componentId.trim() in PROTECTED_COMPONENT_IDS
@@ -145,15 +173,23 @@ data class MokCmsConfig(
     ): MokCmsConfig {
         val cleanKey = sanitizeCmsKey(textKey) ?: return this
         val next = textOverrides.toMutableMap()
+        val nextMeta = textMetadata.toMutableMap()
+        val stamp = maxOf(updatedAtEpochMs + 1L, nowMs)
         val trimmed = newText?.trimEnd()
         if (trimmed.isNullOrBlank()) {
             next.remove(cleanKey)
+            nextMeta.remove(cleanKey)
         } else {
             next[cleanKey] = trimmed.take(4000)
+            nextMeta[cleanKey] = (nextMeta[cleanKey] ?: MokCmsTextMeta()).copy(
+                updatedAtEpochMs = stamp,
+                updatedBy = updatedBy.take(120)
+            )
         }
         return copy(
             textOverrides = next,
-            updatedAtEpochMs = maxOf(updatedAtEpochMs + 1L, nowMs),
+            textMetadata = nextMeta,
+            updatedAtEpochMs = stamp,
             updatedBy = updatedBy.take(120)
         )
     }
@@ -164,18 +200,26 @@ data class MokCmsConfig(
         nowMs: Long = System.currentTimeMillis()
     ): MokCmsConfig {
         val next = textOverrides.toMutableMap()
+        val nextMeta = textMetadata.toMutableMap()
+        val stamp = maxOf(updatedAtEpochMs + 1L, nowMs)
         updates.forEach { (rawKey, rawValue) ->
             val cleanKey = sanitizeCmsKey(rawKey) ?: return@forEach
             val trimmed = rawValue?.trimEnd()
             if (trimmed.isNullOrBlank()) {
                 next.remove(cleanKey)
+                nextMeta.remove(cleanKey)
             } else {
                 next[cleanKey] = trimmed.take(4000)
+                nextMeta[cleanKey] = (nextMeta[cleanKey] ?: MokCmsTextMeta()).copy(
+                    updatedAtEpochMs = stamp,
+                    updatedBy = updatedBy.take(120)
+                )
             }
         }
         return copy(
             textOverrides = next,
-            updatedAtEpochMs = maxOf(updatedAtEpochMs + 1L, nowMs),
+            textMetadata = nextMeta,
+            updatedAtEpochMs = stamp,
             updatedBy = updatedBy.take(120)
         )
     }
@@ -245,6 +289,15 @@ data class MokCmsConfig(
         }
         put("textOverrides", textObj)
 
+        val metaObj = JSONObject()
+        textMetadata.entries.take(3000).forEach { (k, v) ->
+            val cleanKey = sanitizeCmsKey(k)
+            if (cleanKey != null) {
+                metaObj.put(cleanKey, v.toJson())
+            }
+        }
+        put("textMetadata", metaObj)
+
         val visObj = JSONObject()
         visibilityOverrides.entries.take(2000).forEach { (k, v) ->
             val cleanKey = sanitizeCmsKey(k)
@@ -300,8 +353,17 @@ data class MokCmsConfig(
                     }
                 }
             }
+            val metaMap = LinkedHashMap<String, MokCmsTextMeta>()
+            obj.optJSONObject("textMetadata")?.let { metaObj ->
+                val keys = metaObj.keys()
+                while (keys.hasNext() && metaMap.size < 3000) {
+                    val key = sanitizeCmsKey(keys.next()) ?: continue
+                    MokCmsTextMeta.fromJson(metaObj.optJSONObject(key))?.let { metaMap[key] = it }
+                }
+            }
             return MokCmsConfig(
                 textOverrides = texts,
+                textMetadata = metaMap,
                 visibilityOverrides = visibility,
                 updatedAtEpochMs = obj.optLong("updatedAtEpochMs", 0L),
                 updatedBy = obj.optString("updatedBy", "").take(120)

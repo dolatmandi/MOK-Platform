@@ -421,63 +421,36 @@ test("renewal workflow preserves active access, prevents duplicates, extends +30
   assert.ok(actions.includes("AUTO_EXPIRE"));
 });
 
-test("Atlas national ID is strictly validated, isolated in atlasRestrictedIdentities, and masked for unauthorized reviewers", () => {
-  const validNid = "0499370899"; // valid Iranian national ID (check digit verified)
-  assert.equal(isValidIranianNationalId(validNid).valid, true);
-  assert.equal(isValidIranianNationalId("۰۴۹۹۳۷۰۸۹۹").valid, true);
-  assert.equal(isValidIranianNationalId("1111111111").valid, false);
-  assert.equal(isValidIranianNationalId("0499370890").valid, false);
-  assert.equal(maskNationalId(validNid), "******0899");
-
+test("Atlas membership no longer requires, stores, or exposes national ID", () => {
   const state = makeState();
   const uBeta = state.users["09129998877"];
 
-  // Missing or invalid national ID is rejected for ATLAS_PORTAL
-  const badAtlas = createUnifiedMembershipRequest(state, {
+  const atlasReq = createUnifiedMembershipRequest(state, {
     user: uBeta,
     entitlementKey: "ATLAS_PORTAL",
-    nationalId: "1234567890",
+    nationalId: "0499370899",
     nowMs: NOW,
   });
-  assert.equal(badAtlas.ok, false);
-  assert.equal(badAtlas.status, 400);
-
-  // Valid national ID is saved in restricted vault only
-  const goodAtlas = createUnifiedMembershipRequest(state, {
-    user: uBeta,
-    entitlementKey: "ATLAS_PORTAL",
-    nationalId: "۰۴۹۹۳۷۰۸۹۹",
-    nowMs: NOW,
-  });
-  assert.equal(goodAtlas.ok, true);
+  assert.equal(atlasReq.ok, true);
   assert.equal(uBeta.nationalId, undefined);
-  assert.equal(goodAtlas.data.maskedNationalId, "******0899");
-  assert.equal(goodAtlas.data.restrictedNationalId, undefined); // User view never exposes raw ID back blindly
+  assert.equal(atlasReq.data.maskedNationalId, undefined);
+  assert.equal(atlasReq.data.restrictedNationalId, undefined);
+  assert.equal(atlasReq.data.hasRestrictedNationalId, undefined);
+  assert.equal(atlasReq.data.requiresNationalId, undefined);
 
-  // User listing never returns raw nationalId
   const userOverview = listUnifiedMembershipsForUser(state, uBeta.userId, NOW);
   const atlasUserRec = userOverview.records.find((r) => r.entitlementKey === "ATLAS_PORTAL");
   assert.ok(atlasUserRec);
   assert.equal(atlasUserRec.restrictedNationalId, undefined);
-  assert.equal(atlasUserRec.maskedNationalId, "******0899");
+  assert.equal(atlasUserRec.maskedNationalId, undefined);
 
-  // Unauthorized admin does NOT receive restrictedNationalId
-  const nonAtlasAdminView = listUnifiedMembershipsForAdmin(state, {
-    category: "ATLAS",
-    nowMs: NOW,
-    canViewAtlasNationalId: false,
-  });
-  assert.equal(nonAtlasAdminView.records.length, 1);
-  assert.equal(nonAtlasAdminView.records[0].restrictedNationalId, undefined);
-  assert.equal(nonAtlasAdminView.records[0].maskedNationalId, "******0899");
-
-  // Authorized Atlas expert DOES receive restrictedNationalId
   const atlasAdminView = listUnifiedMembershipsForAdmin(state, {
     category: "ATLAS",
     nowMs: NOW,
     canViewAtlasNationalId: true,
   });
   assert.equal(atlasAdminView.records.length, 1);
-  assert.equal(atlasAdminView.records[0].restrictedNationalId, validNid);
+  assert.equal(atlasAdminView.records[0].restrictedNationalId, undefined);
+  assert.equal(atlasAdminView.records[0].maskedNationalId, undefined);
   assert.equal(atlasAdminView.counts.atlasPending, 1);
 });

@@ -358,7 +358,7 @@ internal fun CentralCatalogFeedCard(
             if (activeWorkshops.isNotEmpty()) {
                 Text("کارگاه‌های آموزشی متصل", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
                 activeWorkshops.take(2).forEach { ws ->
-                    Text("• ${ws.title} • استاد: ${ws.instructor} (${ws.priceText})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    Text("• ${ws.title} • استاد: ${ws.instructor} (${ws.displayTypeOrPriceLabel()})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
             }
 

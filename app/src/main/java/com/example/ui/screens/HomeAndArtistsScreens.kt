@@ -266,16 +266,6 @@ fun QuickAccessHubScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            CompactTwoIconMembershipRow(
-                entitlementKey = "ENSEMBLE_SUBSCRIPTION",
-                sectionTitleFa = "گروه‌نوازی‌ها و ارکسترهای فعال MOK",
-                overview = unifiedMembershipOverview,
-                portalSession = portalSession,
-                onRequireAuth = onRequireAuthForMembership,
-                onSubmitRequest = onSubmitEnsembleMembership,
-                tagPrefix = "quick_hub_ensemble"
-            )
         }
 
         item {

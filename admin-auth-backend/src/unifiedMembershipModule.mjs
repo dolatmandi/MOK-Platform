@@ -49,7 +49,7 @@ export const MEMBERSHIP_ACCESS_CATALOG = Object.freeze([
   { key: "STORE", titleFa: "نمایشگاه موسیقی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
   { key: "HALL", titleFa: "تالار", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
   { key: "EVENTS_OPEN", titleFa: "رویدادها", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "بخش آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
-  { key: "WORKSHOP_VIEWER", titleFa: "تماشاگر کارگاه رایگان", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
+  { key: "WORKSHOP_VIEWER", titleFa: "تماشاگر کارگاه عمومی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
   { key: "CHAIR_VOTER", titleFa: "تماشاگر کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
   { key: "BIBARANDEH_VIEWER", titleFa: "تماشاگر مسابقه بی‌برنده", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
   { key: "PANJEREH_VIEWER", titleFa: "تماشاگر رویداد پنجره", tier: MEMBERSHIP_TIERS.OPEN_FREE, categoryFa: "رویدادهای آزاد", requiresApproval: false, requiresSubscription: false, clinicRequest: false, guestAccessible: true },
@@ -70,9 +70,9 @@ export const MEMBERSHIP_ACCESS_CATALOG = Object.freeze([
 
   // 3 & 4. 30-day Subscription + Expert Approval required
   { key: "ENSEMBLE_SUBSCRIPTION", titleFa: "عضویت در گروه‌نوازی", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
-  { key: "AMBASSADOR_PORTAL", titleFa: "پورتال سفیران Golden Jazz", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + کد ملی + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresNationalId: true, requiresCompletedProfile: true },
-  { key: "GOLDEN_ANGELS_PORTAL", titleFa: "پورتال سفیران Golden Jazz / آنجلز", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + کد ملی + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresNationalId: true, requiresCompletedProfile: true },
-  { key: "ATLAS_PORTAL", titleFa: "پورتال آتلس‌ها", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + کد ملی + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresNationalId: true, requiresCompletedProfile: true },
+  { key: "AMBASSADOR_PORTAL", titleFa: "پورتال سفیران Golden Jazz", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresCompletedProfile: true },
+  { key: "GOLDEN_ANGELS_PORTAL", titleFa: "پورتال سفیران Golden Jazz / آنجلز", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresCompletedProfile: true },
+  { key: "ATLAS_PORTAL", titleFa: "پورتال آتلس‌ها", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresCompletedProfile: true },
   { key: "BTMO_SUBSCRIPTION", titleFa: "عضویت BTMO", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: true, clinicLabelFa: "درخواست و ثبت‌نام در BTMO", btmoEligibleSection: true },
   { key: "BIBARANDEH_PERFORMER", titleFa: "اجراکننده مسابقه بی‌برنده", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "نقش رویداد (اشتراک ۳۰ روزه + تأیید کارشناس)", requiresApproval: true, requiresSubscription: true, clinicRequest: false, eventRole: true },
   { key: "PANJEREH_PERFORMER", titleFa: "اجراکننده رویداد پنجره", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "نقش رویداد (اشتراک ۳۰ روزه + تأیید کارشناس)", requiresApproval: true, requiresSubscription: true, clinicRequest: false, eventRole: true },
@@ -437,10 +437,6 @@ export function formatUnifiedMembershipRecord(
   const isBtmoEligible = Boolean(
     cd.status === "ACTIVE" && BTMO_ELIGIBLE_SECTION_KEYS.includes(record.entitlementKey)
   );
-  const hasRestrictedId = Boolean(record.atlasRestrictedRef && isAtlasEntitlementKey(record.entitlementKey));
-  const atlasNationalId = (includeAtlasNationalId && hasRestrictedId && state)
-    ? getAtlasRestrictedNationalId(state, record.atlasRestrictedRef)
-    : "";
 
   const effectiveUiStatus = requestKind === REQUEST_KINDS.RENEWAL && cd.status === "PENDING"
     ? "RENEWAL_PENDING"
@@ -477,10 +473,6 @@ export function formatUnifiedMembershipRecord(
     btmoEligible: isBtmoEligible,
     btmoStatusLabelFa: isBtmoEligible ? "مجاز برای BTMO" : "",
     requiresBtmoMembership: Boolean(entry?.requiresBtmoMembership),
-    requiresNationalId: Boolean(entry?.requiresNationalId),
-    hasRestrictedNationalId: hasRestrictedId,
-    ...(hasRestrictedId ? { maskedNationalId: record.maskedNationalId || "" } : {}),
-    ...(atlasNationalId ? { restrictedNationalId: atlasNationalId } : {}),
     ...(record.identityConflict ? { identityConflict: record.identityConflict } : {}),
     startAt: cd.startAt,
     startAtMs: cd.startAtMs,
@@ -603,19 +595,8 @@ export function createUnifiedMembershipRequest(state, {
     };
   }
 
-  // Validate restricted national ID when required (Atlas & Golden Jazz Ambassadors portals)
-  let atlasStoreRes = null;
-  if (entry.requiresNationalId || (isAtlasEntitlementKey(entry.key) && String(nationalId || "").trim().length > 0)) {
-    atlasStoreRes = storeAtlasRestrictedNationalId(state, {
-      userId,
-      entitlementKey: entry.key,
-      nationalId,
-      nowMs,
-    });
-    if (!atlasStoreRes.ok) {
-      return atlasStoreRes;
-    }
-  }
+  // National ID has been completely removed from the MOK platform.
+  const atlasStoreRes = null;
 
   const parentPrimary = cleanKind === REQUEST_KINDS.RENEWAL
     ? (activeRec || matching.find((r) => normalizeRequestKind(r.requestKind) === REQUEST_KINDS.MEMBERSHIP) || matching[0] || null)

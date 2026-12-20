@@ -371,7 +371,7 @@ fun ProgramsScreen(
                     )
                 }
 
-                // Tab 1: Workshops (Free vs Paid filters + access-guarded registration)
+                // Tab 1: Workshops (Public vs Exclusive filters + access-guarded registration)
                 1 -> {
                     item {
                         BetmoSectionHeroCard(
@@ -380,13 +380,13 @@ fun ProgramsScreen(
                         ) {
                             BetmoAccentBadge(text = "آموزش و مسترکلاس", accentColor = ClassicalNavy)
                             Text(
-                                text = "کارگاه‌های موسیقی (رایگان و غیررایگان)",
+                                text = "کارگاه‌های موسیقی (عمومی و اختصاصی)",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
                             Text(
-                                text = "کارگاه‌های رایگان برای عموم علاقه‌مندان و کارگاه‌های غیررایگان/تخصصی ویژه اعضای واجد شرایط.",
+                                text = "کارگاه‌های عمومی برای عموم علاقه‌مندان و کارگاه‌های اختصاصی ویژه اعضای واجد شرایط.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.90f)
                             )
@@ -403,13 +403,13 @@ fun ProgramsScreen(
                             FilterChip(
                                 selected = freeOnlyFilter == true,
                                 onClick = { freeOnlyFilter = true },
-                                label = { Text("کارگاه‌های رایگان") },
+                                label = { Text("کارگاه‌های عمومی") },
                                 modifier = Modifier.testTag("ws_filter_free")
                             )
                             FilterChip(
                                 selected = freeOnlyFilter == false,
                                 onClick = { freeOnlyFilter = false },
-                                label = { Text("کارگاه‌های غیررایگان") },
+                                label = { Text("کارگاه‌های اختصاصی") },
                                 modifier = Modifier.testTag("ws_filter_paid")
                             )
                         }
@@ -427,7 +427,7 @@ fun ProgramsScreen(
                         item {
                             BetmoEmptyStateCard(
                                 title = "کارگاهی در این دسته ثبت نشده است",
-                                subtitle = "کارگاه‌های رایگان و غیررایگان توسط مدیر مجموعه از پنل مدیریت اضافه می‌شوند.",
+                                subtitle = "کارگاه‌های عمومی و اختصاصی توسط مدیر مجموعه از پنل مدیریت اضافه می‌شوند.",
                                 isEditor = isEditor,
                                 onOpenAdmin = onOpenAdmin,
                                 onContactSupport = onOpenContact
@@ -485,7 +485,7 @@ fun ProgramsScreen(
                                                 color = if (ws.free) CampaignGreen.copy(alpha = 0.14f) else GoldAccent.copy(alpha = 0.25f)
                                             ) {
                                                 Text(
-                                                    text = if (ws.free) "رایگان" else ws.priceText.ifBlank { "غیررایگان" },
+                                                    text = ws.displayTypeOrPriceLabel(),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (ws.free) CampaignGreen else DarkBrown,
                                                     fontWeight = FontWeight.Normal,

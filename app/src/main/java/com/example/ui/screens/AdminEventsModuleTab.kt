@@ -489,7 +489,7 @@ fun LazyListScope.adminEventsModuleSection(
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("کارگاه: ${ws.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text("${if (ws.free) "رایگان" else ws.priceText} | مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                            Text("${ws.displayTypeOrPriceLabel()} | مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                         }
                         IconButton(onClick = { onEditWorkshop(ws) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش کارگاه", tint = DarkBrown) }
                         IconButton(onClick = { onDeleteWorkshop(ws.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف کارگاه", tint = MaterialTheme.colorScheme.error) }

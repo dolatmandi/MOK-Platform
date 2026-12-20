@@ -329,17 +329,18 @@ fun ActiveEnsemblesScreen(
                     }
                 }
 
-                item(key = "active_ensembles_unified_membership") {
+                // Dedicated standalone 30-day Ensemble Membership & Renewal card (moved out of Home overlap)
+                item(key = "active_ensembles_30_day_membership_card") {
                     UnifiedTwoIconMembershipCard(
                         entitlementKey = "ENSEMBLE_SUBSCRIPTION",
-                        sectionTitleFa = "عضویت و تمدید گروه‌نوازی (۳۰ روزه)",
-                        sectionSubtitleFa = "دسترسی به گروه‌نوازی‌های فعال و ارکسترهای MOK پس از تأیید کارشناس فعال می‌شود.",
+                        sectionTitleFa = "عضویت و تمدید گروه‌نوازی ۳۰ روزه",
+                        sectionSubtitleFa = "ثبت درخواست عضویت جدید یا تمدید ۳۰ روزه گروه‌نوازی و ارکسترهای فعال MOK (با پر شدن خودکار مشخصات پروفایل)",
                         overview = unifiedMembershipOverview,
                         portalSession = portalSession,
                         isBusy = isMembershipBusy,
                         onRequireAuth = onRequireAuthForMembership,
                         onSubmitRequest = onSubmitEnsembleMembership,
-                        tagPrefix = "active_ensembles"
+                        tagPrefix = "active_ensembles_30d"
                     )
                 }
 

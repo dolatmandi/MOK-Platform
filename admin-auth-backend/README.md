@@ -14,4 +14,3 @@ Server-side authentication, RBAC, audio SFU signaling, media storage, and portal
    - `BOOTSTRAP_ADMIN_USERNAME=admin`
    - `BOOTSTRAP_ADMIN_INITIAL_PASSWORD=admin`
 2. Run tests and start the backend (`npm test` and `npm start` in `admin-auth-backend/`). Check `GET /health` -> `storageMode: "local-json"`.
-3. Only **after** deploying this backend to a secure HTTPS URL, set `ADMIN_AUTH_URL=https://...` in AI Studio Secrets for the Android app.

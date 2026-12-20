@@ -442,16 +442,6 @@ fun SplashScreen(
                                 )
                             }
                         }
-                        CompactTwoIconMembershipRow(
-                            entitlementKey = "ENSEMBLE_SUBSCRIPTION",
-                            sectionTitleFa = "گروه‌نوازی‌ها و ارکسترهای فعال MOK",
-                            overview = unifiedMembershipOverview,
-                            portalSession = portalSession,
-                            onRequireAuth = onRequireAuthForMembership,
-                            onSubmitRequest = onSubmitEnsembleMembership,
-                            tagPrefix = "splash_ensemble",
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
                         }
 
                         // Server-Driven custom menu cards published via Admin Panel ("مدیریت ساختار برنامه")

@@ -126,14 +126,7 @@ object AdminAuthClient {
     private const val PRIMARY_BACKEND_HOST = "5.160.203.192"
 
     fun baseUrlOrNull(overrideBaseUrl: String? = null): String? {
-        val rawCandidate = (overrideBaseUrl ?: BuildConfig.ADMIN_AUTH_URL).trim().trimEnd('/')
-        val resolvedRaw = if (overrideBaseUrl == null &&
-            (rawCandidate.isBlank() || rawCandidate.equals("NOT_CONFIGURED", ignoreCase = true))
-        ) {
-            DEFAULT_PRIMARY_BACKEND_URL
-        } else {
-            rawCandidate
-        }
+        val resolvedRaw = (overrideBaseUrl ?: DEFAULT_PRIMARY_BACKEND_URL).trim().trimEnd('/')
         if (resolvedRaw.isBlank() || resolvedRaw.equals("NOT_CONFIGURED", ignoreCase = true)) return null
         val uri = runCatching { URI(resolvedRaw) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
@@ -170,7 +163,7 @@ object AdminAuthClient {
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(
-                IllegalStateException("نشانی سرور احراز هویت ثبت نشده است. لطفاً ADMIN_AUTH_URL را در Secrets تنظیم کنید.")
+                IllegalStateException("نشانی سرور احراز هویت معتبر نیست. لطفاً اتصال خود را بررسی کنید.")
             )
         val normalizedPhone = IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
         val normalizedPublicUsername = IdentityValidators.normalizePublicUsername(publicUsername)
@@ -365,7 +358,7 @@ object AdminAuthClient {
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(
-                IllegalStateException("نشانی سرور احراز هویت ثبت نشده است. لطفاً ADMIN_AUTH_URL را در Secrets تنظیم کنید.")
+                IllegalStateException("نشانی سرور احراز هویت معتبر نیست. لطفاً اتصال خود را بررسی کنید.")
             )
         val body = JSONObject().apply {
             put("phone", phone.trim())
@@ -382,7 +375,7 @@ object AdminAuthClient {
     ): Result<String> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(
-                IllegalStateException("نشانی سرور بازیابی رمز عبور ثبت نشده است (ADMIN_AUTH_URL). لطفاً از پشتیبانی MOK کمک بگیرید.")
+                IllegalStateException("سرویس بازیابی رمز عبور در دسترس نیست. لطفاً از پشتیبانی MOK کمک بگیرید.")
             )
         val body = JSONObject().put("phone", phone.trim())
         requestJson("POST", "$baseUrl/api/auth/password-recovery/request", body, token = null).map { json ->
@@ -848,7 +841,6 @@ object AdminAuthClient {
             put("description", description.trim())
             if (firstName.isNotBlank()) put("firstName", firstName.trim())
             if (lastName.isNotBlank()) put("lastName", lastName.trim())
-            if (nationalId.isNotBlank()) put("nationalId", nationalId.trim())
             if (confirmProfileOverwrite) put("confirmProfileOverwrite", true)
             if (organizationId.isNotBlank()) put("organizationId", organizationId.trim())
             if (participantRole.isNotBlank()) put("participantRole", participantRole.trim())

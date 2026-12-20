@@ -686,6 +686,13 @@ export function createBetmoHttpServer(
         );
       }
 
+      if (url.pathname === "/api/admin/audit-logs" && req.method !== "GET") {
+        return sendJson(res, 403, {
+          error: "IMMUTABLE_AUDIT_LOG",
+          message: "گزارش‌های ممیزی امنیتی غیرقابل ویرایش و غیرقابل حذف هستند.",
+        });
+      }
+
       if (req.method === "GET" && url.pathname === "/api/admin/audit-logs") {
         const limit = Number(url.searchParams.get("limit") || 100);
         const result = await authService.listAuditLogs({ token: extractBearer(req), limit });
@@ -844,7 +851,11 @@ export function createBetmoHttpServer(
       }
 
       if (req.method === "GET" && url.pathname === "/api/portal/requests") {
-        const result = await authService.listRequests({ token: extractBearer(req) });
+        const result = await authService.listRequests({
+          token: extractBearer(req),
+          categoryId: url.searchParams.get("categoryId") || "",
+          categoryGroup: url.searchParams.get("categoryGroup") || "",
+        });
         return sendJson(
           res,
           result.status,
@@ -1361,6 +1372,31 @@ export function createBetmoHttpServer(
               };
             }
           }
+          const isEventOrArchiveVideoFolder =
+            folderClean === "panjereh_videos" ||
+            folderClean === "panjereh_thumbs" ||
+            folderClean === "free_thinking_chairs_videos" ||
+            folderClean === "free_thinking_chairs_thumbs" ||
+            folderClean === "no_winner_contest_videos" ||
+            folderClean === "no_winner_contest_thumbs" ||
+            folderClean === "music_nights_videos" ||
+            folderClean === "music_nights_thumbs" ||
+            folderClean === "barg-rizan" ||
+            folderClean === "barg_rizan" ||
+            folderClean.endsWith("_videos") ||
+            folderClean.endsWith("_thumbs");
+          if (isEventOrArchiveVideoFolder && adminAuth.admin?.role !== "Owner") {
+            const perms = Array.isArray(adminAuth.admin?.permissions) ? adminAuth.admin.permissions : [];
+            const hasMediaAccess = perms.includes("ALL") || perms.includes("MEDIA");
+            if (!hasMediaAccess) {
+              return {
+                ok: false,
+                status: 403,
+                code: "INSUFFICIENT_PERMISSION",
+                message: "فقط اعضای تیم مدیریت دارای دسترسی رسانه مجاز به بارگذاری ویدیو هستند.",
+              };
+            }
+          }
         }
         return { ok: true, actorId, uploaderPublicUsername, visibility, scopeId, roomId: resolvedRoomId, ticketId };
       };
@@ -1863,6 +1899,9 @@ export function createBetmoHttpServer(
           q: url.searchParams.get("q") || "",
           scope: url.searchParams.get("scope") || "ALL",
           clubId: url.searchParams.get("clubId") || "",
+          eventKey: url.searchParams.get("eventKey") || "",
+          genreTag: url.searchParams.get("genreTag") || "",
+          mediaType: url.searchParams.get("mediaType") || "",
           includeUnpublished: url.searchParams.get("includeUnpublished") === "true",
         });
         return sendJson(
@@ -3817,7 +3856,6 @@ export function createBetmoHttpServer(
           note: body.note || "",
           targetRef: body.targetRef || "",
           requestKind: body.requestKind || "MEMBERSHIP",
-          nationalId: body.nationalId || "",
           confirmProfileOverwrite: Boolean(body.confirmProfileOverwrite),
           firstName: body.firstName || "",
           lastName: body.lastName || "",

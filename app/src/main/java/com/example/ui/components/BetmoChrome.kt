@@ -846,7 +846,6 @@ fun SupportHelpDialog(
     contactSettings: ContactSettings,
     onDismiss: () -> Unit,
     onOpenContactPage: () -> Unit,
-    onOpenCrispChat: (() -> Unit)? = null,
     onOpenSupportTickets: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -888,11 +887,7 @@ fun SupportHelpDialog(
             CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = if (onOpenCrispChat != null) {
-                            "ابتدا از راهنمای پاسخگویی، گفتگوی آنلاین یا تیکت استفاده کنید؛ در صورت نیاز تماس مستقیم هم در پایان همین بخش در دسترس است."
-                        } else {
-                            "برای دریافت راهنمایی و پشتیبانی می‌توانید از بخش تیکت پشتیبانی یا تماس مستقیم زیر استفاده کنید."
-                        },
+                        text = "برای دریافت راهنمایی و پشتیبانی می‌توانید از بخش تیکت پشتیبانی یا تماس مستقیم زیر استفاده کنید.",
                         style = MaterialTheme.typography.titleSmall,
                         color = subtitleColor,
                         fontWeight = FontWeight.Normal
@@ -904,22 +899,6 @@ fun SupportHelpDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = bodyColor
                     )
-                    if (onOpenCrispChat != null) {
-                        LuxuryGoldButton(
-                            onClick = {
-                                onDismiss()
-                                onOpenCrispChat()
-                            },
-                            darkStyle = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("support_dialog_crisp_btn")
-                        ) {
-                            Icon(Icons.Default.Forum, contentDescription = null, tint = GoldAccent)
-                            Spacer(Modifier.width(8.dp))
-                            Text("گفتگوی آنلاین پشتیبانی (Crisp)", fontWeight = FontWeight.Normal)
-                        }
-                    }
                     if (onOpenSupportTickets != null) {
                         OutlinedButton(
                             onClick = {
@@ -991,194 +970,6 @@ fun SupportHelpDialog(
             }
         }
     )
-}
-
-@Composable
-fun CrispChatDialog(
-    websiteId: String?,
-    contactSettings: ContactSettings,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val resolved = rememberMokResolvedColors(
-        componentId = "dialog_crisp_chat",
-        sectionId = MokThemeSections.ACCESS,
-        defaultContainerColor = WarmWhite,
-        defaultTitleColor = TextPrimary,
-        defaultSubtitleColor = DeepGold,
-        defaultTextColor = TextPrimary,
-        defaultIconColor = GoldLight,
-        defaultButtonColor = DarkBrown,
-        defaultButtonContentColor = GoldLight
-    )
-    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
-    val titleColor = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
-    val subtitleColor = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold
-    val bodyColor = if (resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.primaryTextColor else DarkBrown
-    val btnBg = if (resolved.hasButtonOverride) resolved.buttonColor else GoldAccent
-    val btnFg = if (resolved.hasButtonOverride) resolved.buttonContentColor else LuxuryBlack
-    val grad = resolved.surfaceGradientBrush()
-
-    if (websiteId.isNullOrBlank()) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = bg,
-            title = {
-                Text(
-                    text = "گفتگوی آنلاین پشتیبانی (Crisp)",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = titleColor,
-                    fontWeight = FontWeight.Normal
-                )
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.testTag("crisp_unconfigured_notice")
-                ) {
-                    Text(
-                        text = "شناسه Crisp Website ID هنوز در تنظیمات برنامه (CRISP_WEBSITE_ID در Secrets) ثبت نشده است.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = bodyColor
-                    )
-                    Text(
-                        text = "تا زمان فعال‌سازی چت آنلاین، می‌توانید از تماس مستقیم با پشتیبانی استفاده کنید.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = subtitleColor
-                    )
-                    Button(
-                        onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
-                        colors = ButtonDefaults.buttonColors(containerColor = btnBg, contentColor = btnFg),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Call, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("تماس مستقیم: ${contactSettings.primaryPhone}", fontWeight = FontWeight.Normal)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("بستن", color = titleColor)
-                }
-            }
-        )
-        return
-    }
-
-    val crispUrl = "https://go.crisp.chat/chat/embed/?website_id=$websiteId"
-    var isLoading by remember { mutableStateOf(true) }
-    var hasError by remember { mutableStateOf(false) }
-    val headerBg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else LuxuryBlack
-    val headerTitle = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else WarmWhite
-    val headerIcon = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else GoldLight
-    val borderBrush = if (resolved.hasBorderOverride) SolidColor(resolved.borderColor) else MetallicGoldBrush
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 700.dp)
-                .height(600.dp)
-                .padding(16.dp)
-                .testTag("crisp_webview_dialog"),
-            shape = RoundedCornerShape(22.dp),
-            color = bg,
-            border = BorderStroke(1.2.dp, borderBrush)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (grad != null) Modifier.background(grad) else Modifier.background(headerBg))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Forum, contentDescription = null, tint = headerIcon)
-                        Text(
-                            text = "پشتیبانی آنلاین MOK",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = headerTitle,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { UrlUtils.openExternalBrowser(context, crispUrl) }) {
-                            Text("مرورگر", color = headerIcon)
-                        }
-                        TextButton(onClick = onDismiss) {
-                            Text("بستن", color = headerTitle)
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (hasError) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-                        ) {
-                            Text(
-                                text = "امکان بارگذاری پنجره گفتگوی آنلاین وجود ندارد.",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = bodyColor,
-                                fontWeight = FontWeight.Normal
-                            )
-                            Button(
-                                onClick = { UrlUtils.openExternalBrowser(context, crispUrl) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (resolved.hasButtonOverride) resolved.buttonColor else DarkBrown,
-                                    contentColor = if (resolved.hasButtonOverride) resolved.buttonContentColor else GoldLight
-                                ),
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) {
-                                Text("باز کردن گفتگو در مرورگر")
-                            }
-                            OutlinedButton(
-                                onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
-                                border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) {
-                                Text("تماس مستقیم با پشتیبانی", color = bodyColor)
-                            }
-                        }
-                    } else {
-                        SafeWebView(
-                            url = crispUrl,
-                            onPageStarted = { isLoading = true },
-                            onPageFinished = { isLoading = false },
-                            onPageError = {
-                                isLoading = false
-                                hasError = true
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (isLoading) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(bg.copy(alpha = 0.72f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = subtitleColor)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable

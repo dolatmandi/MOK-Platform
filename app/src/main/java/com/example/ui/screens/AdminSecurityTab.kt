@@ -85,6 +85,7 @@ import com.example.data.model.SeedData
 import com.example.data.model.UserRole
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.MetallicGoldBrush
+import com.example.ui.components.adminAuditLogsRedesignedSection
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
@@ -184,7 +185,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     adminSession.backendConfigured ->
                         "در انتظار اعتبارسنجی سرور احراز هویت"
                     else ->
-                        "سرور احراز هویت (ADMIN_AUTH_URL) پیکربندی نشده است؛ مدیریت محلی فعال است."
+                        "اتصال به سرور احراز هویت برقرار نیست؛ مدیریت محلی فعال است."
                 }
                 Text(
                     text = statusText,
@@ -805,98 +806,11 @@ fun LazyListScope.adminSecurityAndUsersSection(
     }
 
     if (isPrimaryOwner) {
-        item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Default.History, contentDescription = null, tint = DarkBrown)
-                    Text(
-                        text = "گزارش ممیزی امنیتی مدیران (${auditLogs.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-                IconButton(
-                    onClick = onRefreshAuditLogs,
-                    modifier = Modifier.testTag("refresh_audit_logs_button")
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی گزارش ممیزی", tint = DarkBrown)
-                }
-            }
-        }
-        if (auditLogs.isEmpty()) {
-            item {
-                BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                    Text(
-                        text = "هنوز رویدادی در گزارش ممیزی ثبت نشده است.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-            }
-        } else {
-            items(auditLogs.take(40), key = { "audit_${it.id}_${it.createdAt}" }) { log ->
-                val isFailure = log.result.equals("FAILURE", ignoreCase = true)
-                BetmoLuxuryGlassCard(
-                    shape = RoundedCornerShape(12.dp),
-                    borderStroke = BorderStroke(
-                        1.dp,
-                        if (isFailure) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else GoldHairline
-                    )
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${log.actionType} • ${log.targetType} (${log.targetId})",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Surface(
-                                color = if (isFailure) MaterialTheme.colorScheme.errorContainer else TraditionalJade.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = if (isFailure) "ناموفق / مسدود" else "موفق",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isFailure) MaterialTheme.colorScheme.error else TraditionalJade,
-                                    fontWeight = FontWeight.Normal,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (log.summary.isNotBlank()) {
-                            Text(log.summary, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                        }
-                        if (log.metadataSummary.isNotBlank()) {
-                            Text(
-                                text = log.metadataSummary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            text = "عامل: ${log.actorUsername} (${log.actorRole}${if (log.actorId.isNotBlank()) " • ${log.actorId}" else ""}) • ${log.createdAt}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DeepGold
-                        )
-                    }
-                }
-            }
-        }
+        adminAuditLogsRedesignedSection(
+            auditLogs = auditLogs,
+            backendAdmins = backendAdmins,
+            onRefreshAuditLogs = onRefreshAuditLogs
+        )
     }
     }
 

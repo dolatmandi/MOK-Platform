@@ -329,11 +329,17 @@ object PortalJsonMappers {
     }.distinctByNormalizedId { it.id }
 
     fun mapWorkshops(arr: JSONArray): List<Workshop> = mapArray(arr) { o ->
+        val rawCat = o.str("workshopCategory", "categoryType", "workshop_category").trim().uppercase()
+        val resolvedFree = when (rawCat) {
+            "PUBLIC", "FREE", "عمومی", "رایگان" -> true
+            "EXCLUSIVE", "PAID", "PRIVATE", "اختصاصی", "غیررایگان", "غیر رایگان", "غیر\u200Cرایگان" -> false
+            else -> o.bool("free", default = true)
+        }
         Workshop(
             id = o.str("id").trim(),
             title = o.str("title"),
             instructor = o.str("instructor"),
-            free = o.bool("free", default = true),
+            free = resolvedFree,
             priceText = o.str("priceText", "price_text"),
             dateText = o.str("dateText", "date_text"),
             timeText = o.str("timeText", "time_text"),
@@ -845,7 +851,12 @@ object PortalJsonMappers {
             createdAt = o.str("createdAt", "created_at"),
             actorId = o.str("actorId", "actor_id"),
             result = o.strNonBlank("result", default = "SUCCESS"),
-            metadataSummary = metaSummary
+            metadataSummary = metaSummary,
+            actorFullName = o.str("actorFullName", "actor_full_name"),
+            actorPhone = o.str("actorPhone", "actor_phone"),
+            ipAddress = o.str("ipAddress", "ip_address"),
+            loginAt = o.str("loginAt", "login_at"),
+            changeDetails = o.str("changeDetails", "change_details")
         )
     }
 

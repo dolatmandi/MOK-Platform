@@ -1290,36 +1290,6 @@ fun UnifiedMembershipIdentityDialog(
                             .testTag("unified_identity_phone")
                     )
 
-                    if (requiresNationalId) {
-                        OutlinedTextField(
-                            value = nationalId,
-                            onValueChange = { nationalId = it; validationError = null },
-                            label = { Text("کد ملی (۱۰ رقمی — الزامی)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("unified_identity_national_id")
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = "حفاظت کد ملی",
-                                tint = ClassicalNavy,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "کد ملی با سطح دسترسی محدود ذخیره می‌شود و صرفاً برای کارشناس مجاز آتلس و سفیران Golden Jazz قابل مشاهده است.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ClassicalNavy,
-                                fontWeight = FontWeight.Normal
-                            )
-                        }
-                    }
-
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it; validationError = null },
@@ -1376,17 +1346,14 @@ fun UnifiedMembershipIdentityDialog(
                                 val f = firstName.trim()
                                 val l = lastName.trim()
                                 val p = IdentityValidators.normalizeDigits(phone.trim())
-                                val nid = IdentityValidators.normalizeNationalIdDigits(nationalId)
                                 when {
                                     f.length < 2 -> validationError = "نام معتبر وارد کنید."
                                     l.length < 2 -> validationError = "نام خانوادگی معتبر وارد کنید."
                                     p.length < 8 -> validationError = "شماره تماس معتبر وارد کنید."
-                                    requiresNationalId && !IdentityValidators.isValidIranianNationalId(nid) ->
-                                        validationError = "کد ملی ۱۰ رقمی معتبر وارد کنید."
                                     hasDifferingExistingProfile && !confirmOverwrite ->
                                         validationError = "برای جایگزینی اطلاعات قبلی پروفایل، گزینه تأیید را علامت بزنید."
                                     else -> {
-                                        onConfirm(f, l, p, note.trim(), nid, confirmOverwrite)
+                                        onConfirm(f, l, p, note.trim(), "", confirmOverwrite)
                                     }
                                 }
                             },

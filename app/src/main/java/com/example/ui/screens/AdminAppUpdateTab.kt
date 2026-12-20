@@ -201,22 +201,40 @@ fun MokUpdateCenterPanel(
     var scheduleMinutesText by rememberSaveable { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
-    // Only hydrate from server once on initial load or when server explicitly refreshes
+    // Hydrate from server on initial load and merge server-side customVideos on subsequent refreshes
     var lastLoadedStamp by remember { mutableStateOf(0L) }
-    LaunchedEffect(centerState.isServerLoaded, centerState.published.updatedAtEpochMs, centerState.published.draftUpdatedAtEpochMs) {
+    var lastCustomSyncStamp by remember { mutableStateOf(0L) }
+    LaunchedEffect(
+        centerState.isServerLoaded,
+        centerState.published.updatedAtEpochMs,
+        centerState.published.draftUpdatedAtEpochMs,
+        centerState.serverNowMs
+    ) {
         val stamp = maxOf(centerState.published.updatedAtEpochMs, centerState.published.draftUpdatedAtEpochMs, centerState.serverNowMs)
         if (centerState.isServerLoaded && lastLoadedStamp == 0L) {
             draft = centerState.draft
             latestCodeText = centerState.draft.latestVersionCode.takeIf { it > 0 }?.toString().orEmpty()
             minCodeText = centerState.draft.minSupportedVersionCode.takeIf { it > 0 }?.toString().orEmpty()
             lastLoadedStamp = stamp
+            lastCustomSyncStamp = stamp
+        } else if (centerState.isServerLoaded && stamp > lastCustomSyncStamp) {
+            val serverCustoms = centerState.customVideos.ifEmpty { centerState.draft.customVideos }
+            if (serverCustoms.isNotEmpty()) {
+                val merged = (draft.customVideos + serverCustoms)
+                    .distinctBy { it.url }
+                    .take(24)
+                if (merged != draft.customVideos) {
+                    draft = draft.copy(customVideos = merged)
+                }
+            }
+            lastCustomSyncStamp = stamp
         }
     }
 
     var showPreviewDialog by remember { mutableStateOf(false) }
     var showStartConfirmDialog by remember { mutableStateOf(false) }
     var showCancelConfirmDialog by remember { mutableStateOf(false) }
-    var showDeleteVideoConfirm by remember { mutableStateOf(false) }
+    var pendingRemoveCustomVideo by remember { mutableStateOf<com.example.data.model.UpdateBuiltInVideoPreset?>(null) }
     var showDeleteAudioConfirm by remember { mutableStateOf(false) }
     var pendingRollbackEntry by remember { mutableStateOf<AppReleaseHistoryEntry?>(null) }
 
@@ -261,7 +279,13 @@ fun MokUpdateCenterPanel(
             scheduledAtEpochMs = centerState.scheduledAtEpochMs,
             installSuccessCount = centerState.telemetry.installSuccessCount,
             lastUpdatedEpochMs = activePublished.updatedAtEpochMs,
-            draftUpdatedEpochMs = activePublished.draftUpdatedAtEpochMs
+            draftUpdatedEpochMs = activePublished.draftUpdatedAtEpochMs,
+            serverVersionName = activePublished.latestVersionName.ifBlank { draft.latestVersionName },
+            serverVersionCode = if (activePublished.latestVersionCode > 0) activePublished.latestVersionCode else draft.latestVersionCode,
+            serverReleaseDateText = activePublished.releaseDateText.ifBlank { draft.releaseDateText },
+            serverReleaseNotes = activePublished.releaseNotes.ifBlank { draft.releaseNotes },
+            serverUpdateMode = activePublished.updateMode.ifBlank { draft.updateMode },
+            isServerLoaded = centerState.isServerLoaded
         )
 
         if (!localError.isNullOrBlank()) {
@@ -285,8 +309,34 @@ fun MokUpdateCenterPanel(
         UpdateVideoManagementCard(
             video = draft.video,
             presets = centerState.builtInVideoPresets,
+            customVideos = draft.customVideos,
             onVideoChange = { draft = draft.copy(video = it); localError = null },
-            onRequestDeleteVideo = { showDeleteVideoConfirm = true },
+            onAddCustomVideo = { item, selectImmediately ->
+                val updatedList = (listOf(item) + draft.customVideos.filterNot { it.url == item.url })
+                    .distinctBy { it.url }
+                    .take(24)
+                val updatedVideo = if (selectImmediately) {
+                    draft.video.copy(
+                        sourceType = UpdateVideoSourceType.UPLOADED_URL.key,
+                        url = item.url,
+                        fileName = item.label,
+                        sizeBytes = item.sizeBytes,
+                        mimeType = item.mimeType.ifBlank { "video/mp4" }
+                    )
+                } else {
+                    draft.video
+                }
+                val nextDraft = buildCurrentDraft().copy(
+                    customVideos = updatedList,
+                    video = updatedVideo
+                )
+                draft = nextDraft
+                localError = null
+                onSaveDraft(nextDraft) {}
+            },
+            onRemoveCustomVideo = { preset ->
+                pendingRemoveCustomVideo = preset
+            },
             onOpenPreview = { showPreviewDialog = true },
             onUploadMedia = onUploadMedia
         )
@@ -640,31 +690,48 @@ fun MokUpdateCenterPanel(
         )
     }
 
-    // Confirmation: Delete Custom Video
-    if (showDeleteVideoConfirm) {
+    // Confirmation: Remove Custom Video from selectable library
+    pendingRemoveCustomVideo?.let { target ->
         AlertDialog(
-            onDismissRequest = { showDeleteVideoConfirm = false },
-            title = { Text("حذف ویدئوی سفارشی", fontWeight = FontWeight.Normal) },
-            text = { Text("ویدئوی بارگذاری‌شده حذف و به ویدئوی پیش‌فرض پیانو بازگردانده شود؟", fontWeight = FontWeight.Normal, fontSize = 13.sp) },
+            onDismissRequest = { pendingRemoveCustomVideo = null },
+            title = { Text("حذف ویدئو از فهرست", fontWeight = FontWeight.Normal) },
+            text = {
+                val isCurrentlyActive = draft.video.parsedSourceType == UpdateVideoSourceType.UPLOADED_URL && draft.video.url == target.url
+                Text(
+                    text = if (isCurrentlyActive) {
+                        "«${target.label}» از فهرست حذف شده و ویدئوی پیش‌فرض پیانو به عنوان پس‌زمینه فعال انتخاب شود؟"
+                    } else {
+                        "آیا «${target.label}» از فهرست ویدئوهای قابل انتخاب حذف شود؟"
+                    },
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.sp
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        showDeleteVideoConfirm = false
-                        draft = draft.copy(
-                            video = draft.video.copy(
+                        pendingRemoveCustomVideo = null
+                        val remaining = draft.customVideos.filterNot { it.url == target.url }
+                        val nextVideo = if (draft.video.url == target.url) {
+                            draft.video.copy(
                                 sourceType = UpdateVideoSourceType.BUILTIN_PIANO.key,
                                 url = "",
                                 fileName = "bg_piano_mok.mp4",
                                 sizeBytes = 0L
                             )
-                        )
+                        } else {
+                            draft.video
+                        }
+                        val nextDraft = buildCurrentDraft().copy(customVideos = remaining, video = nextVideo)
+                        draft = nextDraft
+                        onSaveDraft(nextDraft) {}
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Danger, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text("حذف", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteVideoConfirm = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = { pendingRemoveCustomVideo = null }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("انصراف", fontWeight = FontWeight.Normal)
                 }
             }

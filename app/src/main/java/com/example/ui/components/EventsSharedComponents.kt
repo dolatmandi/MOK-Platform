@@ -1,6 +1,13 @@
 package com.example.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,7 +37,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
@@ -57,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -77,7 +89,9 @@ import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventParticipationRole
 import com.example.data.model.EventRegistrationApplication
 import com.example.data.model.MokEventKey
+import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
+import com.example.ui.cms.mokCmsText
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
@@ -136,13 +150,27 @@ fun EventPromoBannerCard(
     accentColor: Color = accentColorForMokEvent(eventKey),
     showExactDescription: Boolean = true,
     bannerLabelFa: String? = null,
+    collapsibleDescription: Boolean = true,
+    initiallyExpanded: Boolean = false,
+    accordionTitleFa: String = "درباره این رویداد • توضیحات بیشتر",
     modifier: Modifier = Modifier
 ) {
     val hasRemoteImage = banner?.imageUrl?.takeIf { PosterMediaValidator.isSafePosterUrl(it) && it.isNotBlank() }
-    val headline = banner?.headline?.takeIf { it.isNotBlank() } ?: eventKey.titleFa
-    val subtitle = banner?.subtitle?.takeIf { it.isNotBlank() } ?: eventKey.badgeFa
+    val defaultTitle = banner?.headline?.takeIf { it.isNotBlank() } ?: eventKey.titleFa
+    val headline = mokCmsText("event.${eventKey.key}.headline", defaultTitle)
+    val defaultSubtitle = banner?.subtitle?.takeIf { it.isNotBlank() } ?: eventKey.badgeFa
+    val subtitle = mokCmsText("event.${eventKey.key}.subtitle", defaultSubtitle)
     val badge = banner?.badgeText?.takeIf { it.isNotBlank() } ?: eventKey.badgeFa
-    val description = banner?.descriptionOverride?.takeIf { it.isNotBlank() } ?: eventKey.defaultDescriptionFa
+    val defaultDesc = banner?.descriptionOverride?.takeIf { it.isNotBlank() } ?: eventKey.defaultDescriptionFa
+    val description = mokCmsText("event.${eventKey.key}.description", defaultDesc)
+    val resolvedAccordionTitle = mokCmsText("event.${eventKey.key}.accordion_title", accordionTitleFa)
+
+    var expanded by remember(eventKey.key) { mutableStateOf(initiallyExpanded) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 240),
+        label = "event_desc_chevron_${eventKey.key}"
+    )
 
     Surface(
         modifier = modifier
@@ -250,19 +278,324 @@ fun EventPromoBannerCard(
                     )
                 }
             }
-            if (showExactDescription) {
+            if (showExactDescription && description.isNotBlank()) {
+                if (collapsibleDescription) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CreamBg.copy(alpha = 0.85f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { expanded = !expanded }
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .testTag("event_desc_accordion_toggle_${eventKey.key}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (expanded) "بستن توضیحات رویداد" else resolvedAccordionTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ExpandMore,
+                                contentDescription = if (expanded) "بستن توضیحات" else "باز کردن توضیحات",
+                                tint = accentColor,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .rotate(chevronRotation)
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = expandVertically(animationSpec = tween(260)) + fadeIn(animationSpec = tween(220)),
+                            exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(animationSpec = tween(160))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+                                    .testTag("event_desc_accordion_body_${eventKey.key}"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HorizontalDivider(color = GoldHairline.copy(alpha = 0.7f))
+                                Text(
+                                    text = description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextPrimary,
+                                    lineHeight = 24.sp
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CreamBg.copy(alpha = 0.75f))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Redesigned Venue, Address, Date & Time Card with dedicated icons, emphasized venue name,
+ * separate readable address block supporting long text, and distinct date/start-end time section.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EventVenueScheduleCard(
+    event: MusicEvent,
+    accentColor: Color,
+    onOpenExtraUrl: ((title: String, url: String) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val resolvedDate = event.resolvedDateText()
+    val startTime = event.resolvedTimeText()
+    val endTime = remember(event.endEpochMs, event.timezoneId) {
+        if (event.endEpochMs > 0L) {
+            JalaliCalendar.formatEpochJalaliTime(event.endEpochMs, event.timezoneId)
+        } else ""
+    }
+    val combinedTime = when {
+        startTime.isNotBlank() && endTime.isNotBlank() && endTime != startTime -> "$startTime تا $endTime"
+        else -> startTime.ifBlank { endTime }
+    }
+    val venueName = event.location.ifBlank { event.title }.trim()
+    val addressText = event.fullAddress.ifBlank { event.venueNotes }.trim()
+    val extraUrl = event.ticketUrl.ifBlank { event.registrationLink }.trim()
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("event_venue_schedule_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Emphasized Venue / Hall Name Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accentColor.copy(alpha = 0.14f),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = "محل برگزاری",
+                            tint = accentColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CreamBg.copy(alpha = 0.75f))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
+                        text = "محل برگزاری",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        fontWeight = FontWeight.Normal
                     )
+                    Text(
+                        text = venueName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+                if (event.city.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = GoldLight.copy(alpha = 0.28f),
+                        border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = event.city,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Normal,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // Separate readable Address Section (supports long multi-line addresses)
+            if (addressText.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = CreamBg.copy(alpha = 0.85f),
+                    border = BorderStroke(0.8.dp, GoldHairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "نشانی دقیق",
+                            tint = DeepGold,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(16.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "نشانی دقیق:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                fontWeight = FontWeight.Normal
+                            )
+                            Text(
+                                text = addressText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary,
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Separate Date & Time Section
+            if (resolvedDate.isNotBlank() || combinedTime.isNotBlank()) {
+                HorizontalDivider(color = GoldHairline.copy(alpha = 0.7f))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (resolvedDate.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = accentColor.copy(alpha = 0.08f),
+                            border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.25f)),
+                            modifier = Modifier.widthIn(min = 136.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarMonth,
+                                    contentDescription = "تاریخ اجرا",
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "تاریخ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = JalaliCalendar.toPersianDigits(resolvedDate),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (combinedTime.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = GoldLight.copy(alpha = 0.2f),
+                            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier.widthIn(min = 136.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = "ساعت شروع و پایان",
+                                    tint = DeepGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "ساعت برگزاری",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = JalaliCalendar.toPersianDigits(combinedTime),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (extraUrl.isNotBlank() && onOpenExtraUrl != null) {
+                OutlinedButton(
+                    onClick = { onOpenExtraUrl(event.title, extraUrl) },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ConfirmationNumber,
+                        contentDescription = null,
+                        tint = DeepGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("لینک تکمیلی برنامه", color = TextPrimary)
                 }
             }
         }
@@ -327,6 +660,7 @@ fun JalaliMonthlyCalendarCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .widthIn(max = if (compact) 460.dp else 560.dp)
             .testTag("jalali_calendar_card_${eventKey.key}"),
         shape = RoundedCornerShape(if (compact) 16.dp else 20.dp),
         color = WarmWhite,
@@ -336,8 +670,8 @@ fun JalaliMonthlyCalendarCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(if (compact) 8.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp)
+                .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -353,7 +687,7 @@ fun JalaliMonthlyCalendarCard(
                         imageVector = Icons.Default.CalendarMonth,
                         contentDescription = calendarHeading,
                         tint = accentColor,
-                        modifier = Modifier.size(if (compact) 18.dp else 24.dp)
+                        modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                     )
                     Text(
                         text = calendarHeading,
@@ -374,7 +708,7 @@ fun JalaliMonthlyCalendarCard(
                                 if (compact) "${entries.size} تاریخ" else "${entries.size} تاریخ ثبت‌شده"
                             ),
                             modifier = Modifier.padding(
-                                horizontal = if (compact) 7.dp else 10.dp,
+                                horizontal = if (compact) 8.dp else 10.dp,
                                 vertical = if (compact) 2.dp else 4.dp
                             ),
                             style = MaterialTheme.typography.labelSmall,
@@ -392,13 +726,13 @@ fun JalaliMonthlyCalendarCard(
                 )
             }
 
-            // Month & Year header with previous/next controls
+            // Month & Year header with previous/next controls (48dp touch targets, compact vertical visuals)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(if (compact) 10.dp else 14.dp))
+                    .clip(RoundedCornerShape(if (compact) 10.dp else 12.dp))
                     .background(ParchmentCream.copy(alpha = 0.65f))
-                    .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 2.dp else 4.dp),
+                    .padding(horizontal = 2.dp, vertical = 0.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -411,15 +745,13 @@ fun JalaliMonthlyCalendarCard(
                             displayMonth -= 1
                         }
                     },
-                    modifier = Modifier
-                        .size(if (compact) 36.dp else 48.dp)
-                        .testTag("cal_prev_month_${eventKey.key}")
+                    modifier = Modifier.testTag("cal_prev_month_${eventKey.key}")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "ماه قبل",
                         tint = DarkBrown,
-                        modifier = Modifier.size(if (compact) 18.dp else 24.dp)
+                        modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                     )
                 }
 
@@ -441,15 +773,13 @@ fun JalaliMonthlyCalendarCard(
                             displayMonth += 1
                         }
                     },
-                    modifier = Modifier
-                        .size(if (compact) 36.dp else 48.dp)
-                        .testTag("cal_next_month_${eventKey.key}")
+                    modifier = Modifier.testTag("cal_next_month_${eventKey.key}")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = "ماه بعد",
                         tint = DarkBrown,
-                        modifier = Modifier.size(if (compact) 18.dp else 24.dp)
+                        modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                     )
                 }
             }
@@ -474,8 +804,8 @@ fun JalaliMonthlyCalendarCard(
 
                 val totalCells = leadingBlanks + daysInMonth
                 val rowCount = (totalCells + 6) / 7
-                val cellGap = if (compact) 2.dp else 4.dp
-                val cellMinHeight = if (compact) 34.dp else 44.dp
+                val cellGap = if (compact) 2.dp else 3.dp
+                val cellMinHeight = if (compact) 29.dp else 36.dp
                 Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
                     for (r in 0 until rowCount) {
                         Row(

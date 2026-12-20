@@ -181,7 +181,6 @@ import com.example.data.repository.PreferencesRepository
 import com.example.ui.cms.mokCmsText
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
-import com.example.ui.components.CrispChatDialog
 import com.example.ui.components.ForcedAppUpdateBlockingDialog
 import com.example.ui.components.GuestAuthPromptDialog
 import com.example.ui.components.HallInteractiveRoomSection
@@ -841,7 +840,6 @@ private fun BetmoMainPortal(
     var inAppBrowserTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showElevatorModal by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
-    var showCrispChatDialog by remember { mutableStateOf(false) }
     var showGuestAuthDialog by remember { mutableStateOf(false) }
     var pendingAuthRoute by remember { mutableStateOf<String?>(null) }
     var clubChatBlockedNotice by remember { mutableStateOf<String?>(null) }
@@ -4818,6 +4816,15 @@ private fun BetmoMainPortal(
                                                      note = note,
                                                      targetRef = MokEventKey.FREE_THINKING_CHAIRS.key
                                                  )
+                                             },
+                                             mediaItems = mediaItems,
+                                             onOpenVideo = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                             onSaveMedia = viewModel::saveMedia,
+                                             onUploadMedia = { folder, fName, bytes, mime, cb ->
+                                                 viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, "") { uploadedUrl ->
+                                                     if (uploadedUrl.isNotBlank()) cb(Result.success(uploadedUrl))
+                                                     else cb(Result.failure(IllegalStateException("بارگذاری فایل انجام نشد.")))
+                                                 }
                                              }
                                          )
                                      }
@@ -4885,6 +4892,15 @@ private fun BetmoMainPortal(
                                                 note = note,
                                                 targetRef = MokEventKey.NO_WINNER_CONTEST.key
                                             )
+                                        },
+                                        mediaItems = mediaItems,
+                                        onOpenVideo = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                        onSaveMedia = viewModel::saveMedia,
+                                        onUploadMedia = { folder, fName, bytes, mime, cb ->
+                                            viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, "") { uploadedUrl ->
+                                                if (uploadedUrl.isNotBlank()) cb(Result.success(uploadedUrl))
+                                                else cb(Result.failure(IllegalStateException("بارگذاری فایل انجام نشد.")))
+                                            }
                                         }
                                     )
                                     MokEventKey.PANJEREH -> PanjerehEventScreen(
@@ -4908,6 +4924,42 @@ private fun BetmoMainPortal(
                                                 source = "EVENT_HUB",
                                                 note = note,
                                                 targetRef = MokEventKey.PANJEREH.key
+                                            )
+                                        },
+                                        mediaItems = mediaItems,
+                                        onOpenVideo = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                        onSaveMedia = viewModel::saveMedia,
+                                        onUploadMedia = { folder, fName, bytes, mime, cb ->
+                                            viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, "") { uploadedUrl ->
+                                                if (uploadedUrl.isNotBlank()) cb(Result.success(uploadedUrl))
+                                                else cb(Result.failure(IllegalStateException("بارگذاری فایل انجام نشد.")))
+                                            }
+                                        },
+                                        onSubmitPerformerRequest = { submission, dateLabel, onDone ->
+                                            val app = com.example.data.model.EventRegistrationApplication(
+                                                id = "panj_${System.currentTimeMillis()}",
+                                                eventKey = MokEventKey.PANJEREH.key,
+                                                eventTitle = MokEventKey.PANJEREH.titleFa,
+                                                participationRoleKey = com.example.data.model.EventParticipationRole.PERFORMER.key,
+                                                participationRoleLabel = "اجراکننده رویداد پنجره",
+                                                applicantUserId = portalSession.userId,
+                                                applicantName = submission.fullName,
+                                                phone = submission.phone,
+                                                city = submission.city,
+                                                selectedDateLabel = dateLabel,
+                                                notes = submission.experience,
+                                                createdAtEpochMs = System.currentTimeMillis()
+                                            )
+                                            viewModel.submitSixEventRegistration(app, onDone)
+                                            viewModel.submitRequest(
+                                                userName = submission.fullName,
+                                                phone = submission.phone,
+                                                requestType = "PANJEREH_PERFORMER",
+                                                targetTitle = "رویداد پنجره — اجراکننده${if (dateLabel.isNotBlank()) " ($dateLabel)" else ""}",
+                                                description = "شهر: ${submission.city}\n${submission.experience}",
+                                                participantRole = "PANJEREH_PERFORMER",
+                                                firstName = submission.firstName,
+                                                lastName = submission.lastName
                                             )
                                         }
                                     )
@@ -4939,6 +4991,15 @@ private fun BetmoMainPortal(
                                                     note = note,
                                                     targetRef = MokEventKey.MUSIC_NIGHTS.key
                                                 )
+                                            },
+                                            mediaItems = mediaItems,
+                                            onOpenVideo = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                            onSaveMedia = viewModel::saveMedia,
+                                            onUploadMedia = { folder, fName, bytes, mime, cb ->
+                                                viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, "") { uploadedUrl ->
+                                                    if (uploadedUrl.isNotBlank()) cb(Result.success(uploadedUrl))
+                                                    else cb(Result.failure(IllegalStateException("بارگذاری فایل انجام نشد.")))
+                                                }
                                             }
                                         )
                                     }
@@ -6254,7 +6315,6 @@ private fun BetmoMainPortal(
         )
     }
 
-    val crispWebsiteId = remember { UrlUtils.crispWebsiteIdOrNull() }
     if (showSupportDialog) {
         SupportHelpDialog(
             contactSettings = contactSettings,
@@ -6262,18 +6322,9 @@ private fun BetmoMainPortal(
             onOpenContactPage = {
                 navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
             },
-            onOpenCrispChat = if (crispWebsiteId != null) ({ showCrispChatDialog = true }) else null,
             onOpenSupportTickets = {
                 navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
             }
-        )
-    }
-
-    if (showCrispChatDialog && crispWebsiteId != null) {
-        CrispChatDialog(
-            websiteId = crispWebsiteId,
-            contactSettings = contactSettings,
-            onDismiss = { showCrispChatDialog = false }
         )
     }
 

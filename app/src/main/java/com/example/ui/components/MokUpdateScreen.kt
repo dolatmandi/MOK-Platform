@@ -8,9 +8,9 @@ import android.os.Build
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -73,10 +73,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -118,8 +120,8 @@ fun resolveFullUpdateMediaUrl(rawUrl: String): String {
         return clean
     }
     if (clean.startsWith("/")) {
-        val base = BuildConfig.ADMIN_AUTH_URL.trim().trimEnd('/')
-        if (base.isNotBlank()) return "$base$clean"
+        val base = com.example.auth.AdminAuthClient.baseUrlOrNull()
+        if (!base.isNullOrBlank()) return "$base$clean"
     }
     return clean
 }
@@ -386,7 +388,9 @@ fun MokUpdateScreenContent(
 ) {
     val context = LocalContext.current
     var isMuted by remember(audio.enabled) { mutableStateOf(!audio.enabled) }
-    var progress by remember(isPreviewMode, initialProgress) { mutableFloatStateOf(initialProgress.coerceIn(0f, 1f)) }
+    var progress by remember(isPreviewMode, initialProgress) {
+        mutableFloatStateOf(if (isPreviewMode) initialProgress.coerceIn(0f, 1f) else 0f)
+    }
     var localPhase by remember(phase) { mutableStateOf(phase) }
 
     UpdateAudioPlayerEffect(audio = audio, isMuted = isMuted)
@@ -401,16 +405,6 @@ fun MokUpdateScreenContent(
         ),
         label = "logo_alpha"
     )
-    val indeterminateOffset by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "progress_offset"
-    )
-
     val useRealDownloadState = !isPreviewMode && downloadState.phase != ReleaseDownloadPhase.IDLE
     val effectivePhase = if (useRealDownloadState) {
         when (downloadState.phase) {
@@ -423,8 +417,18 @@ fun MokUpdateScreenContent(
     } else {
         localPhase
     }
-    val displayProgress = if (useRealDownloadState) downloadState.progressFraction else progress
-    val percentInt = (displayProgress * 100f).toInt().coerceIn(0, 100)
+    val targetBarProgress = when {
+        effectivePhase == MokUpdateScreenPhase.SUCCESS -> 1f
+        useRealDownloadState -> downloadState.progressFraction.coerceIn(0f, 1f)
+        effectivePhase == MokUpdateScreenPhase.IDLE && !isPreviewMode -> 0f
+        else -> progress.coerceIn(0f, 1f)
+    }
+    val animatedBarProgress by animateFloatAsState(
+        targetValue = targetBarProgress,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "mok_update_progress"
+    )
+    val percentInt = (animatedBarProgress * 100f).roundToInt().coerceIn(0, 100)
 
     Box(modifier = modifier.fillMaxSize()) {
         MokUpdateMediaBackground(
@@ -532,17 +536,25 @@ fun MokUpdateScreenContent(
                 )
             }
 
-            // Minimal Luxury Progress Bar
+            // Minimal Luxury Progress Bar with real 4-stage status feedback
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MokMidnight.copy(alpha = 0.46f),
-                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f)),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(18.dp),
+                color = MokMidnight.copy(alpha = 0.54f),
+                border = BorderStroke(0.9.dp, GoldAccent.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mok_update_progress_card")
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val activeStageIndex = when {
+                        effectivePhase == MokUpdateScreenPhase.SUCCESS -> 3
+                        useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.VERIFYING -> 2
+                        effectivePhase == MokUpdateScreenPhase.DOWNLOADING -> 1
+                        else -> 0
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -550,15 +562,17 @@ fun MokUpdateScreenContent(
                     ) {
                         val statusLabel = when {
                             useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.VERIFYING ->
-                                "در حال بررسی صحت و یکپارچگی فایل..."
+                                "در حال بررسی و نصب..."
                             useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.VERIFIED_READY ->
-                                "فایل تأیید‌شده آماده نصب است"
+                                "تکمیل شد • آماده نصب"
                             useRealDownloadState && downloadState.phase == ReleaseDownloadPhase.FAILED ->
                                 downloadState.errorMessage.ifBlank { copy.errorText }
-                            effectivePhase == MokUpdateScreenPhase.DOWNLOADING -> copy.downloadingText
-                            effectivePhase == MokUpdateScreenPhase.SUCCESS -> copy.successText
+                            effectivePhase == MokUpdateScreenPhase.DOWNLOADING ->
+                                copy.downloadingText.ifBlank { "در حال دریافت..." }
+                            effectivePhase == MokUpdateScreenPhase.SUCCESS ->
+                                copy.successText.ifBlank { "تکمیل شد" }
                             effectivePhase == MokUpdateScreenPhase.ERROR -> copy.errorText
-                            else -> "آماده دریافت نسخه جدید"
+                            else -> "آماده‌سازی..."
                         }
                         Text(
                             text = statusLabel,
@@ -567,41 +581,110 @@ fun MokUpdateScreenContent(
                             color = when (effectivePhase) {
                                 MokUpdateScreenPhase.ERROR -> Color(0xFFFCA5A5)
                                 MokUpdateScreenPhase.SUCCESS -> Color(0xFF86EFAC)
-                                else -> Color.White.copy(alpha = 0.88f)
+                                else -> Color.White.copy(alpha = 0.92f)
                             },
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "$percentInt٪",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = GoldLight
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = when (effectivePhase) {
+                                MokUpdateScreenPhase.ERROR -> Color(0xFF7F1D1D).copy(alpha = 0.65f)
+                                MokUpdateScreenPhase.SUCCESS -> Color(0xFF14532D).copy(alpha = 0.7f)
+                                else -> GoldAccent.copy(alpha = 0.2f)
+                            },
+                            border = BorderStroke(
+                                0.8.dp,
+                                when (effectivePhase) {
+                                    MokUpdateScreenPhase.ERROR -> Color(0xFFFCA5A5).copy(alpha = 0.55f)
+                                    MokUpdateScreenPhase.SUCCESS -> Color(0xFF86EFAC).copy(alpha = 0.55f)
+                                    else -> GoldAccent.copy(alpha = 0.6f)
+                                }
+                            )
+                        ) {
+                            Text(
+                                text = "$percentInt٪",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                color = when (effectivePhase) {
+                                    MokUpdateScreenPhase.ERROR -> Color(0xFFFECACA)
+                                    MokUpdateScreenPhase.SUCCESS -> Color(0xFFBBF7D0)
+                                    else -> GoldLight
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    .testTag("mok_update_progress_percent")
+                            )
+                        }
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(8.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.16f))
+                            .background(Color.White.copy(alpha = 0.14f))
                     ) {
-                        val barFraction = if (effectivePhase == MokUpdateScreenPhase.IDLE && !isPreviewMode) {
-                            0.18f + (0.14f * indeterminateOffset)
-                        } else {
-                            displayProgress.coerceIn(0.04f, 1f)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(barFraction)
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(GoldAccent, GoldLight)
+                        val barFraction = animatedBarProgress.coerceIn(0f, 1f)
+                        if (barFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(barFraction)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            when (effectivePhase) {
+                                                MokUpdateScreenPhase.ERROR -> listOf(Color(0xFFEF4444), Color(0xFFFCA5A5))
+                                                MokUpdateScreenPhase.SUCCESS -> listOf(Color(0xFF22C55E), Color(0xFF86EFAC))
+                                                else -> listOf(GoldAccent, GoldLight)
+                                            }
+                                        )
                                     )
+                            )
+                        }
+                    }
+                    val stageLabels = listOf("آماده‌سازی", "در حال دریافت", "بررسی و نصب", "تکمیل شد")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        stageLabels.forEachIndexed { idx, stageTitle ->
+                            val reached = effectivePhase != MokUpdateScreenPhase.ERROR && idx <= activeStageIndex
+                            val isCurrent = effectivePhase != MokUpdateScreenPhase.ERROR && idx == activeStageIndex
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            when {
+                                                effectivePhase == MokUpdateScreenPhase.ERROR && idx == activeStageIndex -> Color(0xFFFCA5A5)
+                                                isCurrent -> GoldLight
+                                                reached -> GoldAccent.copy(alpha = 0.72f)
+                                                else -> Color.White.copy(alpha = 0.14f)
+                                            }
+                                        )
                                 )
-                        )
+                                Text(
+                                    text = stageTitle,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = when {
+                                        isCurrent -> GoldLight
+                                        reached -> Color.White.copy(alpha = 0.82f)
+                                        else -> Color.White.copy(alpha = 0.42f)
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                     if (!isPreviewMode && (useRealDownloadState || manifest != null)) {
                         val metaLine = when {

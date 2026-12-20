@@ -45,7 +45,6 @@ object UnifiedMembershipApiClient {
             put("note", note.trim())
             put("targetRef", targetRef.trim())
             put("requestKind", requestKind.trim().uppercase().ifBlank { "MEMBERSHIP" })
-            if (nationalId.isNotBlank()) put("nationalId", nationalId.trim())
             if (confirmProfileOverwrite) put("confirmProfileOverwrite", true)
             if (applicantProfileSnapshot != null) {
                 put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())

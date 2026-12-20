@@ -261,6 +261,7 @@ fun UniversalMediaUploadField(
     supportingHint: String? = null,
     showUrlByDefault: Boolean = false,
     onUpload: MediaUploadHandler? = null,
+    onUploadSuccessMetadata: ((url: String, fileName: String, sizeBytes: Long, mimeType: String) -> Unit)? = null,
     onDeleteRemote: ((String) -> Unit)? = null,
     testTagPrefix: String = "media_upload",
     modifier: Modifier = Modifier
@@ -303,6 +304,7 @@ fun UniversalMediaUploadField(
                             onDeleteRemote?.invoke(previousUrl)
                         }
                         onValueChange(cleaned)
+                        onUploadSuccessMetadata?.invoke(cleaned, payload.fileName, payload.sizeBytes, payload.mimeType)
                         val sizePart = formatMediaSizeFa(payload.sizeBytes)
                         uploadedSummary = if (sizePart.isNotBlank()) "${payload.fileName} ($sizePart)" else payload.fileName
                         errorMessage = null

@@ -213,6 +213,50 @@ export function sanitizeUpdateVideoSettings(raw, prev = null) {
   };
 }
 
+export function sanitizeCustomUpdateVideos(rawList, fallbackList = []) {
+  const source = Array.isArray(rawList) ? rawList : Array.isArray(fallbackList) ? fallbackList : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of source) {
+    if (!item || typeof item !== "object") continue;
+    const url = String(item.url || "").trim().slice(0, 600);
+    if (!url || !isSafeUpdateMediaUrl(url) || seen.has(url)) continue;
+    seen.add(url);
+    out.push({
+      sourceType: "UPLOADED_URL",
+      label: String(item.label || item.fileName || url.split("/").pop() || "ویدئوی بارگذاری‌شده").trim().slice(0, 120),
+      description: String(item.description || "ویدئوی پس‌زمینه بارگذاری‌شده توسط مدیریت").trim().slice(0, 220),
+      url,
+      sizeBytes: Math.max(0, Number.parseInt(String(item.sizeBytes ?? 0), 10) || 0),
+      mimeType: String(item.mimeType || "video/mp4").trim().slice(0, 80),
+      available: true,
+    });
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+
+export function mergeCustomUpdateVideo(existingList, video) {
+  const list = sanitizeCustomUpdateVideos(existingList);
+  if (!video || typeof video !== "object") return list;
+  if (String(video.sourceType || "").toUpperCase() !== "UPLOADED_URL") return list;
+  const url = String(video.url || "").trim().slice(0, 600);
+  if (!url || !isSafeUpdateMediaUrl(url)) return list;
+  if (list.some((item) => item.url === url)) return list;
+  return sanitizeCustomUpdateVideos([
+    {
+      sourceType: "UPLOADED_URL",
+      label: String(video.fileName || url.split("/").pop() || "ویدئوی بارگذاری‌شده").trim().slice(0, 120),
+      description: "ویدئوی پس‌زمینه بارگذاری‌شده توسط مدیریت",
+      url,
+      sizeBytes: Number(video.sizeBytes || 0),
+      mimeType: String(video.mimeType || "video/mp4"),
+      available: true,
+    },
+    ...list,
+  ]);
+}
+
 export function sanitizeUpdateAudioSettings(raw, prev = null) {
   const def = buildDefaultUpdateAudio();
   const base = prev && typeof prev === "object" ? { ...def, ...prev } : def;
@@ -307,6 +351,7 @@ export function buildDefaultDraftConfig(baseConfig = null) {
       : "IMMEDIATE",
     scheduledAtEpochMs: Math.max(0, Number(b.scheduledAtEpochMs) || 0),
     video: sanitizeUpdateVideoSettings(b.video),
+    customVideos: sanitizeCustomUpdateVideos(b.customVideos),
     audio: sanitizeUpdateAudioSettings(b.audio),
     copy: sanitizeUpdateCopy(b.copy),
   };
@@ -319,6 +364,11 @@ export function sanitizeDraftConfig(raw, prevDraft = null, fallbackBase = null) 
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const rawMode = String(src.updateMode ?? base.updateMode ?? "OPTIONAL").trim().toUpperCase();
   const rawSchedMode = String(src.scheduleMode ?? base.scheduleMode ?? "IMMEDIATE").trim().toUpperCase();
+  const nextVideo = sanitizeUpdateVideoSettings(src.video, base.video);
+  const mergedCustom = mergeCustomUpdateVideo(
+    sanitizeCustomUpdateVideos(src.customVideos, base.customVideos),
+    nextVideo
+  );
   return {
     latestVersionCode: Math.max(0, Number.parseInt(String(src.latestVersionCode ?? base.latestVersionCode ?? 0), 10) || 0),
     latestVersionName: String(src.latestVersionName ?? base.latestVersionName ?? "").trim().slice(0, 64),
@@ -331,7 +381,8 @@ export function sanitizeDraftConfig(raw, prevDraft = null, fallbackBase = null) 
     actionLabel: String(src.actionLabel ?? base.actionLabel ?? "دریافت نسخه جدید").trim().slice(0, 60) || "دریافت نسخه جدید",
     scheduleMode: APP_UPDATE_SCHEDULE_MODES.has(rawSchedMode) ? rawSchedMode : "IMMEDIATE",
     scheduledAtEpochMs: Math.max(0, Number(src.scheduledAtEpochMs ?? base.scheduledAtEpochMs ?? 0) || 0),
-    video: sanitizeUpdateVideoSettings(src.video, base.video),
+    video: nextVideo,
+    customVideos: mergedCustom,
     audio: sanitizeUpdateAudioSettings(src.audio, base.audio),
     copy: sanitizeUpdateCopy(src.copy, base.copy),
   };

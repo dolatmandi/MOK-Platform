@@ -563,7 +563,16 @@ fun WorkshopEditDialog(
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var instructor by remember { mutableStateOf(initial?.instructor ?: "") }
     var free by remember { mutableStateOf(initial?.free ?: true) }
-    var priceText by remember { mutableStateOf(initial?.priceText ?: "") }
+    var priceText by remember {
+        mutableStateOf(
+            initial?.let {
+                val raw = it.priceText.trim()
+                if (raw == "رایگان" || raw == "غیررایگان" || raw == "غیر رایگان" || raw == "غیر\u200Cرایگان") {
+                    it.displayTypeOrPriceLabel()
+                } else raw
+            } ?: ""
+        )
+    }
     var dateText by remember { mutableStateOf(initial?.dateText ?: "") }
     var timeText by remember { mutableStateOf(initial?.timeText ?: "") }
     var location by remember { mutableStateOf(initial?.location ?: "") }
@@ -586,12 +595,29 @@ fun WorkshopEditDialog(
             ) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان کارگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = instructor, onValueChange = { instructor = it }, label = { Text("نام مدرس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = free, onCheckedChange = { free = it })
-                    Text("کارگاه رایگان است")
+                Text("نوع کارگاه:", style = MaterialTheme.typography.labelMedium, color = NavyBlue)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = free,
+                        onClick = { free = true },
+                        label = { Text("عمومی") },
+                        modifier = Modifier.testTag("workshop_category_public_chip")
+                    )
+                    FilterChip(
+                        selected = !free,
+                        onClick = { free = false },
+                        label = { Text("اختصاصی") },
+                        modifier = Modifier.testTag("workshop_category_exclusive_chip")
+                    )
                 }
                 if (!free) {
-                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text("هزینه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("هزینه / برچسب نمایشی (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { Text("تاریخ (شمسی)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = timeText, onValueChange = { timeText = it }, label = { Text("ساعت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -629,7 +655,16 @@ fun WorkshopEditDialog(
                             title = title,
                             instructor = instructor,
                             free = free,
-                            priceText = if (free) "رایگان" else priceText,
+                            priceText = if (free) {
+                                "عمومی"
+                            } else {
+                                priceText.trim()
+                                    .replace("غیررایگان", "اختصاصی")
+                                    .replace("غیر رایگان", "اختصاصی")
+                                    .replace("غیر\u200Cرایگان", "اختصاصی")
+                                    .replace("رایگان", "عمومی")
+                                    .ifBlank { "اختصاصی" }
+                            },
                             dateText = dateText,
                             timeText = timeText,
                             location = location,

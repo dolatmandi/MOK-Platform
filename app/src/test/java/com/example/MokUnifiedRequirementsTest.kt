@@ -366,7 +366,7 @@ class MokUnifiedRequirementsTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("کارگاه‌های موسیقی (رایگان و غیررایگان)").assertIsDisplayed()
+        composeRule.onNodeWithText("کارگاه‌های موسیقی (عمومی و اختصاصی)").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("workshops_open_education_btn").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithText("بازگشت به درگاه آموزش موسیقی", substring = true).fetchSemanticsNodes().size)
 

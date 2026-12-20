@@ -324,7 +324,7 @@ object EventRoleAccessRules {
     )
 
     val EVENT_ROLE_TITLES_FA: Map<String, String> = mapOf(
-        "WORKSHOP_VIEWER" to "تماشاگر کارگاه رایگان",
+        "WORKSHOP_VIEWER" to "تماشاگر کارگاه عمومی",
         "CHAIR_VOTER" to "تماشاگر کرسی آزاداندیشی",
         "BIBARANDEH_VIEWER" to "تماشاگر مسابقه بی‌برنده",
         "PANJEREH_VIEWER" to "تماشاگر رویداد پنجره",

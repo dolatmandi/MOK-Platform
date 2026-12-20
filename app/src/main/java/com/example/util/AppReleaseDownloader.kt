@@ -43,8 +43,8 @@ object AppReleaseDownloader {
         val clean = rawUrl.trim()
         if (clean.isBlank()) return ""
         if (clean.startsWith("/api/app/releases/")) {
-            val base = BuildConfig.ADMIN_AUTH_URL.trim().trimEnd('/')
-            return if (base.isNotBlank()) "$base$clean" else ""
+            val base = com.example.auth.AdminAuthClient.baseUrlOrNull()
+            return if (!base.isNullOrBlank()) "$base$clean" else ""
         }
         return if (UrlUtils.isSafeUpdateDownloadUrl(clean)) clean else ""
     }

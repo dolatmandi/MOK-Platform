@@ -1035,7 +1035,37 @@ data class Workshop(
     val active: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    fun categoryLabelFa(): String = if (free) "عمومی" else "اختصاصی"
+
+    fun badgeLabelFa(): String = if (free) "کارگاه عمومی" else "کارگاه اختصاصی"
+
+    fun displayTypeOrPriceLabel(): String {
+        val raw = priceText.trim()
+        if (free) {
+            return if (raw.isBlank() || raw == "رایگان" || raw == "کارگاه رایگان" || raw == "عمومی") {
+                "عمومی"
+            } else {
+                raw.replace("کارگاه رایگان", "کارگاه عمومی").replace("رایگان", "عمومی")
+            }
+        }
+        return if (
+            raw.isBlank() ||
+            raw == "غیررایگان" ||
+            raw == "غیر رایگان" ||
+            raw == "غیر\u200Cرایگان" ||
+            raw == "کارگاه غیررایگان" ||
+            raw == "اختصاصی"
+        ) {
+            "اختصاصی"
+        } else {
+            raw.replace("غیررایگان", "اختصاصی")
+                .replace("غیر رایگان", "اختصاصی")
+                .replace("غیر\u200Cرایگان", "اختصاصی")
+                .replace("رایگان", "عمومی")
+        }
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -2273,7 +2303,12 @@ data class AdminAuditLog(
     val createdAt: String = "",
     val actorId: String = "",
     val result: String = "SUCCESS",
-    val metadataSummary: String = ""
+    val metadataSummary: String = "",
+    val actorFullName: String = "",
+    val actorPhone: String = "",
+    val ipAddress: String = "",
+    val loginAt: String = "",
+    val changeDetails: String = ""
 )
 
 data class StudentOnboardingData(

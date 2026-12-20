@@ -8,6 +8,7 @@ import {
   stripSensitiveIdentityFields,
   verifyIdentityRecoveryFlow,
 } from "./recoveryModule.mjs";
+import { normalizeWorkshopRecord } from "./workshopNormalization.mjs";
 import {
   buildPublicStructurePayload,
   deleteDraftNode,
@@ -177,6 +178,10 @@ import {
   stripNationalIdKeys,
   syncUserProfileFromSubmission,
 } from "./profileModule.mjs";
+import {
+  classifyPortalRequest,
+  summarizeRequestCategories,
+} from "./requestCategoryModule.mjs";
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -689,6 +694,27 @@ export function sanitizeMokCmsConfig(raw, fallbackActor = "") {
     : Date.now();
   const updatedBy = String(src.updatedBy || fallbackActor || "").trim().slice(0, 120);
 
+  const textMetadata = {};
+  if (src.textMetadata && typeof src.textMetadata === "object" && !Array.isArray(src.textMetadata)) {
+    for (const [k, v] of Object.entries(src.textMetadata)) {
+      if (Object.keys(textMetadata).length >= 3000) break;
+      const cleanKey = sanitizeCmsKey(k);
+      if (!cleanKey) continue;
+      const item = v && typeof v === "object" && !Array.isArray(v) ? v : null;
+      if (!item) continue;
+      const itemStamp = Number.isFinite(Number(item.updatedAtEpochMs)) && Number(item.updatedAtEpochMs) > 0
+        ? Math.trunc(Number(item.updatedAtEpochMs))
+        : updatedAtEpochMs;
+      const itemActor = String(item.updatedBy || updatedBy || fallbackActor || "").trim().slice(0, 120);
+      const visible = item.visible !== false;
+      textMetadata[cleanKey] = {
+        visible,
+        updatedAtEpochMs: itemStamp,
+        ...(itemActor ? { updatedBy: itemActor } : {}),
+      };
+    }
+  }
+
   const visibilityOverrides = {};
   if (src.visibilityOverrides && typeof src.visibilityOverrides === "object" && !Array.isArray(src.visibilityOverrides)) {
     for (const [k, v] of Object.entries(src.visibilityOverrides)) {
@@ -714,6 +740,7 @@ export function sanitizeMokCmsConfig(raw, fallbackActor = "") {
 
   return {
     textOverrides,
+    textMetadata,
     visibilityOverrides,
     updatedAtEpochMs,
     ...(updatedBy ? { updatedBy } : {}),
@@ -835,6 +862,10 @@ export function sanitizeAppUpdateConfig(raw, fallbackActor = "", previous = null
   const video = sanitizeUpdateVideoSettings(src.video, prev.video);
   const audio = sanitizeUpdateAudioSettings(src.audio, prev.audio);
   const copy = sanitizeUpdateCopy(src.copy, prev.copy);
+  const fallbackCustomVideos = mergeCustomUpdateVideo(
+    sanitizeCustomUpdateVideos(src.customVideos, prev.customVideos || prev.draft?.customVideos),
+    video
+  );
   const draft = src.draft !== undefined
     ? sanitizeDraftConfig(src.draft, prev.draft, {
         latestVersionCode,
@@ -849,11 +880,15 @@ export function sanitizeAppUpdateConfig(raw, fallbackActor = "", previous = null
         scheduleMode,
         scheduledAtEpochMs,
         video,
+        customVideos: fallbackCustomVideos,
         audio,
         copy,
       })
     : (prev.draft && typeof prev.draft === "object"
-        ? sanitizeDraftConfig(prev.draft, prev.draft)
+        ? sanitizeDraftConfig(
+            { ...prev.draft, customVideos: prev.draft.customVideos ?? fallbackCustomVideos },
+            prev.draft
+          )
         : buildDefaultDraftConfig({
             latestVersionCode,
             latestVersionName,
@@ -867,9 +902,14 @@ export function sanitizeAppUpdateConfig(raw, fallbackActor = "", previous = null
             scheduleMode,
             scheduledAtEpochMs,
             video,
+            customVideos: fallbackCustomVideos,
             audio,
             copy,
           }));
+  const customVideos = mergeCustomUpdateVideo(
+    sanitizeCustomUpdateVideos(draft.customVideos, fallbackCustomVideos),
+    video
+  );
 
   return {
     enabled,
@@ -886,9 +926,10 @@ export function sanitizeAppUpdateConfig(raw, fallbackActor = "", previous = null
     downloadUrl,
     actionLabel,
     video,
+    customVideos,
     audio,
     copy,
-    draft,
+    draft: { ...draft, customVideos },
     draftUpdatedAtEpochMs: Number(src.draftUpdatedAtEpochMs ?? prev.draftUpdatedAtEpochMs ?? 0) || 0,
     draftUpdatedBy: String(src.draftUpdatedBy ?? prev.draftUpdatedBy ?? "").trim().slice(0, 120),
     publishedAtEpochMs: Number(src.publishedAtEpochMs ?? prev.publishedAtEpochMs ?? 0) || 0,
@@ -1819,6 +1860,10 @@ export class BetmoAuthService {
     actorId = "",
     actorUsername,
     actorRole = "",
+    actorFullName = "",
+    actorPhone = "",
+    ipAddress = "",
+    loginAt = "",
     action,
     targetType = "",
     targetId = "",
@@ -1830,18 +1875,37 @@ export class BetmoAuthService {
     const safeActorUsername = String(actorUsername || "system").slice(0, 120);
     const resolvedActorId = String(actorId || (safeActorUsername === "system" ? "system" : `admin:${safeActorUsername}`)).slice(0, 128);
     const cleanResult = String(result || "SUCCESS").trim().toUpperCase() === "FAILURE" ? "FAILURE" : "SUCCESS";
+    const matchedAdmin = this.state.admins?.[safeActorUsername]
+      || Object.values(this.state.admins || {}).find((a) => a && (a.id === resolvedActorId || a.username === safeActorUsername))
+      || null;
+    const resolvedFullName = String(
+      actorFullName
+        || matchedAdmin?.fullName
+        || `${matchedAdmin?.firstName || ""} ${matchedAdmin?.lastName || ""}`.trim()
+        || matchedAdmin?.displayTitle
+        || ""
+    ).trim().slice(0, 140);
+    const resolvedPhone = String(actorPhone || matchedAdmin?.phone || "").trim().slice(0, 40);
+    const resolvedIp = String(ipAddress || metadata?.ipAddress || metadata?.ip || "").trim().slice(0, 64);
+    const resolvedLoginAt = String(loginAt || matchedAdmin?.lastLoginAt || "").trim().slice(0, 64);
+    const safeMeta = sanitizeAuditMetadata(metadata);
     const entry = {
       id: `audit_${crypto.randomBytes(6).toString("hex")}`,
       actorId: resolvedActorId,
       actorUsername: safeActorUsername,
-      actorRole: String(actorRole || "").slice(0, 60),
+      actorFullName: resolvedFullName,
+      actorPhone: resolvedPhone,
+      actorRole: String(actorRole || matchedAdmin?.role || "").slice(0, 60),
+      ipAddress: resolvedIp,
+      loginAt: resolvedLoginAt,
       action: String(action || "ACTION").slice(0, 80),
       actionType: String(action || "ACTION").slice(0, 80),
       targetType: String(targetType || "").slice(0, 80),
       targetId: String(targetId || "").slice(0, 128),
       result: cleanResult,
       summary: String(summary || "").slice(0, 500),
-      metadata: sanitizeAuditMetadata(metadata),
+      changeDetails: String(summary || "").slice(0, 500),
+      metadata: safeMeta,
       createdAt: new Date(this.nowFn()).toISOString(),
     };
     this.state.auditLogs.unshift(entry);
@@ -2806,10 +2870,17 @@ export class BetmoAuthService {
       tokenVersion: admin.tokenVersion,
       mustChangePassword: admin.mustChangePassword,
     });
+    const loginIso = new Date(this.nowFn()).toISOString();
+    admin.lastLoginAt = loginIso;
+    const realIp = clientIp && clientIp !== "unknown" ? String(clientIp).trim() : "";
     this._recordAuditLog({
       actorId: admin.id || `admin:${admin.username}`,
       actorUsername: admin.username,
+      actorFullName: admin.fullName || `${admin.firstName || ""} ${admin.lastName || ""}`.trim(),
+      actorPhone: admin.phone || "",
       actorRole: admin.role,
+      ipAddress: realIp,
+      loginAt: loginIso,
       action: "ADMIN_LOGIN",
       targetType: "ADMIN",
       targetId: admin.username,
@@ -3687,11 +3758,37 @@ export class BetmoAuthService {
         message: "مشاهده گزارش‌های امنیتی و ممیزی فقط برای مالک اصلی سیستم مجاز است.",
       };
     }
-    const max = Math.min(Math.max(1, Number(limit) || 100), 300);
+    const max = Math.min(Math.max(1, Number(limit) || 100), 500);
+    const adminsList = Object.values(this.state.admins || {}).filter(Boolean);
+    const logs = (this.state.auditLogs || []).slice(0, max).map((log) => {
+      if (!log || typeof log !== "object") return log;
+      const matched = this.state.admins?.[log.actorUsername]
+        || adminsList.find((a) => a.id === log.actorId || a.username === log.actorUsername)
+        || null;
+      const fullName = String(
+        log.actorFullName
+          || matched?.fullName
+          || `${matched?.firstName || ""} ${matched?.lastName || ""}`.trim()
+          || matched?.displayTitle
+          || ""
+      ).trim();
+      const phone = String(log.actorPhone || matched?.phone || "").trim();
+      const ipAddress = String(log.ipAddress || log.metadata?.ipAddress || log.metadata?.ip || "").trim();
+      const loginAt = String(log.loginAt || matched?.lastLoginAt || "").trim();
+      return {
+        ...log,
+        actorFullName: fullName,
+        actorPhone: phone,
+        actorRole: String(log.actorRole || matched?.role || "").trim(),
+        ipAddress,
+        loginAt,
+        changeDetails: String(log.changeDetails || log.summary || "").trim(),
+      };
+    });
     return {
       ok: true,
       status: 200,
-      data: { logs: (this.state.auditLogs || []).slice(0, max) },
+      data: { logs, totalCount: (this.state.auditLogs || []).length },
     };
   }
 
@@ -5944,15 +6041,6 @@ export class BetmoAuthService {
     const nowIso = new Date(this.nowFn()).toISOString();
     const upperReqType = String(requestType || "CONTACT").trim().toUpperCase();
     const isAtlasReq = upperReqType === "POSITION_ATLAS" || upperReqType === "ATLAS" || upperReqType === "ATLAS_PORTAL";
-    const cleanNationalIdInput = String(nationalId || "").trim();
-    if (isAtlasReq && !isValidIranianNationalId(cleanNationalIdInput)) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_NATIONAL_ID",
-        message: "برای ثبت درخواست در بخش آتلس‌ها، وارد کردن کد ملی ۱۰ رقمی معتبر الزامی است.",
-      };
-    }
 
     let profileSync = null;
     if (auth.audience === "user" && auth.user) {
@@ -5990,15 +6078,37 @@ export class BetmoAuthService {
     );
     const initialStatus = isOpenEventRole ? "ACTIVE" : "NEW";
     const reqId = `req_${crypto.randomBytes(6).toString("hex")}`;
-    const atlasRef = isAtlasReq
-      ? storeAtlasRestrictedNationalId(this.state, {
-          recordId: reqId,
-          userId: actorId,
-          entitlementKey: "ATLAS_PORTAL",
-          nationalId: cleanNationalIdInput,
-          nowMs: this.nowFn(),
-        })
-      : null;
+    const orgsById = new Map((this.state.portalData?.organizations || []).map((o) => [o.id, o]));
+    const classification = classifyPortalRequest({
+      requestType,
+      participantRole,
+      entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (resolvedEntitlementKey || ""),
+      targetTitle,
+      description,
+      organizationId,
+    }, orgsById);
+
+    const nowMs = this.nowFn();
+    const recentDup = (this.state.requests || []).find((r) => {
+      if (!r || r.userId !== actorId) return false;
+      if (String(r.status || "").toUpperCase() !== initialStatus) return false;
+      const rTime = Date.parse(r.createdAt || "") || 0;
+      if (nowMs - rTime > 120_000) return false;
+      return String(r.requestType || "").toUpperCase() === upperReqType
+        && String(r.targetTitle || "").trim() === String(targetTitle || "").trim()
+        && String(r.description || "").trim() === String(description || "").trim();
+    });
+    if (recentDup) {
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          ...recentDup,
+          deduplicated: true,
+          ...(profileSync ? { profileSync } : {}),
+        },
+      };
+    }
 
     const item = {
       id: reqId,
@@ -6007,7 +6117,12 @@ export class BetmoAuthService {
       lastName: String(snapshot.lastName || "").trim().slice(0, 80),
       userName: String(contact.fullName || snapshot.fullName || "").trim().slice(0, 120),
       phone: String(contact.phone || snapshot.phone || "").trim().slice(0, 40),
+      city: String(city || snapshot.city || "").trim().slice(0, 80),
       requestType: String(requestType || "CONTACT"),
+      categoryGroup: classification.categoryGroup,
+      categoryId: classification.categoryId,
+      subcategoryId: classification.subcategoryId,
+      requestSubtype: classification.requestSubtype,
       targetTitle: String(targetTitle || "").trim().slice(0, 160),
       description: String(description || "").trim().slice(0, 4000),
       organizationId: String(organizationId || "").trim().slice(0, 128),
@@ -6018,7 +6133,6 @@ export class BetmoAuthService {
       instrument: String(instrument || snapshot.primaryInstrument || "").trim().slice(0, 120),
       ambassadorId: String(ambassadorId || "").trim().slice(0, 128),
       ambassadorName: String(ambassadorName || "").trim().slice(0, 120),
-      ...(atlasRef ? { atlasRestrictedRef: atlasRef.refId, maskedNationalId: atlasRef.maskedNationalId } : {}),
       ...(profileSync?.hasConflict ? { identityConflict: { hasConflict: true, conflicts: profileSync.conflicts } } : {}),
       applicantProfileSnapshot: snapshot,
       status: initialStatus,
@@ -6107,7 +6221,8 @@ export class BetmoAuthService {
     }
     const ambassadorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
     const ambassadorName = auth.audience === "user" ? auth.user.fullName : auth.admin.username;
-    const item = {
+    const orgsById = new Map((this.state.portalData?.organizations || []).map((o) => [o.id, o]));
+    const rawItem = {
       id: `amb_${crypto.randomBytes(6).toString("hex")}`,
       userId: ambassadorId,
       userName: rName.slice(0, 120),
@@ -6122,6 +6237,14 @@ export class BetmoAuthService {
       ambassadorName,
       status: "NEW",
       createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    const cls = classifyPortalRequest(rawItem, orgsById);
+    const item = {
+      ...rawItem,
+      categoryGroup: cls.categoryGroup,
+      categoryId: cls.categoryId,
+      subcategoryId: cls.subcategoryId,
+      requestSubtype: cls.requestSubtype,
     };
     this.state.requests.push(item);
     this._persist();
@@ -6144,19 +6267,35 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { requests: filtered } };
   }
 
-  listRequests({ token }) {
+  listRequests({ token, categoryId = "", categoryGroup = "" } = {}) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
     if (!auth.ok) return auth;
-    const canViewAtlasNationalId = auth.admin.role === "Owner" || auth.admin.role === "Admin"
-      || hasAdminPermission(auth, ["ATLAS", "USERS", "REQUESTS"]);
-    const requests = (this.state.requests || []).map((r) => {
-      if (!r || !r.atlasRestrictedRef) return r;
-      const isAtlas = String(r.requestType || "").toUpperCase().includes("ATLAS") || isAtlasEntitlementKey(r.entitlementKey);
-      if (!isAtlas || !canViewAtlasNationalId) return r;
-      const restrictedNationalId = getAtlasRestrictedNationalId(this.state, r.atlasRestrictedRef);
-      return restrictedNationalId ? { ...r, restrictedNationalId } : r;
+    const orgsById = new Map((this.state.portalData?.organizations || []).map((o) => [o.id, o]));
+    const allRequests = (this.state.requests || [])
+      .filter((r) => r && typeof r === "object")
+      .map((r) => {
+        const clean = stripNationalIdKeys(r);
+        delete clean.atlasRestrictedRef;
+        delete clean.maskedNationalId;
+        delete clean.restrictedNationalId;
+        const cls = classifyPortalRequest(clean, orgsById);
+        return {
+          ...clean,
+          categoryGroup: cls.categoryGroup,
+          categoryId: cls.categoryId,
+          subcategoryId: cls.subcategoryId,
+          requestSubtype: cls.requestSubtype,
+        };
+      });
+    const normCat = String(categoryId || "").trim().toUpperCase();
+    const normGrp = String(categoryGroup || "").trim().toUpperCase();
+    const filtered = allRequests.filter((r) => {
+      if (normGrp && normGrp !== "ALL" && r.categoryGroup !== normGrp) return false;
+      if (normCat && normCat !== "ALL" && r.categoryId !== normCat && r.subcategoryId !== normCat) return false;
+      return true;
     });
-    return { ok: true, status: 200, data: { requests } };
+    const categorySummary = summarizeRequestCategories(allRequests, orgsById);
+    return { ok: true, status: 200, data: { requests: filtered, categorySummary } };
   }
 
   updateUserRequestStatus({ token, requestId, status, reviewNotes = "", assignedTo = "" }) {
@@ -6890,7 +7029,7 @@ export class BetmoAuthService {
           };
         })()
       : {};
-    const saved = {
+    const rawSaved = {
       ...item,
       ...mediaMeta,
       ...(auth.admin.role === "Org Manager" && managedOrg && !item?.organizationId ? { organizationId: managedOrg } : {}),
@@ -6899,6 +7038,7 @@ export class BetmoAuthService {
       createdBy: existing?.createdBy || item?.createdBy || auth.admin.username,
       updatedAt: nowIso,
     };
+    const saved = collection === "workshops" ? normalizeWorkshopRecord(rawSaved) : rawSaved;
     const idx = list.findIndex((x) => x.id === id);
     if (idx >= 0) list[idx] = saved;
     else list.push(saved);
@@ -7468,6 +7608,8 @@ export class BetmoAuthService {
       const arr = Array.isArray(cms[key]) ? cms[key] : [];
       if (key === "organizations") {
         collections[key] = arr.map((org) => this._normalizeOrganizationRecord(org));
+      } else if (key === "workshops") {
+        collections[key] = arr.map((ws) => normalizeWorkshopRecord(ws));
       } else if (key === "media") {
         collections[key] = enrichMediaListWithEngagement(this.state, arr, viewerActorId);
       } else {
@@ -8026,6 +8168,7 @@ export class BetmoAuthService {
         scheduleMode: config.scheduleMode,
         scheduledAtEpochMs: config.scheduledAtEpochMs,
         builtInVideoPresets: listBuiltInUpdateVideoPresets(),
+        customVideos: Array.isArray(config.draft?.customVideos) ? config.draft.customVideos : (Array.isArray(config.customVideos) ? config.customVideos : []),
         telemetry,
         auditLogs,
         defaultMainMessage: DEFAULT_UPDATE_MAIN_MESSAGE,

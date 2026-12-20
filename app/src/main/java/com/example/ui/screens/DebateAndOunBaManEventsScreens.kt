@@ -132,19 +132,25 @@ fun FreeThinkingDebateEventScreen(
     onOpenContact: () -> Unit,
     unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
     onRequireAuth: () -> Unit = {},
-    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> },
+    mediaItems: List<com.example.data.model.MediaItem> = emptyList(),
+    onOpenVideo: (String) -> Unit = {},
+    onSaveMedia: ((com.example.data.model.MediaItem) -> Unit)? = null,
+    onUploadMedia: com.example.ui.components.MediaUploadHandler? = null
 ) {
     val eventKey = MokEventKey.FREE_THINKING_CHAIRS
     val accent = accentColorForMokEvent(eventKey)
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
-    val viewerAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("CHAIR_VOTER", session, unifiedMembershipOverview)
-    }
-    val ambassadorAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("CHAIR_AMBASSADOR", session, unifiedMembershipOverview)
-    }
     val researcherAccess = remember(session, unifiedMembershipOverview) {
         EventRoleAccessRules.resolve("CHAIR_RESEARCHER", session, unifiedMembershipOverview)
+    }
+    val chairVideos = remember(mediaItems) {
+        mediaItems.filter {
+            it.active && (
+                it.sourceSection.equals(eventKey.key, ignoreCase = true) ||
+                    it.categoryId.equals(eventKey.key, ignoreCase = true)
+                )
+        }
     }
 
     val agreeVoters = remember(participants) {
@@ -392,42 +398,21 @@ fun FreeThinkingDebateEventScreen(
             }
         }
 
-        // Explicit open vs expert-approval-required role status cards
+        // Expert-approval-required role status card (viewer & ambassador sections removed)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EventRoleAccessCard(
-                    roleState = viewerAccess,
-                    accentColor = accent,
-                    openButtonLabel = "حضور و رأی آزاد (بدون نیاز به ثبت‌نام)",
-                    onActionClick = { /* Already open for guests & members */ }
-                )
-                EventRoleAccessCard(
-                    roleState = ambassadorAccess,
-                    accentColor = TraditionalJade,
-                    requestButtonLabel = "ثبت درخواست سفیر کرسی آزاداندیشی",
-                    approvedButtonLabel = "ورود به فعالیت سفیر کرسی",
-                    onActionClick = {
-                        when {
-                            !session.authenticated -> onRequireAuth()
-                            ambassadorAccess.allowed -> activeRole = EventParticipationRole.DEBATER_AMBASSADOR
-                            else -> onSubmitRoleApprovalRequest("CHAIR_AMBASSADOR", "درخواست نقش سفیر کرسی آزاداندیشی")
-                        }
+            EventRoleAccessCard(
+                roleState = researcherAccess,
+                accentColor = MokRoyalNavy,
+                requestButtonLabel = "ثبت درخواست محقق کرسی آزاداندیشی",
+                approvedButtonLabel = "ورود به فعالیت محقق کرسی",
+                onActionClick = {
+                    when {
+                        !session.authenticated -> onRequireAuth()
+                        researcherAccess.allowed -> activeRole = EventParticipationRole.DEBATER_RESEARCHER
+                        else -> onSubmitRoleApprovalRequest("CHAIR_RESEARCHER", "درخواست نقش محقق کرسی آزاداندیشی")
                     }
-                )
-                EventRoleAccessCard(
-                    roleState = researcherAccess,
-                    accentColor = MokRoyalNavy,
-                    requestButtonLabel = "ثبت درخواست محقق کرسی آزاداندیشی",
-                    approvedButtonLabel = "ورود به فعالیت محقق کرسی",
-                    onActionClick = {
-                        when {
-                            !session.authenticated -> onRequireAuth()
-                            researcherAccess.allowed -> activeRole = EventParticipationRole.DEBATER_RESEARCHER
-                            else -> onSubmitRoleApprovalRequest("CHAIR_RESEARCHER", "درخواست نقش محقق کرسی آزاداندیشی")
-                        }
-                    }
-                )
-            }
+                }
+            )
         }
 
         // Organized Teams & Supporters card
@@ -473,17 +458,16 @@ fun FreeThinkingDebateEventScreen(
         eventApplicationsHistoryItems(debateApps)
 
         item {
-            OutlinedButton(
-                onClick = onOpenLegacyChairs,
-                border = BorderStroke(1.dp, MokRoyalNavy),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("debate_open_chairs_sessions_btn")
-            ) {
-                Text("مشاهده بایگانی و فهرست نشست‌های کرسی‌های آزاداندیشی", color = MokRoyalNavy, fontWeight = FontWeight.Normal)
-            }
+            com.example.ui.components.EventVideoHubSection(
+                eventKey = eventKey,
+                videos = chairVideos,
+                session = session,
+                canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
+                accentColor = accent,
+                onOpenVideo = onOpenVideo,
+                onSaveVideo = onSaveMedia,
+                onUploadMedia = onUploadMedia
+            )
         }
 
         item {
@@ -683,16 +667,6 @@ private fun DebateParticipationModal(
                                 selectedLabelColor = WarmWhite
                             ),
                             modifier = Modifier.testTag("debate_subrole_researcher")
-                        )
-                        FilterChip(
-                            selected = debaterSubRole == "AMBASSADOR",
-                            onClick = { debaterSubRole = "AMBASSADOR" },
-                            label = { Text("سفیر کرسی") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TraditionalJade,
-                                selectedLabelColor = WarmWhite
-                            ),
-                            modifier = Modifier.testTag("debate_subrole_ambassador")
                         )
                     }
                 }

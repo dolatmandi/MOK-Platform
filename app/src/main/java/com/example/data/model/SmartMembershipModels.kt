@@ -76,7 +76,7 @@ enum class SmartAccessSection(
     WORKSHOPS(
         key = "WORKSHOPS",
         titleFa = "کارگاه‌های آموزشی",
-        shortDescriptionFa = "مشاهده و دسترسی به کارگاه‌های آموزشی رایگان و تخصصی موسیقی MOK.",
+        shortDescriptionFa = "مشاهده و دسترسی به کارگاه‌های آموزشی عمومی و اختصاصی موسیقی MOK.",
         destinationPathFa = "برنامه‌ها ← کارگاه‌ها"
     ),
     BTMO_INTRO(

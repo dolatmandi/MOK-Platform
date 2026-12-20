@@ -307,23 +307,29 @@ fun NoWinnerContestScreen(
     onOpenContact: () -> Unit,
     unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
     onRequireAuth: () -> Unit = {},
-    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> },
+    mediaItems: List<com.example.data.model.MediaItem> = emptyList(),
+    onOpenVideo: (String) -> Unit = {},
+    onSaveMedia: ((com.example.data.model.MediaItem) -> Unit)? = null,
+    onUploadMedia: com.example.ui.components.MediaUploadHandler? = null
 ) {
     val eventKey = MokEventKey.NO_WINNER_CONTEST
     val accent = accentColorForMokEvent(eventKey)
     val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    val contestVideos = remember(mediaItems) {
+        mediaItems.filter {
+            it.active && (
+                it.sourceSection.equals(eventKey.key, ignoreCase = true) ||
+                    it.categoryId.equals(eventKey.key, ignoreCase = true)
+                )
+        }
+    }
     var selectedDateLabel by remember { mutableStateOf("") }
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
-    val viewerAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("BIBARANDEH_VIEWER", session, unifiedMembershipOverview)
-    }
     val performerAccess = remember(session, unifiedMembershipOverview) {
         EventRoleAccessRules.resolve("BIBARANDEH_PERFORMER", session, unifiedMembershipOverview)
     }
-
-    val infoDescription = banner?.descriptionOverride?.takeIf { it.isNotBlank() } ?: eventKey.defaultDescriptionFa
-    val infoHeadline = banner?.headline?.takeIf { it.isNotBlank() } ?: eventKey.titleFa
 
     LazyColumn(
         modifier = Modifier
@@ -338,106 +344,47 @@ fun NoWinnerContestScreen(
                 eventKey = eventKey,
                 banner = banner,
                 accentColor = accent,
-                showExactDescription = false,
+                showExactDescription = true,
+                collapsibleDescription = true,
+                initiallyExpanded = false,
                 bannerLabelFa = "بنر تبلیغ"
             )
         }
 
         item {
-            Text(
-                text = "بنر تبلیغ و تقویم برنامه",
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
-                fontWeight = FontWeight.Normal,
-                modifier = Modifier.testTag("no_winner_banner_calendar_heading")
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                JalaliMonthlyCalendarCard(
+                    eventKey = eventKey,
+                    entries = eventEntries,
+                    selectedDateLabel = selectedDateLabel,
+                    onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                    accentColor = accent,
+                    calendarHeading = "تقویم برنامه",
+                    compact = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                )
+            }
         }
 
-        item {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val useTwoColumns = maxWidth >= 300.dp
-                val calendarContent: @Composable (Modifier) -> Unit = { colMod ->
-                    JalaliMonthlyCalendarCard(
-                        eventKey = eventKey,
-                        entries = eventEntries,
-                        selectedDateLabel = selectedDateLabel,
-                        onSelectDateEntry = { label, _ -> selectedDateLabel = label },
-                        accentColor = accent,
-                        calendarHeading = "تقویم برنامه",
-                        compact = true,
-                        modifier = colMod
+        if (selectedDateLabel.isNotBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accent.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "تاریخ انتخاب‌شده: $selectedDateLabel",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        fontWeight = FontWeight.Normal
                     )
-                }
-                val infoContent: @Composable (Modifier) -> Unit = { colMod ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = WarmWhite,
-                        border = BorderStroke(1.dp, GoldHairline),
-                        shadowElevation = 2.dp,
-                        modifier = colMod.testTag("no_winner_info_card")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            BetmoAccentBadge(
-                                text = banner?.badgeText?.takeIf { it.isNotBlank() } ?: eventKey.badgeFa,
-                                accentColor = accent,
-                                lightText = false
-                            )
-                            Text(
-                                text = infoHeadline,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Normal
-                            )
-                            Text(
-                                text = infoDescription,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                            if (selectedDateLabel.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = accent.copy(alpha = 0.12f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "تاریخ انتخاب‌شده: $selectedDateLabel",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = accent,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (useTwoColumns) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("no_winner_two_column_row"),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            // First child in RTL Row = Right column (~50%): Calendar
-                            calendarContent(Modifier.weight(1f))
-                            // Second child in RTL Row = Left column (~50%): Information & Descriptions
-                            infoContent(Modifier.weight(1f))
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        calendarContent(Modifier.fillMaxWidth())
-                        infoContent(Modifier.fillMaxWidth())
-                    }
                 }
             }
         }
@@ -472,14 +419,21 @@ fun NoWinnerContestScreen(
                             }
                         }
                     )
-                    EventRoleAccessCard(
-                        roleState = viewerAccess,
-                        accentColor = accent,
-                        openButtonLabel = "حضور آزاد به عنوان تماشاگر",
-                        onActionClick = { activeRole = EventParticipationRole.SPECTATOR }
-                    )
                 }
             }
+        }
+
+        item {
+            com.example.ui.components.EventVideoHubSection(
+                eventKey = eventKey,
+                videos = contestVideos,
+                session = session,
+                canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
+                accentColor = accent,
+                onOpenVideo = onOpenVideo,
+                onSaveVideo = onSaveMedia,
+                onUploadMedia = onUploadMedia
+            )
         }
 
         eventApplicationsHistoryItems(eventApps)
@@ -514,23 +468,28 @@ fun PanjerehEventScreen(
     onOpenContact: () -> Unit,
     unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
     onRequireAuth: () -> Unit = {},
-    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> },
+    mediaItems: List<com.example.data.model.MediaItem> = emptyList(),
+    onOpenVideo: (String) -> Unit = {},
+    onSaveMedia: ((com.example.data.model.MediaItem) -> Unit)? = null,
+    onUploadMedia: com.example.ui.components.MediaUploadHandler? = null,
+    onSubmitPerformerRequest: ((com.example.ui.components.PanjerehPerformerSubmission, String, () -> Unit) -> Unit)? = null
 ) {
     val eventKey = MokEventKey.PANJEREH
     val accent = accentColorForMokEvent(eventKey)
     val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    val panjerehVideos = remember(mediaItems) {
+        mediaItems.filter {
+            it.active && (
+                it.sourceSection.equals("PANJEREH", ignoreCase = true) ||
+                    it.categoryId.equals("PANJEREH", ignoreCase = true)
+                )
+        }
+    }
     var selectedDateLabel by remember { mutableStateOf("") }
-    var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
-    val viewerAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("PANJEREH_VIEWER", session, unifiedMembershipOverview)
-    }
-    val builderAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("PANJEREH_BUILDER", session, unifiedMembershipOverview)
-    }
-    val performerAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("PANJEREH_PERFORMER", session, unifiedMembershipOverview)
-    }
+    var showPerformerForm by remember { mutableStateOf(false) }
+    val canUploadVideo = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null
 
     LazyColumn(
         modifier = Modifier
@@ -538,7 +497,7 @@ fun PanjerehEventScreen(
             .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("screen_${eventKey.key}"),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             EventPromoBannerCard(
@@ -550,6 +509,7 @@ fun PanjerehEventScreen(
             )
         }
 
+        // Unified calendar matching No-Winner Contest template (expands cleanly on mobile)
         item {
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -562,57 +522,67 @@ fun PanjerehEventScreen(
                     onSelectDateEntry = { label, _ -> selectedDateLabel = label },
                     accentColor = accent,
                     calendarHeading = "تقویم برنامه",
-                    managementNote = "ماه، روز ویژه و توضیحات تقویم توسط مدیریت موک کنترل می‌شود.",
                     compact = true,
-                    modifier = Modifier.widthIn(max = 380.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
                 )
             }
         }
 
+        // Performer participation (spectator registration box removed)
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
                 border = BorderStroke(1.dp, GoldHairline),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("panjereh_participation_card")
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "انتخاب نوع حضور در رویداد پنجره",
+                        text = "مشارکت در رویداد پنجره",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    EventRoleAccessCard(
-                        roleState = performerAccess,
-                        accentColor = MokDeepNavy,
-                        requestButtonLabel = "درخواست نقش اجراکننده رویداد پنجره",
-                        approvedButtonLabel = "ورود و تکمیل اجرا در رویداد پنجره",
-                        onActionClick = {
-                            when {
-                                !session.authenticated -> onRequireAuth()
-                                performerAccess.allowed -> activeRole = EventParticipationRole.PERFORMER
-                                else -> onSubmitRoleApprovalRequest("PANJEREH_PERFORMER", "درخواست نقش اجراکننده رویداد پنجره")
-                            }
-                        }
-                    )
-                    EventRoleAccessCard(
-                        roleState = viewerAccess,
-                        accentColor = MokDeepNavy,
-                        openButtonLabel = "حضور آزاد به عنوان تماشاگر رویداد پنجره",
-                        onActionClick = { activeRole = EventParticipationRole.SPECTATOR }
-                    )
-                    EventRoleAccessCard(
-                        roleState = builderAccess,
-                        accentColor = StageBurgundy,
-                        openButtonLabel = "انتخاب مستقیم نقش سازنده رویداد پنجره",
-                        onActionClick = { activeRole = EventParticipationRole.PANJEREH_BUILDER }
-                    )
+                    Button(
+                        onClick = { showPerformerForm = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MokDeepNavy,
+                            contentColor = WarmWhite
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("panjereh_open_performer_form_btn")
+                    ) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("ثبت درخواست اجراکننده رویداد پنجره")
+                    }
                 }
             }
+        }
+
+        // Compact Barg-Rizan-style video search, publish-type & style filters (upload strictly admin/MEDIA)
+        item {
+            com.example.ui.components.EventVideoHubSection(
+                eventKey = eventKey,
+                videos = panjerehVideos,
+                session = session,
+                canUpload = canUploadVideo,
+                accentColor = accent,
+                onOpenVideo = onOpenVideo,
+                onSaveVideo = onSaveMedia,
+                onUploadMedia = onUploadMedia,
+                showPublishTypeFilter = true,
+                showStyleFilter = true
+            )
         }
 
         eventApplicationsHistoryItems(eventApps)
@@ -622,15 +592,34 @@ fun PanjerehEventScreen(
         }
     }
 
-    activeRole?.let { role ->
-        SharedEventRegistrationDialog(
-            eventKey = eventKey,
-            role = role,
+    if (showPerformerForm) {
+        com.example.ui.components.PanjerehPerformerApplicationDialog(
             session = session,
             selectedDateLabel = selectedDateLabel,
-            onDismiss = { activeRole = null },
-            onSubmit = { app ->
-                onSubmitApplication(app) { activeRole = null }
+            onDismiss = { showPerformerForm = false },
+            onSubmit = { submission ->
+                val done: () -> Unit = { showPerformerForm = false }
+                if (onSubmitPerformerRequest != null) {
+                    onSubmitPerformerRequest(submission, selectedDateLabel, done)
+                } else {
+                    onSubmitApplication(
+                        EventRegistrationApplication(
+                            id = "panj_${System.currentTimeMillis()}",
+                            eventKey = MokEventKey.PANJEREH.key,
+                            eventTitle = MokEventKey.PANJEREH.titleFa,
+                            participationRoleKey = EventParticipationRole.PERFORMER.key,
+                            participationRoleLabel = "اجراکننده رویداد پنجره",
+                            applicantUserId = session.userId,
+                            applicantName = submission.fullName,
+                            phone = submission.phone,
+                            city = submission.city,
+                            selectedDateLabel = selectedDateLabel,
+                            notes = submission.experience,
+                            createdAtEpochMs = System.currentTimeMillis()
+                        ),
+                        done
+                    )
+                }
             }
         )
     }
@@ -650,14 +639,23 @@ fun MusicNightsEventScreen(
     onOpenContact: () -> Unit,
     unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
     onRequireAuth: () -> Unit = {},
-    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
+    onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> },
+    mediaItems: List<com.example.data.model.MediaItem> = emptyList(),
+    onOpenVideo: (String) -> Unit = {},
+    onSaveMedia: ((com.example.data.model.MediaItem) -> Unit)? = null,
+    onUploadMedia: com.example.ui.components.MediaUploadHandler? = null
 ) {
     val eventKey = MokEventKey.MUSIC_NIGHTS
     val accent = accentColorForMokEvent(eventKey)
     val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
-    val viewerAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("MUSIC_NIGHTS_VIEWER", session, unifiedMembershipOverview)
+    val musicNightsVideos = remember(mediaItems) {
+        mediaItems.filter {
+            it.active && (
+                it.sourceSection.equals(eventKey.key, ignoreCase = true) ||
+                    it.categoryId.equals(eventKey.key, ignoreCase = true)
+                )
+        }
     }
     val performerAccess = remember(session, unifiedMembershipOverview) {
         EventRoleAccessRules.resolve("MUSIC_NIGHTS_PERFORMER", session, unifiedMembershipOverview)
@@ -706,79 +704,13 @@ fun MusicNightsEventScreen(
 
         if (linkedKermanshahEvent != null) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = WarmWhite,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("music_nights_linked_event_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = linkedKermanshahEvent.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Normal
-                        )
-                        val resolvedDate = linkedKermanshahEvent.resolvedDateText()
-                        val resolvedTime = linkedKermanshahEvent.resolvedTimeText()
-                        if (resolvedDate.isNotBlank() || resolvedTime.isNotBlank()) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Schedule, null, Modifier.size(16.dp), tint = DeepGold)
-                                Text(
-                                    text = "$resolvedDate $resolvedTime".trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextPrimary
-                                )
-                            }
-                        }
-                        if (linkedKermanshahEvent.location.isNotBlank()) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.LocationOn, null, Modifier.size(16.dp), tint = DeepGold)
-                                Text(
-                                    text = "${linkedKermanshahEvent.location}${if (linkedKermanshahEvent.city.isNotBlank()) " (${linkedKermanshahEvent.city})" else ""}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
-                        }
-                        val extraUrl = linkedKermanshahEvent.ticketUrl.ifBlank { linkedKermanshahEvent.registrationLink }
-                        if (extraUrl.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = { onOpenInAppUrl(linkedKermanshahEvent.title, extraUrl) },
-                                border = BorderStroke(1.dp, DeepGold),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                            ) {
-                                Icon(Icons.Default.ConfirmationNumber, null, tint = DeepGold, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("لینک تکمیلی برنامه", color = TextPrimary)
-                            }
-                        }
-                    }
-                }
+                com.example.ui.components.EventVenueScheduleCard(
+                    event = linkedKermanshahEvent,
+                    accentColor = accent,
+                    onOpenExtraUrl = onOpenInAppUrl,
+                    modifier = Modifier.testTag("music_nights_linked_event_card")
+                )
             }
-        }
-
-        item {
-            Text(
-                text = "بنر تبلیغ و تقویم برنامه",
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
-                fontWeight = FontWeight.Normal,
-                modifier = Modifier.testTag("music_nights_banner_calendar_heading")
-            )
         }
 
         item {
@@ -794,7 +726,9 @@ fun MusicNightsEventScreen(
                     accentColor = accent,
                     calendarHeading = "تقویم برنامه",
                     compact = true,
-                    modifier = Modifier.widthIn(max = 380.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
                 )
             }
         }
@@ -834,14 +768,21 @@ fun MusicNightsEventScreen(
                             }
                         }
                     )
-                    EventRoleAccessCard(
-                        roleState = viewerAccess,
-                        accentColor = accent,
-                        openButtonLabel = "حضور آزاد به عنوان تماشاگر شب‌های موسیقی",
-                        onActionClick = { activeRole = EventParticipationRole.SPECTATOR }
-                    )
                 }
             }
+        }
+
+        item {
+            com.example.ui.components.EventVideoHubSection(
+                eventKey = eventKey,
+                videos = musicNightsVideos,
+                session = session,
+                canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
+                accentColor = accent,
+                onOpenVideo = onOpenVideo,
+                onSaveVideo = onSaveMedia,
+                onUploadMedia = onUploadMedia
+            )
         }
 
         eventApplicationsHistoryItems(eventApps)

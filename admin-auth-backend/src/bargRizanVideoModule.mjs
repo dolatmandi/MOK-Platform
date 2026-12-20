@@ -400,6 +400,9 @@ export function listBargRizanVideos(service, {
   q = "",
   scope = "ALL",
   clubId = "",
+  eventKey = "",
+  genreTag = "",
+  mediaType = "",
   includeUnpublished = false,
   canManageMediaFn = () => false,
 } = {}) {
@@ -413,13 +416,16 @@ export function listBargRizanVideos(service, {
   const normQuery = String(q || "").trim().toLowerCase();
   const normScope = String(scope || "ALL").trim().toUpperCase();
   const normClubId = String(clubId || "").trim().toLowerCase();
+  const normEventKey = String(eventKey || "").trim().toUpperCase();
+  const normGenreTag = String(genreTag || "").trim().toLowerCase();
+  const normMediaType = String(mediaType || "").trim().toUpperCase();
   const safePage = Math.max(1, Math.floor(Number(page) || 1));
   const safePageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number(pageSize) || DEFAULT_PAGE_SIZE)));
 
   const store = ensureEngagementStore(service.state);
   const unified = [];
 
-  if ((!normType || normType === "ARCHIVE") && normScope !== "CLUBS") {
+  if ((!normType || normType === "ARCHIVE") && normScope !== "CLUBS" && !normEventKey) {
     const archiveItems = Array.isArray(service.state.portalConfig?.mok_barg_rizan_videos?.items)
       ? service.state.portalConfig.mok_barg_rizan_videos.items
       : [];
@@ -468,10 +474,27 @@ export function listBargRizanVideos(service, {
       if (m.active === false && !showUnpublished) continue;
       if (m.approved === false && !showUnpublished) continue;
       const catId = String(m.categoryId || m.category_id || "").trim();
-      const genreTag = String(m.genreTag || m.genre_tag || "").trim();
+      const sourceSection = String(m.sourceSection || m.source_section || "").trim();
+      const genreTagVal = String(m.genreTag || m.genre_tag || "").trim();
       const instrumentTag = String(m.instrumentTag || m.instrument_tag || "").trim();
+      const itemMediaType = String(m.mediaType || m.media_type || "APARAT").trim().toUpperCase();
+      if (normEventKey) {
+        const matchesEvent = sourceSection.toUpperCase() === normEventKey || catId.toUpperCase() === normEventKey;
+        if (!matchesEvent) continue;
+      }
+      if (normGenreTag && normGenreTag !== "all") {
+        const tagList = Array.isArray(m.tags) ? m.tags.map((t) => String(t).toLowerCase()) : [];
+        const matchesGenre =
+          genreTagVal.toLowerCase() === normGenreTag ||
+          instrumentTag.toLowerCase().includes(normGenreTag) ||
+          tagList.some((t) => t === normGenreTag || t.includes(normGenreTag));
+        if (!matchesGenre) continue;
+      }
+      if (normMediaType && normMediaType !== "ALL") {
+        if (itemMediaType !== normMediaType) continue;
+      }
       if (normScope === "CLUBS") {
-        const hayScope = `${catId} ${genreTag} ${m.title || ""} ${m.description || ""}`.toLowerCase();
+        const hayScope = `${catId} ${genreTagVal} ${m.title || ""} ${m.description || ""}`.toLowerCase();
         const isClub = normClubId
           ? hayScope.includes(normClubId)
           : (hayScope.includes("club") || hayScope.includes("کلوب") || hayScope.includes("باشگاه"));
@@ -481,6 +504,7 @@ export function listBargRizanVideos(service, {
       const key = buildVideoKey("MEDIA", id);
       const stats = getEngagementStats(store, key, m, viewerActorId);
       const publishedAtMs = resolveVideoTimestampMs(m);
+      const genreTag = genreTagVal;
       const item = {
         id,
         videoKey: key,
@@ -536,6 +560,9 @@ export function listBargRizanVideos(service, {
       sort: normSort,
       q: String(q || "").trim(),
       scope: normScope,
+      ...(normEventKey ? { eventKey: normEventKey } : {}),
+      ...(normGenreTag ? { genreTag: String(genreTag || "").trim() } : {}),
+      ...(normMediaType ? { mediaType: normMediaType } : {}),
       serverNowMs: service.nowFn(),
     },
   };

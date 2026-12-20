@@ -174,6 +174,34 @@ object MokAppCmsRegistry {
         t("band.hero.title", "band_matching_header", "events_programs", TITLE, "عنوان گروه‌نوازی و هم‌نوازی", "گروه‌نوازی و تشکیل بند موسیقی"),
         t("talent.hero.title", "talent_hero_card", "events_programs", TITLE, "عنوان استعدادیابی موسیقی", "استعدادیابی و کشف چهره‌های نو"),
         t("campaigns.hero.title", "campaigns_hub_header", "events_programs", TITLE, "عنوان صفحه پویش‌ها", "پویش‌ها و فراخوان‌های موسیقی"),
+        t("active_ensembles.30d.title", "active_ensembles_30d_card", "events_programs", TITLE, "عنوان کارت عضویت ۳۰ روزه گروه‌نوازی", "عضویت و تمدید گروه‌نوازی ۳۰ روزه"),
+        t("active_ensembles.30d.subtitle", "active_ensembles_30d_card", "events_programs", SUBTITLE, "توضیح کارت عضویت ۳۰ روزه گروه‌نوازی", "ثبت درخواست عضویت جدید یا تمدید ۳۰ روزه گروه‌نوازی و ارکسترهای فعال MOK"),
+
+        // 5 Core Events dynamic banners, subtitles, accordion labels & descriptions
+        t("event.FREE_THINKING_CHAIRS.headline", "event_free_thinking_chairs", "events_programs", TITLE, "عنوان بنر کرسی‌های آزاداندیشی", "کرسی‌های آزاداندیشی"),
+        t("event.FREE_THINKING_CHAIRS.subtitle", "event_free_thinking_chairs", "events_programs", SUBTITLE, "زیرعنوان کرسی‌های آزاداندیشی", "گفتگو، مناظره و پژوهش موسیقی"),
+        t("event.FREE_THINKING_CHAIRS.accordion_title", "event_free_thinking_chairs", "events_programs", BUTTON_LABEL, "عنوان کادر جمع‌شونده کرسی‌های آزاداندیشی", "درباره این رویداد • توضیحات بیشتر"),
+        t("event.FREE_THINKING_CHAIRS.description", "event_free_thinking_chairs", "events_programs", DESCRIPTION, "توضیحات کامل کرسی‌های آزاداندیشی", "نشست‌های تخصصی نقد، بررسی و گفتگوی آزاد درباره چالش‌ها و چشم‌اندازهای موسیقی.", multiline = true),
+
+        t("event.OUN_BA_MAN.headline", "event_oun_ba_man", "events_programs", TITLE, "عنوان بنر پویش اون با من", "پویش اون با من"),
+        t("event.OUN_BA_MAN.subtitle", "event_oun_ba_man", "events_programs", SUBTITLE, "زیرعنوان پویش اون با من", "هم‌افزایی و مشارکت جامعه موسیقی"),
+        t("event.OUN_BA_MAN.accordion_title", "event_oun_ba_man", "events_programs", BUTTON_LABEL, "عنوان کادر جمع‌شونده پویش اون با من", "درباره این رویداد • توضیحات بیشتر"),
+        t("event.OUN_BA_MAN.description", "event_oun_ba_man", "events_programs", DESCRIPTION, "توضیحات کامل پویش اون با من", "ثبت دیدگاه‌ها، کمبودهای محلی و پذیرش مسئولیت مشترک در جهت رشد موسیقی استان.", multiline = true),
+
+        t("event.NO_WINNER_CONTEST.headline", "event_no_winner_contest", "events_programs", TITLE, "عنوان بنر مسابقه بی‌برنده", "مسابقه بی‌برنده"),
+        t("event.NO_WINNER_CONTEST.subtitle", "event_no_winner_contest", "events_programs", SUBTITLE, "زیرعنوان مسابقه بی‌برنده", "رقابت سازنده برای رشد هنری"),
+        t("event.NO_WINNER_CONTEST.accordion_title", "event_no_winner_contest", "events_programs", BUTTON_LABEL, "عنوان کادر جمع‌شونده مسابقه بی‌برنده", "درباره این رویداد • توضیحات بیشتر"),
+        t("event.NO_WINNER_CONTEST.description", "event_no_winner_contest", "events_programs", DESCRIPTION, "توضیحات کامل مسابقه بی‌برنده", "رویداد اجرای زنده با محوریت تجربه، بازخورد حرفه‌ای و یادگیری جمعی.", multiline = true),
+
+        t("event.PANJEREH.headline", "event_panjereh", "events_programs", TITLE, "عنوان بنر رویداد پنجره", "رویداد پنجره"),
+        t("event.PANJEREH.subtitle", "event_panjereh", "events_programs", SUBTITLE, "زیرعنوان رویداد پنجره", "صحنه باز برای استعدادهای تازه"),
+        t("event.PANJEREH.accordion_title", "event_panjereh", "events_programs", BUTTON_LABEL, "عنوان کادر جمع‌شونده رویداد پنجره", "درباره این رویداد • توضیحات بیشتر"),
+        t("event.PANJEREH.description", "event_panjereh", "events_programs", DESCRIPTION, "توضیحات کامل رویداد پنجره", "فضایی حرفه‌ای برای دیده شدن اجراها، ثبت درخواست اجراکنندگان و آرشیو ویدئوها.", multiline = true),
+
+        t("event.MUSIC_NIGHTS.headline", "event_music_nights", "events_programs", TITLE, "عنوان بنر شب‌های موسیقی کرمانشاه", "شب‌های موسیقی کرمانشاه"),
+        t("event.MUSIC_NIGHTS.subtitle", "event_music_nights", "events_programs", SUBTITLE, "زیرعنوان شب‌های موسیقی کرمانشاه", "شب‌های اجرای زنده و هم‌نوازی"),
+        t("event.MUSIC_NIGHTS.accordion_title", "event_music_nights", "events_programs", BUTTON_LABEL, "عنوان کادر جمع‌شونده شب‌های موسیقی", "درباره این رویداد • توضیحات بیشتر"),
+        t("event.MUSIC_NIGHTS.description", "event_music_nights", "events_programs", DESCRIPTION, "توضیحات کامل شب‌های موسیقی کرمانشاه", "شب‌های اجرای زنده با حضور هنرمندان و گروه‌های منتخب استان کرمانشاه.", multiline = true),
 
         // 7. news_stores_barg
         t("news.hub.title", "news_hub_header", "news_stores_barg", TITLE, "عنوان صفحه اخبار و اطلاعیه‌ها", "اخبار جامعه موسیقی کرمانشاه"),

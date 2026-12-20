@@ -156,7 +156,7 @@ fun ArcCoreSectionDetailScreen(
                                         color = TextPrimary
                                     )
                                     Text(
-                                        text = "• آشنایی با نظام آموزشی BTMO و سطح‌بندی مهارت\n• شرکت در کارگاه‌های رایگان و تخصصی نوازندگی و تئوری\n• آماده‌سازی برای ورود به سراهای نوازندگان و اجرای صحنه",
+                                        text = "• آشنایی با نظام آموزشی BTMO و سطح‌بندی مهارت\n• شرکت در کارگاه‌های عمومی و اختصاصی نوازندگی و تئوری\n• آماده‌سازی برای ورود به سراهای نوازندگان و اجرای صحنه",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DeepGold,
                                         fontWeight = FontWeight.Normal
@@ -304,7 +304,7 @@ fun ArcCoreSectionDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(ws.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text("مدرس: ${ws.instructor} • ${if (ws.free) "رایگان" else ws.priceText}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                            Text("مدرس: ${ws.instructor} • ${ws.displayTypeOrPriceLabel()}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                             if (ws.dateText.isNotBlank()) {
                                 Text("زمان: ${ws.dateText} ${ws.timeText}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                             }

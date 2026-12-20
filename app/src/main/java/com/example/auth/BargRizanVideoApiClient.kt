@@ -20,8 +20,12 @@ object BargRizanVideoApiClient {
         page: Int = 1,
         pageSize: Int = 20,
         videoType: String = "",
+        q: String = "",
+        scope: String = "ALL",
+        clubId: String = "",
         includeUnpublished: Boolean = false,
         token: String? = null,
+        guestId: String? = null,
         overrideBaseUrl: String? = null
     ): Result<BargRizanVideoPageResult> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
@@ -31,6 +35,10 @@ object BargRizanVideoApiClient {
             append("&page=").append(page.coerceAtLeast(1))
             append("&pageSize=").append(pageSize.coerceIn(1, 100))
             if (videoType.isNotBlank()) append("&videoType=").append(Uri.encode(videoType))
+            if (q.isNotBlank()) append("&q=").append(Uri.encode(q.trim()))
+            if (scope.isNotBlank() && !scope.equals("ALL", ignoreCase = true)) append("&scope=").append(Uri.encode(scope.trim()))
+            if (clubId.isNotBlank()) append("&clubId=").append(Uri.encode(clubId.trim()))
+            if (!guestId.isNullOrBlank()) append("&guestId=").append(Uri.encode(guestId.trim()))
             if (includeUnpublished) append("&includeUnpublished=true")
         }
         AdminAuthClient.requestJson(
@@ -48,6 +56,7 @@ object BargRizanVideoApiClient {
         watchedMs: Long,
         durationMs: Long,
         percentWatched: Double,
+        guestId: String = "",
         overrideBaseUrl: String? = null
     ): Result<BargRizanViewRecordResult> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
@@ -58,12 +67,13 @@ object BargRizanVideoApiClient {
             put("watchedMs", watchedMs.coerceAtLeast(0L))
             put("durationMs", durationMs.coerceAtLeast(0L))
             put("percentWatched", percentWatched.coerceIn(0.0, 100.0))
+            if (guestId.isNotBlank()) put("guestId", guestId.trim())
         }
         AdminAuthClient.requestJson(
             method = "POST",
             endpoint = "$baseUrl/api/portal/barg-rizan/videos/$encodedId/view",
             payload = payload,
-            token = token
+            token = token.takeIf { it.isNotBlank() }
         ).map { obj ->
             BargRizanViewRecordResult(
                 counted = obj.optBoolean("counted", false),
@@ -81,6 +91,7 @@ object BargRizanVideoApiClient {
         videoId: String,
         videoType: String,
         action: String = "toggle",
+        guestId: String = "",
         overrideBaseUrl: String? = null
     ): Result<BargRizanLikeToggleResult> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
@@ -89,12 +100,13 @@ object BargRizanVideoApiClient {
         val payload = JSONObject().apply {
             put("videoType", videoType)
             put("action", action)
+            if (guestId.isNotBlank()) put("guestId", guestId.trim())
         }
         AdminAuthClient.requestJson(
             method = "POST",
             endpoint = "$baseUrl/api/portal/barg-rizan/videos/$encodedId/like",
             payload = payload,
-            token = token
+            token = token.takeIf { it.isNotBlank() }
         ).map { obj ->
             BargRizanLikeToggleResult(
                 videoKey = obj.optString("videoKey", ""),
@@ -144,6 +156,7 @@ object BargRizanVideoApiClient {
         videoId: String,
         videoType: String,
         body: String,
+        parentCommentId: String = "",
         overrideBaseUrl: String? = null
     ): Result<Pair<BargRizanVideoCommentItem, Int>> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
@@ -152,6 +165,7 @@ object BargRizanVideoApiClient {
         val payload = JSONObject().apply {
             put("videoType", videoType)
             put("body", body.trim())
+            if (parentCommentId.isNotBlank()) put("parentCommentId", parentCommentId.trim())
         }
         AdminAuthClient.requestJson(
             method = "POST",
@@ -210,7 +224,8 @@ object BargRizanVideoApiClient {
                         viewCount = o.optLong("viewCount", 0L).coerceAtLeast(0L),
                         likesCount = o.optInt("likesCount", 0).coerceAtLeast(0),
                         commentsCount = o.optInt("commentsCount", 0).coerceAtLeast(0),
-                        likedByMe = o.optBoolean("likedByMe", false)
+                        likedByMe = o.optBoolean("likedByMe", false),
+                        shareUrl = o.optString("shareUrl", "")
                     )
                 )
             }
@@ -230,6 +245,7 @@ object BargRizanVideoApiClient {
         videoKey = o.optString("videoKey", ""),
         videoType = o.optString("videoType", ""),
         videoId = o.optString("videoId", ""),
+        parentCommentId = o.optString("parentCommentId", ""),
         userId = o.optString("userId", ""),
         userName = o.optString("userName", "عضو MOK"),
         body = o.optString("body", ""),

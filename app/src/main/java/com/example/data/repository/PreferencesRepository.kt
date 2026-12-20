@@ -20,9 +20,11 @@ import com.example.data.model.UserRole
 import com.example.ui.cms.MokCmsConfig
 import com.example.ui.theme.MokCardThemeConfig
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 private val Context.betmoDataStore: DataStore<Preferences> by preferencesDataStore(name = "betmo_prefs")
 
@@ -78,6 +80,7 @@ class PreferencesRepository(private val context: Context) {
     private val pinnedChatRoomsByAccountJsonKey = stringPreferencesKey("mok_pinned_chat_rooms_by_account_json")
     private val pinnedChatMessagesByAccountJsonKey = stringPreferencesKey("mok_pinned_chat_messages_by_account_json")
     private val btmoPublicOverviewJsonKey = stringPreferencesKey("mok_btmo_public_overview_json")
+    private val guestEngagementIdKey = stringPreferencesKey("mok_guest_engagement_id")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
@@ -105,6 +108,22 @@ class PreferencesRepository(private val context: Context) {
 
     val savedBtmoPublicOverviewJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[btmoPublicOverviewJsonKey] ?: ""
+    }
+
+    val guestEngagementId: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[guestEngagementIdKey] ?: ""
+    }
+
+    suspend fun getOrCreateGuestEngagementId(): String {
+        val existing = context.betmoDataStore.data.first()[guestEngagementIdKey].orEmpty()
+            .trim()
+            .replace(Regex("[^a-zA-Z0-9_-]"), "")
+        if (existing.length >= 8) return existing
+        val generated = "g_${UUID.randomUUID().toString().replace("-", "").take(24)}"
+        context.betmoDataStore.edit { prefs ->
+            prefs[guestEngagementIdKey] = generated
+        }
+        return generated
     }
 
     val dismissedOptionalUpdateVersionCode: Flow<Int> = context.betmoDataStore.data.map { prefs ->

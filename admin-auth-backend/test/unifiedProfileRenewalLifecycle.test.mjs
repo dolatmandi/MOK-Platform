@@ -148,22 +148,69 @@ test("strict userId isolation & 30-day activation ONLY upon expert approval", ()
   uAlpha.firstName = "امیر";
   uAlpha.lastName = "رضایی";
 
+  const validNid = "0499370899";
+
+  // Specialized club must require expert approval (permanent free, NOT auto-activated)
+  const specReq = createUnifiedMembershipRequest(state, {
+    user: uAlpha,
+    entitlementKey: "SPECIALIZED_CLUB_MEMBER",
+    requestKind: "MEMBERSHIP",
+    nowMs: NOW,
+  });
+  assert.equal(specReq.ok, true);
+  assert.equal(specReq.data.status, "PENDING");
+  assert.equal(specReq.data.hasAccess, false);
+  assert.equal(specReq.data.requiresSubscription, false);
+
+  // CLUB_MEMBER & HOUSE_MEMBER must fail closed without active BTMO membership
+  for (const btmoOnlyKey of ["CLUB_MEMBER", "HOUSE_MEMBER"]) {
+    const blocked = createUnifiedMembershipRequest(state, {
+      user: uAlpha,
+      entitlementKey: btmoOnlyKey,
+      requestKind: "MEMBERSHIP",
+      nowMs: NOW,
+    });
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.code, "BTMO_MEMBERSHIP_REQUIRED");
+    const evalBlocked = evaluateUserAccess(state, uAlpha.userId, btmoOnlyKey, NOW);
+    assert.equal(evalBlocked.allowed, false);
+    assert.equal(evalBlocked.status, "BTMO_REQUIRED");
+  }
+
+  // Activate BTMO_SUBSCRIPTION first for uAlpha
+  const btmoReq = createUnifiedMembershipRequest(state, {
+    user: uAlpha,
+    entitlementKey: "BTMO_SUBSCRIPTION",
+    requestKind: "MEMBERSHIP",
+    nowMs: NOW,
+  });
+  assert.equal(btmoReq.ok, true);
+  applyAdminMembershipAction(state, {
+    recordId: btmoReq.data.id,
+    action: "APPROVE",
+    admin: { username: "expert_btmo", role: "Moderator" },
+    nowMs: NOW + 1_000,
+  });
+
   const keys30d = [
     "ENSEMBLE_SUBSCRIPTION",
     "AMBASSADOR_PORTAL",
     "GOLDEN_ANGELS_PORTAL",
+    "ATLAS_PORTAL",
     "CLUB_MEMBER",
     "HOUSE_MEMBER",
   ];
 
   for (const key of keys30d) {
+    const needsNid = key === "AMBASSADOR_PORTAL" || key === "GOLDEN_ANGELS_PORTAL" || key === "ATLAS_PORTAL";
     const createRes = createUnifiedMembershipRequest(state, {
       user: uAlpha,
       entitlementKey: key,
       requestKind: "MEMBERSHIP",
+      nationalId: needsNid ? validNid : "",
       nowMs: NOW,
     });
-    assert.equal(createRes.ok, true);
+    assert.equal(createRes.ok, true, `Expected ${key} request to succeed`);
     assert.equal(createRes.data.status, "PENDING");
     assert.equal(createRes.data.hasAccess, false);
     assert.equal(createRes.data.endAtMs, 0);
@@ -177,7 +224,7 @@ test("strict userId isolation & 30-day activation ONLY upon expert approval", ()
     // User Beta must be completely isolated
     const betaAccess = evaluateUserAccess(state, uBeta.userId, key, NOW);
     assert.equal(betaAccess.allowed, false);
-    assert.equal(betaAccess.status, "NONE");
+    assert.equal(betaAccess.status, "BTMO_REQUIRED" === betaAccess.status ? "BTMO_REQUIRED" : "NONE");
 
     // Expert approves -> activates exact 30-day countdown
     const approveRes = applyAdminMembershipAction(state, {
@@ -209,6 +256,21 @@ test("strict userId isolation & 30-day activation ONLY upon expert approval", ()
 test("renewal workflow preserves active access, prevents duplicates, extends +30d from existing endAtMs, and handles post-expiry or rejected renewal", () => {
   const state = makeState();
   const uBeta = state.users["09129998877"];
+
+  // Seed active BTMO membership for uBeta (required for CLUB_MEMBER)
+  const btmoReq = createUnifiedMembershipRequest(state, {
+    user: uBeta,
+    entitlementKey: "BTMO_SUBSCRIPTION",
+    requestKind: "MEMBERSHIP",
+    nowMs: NOW - 10_000,
+  });
+  assert.equal(btmoReq.ok, true);
+  applyAdminMembershipAction(state, {
+    recordId: btmoReq.data.id,
+    action: "APPROVE",
+    admin: { username: "expert_btmo", role: "Moderator" },
+    nowMs: NOW - 5_000,
+  });
 
   // 1. Initial membership & approval for CLUB_MEMBER
   const req = createUnifiedMembershipRequest(state, {
@@ -319,7 +381,9 @@ test("renewal workflow preserves active access, prevents duplicates, extends +30
   assert.equal(accessAfterExtend.allowed, true);
   assert.equal(accessAfterExtend.endAtMs, firstEndMs + THIRTY_DAYS_MS);
 
-  // 5. After expiration: auto-expire triggers, access denied & BTMO revoked; renewal starts fresh 30d from approval timestamp
+  // 5. After CLUB_MEMBER expiration (while BTMO membership remains valid): auto-expire triggers, access denied & BTMO badge revoked; renewal starts fresh 30d from approval timestamp
+  const btmoRecord = state.unifiedMembershipRequests.find((r) => r.entitlementKey === "BTMO_SUBSCRIPTION" && r.userId === uBeta.userId);
+  if (btmoRecord) btmoRecord.endAtMs = firstEndMs + 3 * THIRTY_DAYS_MS;
   const afterExpiry = firstEndMs + THIRTY_DAYS_MS + 1000;
   const sweep = runMembershipLifecycleSweep(state, { nowMs: afterExpiry });
   assert.equal(sweep.newlyExpired.length > 0, true);

@@ -123,6 +123,7 @@ fun SubscriptionCountdownBadge(
         (upperStatus == "ACTIVE" || upperStatus == "APPROVED") && requiresSubscription -> Triple(TraditionalJade.copy(alpha = 0.12f), TraditionalJade, TraditionalJade.copy(alpha = 0.35f))
         upperStatus == "ACTIVE" || upperStatus == "APPROVED" -> Triple(SuccessGreen.copy(alpha = 0.12f), SuccessGreen, SuccessGreen.copy(alpha = 0.32f))
         upperStatus == "PENDING" -> Triple(DeepGold.copy(alpha = 0.12f), DeepGold, GoldAccent.copy(alpha = 0.4f))
+        upperStatus == "BTMO_REQUIRED" -> Triple(ErrorRed.copy(alpha = 0.10f), ErrorRed, ErrorRed.copy(alpha = 0.35f))
         else -> Triple(ParchmentCream, TextSecondary, GoldHairline)
     }
 
@@ -827,6 +828,25 @@ fun UnifiedTwoIconMembershipCard(
                 }
             }
 
+            if (effectiveStatus.equals("BTMO_REQUIRED", ignoreCase = true)) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ErrorRed.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("${tagPrefix}_btmo_required_notice")
+                ) {
+                    Text(
+                        text = "عضویت و تمدید این بخش ویژه اعضای دارای عضویت و اشتراک معتبر BTMO است. لطفاً ابتدا اشتراک BTMO خود را فعال کنید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ErrorRed,
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
             if (record != null && (record.startAtMs > 0L || record.endAtMs > 0L)) {
                 val snap = UnifiedMembershipCountdown.compute(
                     status = record.status,
@@ -1274,7 +1294,7 @@ fun UnifiedMembershipIdentityDialog(
                         OutlinedTextField(
                             value = nationalId,
                             onValueChange = { nationalId = it; validationError = null },
-                            label = { Text("کد ملی (۱۰ رقمی — ویژه آتلس)") },
+                            label = { Text("کد ملی (۱۰ رقمی — الزامی)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
@@ -1292,7 +1312,7 @@ fun UnifiedMembershipIdentityDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "کد ملی با سطح دسترسی محدود ذخیره می‌شود و صرفاً برای کارشناس مجاز آتلس قابل مشاهده است.",
+                                text = "کد ملی با سطح دسترسی محدود ذخیره می‌شود و صرفاً برای کارشناس مجاز آتلس و سفیران Golden Jazz قابل مشاهده است.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ClassicalNavy,
                                 fontWeight = FontWeight.Normal

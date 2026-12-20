@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.BargRizanMonthlyEntry
+import com.example.data.model.BargRizanVideoSorter
+import com.example.data.model.BargRizanVideoSourceType
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ContactSettings
 import com.example.data.model.GenreClub
@@ -71,8 +74,13 @@ import com.example.data.model.MediaItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.UserPosition
+import com.example.ui.components.BargRizanVideoStatsRow
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
+import com.example.ui.components.MokVideoSearchBar
+import com.example.ui.components.MokVideoSearchIconButton
+import com.example.ui.components.shareMokVideoLink
+import com.example.util.JalaliCalendar
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.GlobalAdminAddButton
@@ -534,7 +542,10 @@ fun ClubsScreen(
         confirmOverwrite: Boolean
     ) -> Unit = { _, _, _, _, _, _, _ -> }
 ) {
+    val context = LocalContext.current
     var editingClubDialog by remember { mutableStateOf<Pair<Boolean, GenreClub?>>(false to null) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     val canManageClubs = !portalSession.isRevoked &&
         portalSession.isAdminSession &&
         (portalSession.isAdminOrOwner ||
@@ -550,6 +561,25 @@ fun ClubsScreen(
             Triple("clubs_bar_events", "رویداد", Icons.Default.Event)
         )
     }
+    val matchingClubs = remember(clubs, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else clubs.filter {
+            it.active && BargRizanVideoSorter.matchesQuery(searchQuery, it.name, it.description, it.genreName)
+        }
+    }
+    val matchingClubVideos = remember(mediaItems, searchQuery, canManageClubs) {
+        if (searchQuery.isBlank()) emptyList()
+        else mediaItems.filter {
+            (it.approved || canManageClubs) && BargRizanVideoSorter.matchesQuery(
+                searchQuery,
+                it.title,
+                it.description,
+                it.genreTag,
+                it.instrumentTag,
+                it.categoryId
+            )
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -560,17 +590,191 @@ fun ClubsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            BetmoSectionHeroCard(
-                accentColor = ContemporaryTeal,
-                backgroundImageRes = R.drawable.img_hero_music_world
-            ) {
-                Text(
-                    text = "باشگاه‌ها؛ به تولیدات موسیقی کرمانشاه گوش بسپارید",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = GoldLight,
-                    fontWeight = FontWeight.Normal,
-                    modifier = Modifier.testTag("clubs_banner_text")
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BetmoSectionHeroCard(
+                    accentColor = ContemporaryTeal,
+                    backgroundImageRes = R.drawable.img_hero_music_world
+                ) {
+                    Text(
+                        text = "باشگاه‌ها؛ به تولیدات موسیقی کرمانشاه گوش بسپارید",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = GoldLight,
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier
+                            .padding(end = 44.dp)
+                            .testTag("clubs_banner_text")
+                    )
+                }
+                MokVideoSearchIconButton(
+                    isExpanded = searchExpanded,
+                    hasActiveQuery = searchQuery.isNotBlank(),
+                    onClick = {
+                        searchExpanded = !searchExpanded
+                        if (!searchExpanded && searchQuery.isNotBlank()) searchQuery = ""
+                    },
+                    darkSurface = true,
+                    testTagName = "clubs_search_toggle_btn",
+                    contentDescriptionText = "جست‌وجو در باشگاه‌ها و ویدئوهای کلوب",
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
                 )
+            }
+        }
+
+        if (searchExpanded || searchQuery.isNotBlank()) {
+            item(key = "clubs_search_bar") {
+                MokVideoSearchBar(
+                    visible = true,
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "جست‌وجو در ویدئوها و موضوعات باشگاه‌ها...",
+                    darkSurface = false,
+                    testTagPrefix = "clubs_search"
+                )
+            }
+        }
+
+        if (searchQuery.isNotBlank()) {
+            if (matchingClubs.isEmpty() && matchingClubVideos.isEmpty()) {
+                item(key = "clubs_search_empty") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = WarmWhite,
+                        border = BorderStroke(1.dp, ContemporaryTeal.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clubs_search_empty_state")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "موردی با عبارت «${searchQuery.trim()}» در باشگاه‌ها یافت نشد.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
+                            )
+                            OutlinedButton(
+                                onClick = { searchQuery = "" },
+                                border = BorderStroke(1.dp, ContemporaryTeal),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("clubs_search_empty_clear_btn")
+                            ) {
+                                Text("پاک کردن جست‌وجو", color = ContemporaryTeal)
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (matchingClubVideos.isNotEmpty()) {
+                    item(key = "clubs_search_videos_header") {
+                        Text(
+                            text = "ویدئوهای مرتبط (${JalaliCalendar.toPersianDigits(matchingClubVideos.size.toString())})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                    itemsIndexed(matchingClubVideos, key = { _, m -> "clubs_search_video_${m.id}" }) { _, media ->
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("clubs_search_video_card_${media.id}"),
+                            shape = RoundedCornerShape(16.dp),
+                            borderStroke = BorderStroke(1.dp, ContemporaryTeal.copy(alpha = 0.4f)),
+                            onClick = { onOpenVideo(media.id) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = media.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
+                                )
+                                if (media.description.isNotBlank()) {
+                                    Text(
+                                        text = media.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkBrown.copy(alpha = 0.82f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BargRizanVideoStatsRow(
+                                        viewCount = media.viewCount,
+                                        likesCount = media.likesCount,
+                                        commentsCount = media.commentsCount,
+                                        likedByMe = media.likedByMe
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            val link = BargRizanVideoSorter.buildShareUrl(
+                                                section = "clubs",
+                                                videoType = BargRizanVideoSourceType.MEDIA.apiKey,
+                                                videoId = media.id
+                                            )
+                                            shareMokVideoLink(context, media.title, link)
+                                        },
+                                        border = BorderStroke(0.8.dp, ContemporaryTeal.copy(alpha = 0.55f)),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("clubs_video_share_${media.id}")
+                                    ) {
+                                        Text("اشتراک", style = MaterialTheme.typography.labelSmall, color = ContemporaryTeal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (matchingClubs.isNotEmpty()) {
+                    item(key = "clubs_search_clubs_header") {
+                        Text(
+                            text = "باشگاه‌های مرتبط (${JalaliCalendar.toPersianDigits(matchingClubs.size.toString())})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                    itemsIndexed(matchingClubs, key = { _, c -> "clubs_search_club_${c.id}" }) { _, club ->
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("clubs_search_club_card_${club.id}"),
+                            shape = RoundedCornerShape(16.dp),
+                            borderStroke = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                            onClick = { onOpenInternalSpace(club) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                if (club.description.isNotBlank()) {
+                                    Text(
+                                        text = club.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkBrown.copy(alpha = 0.82f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

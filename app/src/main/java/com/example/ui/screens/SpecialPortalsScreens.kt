@@ -754,7 +754,7 @@ fun GoldenAngelsPortalScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = false,
+                requiresNationalId = true,
                 showBtmoBadge = false,
                 onRequireAuth = onRequireAuthForMembership,
                 onSubmitRequest = onSubmitUnifiedMembership,

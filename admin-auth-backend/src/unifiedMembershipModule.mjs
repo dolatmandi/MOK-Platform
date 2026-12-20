@@ -58,10 +58,9 @@ export const MEMBERSHIP_ACCESS_CATALOG = Object.freeze([
 
   // 2. Permanent / Approval-based non-30d memberships
   { key: "EVENTS_PERMANENT", titleFa: "عضویت دائمی رویدادها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "ORGANIZATION_MEMBER", titleFa: "اعضای تشکل‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "SPECIALIZED_CLUB_MEMBER", titleFa: "باشگاه‌های تخصصی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
+  { key: "ORGANIZATION_MEMBER", titleFa: "اعضای تشکل‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی (نیازمند تکمیل پروفایل)", requiresApproval: false, requiresSubscription: false, clinicRequest: false, requiresCompletedProfile: true },
+  { key: "SPECIALIZED_CLUB_MEMBER", titleFa: "باشگاه‌های تخصصی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false },
   { key: "BASES_AND_ATLAS", titleFa: "پایگاه‌ها و آتلس‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
-  { key: "ATLAS_PORTAL", titleFa: "پورتال آتلس‌ها", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "پایه‌کارها و آتلس‌ها (نیازمند کد ملی و تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false, requiresNationalId: true },
   { key: "MUSIC_SERVICE_CENTERS", titleFa: "نمایشگاه‌های تخصصی موسیقی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی", requiresApproval: false, requiresSubscription: false, clinicRequest: false },
   { key: "WORKSHOP_ATTENDEE_REVIEW", titleFa: "تماشای کارگاه", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "عضویت دائمی (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false },
   { key: "CHAIR_AMBASSADOR", titleFa: "سفیر کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.PERMANENT, categoryFa: "نقش رویداد (نیازمند تأیید کارشناس)", requiresApproval: true, requiresSubscription: false, clinicRequest: false, eventRole: true },
@@ -71,13 +70,14 @@ export const MEMBERSHIP_ACCESS_CATALOG = Object.freeze([
 
   // 3 & 4. 30-day Subscription + Expert Approval required
   { key: "ENSEMBLE_SUBSCRIPTION", titleFa: "عضویت در گروه‌نوازی", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
-  { key: "AMBASSADOR_PORTAL", titleFa: "پورتال سفیران", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
-  { key: "GOLDEN_ANGELS_PORTAL", titleFa: "پورتال گلدن آنجلز", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false },
+  { key: "AMBASSADOR_PORTAL", titleFa: "پورتال سفیران Golden Jazz", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + کد ملی + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresNationalId: true, requiresCompletedProfile: true },
+  { key: "GOLDEN_ANGELS_PORTAL", titleFa: "پورتال سفیران Golden Jazz / آنجلز", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + کد ملی + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresNationalId: true, requiresCompletedProfile: true },
+  { key: "ATLAS_PORTAL", titleFa: "پورتال آتلس‌ها", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + کد ملی + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, requiresNationalId: true, requiresCompletedProfile: true },
   { key: "BTMO_SUBSCRIPTION", titleFa: "عضویت BTMO", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: true, clinicLabelFa: "درخواست و ثبت‌نام در BTMO", btmoEligibleSection: true },
   { key: "BIBARANDEH_PERFORMER", titleFa: "اجراکننده مسابقه بی‌برنده", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "نقش رویداد (اشتراک ۳۰ روزه + تأیید کارشناس)", requiresApproval: true, requiresSubscription: true, clinicRequest: false, eventRole: true },
   { key: "PANJEREH_PERFORMER", titleFa: "اجراکننده رویداد پنجره", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "نقش رویداد (اشتراک ۳۰ روزه + تأیید کارشناس)", requiresApproval: true, requiresSubscription: true, clinicRequest: false, eventRole: true },
-  { key: "CLUB_MEMBER", titleFa: "عضویت در کلوب", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, btmoEligibleSection: true },
-  { key: "HOUSE_MEMBER", titleFa: "عضویت در سرای نوازنده‌ها", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, btmoEligibleSection: true },
+  { key: "CLUB_MEMBER", titleFa: "عضویت در کلوب", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "ویژه اعضای BTMO — اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, btmoEligibleSection: true, requiresBtmoMembership: true },
+  { key: "HOUSE_MEMBER", titleFa: "عضویت در سرای نوازنده‌ها", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "ویژه اعضای BTMO — اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: false, btmoEligibleSection: true, requiresBtmoMembership: true },
   { key: "CHAIR_SPEAKER", titleFa: "سخنران و محقق کرسی آزاداندیشی", tier: MEMBERSHIP_TIERS.SUB_AND_APPROVAL, categoryFa: "اشتراک ۳۰ روزه + تأیید کارشناس", requiresApproval: true, requiresSubscription: true, clinicRequest: true, clinicLabelFa: "درخواست سخنران و محقق کرسی آزاداندیشی" },
 ]);
 
@@ -168,7 +168,70 @@ export function isOpenGuestEntitlement(rawKey) {
 
 export function isAtlasEntitlementKey(rawKey) {
   const key = normalizeEntitlementKey(rawKey);
-  return key === "ATLAS_PORTAL" || key === "BASES_AND_ATLAS";
+  return key === "ATLAS_PORTAL" || key === "BASES_AND_ATLAS" || key === "GOLDEN_ANGELS_PORTAL" || key === "AMBASSADOR_PORTAL";
+}
+
+function normalizePhoneDigits(raw) {
+  return String(raw || "")
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - "۰".charCodeAt(0)))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - "٠".charCodeAt(0)))
+    .replace(/\D/g, "");
+}
+
+export function isUserProfileCompleteForMembership(user, applicantProfileSnapshot = null) {
+  const first = String(applicantProfileSnapshot?.firstName || user?.firstName || "").trim();
+  const last = String(applicantProfileSnapshot?.lastName || user?.lastName || "").trim();
+  const fullName = String(applicantProfileSnapshot?.fullName || user?.fullName || user?.full_name || `${first} ${last}`.trim()).trim();
+  const phoneDigits = normalizePhoneDigits(applicantProfileSnapshot?.phone || user?.phone || "");
+  const nameParts = fullName.split(/\s+/).filter(Boolean);
+  const hasName = (first.length >= 2 && last.length >= 2) || nameParts.length >= 2;
+  const hasPhone = phoneDigits.length >= 10;
+  return hasName && hasPhone;
+}
+
+/**
+ * Checks whether the user currently holds an active, non-expired BTMO membership/subscription
+ * via either unified membership (BTMO_SUBSCRIPTION) or the dedicated BTMO network module.
+ */
+export function hasActiveBtmoMembership(state, userId, nowMs = Date.now()) {
+  const uid = String(userId || "").trim();
+  if (!uid || !state || typeof state !== "object") return false;
+
+  const unified = Array.isArray(state.unifiedMembershipRequests) ? state.unifiedMembershipRequests : [];
+  const hasUnifiedBtmo = unified.some((r) => {
+    if (!r || String(r.userId || "") !== uid || r.entitlementKey !== "BTMO_SUBSCRIPTION") return false;
+    return computeSubscriptionCountdown(r, nowMs).status === "ACTIVE";
+  });
+  if (hasUnifiedBtmo) return true;
+
+  const netSubs = Array.isArray(state.btmoNetwork?.subscriptions) ? state.btmoNetwork.subscriptions : [];
+  return netSubs.some((s) => {
+    if (!s || String(s.userId || "") !== uid) return false;
+    const st = String(s.status || "").toUpperCase();
+    const endMs = Number(s.endAtMs || 0);
+    if (st === "REVOKED" || st === "DEACTIVATED" || st === "EXPIRED" || st === "CANCELLED") return false;
+    if (endMs > 0) return endMs > nowMs;
+    return st === "ACTIVE" || st === "EXPIRING_SOON";
+  });
+}
+
+export function getMembershipStatusLabelFa(status, effectiveUiStatus = "") {
+  const eff = String(effectiveUiStatus || status || "").toUpperCase();
+  if (eff === "RENEWAL_PENDING") return "تمدید در انتظار بررسی";
+  switch (String(status || "").toUpperCase()) {
+    case "PENDING":
+      return "در انتظار بررسی";
+    case "ACTIVE":
+      return "تأیید شده";
+    case "REJECTED":
+      return "رد شده";
+    case "EXPIRED":
+      return "منقضی‌شده";
+    case "DEACTIVATED":
+      return "غیرفعال‌شده";
+    default:
+      return "نامشخص";
+  }
 }
 
 /**
@@ -407,11 +470,14 @@ export function formatUnifiedMembershipRecord(
     adminNote: record.adminNote || "",
     rejectionReason: record.rejectionReason || "",
     status: cd.status,
+    statusLabelFa: getMembershipStatusLabelFa(cd.status, effectiveUiStatus),
     effectiveUiStatus,
     rawStatus: record.status,
     hasAccess: cd.status === "ACTIVE",
     btmoEligible: isBtmoEligible,
     btmoStatusLabelFa: isBtmoEligible ? "مجاز برای BTMO" : "",
+    requiresBtmoMembership: Boolean(entry?.requiresBtmoMembership),
+    requiresNationalId: Boolean(entry?.requiresNationalId),
     hasRestrictedNationalId: hasRestrictedId,
     ...(hasRestrictedId ? { maskedNationalId: record.maskedNationalId || "" } : {}),
     ...(atlasNationalId ? { restrictedNationalId: atlasNationalId } : {}),
@@ -517,7 +583,27 @@ export function createUnifiedMembershipRequest(state, {
     };
   }
 
-  // Validate restricted Atlas national ID when submitted for Atlas
+  // Enforce completed profile for sections that require it (Organizations, Atlas, Golden Jazz Ambassadors)
+  if (entry.requiresCompletedProfile && !isUserProfileCompleteForMembership(user, applicantProfileSnapshot)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "PROFILE_INCOMPLETE",
+      message: "برای ثبت درخواست این بخش، ابتدا اطلاعات پروفایل کاربری (نام، نام خانوادگی و شماره تماس معتبر) را تکمیل کنید.",
+    };
+  }
+
+  // Enforce active valid BTMO membership/subscription for Club and Musicians' House / Saray
+  if (entry.requiresBtmoMembership && !hasActiveBtmoMembership(state, userId, nowMs)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "BTMO_MEMBERSHIP_REQUIRED",
+      message: `بخش «${entry.titleFa}» مخصوص اعضای دارای عضویت و اشتراک معتبر BTMO است.`,
+    };
+  }
+
+  // Validate restricted national ID when required (Atlas & Golden Jazz Ambassadors portals)
   let atlasStoreRes = null;
   if (entry.requiresNationalId || (isAtlasEntitlementKey(entry.key) && String(nationalId || "").trim().length > 0)) {
     atlasStoreRes = storeAtlasRestrictedNationalId(state, {
@@ -865,6 +951,26 @@ export function evaluateUserAccess(state, userId, rawKey, nowMs = Date.now()) {
       requiresApproval: entry.requiresApproval,
       requiresSubscription: entry.requiresSubscription,
       reason: "برای دسترسی به این بخش ابتدا وارد حساب کاربری خود شوید.",
+    };
+  }
+
+  // Enforce active valid BTMO membership/subscription for Club & Musicians' House / Saray
+  if (entry.requiresBtmoMembership && !hasActiveBtmoMembership(state, userId, nowMs)) {
+    return {
+      allowed: false,
+      code: "BTMO_MEMBERSHIP_REQUIRED",
+      tier: entry.tier,
+      entitlementKey: entry.key,
+      titleFa: entry.titleFa,
+      status: "BTMO_REQUIRED",
+      effectiveUiStatus: "BTMO_REQUIRED",
+      hasPendingRenewal: false,
+      btmoEligible: false,
+      btmoStatusLabelFa: "نیازمند عضویت فعال BTMO",
+      requiresApproval: entry.requiresApproval,
+      requiresSubscription: entry.requiresSubscription,
+      requiresBtmoMembership: true,
+      reason: `دسترسی به «${entry.titleFa}» مخصوص اعضای دارای عضویت و اشتراک معتبر BTMO است.`,
     };
   }
 

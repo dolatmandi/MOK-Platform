@@ -234,6 +234,7 @@ object UnifiedMembershipCountdown {
         "REJECTED" -> "ردشده"
         "EXPIRED" -> "اشتراک منقضی‌شده"
         "DEACTIVATED", "SUSPENDED", "REVOKED" -> "غیرفعال"
+        "BTMO_REQUIRED" -> "نیازمند عضویت BTMO"
         "NONE" -> "بدون درخواست"
         "GUEST" -> "مهمان"
         else -> "نامشخص"

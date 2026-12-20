@@ -1117,7 +1117,7 @@ fun PerformancesScreen(
                         showingSpecializedClubs = showingSpecializedClubs,
                         useTwoColumns = useTwoColumnsForClubs,
                         onOpenGeneralClubForm = {
-                            activeClubMembershipTarget = PerformancesClubsCatalog.generalClubTarget
+                            onOpenBargRizan()
                         },
                         onEnterSpecializedClubs = {
                             showingSpecializedClubs = true

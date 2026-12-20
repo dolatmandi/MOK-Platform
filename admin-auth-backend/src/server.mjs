@@ -1850,14 +1850,19 @@ export function createBetmoHttpServer(
         );
       }
 
-      // --- BARG-RIZAN VIDEOS SORTING, VIEWS, LIKES & COMMENTS ---
+      // --- BARG-RIZAN & CLUB VIDEOS: SEARCH, SORTING, VIEWS, LIKES & COMMENTS ---
       if (req.method === "GET" && url.pathname === "/api/portal/barg-rizan/videos") {
+        const guestId = String(req.headers["x-guest-id"] || url.searchParams.get("guestId") || "").trim();
         const result = await authService.listBargRizanVideos({
           token: extractBearer(req),
+          guestId,
           sort: url.searchParams.get("sort") || "newest",
           page: Number(url.searchParams.get("page") || 1),
           pageSize: Number(url.searchParams.get("pageSize") || 20),
           videoType: url.searchParams.get("videoType") || "",
+          q: url.searchParams.get("q") || "",
+          scope: url.searchParams.get("scope") || "ALL",
+          clubId: url.searchParams.get("clubId") || "",
           includeUnpublished: url.searchParams.get("includeUnpublished") === "true",
         });
         return sendJson(
@@ -1878,6 +1883,7 @@ export function createBetmoHttpServer(
         const sub = segments[1] || "";
         const commentId = segments[2] || "";
         const token = extractBearer(req);
+        const headerGuestId = String(req.headers["x-guest-id"] || url.searchParams.get("guestId") || "").trim();
         const respond = (result) => sendJson(
           res,
           result.status,
@@ -1889,6 +1895,7 @@ export function createBetmoHttpServer(
           const body = await readJsonBody(req);
           return respond(await authService.recordBargRizanVideoView({
             token,
+            guestId: String(body.guestId || headerGuestId || "").trim(),
             videoId,
             videoType: body.videoType || url.searchParams.get("videoType") || "",
             watchedMs: body.watchedMs,
@@ -1901,6 +1908,7 @@ export function createBetmoHttpServer(
           const body = await readJsonBody(req);
           return respond(await authService.toggleBargRizanVideoLike({
             token,
+            guestId: String(body.guestId || headerGuestId || "").trim(),
             videoId,
             videoType: body.videoType || url.searchParams.get("videoType") || "",
             action: body.action || "toggle",
@@ -1910,6 +1918,7 @@ export function createBetmoHttpServer(
         if (req.method === "GET" && sub === "comments" && segments.length === 2) {
           return respond(await authService.listBargRizanVideoComments({
             token,
+            guestId: headerGuestId,
             videoId,
             videoType: url.searchParams.get("videoType") || "",
           }));
@@ -1922,6 +1931,7 @@ export function createBetmoHttpServer(
             videoId,
             videoType: body.videoType || url.searchParams.get("videoType") || "",
             body: body.body || "",
+            parentCommentId: body.parentCommentId || "",
           }));
         }
 

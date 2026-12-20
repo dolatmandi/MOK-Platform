@@ -220,7 +220,7 @@ test("resolveEventRoleEntitlement and admin EVENT_APPROVAL_ROLES filter work acc
   const state = makeState();
   createUnifiedMembershipRequest(state, { user: state.users.u1, entitlementKey: "CHAIR_AMBASSADOR", nowMs: NOW });
   createUnifiedMembershipRequest(state, { user: state.users.u1, entitlementKey: "MUSIC_NIGHTS_PERFORMER", nowMs: NOW });
-  createUnifiedMembershipRequest(state, { user: state.users.u1, entitlementKey: "CLUB_MEMBER", nowMs: NOW });
+  createUnifiedMembershipRequest(state, { user: state.users.u1, entitlementKey: "ENSEMBLE_SUBSCRIPTION", nowMs: NOW });
 
   const overview = listUnifiedMembershipsForAdmin(state, {
     category: "EVENT_APPROVAL_ROLES",

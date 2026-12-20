@@ -5106,6 +5106,7 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     isAuthenticated = portalSession.authenticated,
+                                    isProfileComplete = com.example.data.model.BargRizanVideoSorter.isProfileCompleteForComment(portalSession),
                                     onOpenAuth = { registerMode ->
                                         onOpenAuth(registerMode, BetmoRoutes.BARG_RIZAN)
                                     },
@@ -5127,8 +5128,7 @@ private fun BetmoMainPortal(
                                     onToggleVideoLike = { vid, vType ->
                                         viewModel.toggleBargRizanVideoLike(
                                             videoId = vid,
-                                            videoType = vType,
-                                            onRequireAuth = { onOpenAuth(false, BetmoRoutes.BARG_RIZAN) }
+                                            videoType = vType
                                         )
                                     },
                                     onLoadVideoComments = viewModel::fetchBargRizanVideoComments,
@@ -5148,13 +5148,16 @@ private fun BetmoMainPortal(
                                     contactSettings = contactSettings,
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
                                     isAuthenticated = portalSession.authenticated,
+                                    isProfileComplete = com.example.data.model.BargRizanVideoSorter.isProfileCompleteForComment(portalSession),
                                     onRequireAuth = { onOpenAuth(false, BetmoRoutes.video(mediaId)) },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    },
                                     onRecordView = viewModel::recordBargRizanVideoView,
                                     onToggleLike = { vid, vType ->
                                         viewModel.toggleBargRizanVideoLike(
                                             videoId = vid,
-                                            videoType = vType,
-                                            onRequireAuth = { onOpenAuth(false, BetmoRoutes.video(mediaId)) }
+                                            videoType = vType
                                         )
                                     },
                                     onLoadComments = viewModel::fetchBargRizanVideoComments,

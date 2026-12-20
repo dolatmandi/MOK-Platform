@@ -11,9 +11,15 @@ export const BARG_RIZAN_SORT_OPTIONS = Object.freeze([
 export const MIN_WATCH_MS = 5000;
 export const MIN_WATCH_PERCENT = 30;
 export const DEFAULT_VIEW_DEDUPE_WINDOW_MS = 30 * 60 * 1000;
+export const MIN_VIEW_BURST_GAP_MS = 10 * 1000;
+export const COMMENT_DUPLICATE_WINDOW_MS = 60 * 1000;
+export const COMMENT_COOLDOWN_MS = 3 * 1000;
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
 export const MAX_COMMENT_LENGTH = 1000;
+export const COMMENT_PROFILE_INCOMPLETE_MESSAGE =
+  "برای ثبت دیدگاه، ابتدا اطلاعات پروفایل کاربری خود را تکمیل کنید.";
+export const VIDEO_SHARE_BASE_URL = "https://mok.app/video";
 
 export function normalizeSortOption(raw) {
   const clean = String(raw || "newest").trim().toLowerCase();
@@ -45,6 +51,44 @@ export function buildVideoKey(videoType, videoId) {
   return `${prefix}:${videoId}`;
 }
 
+export function buildVideoShareUrl({ videoType = "MEDIA", videoId = "", section = "barg-rizan", clubId = "" } = {}) {
+  const safeType = encodeURIComponent(String(videoType || "MEDIA").toUpperCase());
+  const safeId = encodeURIComponent(String(videoId || "").trim());
+  const safeSection = encodeURIComponent(String(section || "barg-rizan").trim().toLowerCase());
+  const base = `${VIDEO_SHARE_BASE_URL}?section=${safeSection}&type=${safeType}&id=${safeId}`;
+  return clubId ? `${base}&clubId=${encodeURIComponent(String(clubId).trim())}` : base;
+}
+
+export function sanitizeGuestId(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean || clean.length < 8 || clean.length > 64) return "";
+  if (!/^[a-zA-Z0-9_-]+$/.test(clean)) return "";
+  return clean;
+}
+
+function normalizePhoneDigits(raw) {
+  return String(raw || "")
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - "۰".charCodeAt(0)))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - "٠".charCodeAt(0)))
+    .replace(/\D/g, "");
+}
+
+export function isProfileCompleteForComment(user) {
+  if (!user || typeof user !== "object") return false;
+  if (user.isDeleted || user.isSuspended) return false;
+  const uid = String(user.userId || user.id || "").trim();
+  if (!uid) return false;
+  const first = String(user.firstName || "").trim();
+  const last = String(user.lastName || "").trim();
+  const fullName = String(user.fullName || user.displayName || `${first} ${last}`.trim()).trim();
+  const nameParts = fullName.split(/\s+/).filter(Boolean);
+  const hasFullName = (first.length >= 2 && last.length >= 2) ||
+    (nameParts.length >= 2 && nameParts[0].length >= 2 && nameParts[1].length >= 2);
+  const phoneDigits = normalizePhoneDigits(user.phone || "");
+  const hasValidPhone = phoneDigits.length >= 10 && phoneDigits.length <= 15;
+  return hasFullName && hasValidPhone;
+}
+
 export function ensureEngagementStore(state) {
   if (!state.bargRizanEngagement || typeof state.bargRizanEngagement !== "object" || Array.isArray(state.bargRizanEngagement)) {
     state.bargRizanEngagement = {};
@@ -55,6 +99,9 @@ export function ensureEngagementStore(state) {
   }
   if (!store.viewEventsByUserVideo || typeof store.viewEventsByUserVideo !== "object" || Array.isArray(store.viewEventsByUserVideo)) {
     store.viewEventsByUserVideo = {};
+  }
+  if (!store.lastViewEventByActor || typeof store.lastViewEventByActor !== "object" || Array.isArray(store.lastViewEventByActor)) {
+    store.lastViewEventByActor = {};
   }
   if (!store.likesByVideo || typeof store.likesByVideo !== "object" || Array.isArray(store.likesByVideo)) {
     store.likesByVideo = {};
@@ -141,35 +188,64 @@ export function stampArchiveVideoTimestamps(prevConfig, nextConfig, nowMs) {
   return safeNext;
 }
 
-function resolveViewerIdentity(service, token) {
-  if (!token) return null;
-  const auth = service.verifyToken(token);
-  if (!auth?.ok) return null;
-  if (auth.audience === "admin" && auth.admin) {
-    const actorId = `admin:${auth.admin.id || auth.admin.username}`;
-    const displayName = auth.admin.displayTitle || auth.admin.displayName || auth.admin.username || "مدیریت MOK";
-    return { ok: true, actorId, userId: String(auth.admin.id || auth.admin.username), displayName, auth };
+function resolveViewerIdentity(service, token, guestId = "") {
+  if (token) {
+    const auth = service.verifyToken(token);
+    if (auth?.ok) {
+      if (auth.audience === "admin" && auth.admin) {
+        const actorId = `admin:${auth.admin.id || auth.admin.username}`;
+        const displayName = auth.admin.displayTitle || auth.admin.displayName || auth.admin.username || "مدیریت MOK";
+        return { ok: true, isGuest: false, isAdmin: true, actorId, userId: String(auth.admin.id || auth.admin.username), displayName, auth };
+      }
+      if (auth.audience === "user" && auth.user) {
+        const uid = String(auth.user.userId || auth.user.id || "");
+        if (uid) {
+          const actorId = `user:${uid}`;
+          const first = String(auth.user.firstName || "").trim();
+          const last = String(auth.user.lastName || "").trim();
+          const displayName = `${first} ${last}`.trim() || auth.user.fullName || auth.user.displayName || "عضو MOK";
+          return { ok: true, isGuest: false, isAdmin: false, actorId, userId: uid, displayName, auth };
+        }
+      }
+    }
   }
-  if (auth.audience === "user" && auth.user) {
-    const uid = String(auth.user.userId || auth.user.id || "");
-    if (!uid) return null;
-    const actorId = `user:${uid}`;
-    const displayName = auth.user.fullName || auth.user.displayName || auth.user.phone || "عضو MOK";
-    return { ok: true, actorId, userId: uid, displayName, auth };
+  const cleanGuest = sanitizeGuestId(guestId);
+  if (cleanGuest) {
+    return {
+      ok: true,
+      isGuest: true,
+      isAdmin: false,
+      actorId: `guest:${cleanGuest}`,
+      userId: "",
+      guestId: cleanGuest,
+      displayName: "کاربر مهمان",
+      auth: null,
+    };
   }
   return null;
 }
 
+function resolveEngagementActor(service, token, guestId = "") {
+  const viewer = resolveViewerIdentity(service, token, guestId);
+  if (viewer?.ok) return viewer;
+  return {
+    ok: false,
+    status: 401,
+    code: "AUTH_REQUIRED",
+    message: "برای ثبت لایک یا بازدید، شناسه مهمان یا ورود به حساب کاربری الزامی است.",
+  };
+}
+
 function requireViewerIdentity(service, token) {
   if (!token) {
-    return { ok: false, status: 401, code: "AUTH_REQUIRED", message: "برای ثبت این عملیات لطفاً ابتدا وارد حساب کاربری خود شوید." };
+    return { ok: false, status: 401, code: "AUTH_REQUIRED", message: COMMENT_PROFILE_INCOMPLETE_MESSAGE };
   }
   const auth = service.verifyToken(token);
   if (!auth?.ok) return auth;
   if (auth.audience === "admin" && auth.admin) {
     const actorId = `admin:${auth.admin.id || auth.admin.username}`;
     const displayName = auth.admin.displayTitle || auth.admin.displayName || auth.admin.username || "مدیریت MOK";
-    return { ok: true, actorId, userId: String(auth.admin.id || auth.admin.username), displayName, auth };
+    return { ok: true, isGuest: false, isAdmin: true, actorId, userId: String(auth.admin.id || auth.admin.username), displayName, auth };
   }
   if (auth.audience === "user" && auth.user) {
     const uid = String(auth.user.userId || auth.user.id || "");
@@ -177,10 +253,12 @@ function requireViewerIdentity(service, token) {
       return { ok: false, status: 401, code: "INVALID_USER", message: "حساب کاربری نامعتبر است." };
     }
     const actorId = `user:${uid}`;
-    const displayName = auth.user.fullName || auth.user.displayName || auth.user.phone || "عضو MOK";
-    return { ok: true, actorId, userId: uid, displayName, auth };
+    const first = String(auth.user.firstName || "").trim();
+    const last = String(auth.user.lastName || "").trim();
+    const displayName = `${first} ${last}`.trim() || auth.user.fullName || auth.user.displayName || "عضو MOK";
+    return { ok: true, isGuest: false, isAdmin: false, actorId, userId: uid, displayName, auth };
   }
-  return { ok: false, status: 401, code: "AUTH_REQUIRED", message: "نشست کاربری نامعتبر است." };
+  return { ok: false, status: 401, code: "AUTH_REQUIRED", message: COMMENT_PROFILE_INCOMPLETE_MESSAGE };
 }
 
 function findVideoRecord(state, videoId, requestedType = "") {
@@ -294,29 +372,54 @@ function compareVideos(a, b, sort) {
   }
 }
 
+function matchesVideoSearchQuery(item, normalizedQuery) {
+  if (!normalizedQuery) return true;
+  const hay = [
+    item.title,
+    item.description,
+    item.instrumentTag,
+    item.genreTag,
+    item.categoryId,
+    Array.isArray(item.tags) ? item.tags.join(" ") : String(item.tags || ""),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return normalizedQuery
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((term) => hay.includes(term));
+}
+
 export function listBargRizanVideos(service, {
   token = "",
+  guestId = "",
   sort = "newest",
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
   videoType = "",
+  q = "",
+  scope = "ALL",
+  clubId = "",
   includeUnpublished = false,
   canManageMediaFn = () => false,
 } = {}) {
-  const viewer = resolveViewerIdentity(service, token);
+  const viewer = resolveViewerIdentity(service, token, guestId);
   const viewerActorId = viewer?.actorId || "";
-  const isMediaAdmin = Boolean(viewer && canManageMediaFn(viewer.auth));
+  const isMediaAdmin = Boolean(viewer?.auth && canManageMediaFn(viewer.auth));
   const showUnpublished = Boolean(includeUnpublished && isMediaAdmin);
 
   const normSort = normalizeSortOption(sort);
   const normType = normalizeVideoType(videoType);
+  const normQuery = String(q || "").trim().toLowerCase();
+  const normScope = String(scope || "ALL").trim().toUpperCase();
+  const normClubId = String(clubId || "").trim().toLowerCase();
   const safePage = Math.max(1, Math.floor(Number(page) || 1));
   const safePageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number(pageSize) || DEFAULT_PAGE_SIZE)));
 
   const store = ensureEngagementStore(service.state);
   const unified = [];
 
-  if (!normType || normType === "ARCHIVE") {
+  if ((!normType || normType === "ARCHIVE") && normScope !== "CLUBS") {
     const archiveItems = Array.isArray(service.state.portalConfig?.mok_barg_rizan_videos?.items)
       ? service.state.portalConfig.mok_barg_rizan_videos.items
       : [];
@@ -327,7 +430,7 @@ export function listBargRizanVideos(service, {
       const key = buildVideoKey("ARCHIVE", id);
       const stats = getEngagementStats(store, key, v, viewerActorId);
       const publishedAtMs = resolveVideoTimestampMs(v);
-      unified.push({
+      const item = {
         id,
         videoKey: key,
         videoType: "ARCHIVE",
@@ -337,8 +440,10 @@ export function listBargRizanVideos(service, {
         embedUrl: "",
         coverUrl: String(v.coverUrl || ""),
         duration: String(v.duration || ""),
-        instrumentTag: "",
-        genreTag: "",
+        instrumentTag: String(v.instrumentTag || ""),
+        genreTag: String(v.genreTag || ""),
+        categoryId: String(v.categoryId || ""),
+        tags: Array.isArray(v.tags) ? v.tags : [],
         mediaType: "VIDEO",
         published: v.published !== false,
         publishedAtMs,
@@ -348,7 +453,11 @@ export function listBargRizanVideos(service, {
         likesCount: stats.likesCount,
         commentsCount: stats.commentsCount,
         likedByMe: stats.likedByMe,
-      });
+        shareUrl: buildVideoShareUrl({ videoType: "ARCHIVE", videoId: id, section: "barg-rizan" }),
+      };
+      if (matchesVideoSearchQuery(item, normQuery)) {
+        unified.push(item);
+      }
     }
   }
 
@@ -358,11 +467,21 @@ export function listBargRizanVideos(service, {
       if (!m || !m.id) continue;
       if (m.active === false && !showUnpublished) continue;
       if (m.approved === false && !showUnpublished) continue;
+      const catId = String(m.categoryId || m.category_id || "").trim();
+      const genreTag = String(m.genreTag || m.genre_tag || "").trim();
+      const instrumentTag = String(m.instrumentTag || m.instrument_tag || "").trim();
+      if (normScope === "CLUBS") {
+        const hayScope = `${catId} ${genreTag} ${m.title || ""} ${m.description || ""}`.toLowerCase();
+        const isClub = normClubId
+          ? hayScope.includes(normClubId)
+          : (hayScope.includes("club") || hayScope.includes("کلوب") || hayScope.includes("باشگاه"));
+        if (!isClub) continue;
+      }
       const id = String(m.id).trim();
       const key = buildVideoKey("MEDIA", id);
       const stats = getEngagementStats(store, key, m, viewerActorId);
       const publishedAtMs = resolveVideoTimestampMs(m);
-      unified.push({
+      const item = {
         id,
         videoKey: key,
         videoType: "MEDIA",
@@ -372,8 +491,10 @@ export function listBargRizanVideos(service, {
         embedUrl: String(m.embedUrl || m.embed_url || ""),
         coverUrl: String(m.thumbnailUrl || m.thumbnail_url || ""),
         duration: String(m.duration || ""),
-        instrumentTag: String(m.instrumentTag || m.instrument_tag || ""),
-        genreTag: String(m.genreTag || m.genre_tag || ""),
+        instrumentTag,
+        genreTag,
+        categoryId: catId,
+        tags: Array.isArray(m.tags) ? m.tags : [],
         mediaType: String(m.mediaType || m.media_type || "APARAT"),
         published: m.approved !== false && m.active !== false,
         publishedAtMs,
@@ -383,7 +504,16 @@ export function listBargRizanVideos(service, {
         likesCount: stats.likesCount,
         commentsCount: stats.commentsCount,
         likedByMe: stats.likedByMe,
-      });
+        shareUrl: buildVideoShareUrl({
+          videoType: "MEDIA",
+          videoId: id,
+          section: normScope === "CLUBS" ? "clubs" : "barg-rizan",
+          clubId: normScope === "CLUBS" ? clubId : "",
+        }),
+      };
+      if (matchesVideoSearchQuery(item, normQuery)) {
+        unified.push(item);
+      }
     }
   }
 
@@ -404,6 +534,8 @@ export function listBargRizanVideos(service, {
       pageSize: safePageSize,
       hasMore,
       sort: normSort,
+      q: String(q || "").trim(),
+      scope: normScope,
       serverNowMs: service.nowFn(),
     },
   };
@@ -411,6 +543,7 @@ export function listBargRizanVideos(service, {
 
 export function recordBargRizanVideoView(service, {
   token = "",
+  guestId = "",
   videoId = "",
   videoType = "",
   watchedMs = 0,
@@ -418,7 +551,7 @@ export function recordBargRizanVideoView(service, {
   percentWatched = 0,
   dedupeWindowMs = DEFAULT_VIEW_DEDUPE_WINDOW_MS,
 } = {}) {
-  const viewer = requireViewerIdentity(service, token);
+  const viewer = resolveEngagementActor(service, token, guestId);
   if (!viewer?.ok) return viewer;
 
   const cleanId = cleanVideoId(videoId);
@@ -433,7 +566,7 @@ export function recordBargRizanVideoView(service, {
   const safeWatchedMs = Number(watchedMs);
   const safeDurationMs = Number(durationMs);
   const safePercent = Number(percentWatched);
-  if (!Number.isFinite(safeWatchedMs) || safeWatchedMs < 0 ||
+  if (!Number.isFinite(safeWatchedMs) || safeWatchedMs < 0 || safeWatchedMs > 24 * 60 * 60 * 1000 ||
       !Number.isFinite(safeDurationMs) || safeDurationMs < 0 ||
       !Number.isFinite(safePercent) || safePercent < 0 || safePercent > 100) {
     return { ok: false, status: 400, code: "INVALID_WATCH_METRICS", message: "اطلاعات زمان تماشا معتبر نیست." };
@@ -465,6 +598,25 @@ export function recordBargRizanVideoView(service, {
   }
 
   const nowMs = service.nowFn();
+  // Anti-burst throttling for guest sessions to filter abnormal automated spikes
+  if (viewer.isGuest) {
+    const lastAnyMs = Number(store.lastViewEventByActor[viewer.actorId] || 0);
+    if (lastAnyMs > 0 && nowMs - lastAnyMs < MIN_VIEW_BURST_GAP_MS) {
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          counted: false,
+          reason: "BURST_THROTTLED",
+          videoKey,
+          videoType: found.videoType,
+          videoId: cleanId,
+          viewCount: currentStats.viewCount,
+        },
+      };
+    }
+  }
+
   const windowMs = Math.max(60_000, Number(dedupeWindowMs) || DEFAULT_VIEW_DEDUPE_WINDOW_MS);
   const dedupeKey = `${viewer.actorId}::${videoKey}`;
   const lastCountedMs = Number(store.viewEventsByUserVideo[dedupeKey] || 0);
@@ -487,6 +639,7 @@ export function recordBargRizanVideoView(service, {
   const nextViewCount = currentStats.viewCount + 1;
   store.viewCounts[videoKey] = nextViewCount;
   store.viewEventsByUserVideo[dedupeKey] = nowMs;
+  store.lastViewEventByActor[viewer.actorId] = nowMs;
 
   if (found.videoType === "MEDIA" && Array.isArray(service.state.cmsItems?.media)) {
     const idx = service.state.cmsItems.media.findIndex((m) => m && String(m.id || "").trim() === cleanId);
@@ -504,6 +657,7 @@ export function recordBargRizanVideoView(service, {
     status: 200,
     data: {
       counted: true,
+      isGuest: Boolean(viewer.isGuest),
       videoKey,
       videoType: found.videoType,
       videoId: cleanId,
@@ -515,11 +669,12 @@ export function recordBargRizanVideoView(service, {
 
 export function toggleBargRizanVideoLike(service, {
   token = "",
+  guestId = "",
   videoId = "",
   videoType = "",
   action = "toggle",
 } = {}) {
-  const viewer = requireViewerIdentity(service, token);
+  const viewer = resolveEngagementActor(service, token, guestId);
   if (!viewer?.ok) return viewer;
 
   const cleanId = cleanVideoId(videoId);
@@ -591,6 +746,7 @@ export function listBargRizanVideoComments(service, {
       videoKey,
       videoType: found.videoType,
       videoId: cleanId,
+      parentCommentId: c.parentCommentId || "",
       userId: c.userId || "",
       userName: c.userName || "عضو MOK",
       body: c.body || "",
@@ -617,9 +773,20 @@ export function addBargRizanVideoComment(service, {
   videoId = "",
   videoType = "",
   body = "",
+  parentCommentId = "",
 } = {}) {
   const viewer = requireViewerIdentity(service, token);
   if (!viewer?.ok) return viewer;
+
+  // Server-side enforcement: non-admin members MUST have a completed verified profile
+  if (!viewer.isAdmin && !isProfileCompleteForComment(viewer.auth?.user)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "PROFILE_INCOMPLETE",
+      message: COMMENT_PROFILE_INCOMPLETE_MESSAGE,
+    };
+  }
 
   const cleanId = cleanVideoId(videoId);
   if (!cleanId) {
@@ -640,22 +807,65 @@ export function addBargRizanVideoComment(service, {
 
   const videoKey = buildVideoKey(found.videoType, cleanId);
   const store = ensureEngagementStore(service.state);
+  const list = Array.isArray(store.commentsByVideo[videoKey]) ? store.commentsByVideo[videoKey] : [];
+  const cleanParentId = cleanVideoId(parentCommentId);
+  if (cleanParentId) {
+    const parentExists = list.some((c) => c && !c.isDeleted && c.id === cleanParentId);
+    if (!parentExists) {
+      return { ok: false, status: 404, code: "PARENT_COMMENT_NOT_FOUND", message: "دیدگاه مرجع برای پاسخ یافت نشد." };
+    }
+  }
+
   const nowMs = service.nowFn();
+  // Anti-spam cooldown & duplicate suppression per actor
+  const recentActorComments = list.filter((c) => c && !c.isDeleted && c.actorId === viewer.actorId);
+  const latestByActor = recentActorComments
+    .reduce((max, c) => Math.max(max, Number(c.createdAtMs || 0)), 0);
+  if (latestByActor > 0 && nowMs - latestByActor < COMMENT_COOLDOWN_MS) {
+    return {
+      ok: false,
+      status: 429,
+      code: "COMMENT_RATE_LIMITED",
+      message: "لطفاً چند لحظه پیش از ارسال دیدگاه بعدی صبر کنید.",
+    };
+  }
+  const normalizedBody = cleanBody.toLowerCase().replace(/\s+/g, " ");
+  const isDuplicate = recentActorComments.some((c) => {
+    const age = nowMs - Number(c.createdAtMs || 0);
+    if (age >= COMMENT_DUPLICATE_WINDOW_MS) return false;
+    return String(c.body || "").trim().toLowerCase().replace(/\s+/g, " ") === normalizedBody;
+  });
+  if (isDuplicate) {
+    return {
+      ok: false,
+      status: 409,
+      code: "DUPLICATE_COMMENT",
+      message: "این دیدگاه قبلاً ثبت شده است. لطفاً متن تکراری ارسال نکنید.",
+    };
+  }
+
+  // Always derive display name from the server-verified profile (never client input)
+  const verifiedDisplayName = viewer.isAdmin
+    ? String(viewer.displayName || "مدیریت MOK")
+    : (`${String(viewer.auth?.user?.firstName || "").trim()} ${String(viewer.auth?.user?.lastName || "").trim()}`.trim() ||
+      String(viewer.auth?.user?.fullName || "").trim() ||
+      "عضو MOK");
+
   const comment = {
     id: `bvc_${nowMs}_${crypto.randomBytes(3).toString("hex")}`,
     videoKey,
     videoType: found.videoType,
     videoId: cleanId,
+    parentCommentId: cleanParentId,
     actorId: viewer.actorId,
     userId: viewer.userId,
-    userName: String(viewer.displayName || "عضو MOK").slice(0, 120),
+    userName: verifiedDisplayName.slice(0, 120),
     body: cleanBody,
     createdAtMs: nowMs,
     createdAtIso: new Date(nowMs).toISOString(),
     isDeleted: false,
   };
 
-  const list = Array.isArray(store.commentsByVideo[videoKey]) ? store.commentsByVideo[videoKey] : [];
   list.push(comment);
   store.commentsByVideo[videoKey] = list;
   service._persist();
@@ -670,6 +880,7 @@ export function addBargRizanVideoComment(service, {
         videoKey,
         videoType: comment.videoType,
         videoId: cleanId,
+        parentCommentId: comment.parentCommentId,
         userId: comment.userId,
         userName: comment.userName,
         body: comment.body,

@@ -78,7 +78,8 @@ data class BargRizanUnifiedVideo(
     val viewCount: Long = 0L,
     val likesCount: Int = 0,
     val commentsCount: Int = 0,
-    val likedByMe: Boolean = false
+    val likedByMe: Boolean = false,
+    val shareUrl: String = ""
 )
 
 data class BargRizanVideoPageResult(
@@ -112,6 +113,7 @@ data class BargRizanVideoCommentItem(
     val videoKey: String = "",
     val videoType: String = "",
     val videoId: String = "",
+    val parentCommentId: String = "",
     val userId: String = "",
     val userName: String = "",
     val body: String = "",
@@ -131,6 +133,53 @@ data class BargRizanCommentsResult(
 object BargRizanVideoSorter {
     const val MIN_WATCH_MS: Long = 5_000L
     const val MIN_WATCH_PERCENT: Int = 30
+    const val COMMENT_PROFILE_INCOMPLETE_MESSAGE: String =
+        "برای ثبت دیدگاه، ابتدا اطلاعات پروفایل کاربری خود را تکمیل کنید."
+    const val SHARE_BASE_URL: String = "https://mok.app/video"
+
+    fun buildShareUrl(
+        videoType: String,
+        videoId: String,
+        section: String = "barg-rizan",
+        clubId: String = ""
+    ): String {
+        val safeType = videoType.trim().uppercase().ifBlank { "MEDIA" }
+        val safeId = java.net.URLEncoder.encode(videoId.trim(), "UTF-8")
+        val safeSection = java.net.URLEncoder.encode(section.trim().lowercase().ifBlank { "barg-rizan" }, "UTF-8")
+        val base = "$SHARE_BASE_URL?section=$safeSection&type=$safeType&id=$safeId"
+        return if (clubId.isNotBlank()) {
+            "$base&clubId=${java.net.URLEncoder.encode(clubId.trim(), "UTF-8")}"
+        } else {
+            base
+        }
+    }
+
+    fun isProfileCompleteForComment(session: PortalAuthSession): Boolean {
+        if (!session.authenticated || session.isRevoked) return false
+        if (session.isAdminSession && session.userId.isNotBlank()) return true
+        if (session.userId.isBlank()) return false
+        val first = session.firstName.trim()
+        val last = session.lastName.trim()
+        val displayParts = session.displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val hasName = (first.length >= 2 && last.length >= 2) ||
+            (displayParts.size >= 2 && displayParts[0].length >= 2 && displayParts[1].length >= 2)
+        val phoneDigits = session.phone.mapNotNull { ch ->
+            when (ch) {
+                in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+                in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+                in '0'..'9' -> ch
+                else -> null
+            }
+        }.joinToString("")
+        return hasName && phoneDigits.length in 10..15
+    }
+
+    fun matchesQuery(query: String, vararg fields: String): Boolean {
+        val norm = query.trim().lowercase()
+        if (norm.isEmpty()) return true
+        val hay = fields.joinToString(" ").lowercase()
+        return norm.split(Regex("\\s+")).filter { it.isNotBlank() }.all { hay.contains(it) }
+    }
 
     /**
      * Resolves an authoritative timestamp from explicit publish/create milliseconds,

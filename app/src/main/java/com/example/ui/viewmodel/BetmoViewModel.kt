@@ -53,6 +53,7 @@ import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.BargRizanVideoCommentItem
 import com.example.data.model.BargRizanVideoSort
+import com.example.data.model.BargRizanVideoSorter
 import com.example.data.model.BargRizanVideoSourceType
 import com.example.data.model.BlockedUser
 import com.example.data.model.BtmoAdminWorkspaceBundle
@@ -5905,6 +5906,16 @@ class BetmoViewModel(
 
     private var bargRizanLoadedPage: Int = 1
 
+    private var cachedGuestEngagementId: String = ""
+
+    private suspend fun resolveGuestEngagementId(): String {
+        if (cachedGuestEngagementId.length >= 8) return cachedGuestEngagementId
+        val resolved = preferencesRepository?.getOrCreateGuestEngagementId()
+            ?: "g_${java.util.UUID.randomUUID().toString().replace("-", "").take(24)}"
+        cachedGuestEngagementId = resolved
+        return resolved
+    }
+
     fun setBargRizanVideoSort(sort: BargRizanVideoSort) {
         _bargRizanVideoSort.value = sort
         bargRizanLoadedPage = 1
@@ -5914,7 +5925,10 @@ class BetmoViewModel(
     fun refreshBargRizanVideos(
         sort: BargRizanVideoSort = _bargRizanVideoSort.value,
         page: Int = 1,
-        pageSize: Int = 30
+        pageSize: Int = 30,
+        q: String = "",
+        scope: String = "ALL",
+        clubId: String = ""
     ) {
         if (!AdminAuthClient.isConfigured()) return
         val session = _portalSession.value
@@ -5922,12 +5936,17 @@ class BetmoViewModel(
         viewModelScope.launch {
             _isRefreshingBargRizanVideos.value = true
             try {
+                val guestId = if (!session.authenticated || session.token.isBlank()) resolveGuestEngagementId() else ""
                 BargRizanVideoApiClient.fetchVideos(
                     sort = sort,
                     page = page,
                     pageSize = pageSize,
                     includeUnpublished = includeUnpublished,
-                    token = session.token
+                    token = session.token,
+                    q = q,
+                    scope = scope,
+                    clubId = clubId,
+                    guestId = guestId
                 ).onSuccess { result ->
                     bargRizanLoadedPage = result.page
                     _bargRizanHasMoreVideos.value = result.hasMore
@@ -5971,17 +5990,19 @@ class BetmoViewModel(
         durationMs: Long,
         percentWatched: Double
     ) {
+        if (!AdminAuthClient.isConfigured() || videoId.isBlank()) return
         val session = _portalSession.value
-        if (!session.authenticated || session.token.isBlank() || !AdminAuthClient.isConfigured()) return
-        if (videoId.isBlank()) return
+        val token = if (session.authenticated) session.token else ""
         viewModelScope.launch {
+            val guestId = if (token.isBlank()) resolveGuestEngagementId() else ""
             BargRizanVideoApiClient.recordView(
-                token = session.token,
+                token = token,
                 videoId = videoId,
                 videoType = videoType,
                 watchedMs = watchedMs,
                 durationMs = durationMs,
-                percentWatched = percentWatched
+                percentWatched = percentWatched,
+                guestId = guestId
             ).onSuccess { res ->
                 if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
                     repository.community.applyBargRizanArchiveVideoStats(
@@ -6003,17 +6024,16 @@ class BetmoViewModel(
         videoType: String,
         onRequireAuth: () -> Unit = {}
     ) {
+        if (!AdminAuthClient.isConfigured() || videoId.isBlank()) return
         val session = _portalSession.value
-        if (!session.authenticated || session.token.isBlank()) {
-            onRequireAuth()
-            return
-        }
-        if (!AdminAuthClient.isConfigured()) return
+        val token = if (session.authenticated) session.token else ""
         viewModelScope.launch {
+            val guestId = if (token.isBlank()) resolveGuestEngagementId() else ""
             BargRizanVideoApiClient.toggleLike(
-                token = session.token,
+                token = token,
                 videoId = videoId,
-                videoType = videoType
+                videoType = videoType,
+                guestId = guestId
             ).onSuccess { res ->
                 if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
                     repository.community.applyBargRizanArchiveVideoStats(
@@ -6072,12 +6092,13 @@ class BetmoViewModel(
         videoId: String,
         videoType: String,
         body: String,
+        parentCommentId: String = "",
         onResult: (Result<BargRizanVideoCommentItem>) -> Unit
     ) {
         val session = _portalSession.value
-        if (!session.authenticated || session.token.isBlank()) {
-            val err = IllegalStateException("برای ثبت نظر لطفاً ابتدا وارد حساب کاربری خود شوید.")
-            _toastMessage.tryEmit(err.message ?: "ورود الزامی است")
+        if (!session.authenticated || session.token.isBlank() || !BargRizanVideoSorter.isProfileCompleteForComment(session)) {
+            val err = IllegalStateException(BargRizanVideoSorter.COMMENT_PROFILE_INCOMPLETE_MESSAGE)
+            _toastMessage.tryEmit(BargRizanVideoSorter.COMMENT_PROFILE_INCOMPLETE_MESSAGE)
             onResult(Result.failure(err))
             return
         }
@@ -6091,7 +6112,8 @@ class BetmoViewModel(
                 token = session.token,
                 videoId = videoId,
                 videoType = videoType,
-                body = clean
+                body = clean,
+                parentCommentId = parentCommentId
             ).fold(
                 onSuccess = { (comment, count) ->
                     if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
@@ -6105,11 +6127,11 @@ class BetmoViewModel(
                             commentsCount = count
                         )
                     }
-                    _toastMessage.tryEmit("نظر شما ثبت شد.")
+                    _toastMessage.tryEmit("دیدگاه شما ثبت شد.")
                     onResult(Result.success(comment))
                 },
                 onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ثبت نظر")
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ثبت دیدگاه")
                     onResult(Result.failure(err))
                 }
             )

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TheaterComedy
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
@@ -50,12 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.model.BargRizanVideoSorter
+import com.example.data.model.BargRizanVideoSourceType
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubPerformanceWorkflow
 import com.example.data.model.MediaItem
@@ -723,7 +727,10 @@ fun ClubVideoArchiveAndCommentsSection(
     onOpenVideo: (String) -> Unit,
     onAddComment: (mediaId: String, body: String, parentCommentId: String) -> Unit,
     onToggleLikeComment: (String) -> Unit,
-    onDeleteComment: (String) -> Unit
+    onDeleteComment: (String) -> Unit,
+    isAuthenticated: Boolean = currentUserId.isNotBlank(),
+    isProfileComplete: Boolean = currentUserId.isNotBlank(),
+    onOpenProfile: () -> Unit = {}
 ) {
     BetmoLuxuryGlassCard(
         modifier = Modifier
@@ -777,12 +784,16 @@ fun ClubVideoArchiveAndCommentsSection(
             } else {
                 archiveVideos.forEach { video ->
                     ClubArchiveVideoCard(
+                        clubId = clubId,
                         video = video,
                         videoComments = comments.filter { it.mediaId == video.id },
                         currentUserId = currentUserId,
                         isAdmin = isAdmin,
                         accentColor = accentColor,
+                        isAuthenticated = isAuthenticated,
+                        isProfileComplete = isProfileComplete,
                         onOpenVideo = { onOpenVideo(video.id) },
+                        onOpenProfile = onOpenProfile,
                         onAddComment = { body, parentId -> onAddComment(video.id, body, parentId) },
                         onToggleLikeComment = onToggleLikeComment,
                         onDeleteComment = onDeleteComment
@@ -795,18 +806,24 @@ fun ClubVideoArchiveAndCommentsSection(
 
 @Composable
 private fun ClubArchiveVideoCard(
+    clubId: String,
     video: MediaItem,
     videoComments: List<SpaceArchiveComment>,
     currentUserId: String,
     isAdmin: Boolean,
     accentColor: Color,
+    isAuthenticated: Boolean,
+    isProfileComplete: Boolean,
     onOpenVideo: () -> Unit,
+    onOpenProfile: () -> Unit,
     onAddComment: (body: String, parentCommentId: String) -> Unit,
     onToggleLikeComment: (String) -> Unit,
     onDeleteComment: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var commentDraft by remember(video.id) { mutableStateOf("") }
     var replyingTo by remember(video.id) { mutableStateOf<SpaceArchiveComment?>(null) }
+    val canComment = isAuthenticated && isProfileComplete
 
     val topLevel = videoComments.filter { it.parentCommentId.isBlank() }
 
@@ -857,18 +874,43 @@ private fun ClubArchiveVideoCard(
                     color = DarkBrown.copy(alpha = 0.85f)
                 )
             }
-            Button(
-                onClick = onOpenVideo,
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WarmWhite),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("club_archive_watch_btn_${video.id}")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
+                Button(
+                    onClick = onOpenVideo,
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WarmWhite),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("club_archive_watch_btn_${video.id}")
+                ) {
+                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val link = BargRizanVideoSorter.buildShareUrl(
+                            section = if (clubId.isNotBlank()) "clubs" else "barg_rizan",
+                            videoType = BargRizanVideoSourceType.MEDIA.apiKey,
+                            videoId = video.id
+                        )
+                        shareMokVideoLink(context, video.title, link)
+                    },
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("club_archive_share_btn_${video.id}")
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری ویدئو", tint = accentColor, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("اشتراک", color = accentColor, fontWeight = FontWeight.Normal)
+                }
             }
 
             HorizontalDivider(color = DeepGold.copy(alpha = 0.22f))
@@ -996,59 +1038,90 @@ private fun ClubArchiveVideoCard(
                 }
             }
 
-            replyingTo?.let { target ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = ParchmentCream,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+            if (canComment) {
+                replyingTo?.let { target ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ParchmentCream,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "در حال پاسخ به ${target.userName}: ${target.body}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { replyingTo = null }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "لغو پاسخ", modifier = Modifier.size(16.dp))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "در حال پاسخ به ${target.userName}: ${target.body}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { replyingTo = null }) {
+                                Icon(Icons.Default.Close, contentDescription = "لغو پاسخ", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = commentDraft,
-                    onValueChange = { commentDraft = it },
-                    label = { Text(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود درباره اجرا را بنویسید...") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("archive_comment_input_${video.id}")
-                )
-                IconButton(
-                    onClick = {
-                        if (commentDraft.trim().length >= 2) {
-                            onAddComment(commentDraft, replyingTo?.id.orEmpty())
-                            commentDraft = ""
-                            replyingTo = null
-                        }
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("archive_comment_submit_${video.id}")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال نظر", tint = accentColor)
+                    OutlinedTextField(
+                        value = commentDraft,
+                        onValueChange = { commentDraft = it },
+                        label = { Text(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود درباره اجرا را بنویسید...") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("archive_comment_input_${video.id}")
+                    )
+                    IconButton(
+                        onClick = {
+                            if (commentDraft.trim().length >= 2) {
+                                onAddComment(commentDraft, replyingTo?.id.orEmpty())
+                                commentDraft = ""
+                                replyingTo = null
+                            }
+                        },
+                        modifier = Modifier
+                            .testTag("archive_comment_submit_${video.id}")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال نظر", tint = accentColor)
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ParchmentCream,
+                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("archive_comment_profile_gate_${video.id}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = BargRizanVideoSorter.COMMENT_PROFILE_INCOMPLETE_MESSAGE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                        Button(
+                            onClick = onOpenProfile,
+                            colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WarmWhite),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("archive_comment_complete_profile_btn_${video.id}")
+                        ) {
+                            Text("تکمیل پروفایل", fontWeight = FontWeight.Normal)
+                        }
+                    }
                 }
             }
         }

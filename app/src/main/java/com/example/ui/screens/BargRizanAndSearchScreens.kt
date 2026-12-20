@@ -84,6 +84,9 @@ import com.example.ui.components.BargRizanSortFilterButton
 import com.example.ui.components.BargRizanVideoCommentsSection
 import com.example.ui.components.BargRizanVideoEngagementBar
 import com.example.ui.components.BargRizanVideoStatsRow
+import com.example.ui.components.MokVideoSearchBar
+import com.example.ui.components.MokVideoSearchIconButton
+import com.example.ui.components.shareMokVideoLink
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
@@ -145,6 +148,7 @@ fun BargRizanScreen(
         note: String
     ) -> Unit = { _, _, _, _, _, _ -> },
     isAuthenticated: Boolean = false,
+    isProfileComplete: Boolean = false,
     onOpenAuth: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {},
     archiveVideos: List<BargRizanArchiveVideo> = emptyList(),
@@ -161,25 +165,38 @@ fun BargRizanScreen(
     onRecordVideoView: (videoId: String, videoType: String, watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit = { _, _, _, _, _ -> },
     onToggleVideoLike: (videoId: String, videoType: String) -> Unit = { _, _ -> },
     onLoadVideoComments: (videoId: String, videoType: String, onResult: (Result<List<BargRizanVideoCommentItem>>) -> Unit) -> Unit = { _, _, cb -> cb(Result.success(emptyList())) },
-    onAddVideoComment: (videoId: String, videoType: String, body: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _ -> },
+    onAddVideoComment: (videoId: String, videoType: String, body: String, parentCommentId: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     onDeleteVideoComment: (videoId: String, videoType: String, commentId: String, onResult: (Result<Int>) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
+    val context = LocalContext.current
+    val effectiveProfileComplete = isProfileComplete || BargRizanVideoSorter.isProfileCompleteForComment(portalSession)
     var activeDirectVideoId by remember { mutableStateOf<String?>(null) }
     var editingMediaDialog by remember { mutableStateOf<Pair<Boolean, MediaItem?>>(false to null) }
     var deletingMediaTarget by remember { mutableStateOf<MediaItem?>(null) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     val canManageMedia = portalSession.isAdminSession && portalSession.hasPermission("MEDIA")
 
-    val visibleArchiveVideos = remember(archiveVideos, isEditor, selectedSort) {
-        BargRizanVideoSorter.sortArchiveVideos(
-            archiveVideos.filter { it.published || isEditor },
-            selectedSort
-        )
+    val visibleArchiveVideos = remember(archiveVideos, isEditor, selectedSort, searchQuery) {
+        val base = archiveVideos.filter { it.published || isEditor }
+        val filtered = if (searchQuery.isBlank()) base else base.filter {
+            BargRizanVideoSorter.matchesQuery(searchQuery, it.title, it.description, it.coverUrl)
+        }
+        BargRizanVideoSorter.sortArchiveVideos(filtered, selectedSort)
     }
-    val approvedMedia = remember(mediaItems, isEditor, selectedSort) {
-        BargRizanVideoSorter.sortMediaItems(
-            mediaItems.filter { it.approved || isEditor },
-            selectedSort
-        )
+    val approvedMedia = remember(mediaItems, isEditor, selectedSort, searchQuery) {
+        val base = mediaItems.filter { it.approved || isEditor }
+        val filtered = if (searchQuery.isBlank()) base else base.filter {
+            BargRizanVideoSorter.matchesQuery(
+                searchQuery,
+                it.title,
+                it.description,
+                it.instrumentTag,
+                it.genreTag,
+                it.categoryId
+            )
+        }
+        BargRizanVideoSorter.sortMediaItems(filtered, selectedSort)
     }
     val activeDirectVideo = remember(activeDirectVideoId, archiveVideos) {
         activeDirectVideoId?.let { id -> archiveVideos.firstOrNull { it.id == id } }
@@ -236,12 +253,41 @@ fun BargRizanScreen(
                                 color = WarmWhite.copy(alpha = 0.88f)
                             )
                         }
-                        BargRizanSortFilterButton(
-                            selectedSort = selectedSort,
-                            onSelectSort = onSelectSort,
+                        Row(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(8.dp)
+                                .padding(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            MokVideoSearchIconButton(
+                                isExpanded = searchExpanded,
+                                hasActiveQuery = searchQuery.isNotBlank(),
+                                onClick = {
+                                    searchExpanded = !searchExpanded
+                                    if (!searchExpanded && searchQuery.isNotBlank()) searchQuery = ""
+                                },
+                                darkSurface = true,
+                                testTagName = "barg_rizan_search_toggle_btn",
+                                contentDescriptionText = "جست‌وجو در ویدئوهای برگ\u200Cریزان"
+                            )
+                            BargRizanSortFilterButton(
+                                selectedSort = selectedSort,
+                                onSelectSort = onSelectSort
+                            )
+                        }
+                    }
+                }
+
+                if (searchExpanded || searchQuery.isNotBlank()) {
+                    item(key = "barg_search_bar") {
+                        MokVideoSearchBar(
+                            visible = true,
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "جست‌وجو بر اساس عنوان، موضوع یا کلیدواژه...",
+                            darkSurface = true,
+                            testTagPrefix = "barg_rizan_search"
                         )
                     }
                 }
@@ -258,13 +304,46 @@ fun BargRizanScreen(
 
                 if (visibleArchiveVideos.isEmpty() && approvedMedia.isEmpty()) {
                     item {
-                        BetmoEmptyStateCard(
-                            title = "هنوز ویدئویی در آرشیو برگ\u200Cریزان منتشر نشده است.",
-                            subtitle = "ویدئوهای اجرا پس از بارگذاری و انتشار توسط مدیریت در این بخش نمایش داده می‌شوند.",
-                            isEditor = isEditor,
-                            onOpenAdmin = onOpenAdmin,
-                            onContactSupport = onOpenContact
-                        )
+                        if (searchQuery.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MokMidnight.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("barg_rizan_search_empty_state")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "ویدئویی با عبارت «${searchQuery.trim()}» در برگ\u200Cریزان یافت نشد.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = WarmWhite,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                    OutlinedButton(
+                                        onClick = { searchQuery = "" },
+                                        border = BorderStroke(1.dp, GoldLight),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("barg_rizan_search_empty_clear_btn")
+                                    ) {
+                                        Text("پاک کردن جست‌وجو", color = GoldLight)
+                                    }
+                                }
+                            }
+                        } else {
+                            BetmoEmptyStateCard(
+                                title = "هنوز ویدئویی در آرشیو برگ\u200Cریزان منتشر نشده است.",
+                                subtitle = "ویدئوهای اجرا پس از بارگذاری و انتشار توسط مدیریت در این بخش نمایش داده می‌شوند.",
+                                isEditor = isEditor,
+                                onOpenAdmin = onOpenAdmin,
+                                onContactSupport = onOpenContact
+                            )
+                        }
                     }
                 }
 
@@ -398,7 +477,7 @@ fun BargRizanScreen(
                     InlineNativeVideoPlayer(
                         videoUrl = playing.videoUrl.trim(),
                         onWatchProgress = { watchedMs, durationMs, percentWatched ->
-                            if (!viewReported && isAuthenticated && (
+                            if (!viewReported && (
                                     watchedMs >= BargRizanVideoSorter.MIN_WATCH_MS ||
                                         (durationMs > 0L && percentWatched >= BargRizanVideoSorter.MIN_WATCH_PERCENT)
                                     )
@@ -417,9 +496,14 @@ fun BargRizanScreen(
                         commentsCount = playing.commentsCount,
                         likedByMe = playing.likedByMe,
                         darkSurface = true,
-                        onToggleLike = {
-                            if (isAuthenticated) onToggleVideoLike(playing.id, archiveType)
-                            else onOpenAuth(false)
+                        onToggleLike = { onToggleVideoLike(playing.id, archiveType) },
+                        onShare = {
+                            val link = BargRizanVideoSorter.buildShareUrl(
+                                section = "barg_rizan",
+                                videoType = archiveType,
+                                videoId = playing.id
+                            )
+                            shareMokVideoLink(context, playing.title, link)
                         }
                     )
                     if (playing.description.isNotBlank()) {
@@ -433,10 +517,12 @@ fun BargRizanScreen(
                         comments = videoComments,
                         isLoading = commentsLoading,
                         isAuthenticated = isAuthenticated,
+                        isProfileComplete = effectiveProfileComplete,
                         darkSurface = true,
                         onRequireAuth = { onOpenAuth(false) },
-                        onSubmitComment = { body, onDone ->
-                            onAddVideoComment(playing.id, archiveType, body) { res ->
+                        onOpenProfile = onOpenProfile,
+                        onSubmitComment = { body, parentCommentId, onDone ->
+                            onAddVideoComment(playing.id, archiveType, body, parentCommentId) { res ->
                                 res.onSuccess { added ->
                                     videoComments = listOf(added) + videoComments
                                     onDone(true)
@@ -696,11 +782,13 @@ fun VideoPlayerScreen(
     contactSettings: ContactSettings,
     onOpenContact: () -> Unit,
     isAuthenticated: Boolean = false,
+    isProfileComplete: Boolean = isAuthenticated,
     onRequireAuth: () -> Unit = {},
+    onOpenProfile: () -> Unit = onRequireAuth,
     onRecordView: (videoId: String, videoType: String, watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit = { _, _, _, _, _ -> },
     onToggleLike: (videoId: String, videoType: String) -> Unit = { _, _ -> },
     onLoadComments: (videoId: String, videoType: String, onResult: (Result<List<BargRizanVideoCommentItem>>) -> Unit) -> Unit = { _, _, cb -> cb(Result.success(emptyList())) },
-    onAddComment: (videoId: String, videoType: String, body: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _ -> },
+    onAddComment: (videoId: String, videoType: String, body: String, parentCommentId: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     onDeleteComment: (videoId: String, videoType: String, commentId: String, onResult: (Result<Int>) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     val context = LocalContext.current
@@ -732,9 +820,9 @@ fun VideoPlayerScreen(
         }
     }
 
-    // For non-direct web embeds (e.g. Aparat), count a real view only after sustained active viewing.
-    LaunchedEffect(media.id, isDirectVideo, isImage, embedFailed, isAuthenticated) {
-        if (!isAuthenticated || isDirectVideo || isImage || embedFailed || viewReported) return@LaunchedEffect
+    // For non-direct web embeds (e.g. Aparat), count a real view for both guests and members after sustained viewing.
+    LaunchedEffect(media.id, isDirectVideo, isImage, embedFailed) {
+        if (isDirectVideo || isImage || embedFailed || viewReported) return@LaunchedEffect
         delay(BargRizanVideoSorter.MIN_WATCH_MS + 1_000L)
         if (!viewReported) {
             viewReported = true
@@ -797,7 +885,7 @@ fun VideoPlayerScreen(
                             InlineNativeVideoPlayer(
                                 videoUrl = watchUrl,
                                 onWatchProgress = { watchedMs, durationMs, percentWatched ->
-                                    if (!viewReported && isAuthenticated && (
+                                    if (!viewReported && (
                                             watchedMs >= BargRizanVideoSorter.MIN_WATCH_MS ||
                                                 (durationMs > 0L && percentWatched >= BargRizanVideoSorter.MIN_WATCH_PERCENT)
                                             )
@@ -852,9 +940,14 @@ fun VideoPlayerScreen(
                         likesCount = media.likesCount,
                         commentsCount = media.commentsCount,
                         likedByMe = media.likedByMe,
-                        onToggleLike = {
-                            if (isAuthenticated) onToggleLike(media.id, mediaTypeKey)
-                            else onRequireAuth()
+                        onToggleLike = { onToggleLike(media.id, mediaTypeKey) },
+                        onShare = {
+                            val link = BargRizanVideoSorter.buildShareUrl(
+                                section = "barg_rizan",
+                                videoType = mediaTypeKey,
+                                videoId = media.id
+                            )
+                            shareMokVideoLink(context, media.title, link)
                         }
                     )
                     if (media.description.isNotBlank()) {
@@ -884,9 +977,11 @@ fun VideoPlayerScreen(
                     comments = videoComments,
                     isLoading = commentsLoading,
                     isAuthenticated = isAuthenticated,
+                    isProfileComplete = isProfileComplete,
                     onRequireAuth = onRequireAuth,
-                    onSubmitComment = { body, onDone ->
-                        onAddComment(media.id, mediaTypeKey, body) { res ->
+                    onOpenProfile = onOpenProfile,
+                    onSubmitComment = { body, parentCommentId, onDone ->
+                        onAddComment(media.id, mediaTypeKey, body, parentCommentId) { res ->
                             res.onSuccess { added ->
                                 videoComments = listOf(added) + videoComments
                                 onDone(true)

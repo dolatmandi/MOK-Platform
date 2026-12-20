@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,15 +26,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
@@ -42,6 +55,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.BargRizanVideoCommentItem
 import com.example.data.model.BargRizanVideoSort
+import com.example.data.model.BargRizanVideoSorter
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ErrorRed
@@ -71,6 +87,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
 
@@ -80,6 +97,168 @@ private fun BargRizanVideoSort.menuIcon(): ImageVector = when (this) {
     BargRizanVideoSort.MOST_VIEWED -> Icons.Default.TrendingUp
     BargRizanVideoSort.MOST_LIKED -> Icons.Default.Favorite
     BargRizanVideoSort.MOST_COMMENTED -> Icons.Default.ChatBubbleOutline
+}
+
+/**
+ * Shares a dedicated video link via the native OS share sheet with clipboard fallback.
+ */
+fun shareMokVideoLink(
+    context: Context,
+    title: String,
+    shareUrl: String
+) {
+    val safeUrl = shareUrl.trim().ifBlank { BargRizanVideoSorter.SHARE_BASE_URL }
+    val shareText = if (title.isNotBlank()) "$title\n$safeUrl" else safeUrl
+    val launched = runCatching {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { "ویدئو در MOK" })
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        val chooser = Intent.createChooser(intent, "اشتراک‌گذاری ویدئو").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }.isSuccess
+    if (!launched) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("MOK Video Link", safeUrl))
+        Toast.makeText(context, "لینک ویدئو در حافظه کپی شد.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * Refined, medium-sized magnifying glass search trigger icon (48.dp touch target, 36.dp badge).
+ */
+@Composable
+fun MokVideoSearchIconButton(
+    isExpanded: Boolean,
+    hasActiveQuery: Boolean,
+    onClick: () -> Unit,
+    darkSurface: Boolean = true,
+    testTagName: String = "video_search_toggle_btn",
+    contentDescriptionText: String = "جست‌وجو در ویدئوها",
+    modifier: Modifier = Modifier
+) {
+    val highlighted = isExpanded || hasActiveQuery
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .testTag(testTagName)
+            .semantics { contentDescription = contentDescriptionText }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    when {
+                        highlighted && darkSurface -> GoldAccent.copy(alpha = 0.24f)
+                        highlighted && !darkSurface -> DeepGold.copy(alpha = 0.16f)
+                        darkSurface -> MokMidnight.copy(alpha = 0.85f)
+                        else -> WarmWhite.copy(alpha = 0.9f)
+                    }
+                )
+                .border(
+                    width = 1.dp,
+                    color = when {
+                        highlighted -> if (darkSurface) GoldLight else DeepGold
+                        darkSurface -> GoldAccent.copy(alpha = 0.6f)
+                        else -> GoldAccent.copy(alpha = 0.45f)
+                    },
+                    shape = RoundedCornerShape(10.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Search,
+                contentDescription = null,
+                tint = if (darkSurface) GoldLight else DarkBrown,
+                modifier = Modifier.size(20.dp)
+            )
+            if (hasActiveQuery && !isExpanded) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (darkSurface) GoldLight else DeepGold)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Expandable video search bar with clear button and clean typography.
+ */
+@Composable
+fun MokVideoSearchBar(
+    visible: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String = "جست‌وجو بر اساس عنوان، موضوع یا کلیدواژه...",
+    darkSurface: Boolean = true,
+    testTagPrefix: String = "video_search",
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(visible = visible, modifier = modifier) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (darkSurface) MokDeepNavy.copy(alpha = 0.94f) else WarmWhite,
+            border = BorderStroke(1.dp, GoldAccent.copy(alpha = if (darkSurface) 0.55f else 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (darkSurface) WarmWhite.copy(alpha = 0.6f) else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = if (darkSurface) GoldLight else DeepGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier.testTag("${testTagPrefix}_clear_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "پاک کردن جست‌وجو",
+                                tint = if (darkSurface) GoldLight else DarkBrown,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = GoldAccent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = if (darkSurface) WarmWhite else DarkBrown,
+                    unfocusedTextColor = if (darkSurface) WarmWhite else DarkBrown,
+                    cursorColor = GoldAccent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTagPrefix}_input")
+            )
+        }
+    }
 }
 
 /**
@@ -290,9 +469,10 @@ private fun StatChip(
 }
 
 /**
- * Interactive video engagement strip showing real view count, toggleable like button,
- * and comment counter.
+ * Interactive video engagement strip showing real view count, toggleable like button
+ * (accessible to both guests and members), comment counter, and native Share button.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BargRizanVideoEngagementBar(
     viewCount: Long,
@@ -301,6 +481,7 @@ fun BargRizanVideoEngagementBar(
     likedByMe: Boolean,
     onToggleLike: () -> Unit,
     onFocusComments: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     darkSurface: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -309,10 +490,10 @@ fun BargRizanVideoEngagementBar(
     val chipBg = if (darkSurface) WarmWhite.copy(alpha = 0.08f) else DeepGold.copy(alpha = 0.09f)
     val likedBg = if (darkSurface) StageBurgundy.copy(alpha = 0.45f) else StageBurgundy.copy(alpha = 0.14f)
 
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -408,29 +589,71 @@ fun BargRizanVideoEngagementBar(
                 )
             }
         }
+
+        if (onShare != null) {
+            Surface(
+                onClick = onShare,
+                shape = RoundedCornerShape(12.dp),
+                color = chipBg,
+                border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("barg_video_share_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "اشتراک‌گذاری ویدئو",
+                        tint = if (darkSurface) GoldLight else DeepGold,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "اشتراک",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryInk,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
 
 /**
- * Persistent server-backed comment thread for a Barg-Rizan video.
+ * Persistent server-backed comment thread for a Barg-Rizan or Club video.
+ * Requires a completed profile to post comments; shows the exact prompt and
+ * «تکمیل پروفایل» button for guests or members with incomplete profiles.
  */
 @Composable
 fun BargRizanVideoCommentsSection(
     comments: List<BargRizanVideoCommentItem>,
     isLoading: Boolean,
     isAuthenticated: Boolean,
+    isProfileComplete: Boolean = isAuthenticated,
     darkSurface: Boolean = false,
     onRequireAuth: () -> Unit,
-    onSubmitComment: (String, onDone: (Boolean) -> Unit) -> Unit,
+    onOpenProfile: () -> Unit = onRequireAuth,
+    onSubmitComment: (body: String, parentCommentId: String, onDone: (Boolean) -> Unit) -> Unit,
     onDeleteComment: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var draft by remember { mutableStateOf("") }
+    var replyingTo by remember { mutableStateOf<BargRizanVideoCommentItem?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     val primaryInk = if (darkSurface) WarmWhite else DarkBrown
     val subtleInk = if (darkSurface) WarmWhite.copy(alpha = 0.7f) else TextSecondary
     val cardBg = if (darkSurface) WarmWhite.copy(alpha = 0.06f) else WarmWhite.copy(alpha = 0.92f)
+    val canComment = isAuthenticated && isProfileComplete
+    val topLevel = remember(comments) { comments.filter { it.parentCommentId.isBlank() } }
+    val repliesByParent = remember(comments) {
+        comments.filter { it.parentCommentId.isNotBlank() }.groupBy { it.parentCommentId }
+    }
 
     Column(
         modifier = modifier
@@ -445,7 +668,41 @@ fun BargRizanVideoCommentsSection(
             fontWeight = FontWeight.Normal
         )
 
-        if (isAuthenticated) {
+        if (canComment) {
+            replyingTo?.let { target ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (darkSurface) GoldAccent.copy(alpha = 0.16f) else DeepGold.copy(alpha = 0.12f),
+                    border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "پاسخ به ${target.userName}: ${target.body}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = primaryInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { replyingTo = null },
+                            modifier = Modifier.testTag("barg_video_cancel_reply_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "لغو پاسخ",
+                                tint = primaryInk,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -454,7 +711,9 @@ fun BargRizanVideoCommentsSection(
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { if (it.length <= 1000) draft = it },
-                    placeholder = { Text("نظر خود را درباره این اجرا بنویسید...") },
+                    placeholder = {
+                        Text(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود را درباره این اجرا بنویسید...")
+                    },
                     maxLines = 3,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = GoldAccent,
@@ -472,9 +731,12 @@ fun BargRizanVideoCommentsSection(
                         val clean = draft.trim()
                         if (clean.isEmpty() || isSubmitting) return@Button
                         isSubmitting = true
-                        onSubmitComment(clean) { ok ->
+                        onSubmitComment(clean, replyingTo?.id.orEmpty()) { ok ->
                             isSubmitting = false
-                            if (ok) draft = ""
+                            if (ok) {
+                                draft = ""
+                                replyingTo = null
+                            }
                         }
                     },
                     enabled = draft.isNotBlank() && !isSubmitting,
@@ -484,7 +746,7 @@ fun BargRizanVideoCommentsSection(
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("barg_video_comment_send_btn")
                 ) {
                     if (isSubmitting) {
@@ -496,28 +758,61 @@ fun BargRizanVideoCommentsSection(
                     } else {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "ارسال نظر",
+                            contentDescription = "ارسال دیدگاه",
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
         } else {
-            OutlinedButton(
-                onClick = onRequireAuth,
-                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
+            Surface(
                 shape = RoundedCornerShape(12.dp),
+                color = if (darkSurface) GoldAccent.copy(alpha = 0.12f) else DeepGold.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("barg_video_login_to_comment_btn")
+                    .testTag("barg_video_profile_gate_card")
             ) {
-                Text(
-                    text = "برای ثبت لایک، بازدید و دیدگاه وارد حساب کاربری شوید",
-                    color = if (darkSurface) GoldLight else DarkBrown,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Normal
-                )
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PersonOutline,
+                            contentDescription = null,
+                            tint = if (darkSurface) GoldLight else DeepGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = BargRizanVideoSorter.COMMENT_PROFILE_INCOMPLETE_MESSAGE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = primaryInk,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                    Button(
+                        onClick = { if (isAuthenticated) onOpenProfile() else onRequireAuth() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldAccent,
+                            contentColor = LuxuryBlack
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("barg_video_complete_profile_btn")
+                    ) {
+                        Text(
+                            text = "تکمیل پروفایل",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                }
             }
         }
 
@@ -538,7 +833,8 @@ fun BargRizanVideoCommentsSection(
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                comments.forEach { comment ->
+                topLevel.forEach { comment ->
+                    val replies = repliesByParent[comment.id].orEmpty()
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = cardBg,
@@ -547,51 +843,138 @@ fun BargRizanVideoCommentsSection(
                             .fillMaxWidth()
                             .testTag("barg_video_comment_${comment.id}")
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.Top
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(
-                                        text = comment.userName.ifBlank { "عضو MOK" },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (darkSurface) GoldLight else DeepGold,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                    if (comment.createdAtMs > 0L) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
                                         Text(
-                                            text = JalaliCalendar.formatEpochJalaliDate(comment.createdAtMs),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = subtleInk
+                                            text = comment.userName.ifBlank { "عضو MOK" },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (darkSurface) GoldLight else DeepGold,
+                                            fontWeight = FontWeight.Normal
+                                        )
+                                        if (comment.createdAtMs > 0L) {
+                                            Text(
+                                                text = JalaliCalendar.formatEpochJalaliDate(comment.createdAtMs),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = subtleInk
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = comment.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = primaryInk
+                                    )
+                                }
+                                if (comment.canDelete) {
+                                    IconButton(
+                                        onClick = { onDeleteComment(comment.id) },
+                                        modifier = Modifier.testTag("barg_video_delete_comment_${comment.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "حذف نظر",
+                                            tint = ErrorRed.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
-                                Text(
-                                    text = comment.body,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = primaryInk
-                                )
                             }
-                            if (comment.canDelete) {
-                                IconButton(
-                                    onClick = { onDeleteComment(comment.id) },
-                                    modifier = Modifier.testTag("barg_video_delete_comment_${comment.id}")
+                            if (canComment) {
+                                TextButton(
+                                    onClick = { replyingTo = comment },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("barg_video_reply_comment_${comment.id}")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "حذف نظر",
-                                        tint = ErrorRed.copy(alpha = 0.9f),
-                                        modifier = Modifier.size(18.dp)
+                                        imageVector = Icons.AutoMirrored.Filled.Reply,
+                                        contentDescription = "پاسخ",
+                                        tint = if (darkSurface) GoldLight else DeepGold,
+                                        modifier = Modifier.size(16.dp)
                                     )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "پاسخ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (darkSurface) GoldLight else DeepGold
+                                    )
+                                }
+                            }
+                            if (replies.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.padding(start = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    replies.forEach { reply ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (darkSurface) WarmWhite.copy(alpha = 0.05f) else DeepGold.copy(alpha = 0.06f),
+                                            border = BorderStroke(0.6.dp, GoldAccent.copy(alpha = 0.22f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("barg_video_reply_${reply.id}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = reply.userName.ifBlank { "عضو MOK" },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (darkSurface) GoldLight else TraditionalJade,
+                                                            fontWeight = FontWeight.Normal
+                                                        )
+                                                        if (reply.createdAtMs > 0L) {
+                                                            Text(
+                                                                text = JalaliCalendar.formatEpochJalaliDate(reply.createdAtMs),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = subtleInk
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = reply.body,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = primaryInk
+                                                    )
+                                                }
+                                                if (reply.canDelete) {
+                                                    IconButton(
+                                                        onClick = { onDeleteComment(reply.id) },
+                                                        modifier = Modifier.testTag("barg_video_delete_comment_${reply.id}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.DeleteOutline,
+                                                            contentDescription = "حذف پاسخ",
+                                                            tint = ErrorRed.copy(alpha = 0.9f),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

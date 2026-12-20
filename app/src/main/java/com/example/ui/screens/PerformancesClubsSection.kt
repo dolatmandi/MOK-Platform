@@ -154,8 +154,8 @@ object PerformancesClubsCatalog {
         MainClubCategorySpec(
             id = "general",
             title = "باشگاه عمومی",
-            description = "اگر به موسیقی علاقه‌مند هستید، در این باشگاه عضو شوید.",
-            actionLabel = "درخواست عضویت",
+            description = "ورود کاملاً آزاد و رایگان برای همه علاقه‌مندان موسیقی — بدون نیاز به ثبت‌نام یا فرم درخواست.",
+            actionLabel = "ورود آزاد به باشگاه عمومی",
             icon = Icons.Default.Groups,
             imageRes = R.drawable.img_hero_music_world,
             accentColor = TraditionalJade,

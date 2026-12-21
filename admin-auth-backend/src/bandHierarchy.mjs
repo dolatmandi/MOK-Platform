@@ -40,14 +40,14 @@ export const BAND_CATEGORIES = Object.freeze([
       { id: "philharmonic_orchestra", titleFa: "ارکستر فیلارمونیک" },
       { id: "symphony_orchestra", titleFa: "ارکستر سمفونی" },
       { id: "percussion_orchestra", titleFa: "ارکستر کوبه‌ای" },
-      { id: "choral", titleFa: "کرال" },
+      { id: "choral", titleFa: "کرال (آواز گروهی)" },
     ]),
   },
   {
     id: "fusion",
     titleFa: "تلفیقی",
     subCategories: Object.freeze([
-      { id: "ensemble_vocal_instrument", titleFa: "هم‌نوازی ساز و آواز" },
+      { id: "ensemble_vocal_instrument", titleFa: "همنوازی ساز و آواز" },
       { id: "group_performance", titleFa: "گروه‌نوازی" },
       { id: "chorus_anthem", titleFa: "سرود" },
     ]),

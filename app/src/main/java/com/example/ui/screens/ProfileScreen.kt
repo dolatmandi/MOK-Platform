@@ -225,7 +225,17 @@ fun ProfileScreen(
     isAccountSwitching: Boolean = false,
     accountSwitchError: String? = null,
     onSwitchAccountMode: ((ActiveAccountMode) -> Unit)? = null,
-    onClearAccountSwitchError: (() -> Unit)? = null
+    onClearAccountSwitchError: (() -> Unit)? = null,
+    isMyRequestsLoading: Boolean = false,
+    myRequestsError: String? = null,
+    onRefreshMyRequests: () -> Unit = {},
+    onUpdateMyRequest: (requestId: String, action: String, description: String?, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(false, "سرویس در دسترس نیست.") },
+    onTrackGuestRequest: (trackingCode: String, phone: String, onResult: (Boolean, org.json.JSONObject?, String) -> Unit) -> Unit = { _, _, cb -> cb(false, null, "سرویس در دسترس نیست.") },
+    personalPinState: com.example.ui.components.PersonalPinUiState = com.example.ui.components.PersonalPinUiState(),
+    onRefreshPersonalPin: () -> Unit = {},
+    onVerifyPersonalPin: (pin: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, cb -> cb(false, "سرویس در دسترس نیست.") },
+    onSetOrChangePersonalPin: (newPin: String, currentPin: String, currentPassword: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(false, "سرویس در دسترس نیست.") },
+    onDisablePersonalPin: (currentPin: String, currentPassword: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, cb -> cb(false, "سرویس در دسترس نیست.") }
 ) {
     val activeOrgName = remember(portalSession.organizationId, organizations) {
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
@@ -813,77 +823,31 @@ fun ProfileScreen(
                     }
 
                     item {
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("profile_requests_history_card"),
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "پیگیری درخواست‌ها و سوابق (${requests.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Normal
-                                )
-                                if (requests.isEmpty()) {
-                                    Text(
-                                        text = "هنوز درخواستی از این حساب ثبت نشده است.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown.copy(alpha = 0.72f)
-                                    )
-                                } else {
-                                    requests.take(8).forEach { req ->
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = CreamBg,
-                                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = req.targetTitle.ifBlank { req.requestType },
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        color = TextPrimary,
-                                                        fontWeight = FontWeight.Normal,
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    Text(
-                                                        text = UserRequestStatus.labelFa(req.status),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = DeepGold,
-                                                        fontWeight = FontWeight.Normal
-                                                    )
-                                                }
-                                                if (req.status.equals("APPROVED", ignoreCase = true) && req.oneTimeCode.isNotBlank()) {
-                                                    Text(
-                                                        text = "کد ۶ رقمی یک‌بارمصرف: ${req.oneTimeCode}",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = TraditionalJade,
-                                                        fontWeight = FontWeight.Normal
-                                                    )
-                                                }
-                                                if (req.reviewNotes.isNotBlank()) {
-                                                    Text(
-                                                        text = "پاسخ مدیریت: ${req.reviewNotes}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = TraditionalJade
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                        androidx.compose.runtime.LaunchedEffect(portalSession.authenticated, portalSession.userId, portalSession.isAdminSession) {
+                            if (portalSession.authenticated && !portalSession.isAdminSession) {
+                                onRefreshPersonalPin()
                             }
                         }
+                        com.example.ui.components.PersonalPinCard(
+                            pinState = personalPinState,
+                            onRefresh = onRefreshPersonalPin,
+                            onVerifyPin = onVerifyPersonalPin,
+                            onSetOrChangePin = onSetOrChangePersonalPin,
+                            onDisablePin = onDisablePersonalPin
+                        )
+                    }
+
+                    item {
+                        com.example.ui.components.MyRequestsAndTicketsCard(
+                            requests = requests,
+                            isLoading = isMyRequestsLoading,
+                            errorMessage = myRequestsError,
+                            isAuthenticated = portalSession.authenticated,
+                            onRefresh = onRefreshMyRequests,
+                            onOpenTickets = onOpenTickets,
+                            onUpdateRequest = onUpdateMyRequest,
+                            onTrackByCode = onTrackGuestRequest
+                        )
                     }
                 } else {
                     item {

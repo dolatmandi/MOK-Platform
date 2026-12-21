@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +59,7 @@ import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.EventParticipationRole
 import com.example.data.model.EventRegistrationApplication
+import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.data.model.EventRoleAccessRules
 import com.example.data.model.MokEventKey
 import com.example.data.model.MusicEvent
@@ -316,7 +319,8 @@ fun NoWinnerContestScreen(
     myPerformerApplications: List<com.example.data.model.EventPerformerApplicationRecord> = emptyList(),
     onRefreshBtmoGate: () -> Unit = {},
     onOpenBtmoMembership: () -> Unit = {},
-    onSubmitGatedPerformerApplication: ((EventRegistrationApplication, () -> Unit) -> Unit)? = null
+    onSubmitGatedPerformerApplication: ((EventRegistrationApplication, () -> Unit) -> Unit)? = null,
+    onSubmitGuestRegistration: ((firstName: String, lastName: String, phone: String, onResult: (Boolean, String, String) -> Unit) -> Unit)? = null
 ) {
     val eventKey = MokEventKey.NO_WINNER_CONTEST
     val accent = accentColorForMokEvent(eventKey)
@@ -404,23 +408,145 @@ fun NoWinnerContestScreen(
 
         if (banner?.isSectionEnabled("registration") != false) {
             item {
-                com.example.ui.components.BtmoMembershipGateCard(
-                    eventKey = eventKey.key,
-                    eventTitleFa = banner?.resolvedTitle(eventKey.titleFa) ?: eventKey.titleFa,
-                    lockedMessage = "برای ارسال درخواست اجراکنندگی مسابقه بی‌برنده، باید در BTMO عضو شوید.",
-                    lockedButtonLabel = "ورود به BTMO",
-                    isAuthenticated = session.authenticated,
-                    gateState = btmoMembershipGate,
-                    existingApplication = myContestPerformerApp,
-                    unlockedActionLabel = banner?.buttonLabelOr("primary_cta", "ثبت درخواست اجراکننده مسابقه بی‌برنده")
-                        ?: "ثبت درخواست اجراکننده مسابقه بی‌برنده",
-                    onOpenBtmo = {
-                        if (!session.authenticated) onRequireAuth()
-                        else onOpenBtmoMembership()
-                    },
-                    onRetryCheck = onRefreshBtmoGate,
-                    onOpenPerformerForm = { activeRole = EventParticipationRole.PERFORMER }
-                )
+                var guestFirstName by remember { mutableStateOf("") }
+                var guestLastName by remember { mutableStateOf("") }
+                var guestPhone by remember { mutableStateOf("") }
+                var guestBusy by remember { mutableStateOf(false) }
+                var guestError by remember { mutableStateOf<String?>(null) }
+                var guestTrackingCode by remember { mutableStateOf<String?>(null) }
+
+                BetmoLuxuryGlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    borderStroke = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("no_winner_guest_form_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = banner?.buttonLabelOr("primary_cta", "ثبت‌نام مهمان در مسابقه بی‌برنده")
+                                ?: "ثبت‌نام مهمان در مسابقه بی‌برنده",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                        Text(
+                            text = "برای ثبت درخواست در مسابقه بی‌برنده نیازی به ورود، عضویت یا پین شخصی نیست. فقط نام، نام خانوادگی و شماره تماس خود را وارد کنید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DeepGold
+                        )
+                        if (guestTrackingCode != null) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = accent.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "درخواست شما با موفقیت ثبت و برای بررسی کارشناس ارسال شد.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = "کد پیگیری: $guestTrackingCode",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = accent,
+                                        modifier = Modifier.testTag("no_winner_tracking_code")
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = guestFirstName,
+                            onValueChange = { guestFirstName = it; guestError = null },
+                            label = { Text("نام") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("no_winner_first_name_input")
+                        )
+                        OutlinedTextField(
+                            value = guestLastName,
+                            onValueChange = { guestLastName = it; guestError = null },
+                            label = { Text("نام خانوادگی") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("no_winner_last_name_input")
+                        )
+                        OutlinedTextField(
+                            value = guestPhone,
+                            onValueChange = { guestPhone = it; guestError = null },
+                            label = { Text("شماره تماس") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("no_winner_phone_input")
+                        )
+                        if (guestError != null) {
+                            Text(
+                                text = guestError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Button(
+                            enabled = !guestBusy,
+                            onClick = {
+                                val f = guestFirstName.trim()
+                                val l = guestLastName.trim()
+                                val p = guestPhone.trim()
+                                if (f.length < 2) {
+                                    guestError = "لطفاً نام خود را وارد کنید (حداقل ۲ کاراکتر)."
+                                    return@Button
+                                }
+                                if (l.length < 2) {
+                                    guestError = "لطفاً نام خانوادگی خود را وارد کنید (حداقل ۲ کاراکتر)."
+                                    return@Button
+                                }
+                                if (p.length < 10) {
+                                    guestError = "لطفاً شماره تماس معتبر وارد کنید."
+                                    return@Button
+                                }
+                                guestBusy = true
+                                guestError = null
+                                val handler = onSubmitGuestRegistration
+                                if (handler != null) {
+                                    handler(f, l, p) { ok, code, msg ->
+                                        guestBusy = false
+                                        if (ok) {
+                                            guestTrackingCode = code
+                                            guestFirstName = ""
+                                            guestLastName = ""
+                                            guestPhone = ""
+                                        } else {
+                                            guestError = msg
+                                        }
+                                    }
+                                } else {
+                                    guestBusy = false
+                                    guestError = "سرویس ثبت‌نام مهمان در دسترس نیست."
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = WarmWhite),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("no_winner_guest_submit_btn")
+                        ) {
+                            Text(if (guestBusy) "در حال ارسال..." else "ثبت درخواست مسابقه بی‌برنده")
+                        }
+                    }
+                }
             }
         }
 

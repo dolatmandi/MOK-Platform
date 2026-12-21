@@ -581,7 +581,6 @@ fun MusicClinicMembershipRequestsCard(
 
             UnifiedMembershipCountdown.defaultClinicRequests.forEach { (clinicKey, title, subtitle) ->
                 val targetKey = when (clinicKey) {
-                    "CLINIC_BTMO_REGISTRATION" -> "BTMO_SUBSCRIPTION"
                     "CLINIC_CHAIR_SPEAKER" -> "CHAIR_SPEAKER"
                     "CLINIC_MUSIC_NIGHTS_PERFORMER" -> "MUSIC_NIGHTS_PERFORMER"
                     else -> clinicKey

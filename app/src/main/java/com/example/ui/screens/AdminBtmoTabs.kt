@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -70,6 +71,7 @@ import com.example.data.model.PositionConfig
 import com.example.data.model.SocialLinkItem
 import com.example.data.model.UserRole
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ErrorRed
@@ -768,7 +770,10 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
     clubPublicPrograms: List<ClubPublicProgram> = emptyList(),
     onAddClubPublicProgram: () -> Unit = {},
     onEditClubPublicProgram: (ClubPublicProgram) -> Unit = {},
-    onDeleteClubPublicProgram: (String) -> Unit = {}
+    onDeleteClubPublicProgram: (String) -> Unit = {},
+    canManageUserPin: Boolean = false,
+    onAdminResetUserPin: (userIdOrPhone: String, newPin: String, onResult: (Boolean, String?, String) -> Unit) -> Unit = { _, _, cb -> cb(false, null, "مجاز نیست.") },
+    onAdminDisableUserPin: (userIdOrPhone: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, cb -> cb(false, "مجاز نیست.") }
 ) {
     item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -952,9 +957,173 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                             repeat(3 - rowColors.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
+                    if (canManageUserPin) {
+                        AdminUserPinControls(
+                            user = u,
+                            onAdminResetUserPin = onAdminResetUserPin,
+                            onAdminDisableUserPin = onAdminDisableUserPin
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AdminUserPinControls(
+    user: AppUser,
+    onAdminResetUserPin: (userIdOrPhone: String, newPin: String, onResult: (Boolean, String?, String) -> Unit) -> Unit,
+    onAdminDisableUserPin: (userIdOrPhone: String, onResult: (Boolean, String) -> Unit) -> Unit
+) {
+    var effectiveHasPin by remember(user.id, user.pinEnabled) { mutableStateOf(user.pinEnabled) }
+    var showResetDialog by remember { mutableStateOf(false) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinDialogError by remember { mutableStateOf<String?>(null) }
+    var pinDialogBusy by remember { mutableStateOf(false) }
+    var assignedPinOnce by remember { mutableStateOf<String?>(null) }
+
+    val pinLabel = when {
+        user.isPinLocked -> "موقتاً قفل"
+        effectiveHasPin -> "فعال"
+        else -> "تنظیم‌نشده"
+    }
+    HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "پین شخصی: $pinLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (effectiveHasPin) TraditionalJade else DeepGold
+            )
+            if (user.pinUpdatedAt.isNotBlank()) {
+                Text(
+                    text = "آخرین تغییر: ${user.pinUpdatedAt.take(19).replace('T', ' ')}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextPrimary.copy(alpha = 0.65f)
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                pinInput = ""
+                pinDialogError = null
+                showResetDialog = true
+            },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("admin_user_pin_reset_${user.id}")
+        ) { Text(if (effectiveHasPin) "بازنشانی پین" else "تخصیص پین") }
+        if (effectiveHasPin) {
+            OutlinedButton(
+                onClick = {
+                    onAdminDisableUserPin(user.id.ifBlank { user.phone }) { ok, _ ->
+                        if (ok) effectiveHasPin = false
+                    }
+                },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("admin_user_pin_disable_${user.id}")
+            ) { Text("غیرفعال", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!pinDialogBusy) showResetDialog = false },
+            title = { Text("تخصیص / بازنشانی پین برای ${user.name.ifBlank { user.phone }}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "پین به‌صورت یک‌طرفه (هش bcrypt) ذخیره می‌شود و بعد از بستن این پنجره دیگر قابل مشاهده نخواهد بود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeepGold
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = {
+                            pinInput = it.filter { ch -> ch.isDigit() || ch in '۰'..'۹' || ch in '٠'..'٩' }.take(8)
+                            pinDialogError = null
+                        },
+                        label = { Text("پین جدید (۴ تا ۸ رقم)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_pin_dialog_input")
+                    )
+                    if (pinDialogError != null) {
+                        Text(pinDialogError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !pinDialogBusy && pinInput.trim().length in 4..8,
+                    onClick = {
+                        pinDialogBusy = true
+                        pinDialogError = null
+                        onAdminResetUserPin(user.id.ifBlank { user.phone }, pinInput.trim()) { ok, onceVal, msg ->
+                            pinDialogBusy = false
+                            if (ok) {
+                                effectiveHasPin = true
+                                showResetDialog = false
+                                if (!onceVal.isNullOrBlank()) assignedPinOnce = onceVal
+                            } else {
+                                pinDialogError = msg
+                            }
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("admin_pin_dialog_confirm")
+                ) { Text("ثبت پین") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showResetDialog = false },
+                    enabled = !pinDialogBusy,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("انصراف") }
+            }
+        )
+    }
+
+    assignedPinOnce?.let { oncePin ->
+        AlertDialog(
+            onDismissRequest = { assignedPinOnce = null },
+            title = { Text("پین جدید تنظیم شد (نمایش یک‌باره)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("پین تخصیص‌یافته برای ${user.name.ifBlank { user.phone }}:")
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = CreamBg,
+                        border = BorderStroke(1.dp, GoldAccent),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = oncePin,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = DarkBrown,
+                            modifier = Modifier.padding(12.dp).testTag("admin_pin_once_value")
+                        )
+                    }
+                    Text(
+                        text = "این مقدار فقط هم‌اکنون نمایش داده می‌شود و در سرور به‌صورت هش یک‌طرفه ذخیره شده است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeepGold
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { assignedPinOnce = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("متوجه شدم") }
+            }
+        )
     }
 }
 

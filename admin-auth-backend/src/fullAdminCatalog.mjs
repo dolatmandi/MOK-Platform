@@ -42,12 +42,16 @@ export const FULL_ADMIN_SECTIONS = Object.freeze([
     subBranches: Object.freeze([
       { key: "events_hub", groupFa: "رویدادها", titleFa: "همه رویدادها و تقویم", legacyTileKey: "EVENTS", sectionKey: "EVENTS", subFilter: "" },
       { key: "event_chairs", groupFa: "رویدادها", titleFa: "کرسی‌های آزاداندیشی", legacyTileKey: "EVENTS", sectionKey: "EVENTS", subFilter: "FREE_THINKING_CHAIRS" },
-      { key: "event_oun_ba_man", groupFa: "رویدادها", titleFa: "پویش اون با من / مهر", legacyTileKey: "EVENTS", sectionKey: "EVENTS", subFilter: "OUN_BA_MAN" },
+      { key: "event_oun_ba_man", groupFa: "رویدادها", titleFa: "پویش اون با من / محله و کاستی شهر", legacyTileKey: "EVENTS", sectionKey: "EVENTS", subFilter: "OUN_BA_MAN" },
       { key: "event_no_winner", groupFa: "رویدادها", titleFa: "مسابقه بی‌برنده", legacyTileKey: "EVENTS", sectionKey: "EVENTS", subFilter: "NO_WINNER_CONTEST" },
       { key: "event_panjereh", groupFa: "رویدادها", titleFa: "رویداد پنجره", legacyTileKey: "EVENTS", sectionKey: "EVENTS", subFilter: "PANJEREH" },
       { key: "event_music_nights", groupFa: "رویدادها", titleFa: "شب‌های موسیقی", legacyTileKey: "EVENTS", sectionKey: "EVENTS", subFilter: "MUSIC_NIGHTS" },
-      { key: "workshops", groupFa: "کارگاه‌ها", titleFa: "مدیریت کارگاه‌ها", legacyTileKey: "EVENTS", sectionKey: "WORKSHOPS", subFilter: "" },
-      { key: "art_music", groupFa: "آرت موزیک", titleFa: "آرت موزیک", legacyTileKey: "MEDIA", sectionKey: "ART_MUSIC", subFilter: "" },
+      { key: "campaigns_hub", groupFa: "پویش‌ها", titleFa: "مدیریت پویش‌ها", legacyTileKey: "EVENTS", sectionKey: "CAMPAIGNS", subFilter: "" },
+      { key: "city_needs_hub", groupFa: "محله", titleFa: "کاستی موسیقی شهر (محله)", legacyTileKey: "EVENTS", sectionKey: "CITY_NEEDS", subFilter: "" },
+      { key: "workshops", groupFa: "کارگاه‌ها", titleFa: "مدیریت کارگاه‌های عمومی و اختصاصی", legacyTileKey: "EVENTS", sectionKey: "WORKSHOPS", subFilter: "" },
+      { key: "workshops_public", groupFa: "کارگاه‌ها", titleFa: "کارگاه‌های عمومی", legacyTileKey: "EVENTS", sectionKey: "WORKSHOPS", subFilter: "PUBLIC" },
+      { key: "workshops_exclusive", groupFa: "کارگاه‌ها", titleFa: "کارگاه‌های اختصاصی", legacyTileKey: "EVENTS", sectionKey: "WORKSHOPS", subFilter: "EXCLUSIVE" },
+      { key: "art_music", groupFa: "آرک موزیک", titleFa: "آرک موزیک", legacyTileKey: "MEDIA", sectionKey: "ART_MUSIC", subFilter: "" },
       { key: "music_clinic", groupFa: "کلینیک موسیقی", titleFa: "کلینیک موسیقی (مشترک)", legacyTileKey: "MEMBERS_CRM", sectionKey: "MUSIC_CLINIC", subFilter: "", sharedFrom: "SHARED_CLINIC" },
     ]),
   },
@@ -132,20 +136,22 @@ export const FULL_ADMIN_SECTIONS = Object.freeze([
 
 export const CENTRAL_REQUEST_SECTIONS = Object.freeze([
   { key: "ALL", titleFa: "همه بخش‌ها" },
-  { key: "ENSEMBLES", titleFa: "گروه‌نوازی" },
+  { key: "ENSEMBLES", titleFa: "گروه‌نوازی (عضویت و تمدید)" },
   { key: "EVENTS", titleFa: "رویدادها" },
-  { key: "WORKSHOPS", titleFa: "کارگاه‌ها" },
-  { key: "ART_MUSIC", titleFa: "آرت موزیک" },
+  { key: "CAMPAIGNS", titleFa: "پویش‌ها" },
+  { key: "CITY_NEEDS", titleFa: "محله / کاستی موسیقی شهر" },
+  { key: "WORKSHOPS", titleFa: "کارگاه‌های عمومی و اختصاصی" },
+  { key: "ART_MUSIC", titleFa: "آرک موزیک" },
   { key: "EXHIBITIONS", titleFa: "نمایشگاه‌های موسیقی" },
   { key: "ORGANIZATIONS", titleFa: "تشکل‌ها" },
-  { key: "BASES", titleFa: "پایگاه‌ها" },
+  { key: "BASES", titleFa: "پایگاه‌ها (سفیران، انجلز، اطلس)" },
   { key: "MUSIC_CLINIC", titleFa: "کلینیک موسیقی" },
   { key: "HOUSES", titleFa: "خانه‌های تخصصی" },
   { key: "HALLS", titleFa: "تالار" },
   { key: "CLUBS", titleFa: "کلوب‌ها" },
   { key: "SPECIALIZED_CLUBS", titleFa: "باشگاه‌های تخصصی" },
   { key: "FEEDBACK", titleFa: "انتقادات و پیشنهادات" },
-  { key: "GENERAL", titleFa: "عمومی / همکاری" },
+  { key: "GENERAL", titleFa: "درخواست‌ها و تیکت‌های عمومی" },
 ]);
 
 export function findSubBranchByKey(pageKey) {
@@ -316,7 +322,7 @@ function mapPortalRequestToSection(r) {
   const target = String(r.targetTitle || "").toLowerCase();
   const combined = `${t} ${target} ${String(r.description || "").toLowerCase()}`;
   if (t.includes("WORKSHOP") || combined.includes("کارگاه")) return { sectionKey: "WORKSHOPS", subBranchKey: "workshops", requestKind: "WORKSHOP" };
-  if (t.includes("ART_MUSIC") || combined.includes("آرت موزیک")) return { sectionKey: "ART_MUSIC", subBranchKey: "art_music", requestKind: "ART_MUSIC" };
+  if (t.includes("ART_MUSIC") || t.includes("ARC_MUSIC") || combined.includes("آرک موزیک") || combined.includes("آرت موزیک")) return { sectionKey: "ART_MUSIC", subBranchKey: "art_music", requestKind: "ARC_MUSIC" };
   if (t.includes("EXHIBITION") || combined.includes("نمایشگاه")) return { sectionKey: "EXHIBITIONS", subBranchKey: "music_exhibitions", requestKind: "EXHIBITION" };
   if (t.includes("CLINIC") || combined.includes("کلینیک")) return { sectionKey: "MUSIC_CLINIC", subBranchKey: "music_clinic", requestKind: "CLINIC" };
   if (t.includes("PANJEREH") || combined.includes("پنجره")) return { sectionKey: "EVENTS", subBranchKey: "event_panjereh", requestKind: "EVENT" };

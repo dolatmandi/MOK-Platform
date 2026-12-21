@@ -258,6 +258,84 @@ export function createBetmoHttpServer(
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/users/me/pin") {
+        const result = authService.getOwnPinStatus({ token: extractBearer(req) });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/users/me/pin/verify") {
+        const body = await readJsonBody(req);
+        const result = authService.verifyOwnPin({
+          token: extractBearer(req),
+          pin: body.pin ?? "",
+          clientIp,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok
+            ? result.data
+            : {
+                error: result.code,
+                message: result.message,
+                ...(result.attemptsRemaining !== undefined ? { attemptsRemaining: result.attemptsRemaining } : {}),
+                ...(result.retryAfterSeconds !== undefined ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
+              }
+        );
+      }
+
+      if ((req.method === "PUT" || req.method === "POST") && url.pathname === "/api/users/me/pin") {
+        const body = await readJsonBody(req);
+        const result = authService.setOrChangeOwnPin({
+          token: extractBearer(req),
+          pin: body.pin ?? body.newPin ?? "",
+          currentPin: body.currentPin ?? "",
+          currentPassword: body.currentPassword ?? "",
+          clientIp,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok
+            ? result.data
+            : {
+                error: result.code,
+                message: result.message,
+                ...(result.attemptsRemaining !== undefined ? { attemptsRemaining: result.attemptsRemaining } : {}),
+                ...(result.retryAfterSeconds !== undefined ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
+              }
+        );
+      }
+
+      if (
+        (req.method === "DELETE" && url.pathname === "/api/users/me/pin") ||
+        (req.method === "POST" && url.pathname === "/api/users/me/pin/disable")
+      ) {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = authService.disableOwnPin({
+          token: extractBearer(req),
+          currentPin: body.currentPin ?? "",
+          currentPassword: body.currentPassword ?? "",
+          clientIp,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok
+            ? result.data
+            : {
+                error: result.code,
+                message: result.message,
+                ...(result.attemptsRemaining !== undefined ? { attemptsRemaining: result.attemptsRemaining } : {}),
+                ...(result.retryAfterSeconds !== undefined ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
+              }
+        );
+      }
+
       if (req.method === "GET" && url.pathname === "/api/users/check-username") {
         const result = typeof authService.checkPublicUsername === "function"
           ? await authService.checkPublicUsername({
@@ -786,6 +864,59 @@ export function createBetmoHttpServer(
         );
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/pin")) {
+        const target = decodeURIComponent(
+          url.pathname.replace("/api/admin/users/", "").replace(/\/pin$/, "")
+        );
+        const result = authService.getAdminUserPinStatus({
+          token: extractBearer(req),
+          phoneOrUserId: target,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if ((req.method === "POST" || req.method === "PATCH") && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/pin")) {
+        const target = decodeURIComponent(
+          url.pathname.replace("/api/admin/users/", "").replace(/\/pin$/, "")
+        );
+        const body = await readJsonBody(req);
+        const action = String(body.action || "").trim().toUpperCase();
+        const result = action === "DISABLE"
+          ? authService.adminDisableUserPin({
+              token: extractBearer(req),
+              phoneOrUserId: target,
+            })
+          : authService.adminSetOrResetUserPin({
+              token: extractBearer(req),
+              phoneOrUserId: target,
+              pin: body.pin ?? body.newPin ?? "",
+            });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/pin")) {
+        const target = decodeURIComponent(
+          url.pathname.replace("/api/admin/users/", "").replace(/\/pin$/, "")
+        );
+        const result = authService.adminDisableUserPin({
+          token: extractBearer(req),
+          phoneOrUserId: target,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "GET" && url.pathname === "/api/admin/session") {
         const check = await authService.requireActiveAdmin(extractBearer(req), {
           allowWhenPasswordChangeRequired: false,
@@ -944,6 +1075,102 @@ export function createBetmoHttpServer(
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/portal/my-requests") {
+        const result = await authService.listMyRequests({
+          token: extractBearer(req),
+          status: url.searchParams.get("status") || "",
+          requestType: url.searchParams.get("requestType") || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/portal/my-requests/")) {
+        const requestId = decodeURIComponent(url.pathname.replace("/api/portal/my-requests/", ""));
+        const body = await readJsonBody(req);
+        const result = await authService.updateMyRequest({
+          token: extractBearer(req),
+          requestId,
+          action: body.action || "UPDATE",
+          description: body.description,
+          specialty: body.specialty,
+          resumeText: body.resumeText,
+          attachments: body.attachments,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/requests/track") {
+        const body = await readJsonBody(req);
+        const result = await authService.trackRequestByCode({
+          trackingCode: body.trackingCode || body.code || "",
+          phone: body.phone || "",
+          clientIp,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && /^\/api\/portal\/requests\/[^/]+\/attachments\/[^/]+$/.test(url.pathname)) {
+        const parts = url.pathname.split("/").filter(Boolean);
+        const requestId = decodeURIComponent(parts[3] || "");
+        const mediaId = decodeURIComponent(parts[5] || "");
+        const result = await authService.authorizeRequestAttachmentAccess({
+          token: extractBearer(req),
+          requestId,
+          mediaId,
+        });
+        if (!result.ok) {
+          return sendJson(res, result.status, { error: result.code, message: result.message });
+        }
+        return sendJson(res, 200, { attachment: result.data.attachment });
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/no-winner/register") {
+        const body = await readJsonBody(req);
+        const result = await authService.submitUserRequest({
+          token: "",
+          clientIp,
+          firstName: body.firstName || "",
+          lastName: body.lastName || "",
+          phone: body.phone || "",
+          idempotencyKey: body.idempotencyKey || "",
+          requestType: "NO_WINNER_CONTEST",
+          sourceModule: "NO_WINNER_CONTEST",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/campaigns/register") {
+        const body = await readJsonBody(req);
+        const result = await authService.submitUserRequest({
+          token: extractBearer(req),
+          clientIp,
+          ...body,
+          requestType: body.requestType || "CAMPAIGN",
+          sourceModule: "CAMPAIGNS",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/requests/")) {
         const requestId = decodeURIComponent(url.pathname.replace("/api/admin/requests/", ""));
         const body = await readJsonBody(req);
@@ -952,6 +1179,8 @@ export function createBetmoHttpServer(
           requestId,
           status: body.status,
           reviewNotes: body.reviewNotes,
+          publicResponse: body.publicResponse,
+          internalNote: body.internalNote,
           assignedTo: body.assignedTo,
         });
         return sendJson(
@@ -2291,7 +2520,7 @@ export function createBetmoHttpServer(
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
       }
-      if (req.method === "POST" && url.pathname === "/api/portal/oun-ba-man/city-needs") {
+      if (req.method === "POST" && (url.pathname === "/api/portal/oun-ba-man/city-needs" || url.pathname === "/api/portal/city-needs")) {
         const body = await readJsonBody(req);
         const result = await authService.submitOunBaManCityNeed({
           token: extractBearer(req),
@@ -4493,7 +4722,7 @@ export function createBetmoHttpServer(
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
 
-      return sendJson(res, 404, { error: "NOT_FOUND" });
+      return sendJson(res, 404, { error: "NOT_FOUND", message: "مسیر یا منبع مورد نظر در سرور یافت نشد." });
     } catch (err) {
       return sendJson(res, 400, { error: "BAD_REQUEST", message: err.message });
     }

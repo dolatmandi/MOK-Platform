@@ -1198,7 +1198,13 @@ object PortalJsonMappers {
             reviewedAt = obj.str("reviewedAt", "reviewed_at"),
             firstName = obj.str("firstName", "first_name"),
             lastName = obj.str("lastName", "last_name"),
-            statusHistory = history
+            statusHistory = history,
+            trackingCode = obj.strNonBlank("trackingCode", "tracking_code", default = obj.str("id").trim()),
+            sourceModule = obj.str("sourceModule", "source_module"),
+            publicResponse = obj.strNonBlank("publicResponse", "public_response", default = obj.str("reviewNotes", "review_notes")),
+            idempotencyKey = obj.str("idempotencyKey", "idempotency_key"),
+            liaisonsCount = (obj.optJSONArray("liaisons")?.length() ?: 0),
+            createdAtText = obj.str("createdAt", "created_at")
         )
     }
 

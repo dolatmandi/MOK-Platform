@@ -604,6 +604,11 @@ data class AppUser(
     val displayTitle: String = "",
     val isRevoked: Boolean = false,
     val sessionVersion: Long = 1L,
+    val hasPin: Boolean = false,
+    val pinEnabled: Boolean = false,
+    val pinUpdatedAt: String = "",
+    val pinUpdatedBy: String = "",
+    val isPinLocked: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -1342,49 +1347,82 @@ data class UserRequest(
     val firstName: String = "",
     val lastName: String = "",
     val statusHistory: List<RequestStatusHistoryEntry> = emptyList(),
+    val trackingCode: String = "",
+    val sourceModule: String = "",
+    val publicResponse: String = "",
+    val idempotencyKey: String = "",
+    val liaisonsCount: Int = 0,
+    val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 object UserRequestStatus {
     const val NEW = "NEW"
+    const val SUBMITTED = "SUBMITTED"
+    const val PENDING_REVIEW = "PENDING_REVIEW"
     const val REVIEWED = "REVIEWED"
     const val REVIEWING = "REVIEWING"
     const val NEEDS_INFO = "NEEDS_INFO"
+    const val NEEDS_REVISION = "NEEDS_REVISION"
+    const val WAITLISTED = "WAITLISTED"
     const val APPROVED = "APPROVED"
+    const val COMPLETED = "COMPLETED"
     const val REJECTED = "REJECTED"
+    const val CANCELLED = "CANCELLED"
     const val SUSPENDED = "SUSPENDED"
     const val RESOLVED = "RESOLVED"
     const val CLOSED = "CLOSED"
 
     val allowedStatuses: Set<String> = setOf(
-        NEW, REVIEWED, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, SUSPENDED, RESOLVED, CLOSED
+        NEW, SUBMITTED, PENDING_REVIEW, REVIEWED, REVIEWING,
+        NEEDS_INFO, NEEDS_REVISION, WAITLISTED,
+        APPROVED, COMPLETED, REJECTED, CANCELLED, SUSPENDED, RESOLVED, CLOSED
     )
 
     val adminActionStatuses: List<String> = listOf(
-        NEW, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, SUSPENDED, CLOSED
+        NEW, PENDING_REVIEW, REVIEWING, NEEDS_REVISION, NEEDS_INFO,
+        WAITLISTED, APPROVED, COMPLETED, REJECTED, CANCELLED, SUSPENDED, CLOSED
     )
 
     val filterStatuses: List<Pair<String, String>> = listOf(
         "ALL" to "همه وضعیت‌ها",
         NEW to "در انتظار بررسی",
+        PENDING_REVIEW to "ثبت‌شده / در صف بررسی",
         REVIEWING to "در حال بررسی",
+        NEEDS_REVISION to "نیاز به اصلاح",
         NEEDS_INFO to "نیاز به تکمیل",
+        WAITLISTED to "لیست انتظار",
         APPROVED to "تأیید شده",
+        COMPLETED to "تکمیل‌شده",
         REJECTED to "رد شده",
+        CANCELLED to "لغو شده",
         SUSPENDED to "معلق",
         CLOSED to "مختومه"
     )
 
+    val editableByUserStatuses: Set<String> = setOf(
+        NEW, SUBMITTED, NEEDS_INFO, NEEDS_REVISION
+    )
+
+    val cancellableByUserStatuses: Set<String> = setOf(
+        NEW, SUBMITTED, PENDING_REVIEW, REVIEWING, NEEDS_INFO, NEEDS_REVISION, WAITLISTED
+    )
+
     fun labelFa(raw: String): String = when (raw.trim().uppercase()) {
         NEW, "PENDING" -> "در انتظار بررسی"
+        SUBMITTED -> "ثبت شده"
+        PENDING_REVIEW -> "در صف بررسی"
         REVIEWED -> "بررسی‌شده"
         REVIEWING -> "در حال بررسی"
         NEEDS_INFO -> "نیاز به تکمیل"
+        NEEDS_REVISION -> "نیاز به اصلاح"
+        WAITLISTED -> "لیست انتظار"
         APPROVED -> "تأیید شده"
+        COMPLETED, RESOLVED -> "تکمیل‌شده"
         REJECTED -> "رد شده"
+        CANCELLED -> "لغو شده"
         SUSPENDED -> "معلق"
-        RESOLVED -> "تکمیل‌شده"
         CLOSED -> "مختومه"
         else -> raw
     }

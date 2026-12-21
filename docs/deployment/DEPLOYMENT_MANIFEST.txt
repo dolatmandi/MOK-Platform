@@ -1,0 +1,60 @@
+# MOK Production Backend Deployment File Manifest (admin-auth-backend/)
+# Target: http://5.160.203.192:8080 (NOT deployed yet — awaiting separate authorization)
+# Runtime dependency: bcryptjs ^3.0.3 (locked 3.0.3 in package-lock.json)
+# Changes: Fixed mergeCustomUpdateVideo/sanitizeCustomUpdateVideos imports, added optional
+#   salted-bcrypt Personal PIN + Admin PIN RBAC, removed SMS OTP endpoints & SMS_GATEWAY_*
+#   requirements, enabled unlinked 3-field guest registration for NO_WINNER_CONTEST.
+
+## REQUIRED FOR PRODUCTION RUNTIME (33 files)
+admin-auth-backend/package.json
+admin-auth-backend/package-lock.json
+admin-auth-backend/README.md
+admin-auth-backend/src/adminCrmModule.mjs
+admin-auth-backend/src/appStructureModule.mjs
+admin-auth-backend/src/appUpdateCenterModule.mjs
+admin-auth-backend/src/audioRoomModule.mjs
+admin-auth-backend/src/audioSfuServer.mjs
+admin-auth-backend/src/authCore.mjs
+admin-auth-backend/src/bandHierarchy.mjs
+admin-auth-backend/src/bargRizanVideoModule.mjs
+admin-auth-backend/src/btmoCommunityGateModule.mjs
+admin-auth-backend/src/btmoEventGateModule.mjs
+admin-auth-backend/src/btmoNetworkModule.mjs
+admin-auth-backend/src/chatSocketServer.mjs
+admin-auth-backend/src/featureModuleRegistry.mjs
+admin-auth-backend/src/fullAdminCatalog.mjs
+admin-auth-backend/src/mediaStore.mjs
+admin-auth-backend/src/ounBaManModule.mjs
+admin-auth-backend/src/profileModule.mjs
+admin-auth-backend/src/recoveryModule.mjs
+admin-auth-backend/src/releaseRepositoryModule.mjs
+admin-auth-backend/src/requestCategoryModule.mjs
+admin-auth-backend/src/sectionMembershipModule.mjs
+admin-auth-backend/src/server.mjs
+admin-auth-backend/src/socialEventModule.mjs
+admin-auth-backend/src/socialSpaceHandlers.mjs
+admin-auth-backend/src/socialSpaceModule.mjs
+admin-auth-backend/src/teamForumAccessModule.mjs
+admin-auth-backend/src/unifiedAdminModule.mjs
+admin-auth-backend/src/unifiedMembershipModule.mjs
+admin-auth-backend/src/workshopNormalization.mjs
+admin-auth-backend/src/xlsxBuilder.mjs
+
+## DEPLOYMENT & VERIFICATION TOOLING (place outside runtime src/)
+docs/deployment/deploy-mok-backend-safe.sh
+docs/deployment/rollback-mok-backend-safe.sh
+docs/deployment/verify-mok-backend.sh
+docs/deployment/DEPLOYMENT_MANIFEST.txt
+
+## OPTIONAL (maintenance/staging only — DO NOT auto-execute on deploy)
+admin-auth-backend/scripts/*.mjs
+admin-auth-backend/test/*.test.mjs
+
+## STRICTLY EXCLUDED FROM DEPLOYMENT ARCHIVE (NEVER OVERWRITE PRODUCTION)
+data/
+data/admin-auth-store.json
+data/media/
+data/release-repo/
+data/backups/
+.env
+admin-auth-backend/node_modules/   # Rebuild via `npm ci --omit=dev`

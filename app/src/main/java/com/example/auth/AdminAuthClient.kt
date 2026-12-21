@@ -753,7 +753,12 @@ object AdminAuthClient {
                             permissions = obj.optString("permissions", ""),
                             managedOrganizationId = obj.optString("managedOrganizationId", ""),
                             displayTitle = obj.optString("displayTitle", ""),
-                            isRevoked = obj.optBoolean("isRevoked", false)
+                            isRevoked = obj.optBoolean("isRevoked", false),
+                            hasPin = obj.optBoolean("hasPin", obj.optBoolean("pinEnabled", false)),
+                            pinEnabled = obj.optBoolean("pinEnabled", obj.optBoolean("hasPin", false)),
+                            pinUpdatedAt = obj.optString("pinUpdatedAt", ""),
+                            pinUpdatedBy = obj.optString("pinUpdatedBy", ""),
+                            isPinLocked = obj.optBoolean("isPinLocked", false)
                         )
                     )
                 }
@@ -863,6 +868,9 @@ object AdminAuthClient {
         specialty: String = "",
         resumeText: String = "",
         attachments: List<com.example.data.model.RequestAttachment> = emptyList(),
+        liaisons: List<JSONObject> = emptyList(),
+        idempotencyKey: String = "",
+        sourceModule: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
@@ -879,6 +887,13 @@ object AdminAuthClient {
             if (lastName.isNotBlank()) put("lastName", lastName.trim())
             if (specialty.isNotBlank()) put("specialty", specialty.trim())
             if (resumeText.isNotBlank()) put("resumeText", resumeText.trim())
+            if (idempotencyKey.isNotBlank()) put("idempotencyKey", idempotencyKey.trim())
+            if (sourceModule.isNotBlank()) put("sourceModule", sourceModule.trim())
+            if (liaisons.isNotEmpty()) {
+                val liaArr = JSONArray()
+                liaisons.forEach { liaArr.put(it) }
+                put("liaisons", liaArr)
+            }
             if (attachments.isNotEmpty()) {
                 val arr = JSONArray()
                 attachments.forEach { att ->
@@ -909,6 +924,182 @@ object AdminAuthClient {
         }
     }
 
+    suspend fun listMyRequests(
+        token: String,
+        status: String = "",
+        requestType: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<List<UserRequest>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val query = buildList {
+            if (status.isNotBlank()) add("status=${URLEncoder.encode(status.trim(), "UTF-8")}")
+            if (requestType.isNotBlank()) add("requestType=${URLEncoder.encode(requestType.trim(), "UTF-8")}")
+        }.joinToString("&")
+        val suffix = if (query.isNotBlank()) "?$query" else ""
+        requestJson("GET", "$baseUrl/api/portal/my-requests$suffix", payload = null, token = token).map { json ->
+            PortalJsonMappers.mapUserRequests(json.optJSONArray("requests") ?: JSONArray())
+        }
+    }
+
+    suspend fun updateMyRequest(
+        token: String,
+        requestId: String,
+        action: String = "UPDATE",
+        description: String? = null,
+        specialty: String? = null,
+        resumeText: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<UserRequest> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("action", action.trim().uppercase())
+            if (description != null) put("description", description.trim())
+            if (specialty != null) put("specialty", specialty.trim())
+            if (resumeText != null) put("resumeText", resumeText.trim())
+        }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/portal/my-requests/${URLEncoder.encode(requestId.trim(), "UTF-8")}",
+            body,
+            token = token
+        ).map { PortalJsonMappers.mapUserRequest(it) }
+    }
+
+    suspend fun trackGuestRequest(
+        trackingCode: String,
+        phone: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("trackingCode", trackingCode.trim().uppercase())
+            put("phone", phone.trim())
+        }
+        requestJson("POST", "$baseUrl/api/portal/requests/track", body, token = "")
+    }
+
+    suspend fun getOwnPinStatus(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/users/me/pin", payload = null, token = token)
+    }
+
+    suspend fun verifyOwnPin(
+        token: String,
+        pin: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("pin", pin.trim()) }
+        requestJson("POST", "$baseUrl/api/users/me/pin/verify", body, token = token)
+    }
+
+    suspend fun setOrChangeOwnPin(
+        token: String,
+        newPin: String,
+        currentPin: String = "",
+        currentPassword: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("pin", newPin.trim())
+            if (currentPin.isNotBlank()) put("currentPin", currentPin.trim())
+            if (currentPassword.isNotBlank()) put("currentPassword", currentPassword)
+        }
+        requestJson("PUT", "$baseUrl/api/users/me/pin", body, token = token)
+    }
+
+    suspend fun disableOwnPin(
+        token: String,
+        currentPin: String = "",
+        currentPassword: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            if (currentPin.isNotBlank()) put("currentPin", currentPin.trim())
+            if (currentPassword.isNotBlank()) put("currentPassword", currentPassword)
+        }
+        requestJson("POST", "$baseUrl/api/users/me/pin/disable", body, token = token)
+    }
+
+    suspend fun adminGetUserPinStatus(
+        token: String,
+        targetUserIdOrPhone: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "GET",
+            "$baseUrl/api/admin/users/${URLEncoder.encode(targetUserIdOrPhone.trim(), "UTF-8")}/pin",
+            payload = null,
+            token = token
+        )
+    }
+
+    suspend fun adminSetOrResetUserPin(
+        token: String,
+        targetUserIdOrPhone: String,
+        newPin: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("pin", newPin.trim()) }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/users/${URLEncoder.encode(targetUserIdOrPhone.trim(), "UTF-8")}/pin",
+            body,
+            token = token
+        )
+    }
+
+    suspend fun adminDisableUserPin(
+        token: String,
+        targetUserIdOrPhone: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("action", "DISABLE") }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/users/${URLEncoder.encode(targetUserIdOrPhone.trim(), "UTF-8")}/pin",
+            body,
+            token = token
+        )
+    }
+
+    suspend fun submitNoWinnerGuestRegistration(
+        firstName: String,
+        lastName: String,
+        phone: String,
+        idempotencyKey: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<UserRequest> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("firstName", firstName.trim())
+            put("lastName", lastName.trim())
+            put("phone", phone.trim())
+            if (idempotencyKey.isNotBlank()) put("idempotencyKey", idempotencyKey.trim())
+        }
+        requestJson("POST", "$baseUrl/api/portal/no-winner/register", body, token = "")
+            .map { PortalJsonMappers.mapUserRequest(it) }
+    }
+
     suspend fun listRequests(
         token: String,
         overrideBaseUrl: String? = null
@@ -925,6 +1116,8 @@ object AdminAuthClient {
         requestId: String,
         status: String,
         reviewNotes: String = "",
+        publicResponse: String = "",
+        internalNote: String? = null,
         assignedTo: String = "",
         overrideBaseUrl: String? = null
     ): Result<UserRequest> = withContext(Dispatchers.IO) {
@@ -933,6 +1126,8 @@ object AdminAuthClient {
         val body = JSONObject().apply {
             put("status", status.trim())
             if (reviewNotes.isNotBlank()) put("reviewNotes", reviewNotes.trim())
+            if (publicResponse.isNotBlank()) put("publicResponse", publicResponse.trim())
+            if (internalNote != null) put("internalNote", internalNote.trim())
             if (assignedTo.isNotBlank()) put("assignedTo", assignedTo.trim())
         }
         requestJson(
@@ -2506,7 +2701,7 @@ object AdminAuthClient {
             }
         }
         val dedicatedErr = dedicated.exceptionOrNull()
-        if (dedicatedErr != null && dedicatedErr.message?.contains("NOT_FOUND", ignoreCase = true) == true) {
+        if (dedicatedErr != null && ((dedicatedErr as? BackendHttpException)?.isNotFoundError == true || dedicatedErr.message?.contains("NOT_FOUND", ignoreCase = true) == true)) {
             return@withContext savePortalConfig(
                 token = token,
                 key = "mok_app_update_config",
@@ -2731,10 +2926,17 @@ object AdminAuthClient {
             if (statusCode in 200..299) {
                 Result.success(json)
             } else {
-                val msg = json.optString("message", "").ifBlank {
-                    json.optString("error", "خطا در ارسال بخش فایل (کد $statusCode).")
+                val errCode = json.optString("error", "").trim()
+                val rawMsg = json.optString("message", "").trim()
+                val msg = rawMsg.ifBlank {
+                    when {
+                        statusCode == 404 || errCode.equals("NOT_FOUND", ignoreCase = true) ->
+                            "سرویس یا فایل مورد نظر در نسخه فعلی سرور یافت نشد (کد ۴۰۴)."
+                        errCode.isNotBlank() -> errCode
+                        else -> "خطا در ارسال بخش فایل (کد $statusCode)."
+                    }
                 }
-                Result.failure(BackendHttpException(statusCode = statusCode, errorCode = json.optString("error", ""), message = msg))
+                Result.failure(BackendHttpException(statusCode = statusCode, errorCode = errCode, message = msg))
             }
         } catch (err: Exception) {
             Result.failure(err)
@@ -4002,8 +4204,16 @@ object AdminAuthClient {
                     if (rawErrorField.matches(Regex("^[A-Z0-9_]{3,64}$"))) rawErrorField else ""
                 }
                 val msg = rawMessageField.ifBlank {
-                    rawErrorField.ifBlank {
-                        "خطای سرور احراز هویت (کد $statusCode)"
+                    when {
+                        statusCode == 404 || code.equals("NOT_FOUND", ignoreCase = true) ->
+                            "سرویس یا منبع مورد نظر در نسخه فعلی سرور یافت نشد (کد ۴۰۴)."
+                        statusCode == 401 ->
+                            "نشست کاربری معتبر نیست یا منقضی شده است. لطفاً دوباره وارد شوید."
+                        statusCode == 403 ->
+                            "شما مجوز دسترسی به این بخش را ندارید."
+                        rawErrorField.isNotBlank() && !rawErrorField.matches(Regex("^[A-Z0-9_]{3,64}$")) ->
+                            rawErrorField
+                        else -> "خطای سرور احراز هویت (کد $statusCode)"
                     }
                 }
                 Result.failure(

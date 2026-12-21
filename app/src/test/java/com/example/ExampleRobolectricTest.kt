@@ -2236,7 +2236,7 @@ class ExampleRobolectricTest {
     }
     composeRule.onNodeWithText("۱. رویدادها").assertIsDisplayed()
     composeRule.onNodeWithText("۲. کارگاه‌ها").assertIsDisplayed()
-    composeRule.onNodeWithText("۳. ART MUSIC").assertIsDisplayed()
+    composeRule.onNodeWithText("۳. آرک موزیک").assertIsDisplayed()
     composeRule.onNodeWithText("۴. کلینیک موزیک").assertIsDisplayed()
 
     assertEquals(0, composeRule.onAllNodesWithText("فراخوان شب‌های موسیقی کرمانشاه", substring = true).fetchSemanticsNodes().size)
@@ -2551,7 +2551,7 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("ark_music_hero").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("art_music_main_title").assertIsDisplayed()
-    composeRule.onNodeWithText("ART MUSIC | طرح بزرگ استعدادیابی موسیقی").assertIsDisplayed()
+    composeRule.onNodeWithText("آرک موزیک | طرح بزرگ استعدادیابی موسیقی").assertIsDisplayed()
     composeRule.onNodeWithTag("ark_talent_pillars_card").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("ark_pillar_discovery").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("art_card_branding").performScrollTo().assertIsDisplayed().performClick()
@@ -3147,7 +3147,7 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("programs_tab_2").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("۳. ART MUSIC").assertIsDisplayed()
+    composeRule.onNodeWithText("۳. آرک موزیک").assertIsDisplayed()
     composeRule.onNodeWithTag("ark_talent_pillars_card").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("ark_tab_0").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)

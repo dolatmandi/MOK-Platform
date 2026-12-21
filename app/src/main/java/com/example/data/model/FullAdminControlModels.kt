@@ -178,7 +178,7 @@ object FullAdminStatusLabels {
         "ENSEMBLES" -> "گروه‌نوازی"
         "EVENTS" -> "رویدادها"
         "WORKSHOPS" -> "کارگاه‌ها"
-        "ART_MUSIC" -> "آرت موزیک"
+        "ART_MUSIC" -> "آرک موزیک"
         "EXHIBITIONS" -> "نمایشگاه‌های موسیقی"
         "ORGANIZATIONS" -> "تشکل‌ها"
         "BASES" -> "پایگاه‌ها"

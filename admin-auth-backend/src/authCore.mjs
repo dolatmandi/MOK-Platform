@@ -169,7 +169,9 @@ import {
   canAdminManageAppUpdates,
   deriveLifecycleState,
   listBuiltInUpdateVideoPresets,
+  mergeCustomUpdateVideo,
   recordAppUpdateTelemetryEvent,
+  sanitizeCustomUpdateVideos,
   sanitizeDraftConfig,
   sanitizeUpdateAudioSettings,
   sanitizeUpdateCopy,
@@ -262,9 +264,18 @@ export const ANGELS_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED"];
 export const USER_POSITIONS = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"];
 export const MEMBERSHIP_STATUSES = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"];
 export const REQUEST_STATUSES = [
-  "NEW", "REVIEWED", "REVIEWING", "NEEDS_INFO",
-  "APPROVED", "REJECTED", "SUSPENDED", "RESOLVED", "CLOSED",
+  "NEW", "SUBMITTED", "PENDING_REVIEW", "REVIEWED", "REVIEWING",
+  "NEEDS_INFO", "NEEDS_REVISION", "WAITLISTED",
+  "APPROVED", "COMPLETED", "REJECTED", "CANCELLED",
+  "SUSPENDED", "RESOLVED", "CLOSED",
 ];
+
+const USER_EDITABLE_REQUEST_STATUSES = new Set([
+  "NEW", "SUBMITTED", "NEEDS_INFO", "NEEDS_REVISION",
+]);
+const USER_CANCELLABLE_REQUEST_STATUSES = new Set([
+  "NEW", "SUBMITTED", "PENDING_REVIEW", "REVIEWING", "NEEDS_INFO", "NEEDS_REVISION", "WAITLISTED",
+]);
 
 export const DEFAULT_CLUB_VENUES = Object.freeze([
   {
@@ -418,6 +429,8 @@ export function sanitizeAuditMetadata(raw) {
     "password", "newpassword", "confirmpassword", "oldpassword", "currentpassword",
     "passwordhash", "initialpassword", "initialpassworddigest", "token", "secret",
     "tokensecret", "internaltokensecret", "nationalcode", "nationalid", "authorization",
+    "pin", "personalpin", "pinhash", "personalpinhash", "currentpin", "newpin",
+    "assignedpin", "assignedpinonce", "resetpin", "confirmpin",
   ]);
   const cleanVal = (val, depth = 0) => {
     if (depth > 3) return "[truncated]";
@@ -521,6 +534,58 @@ export function normalizeDigits(raw) {
     .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
 }
 
+export const PIN_MAX_FAILED_ATTEMPTS = 5;
+export const PIN_LOCKOUT_MS = 15 * 60 * 1000;
+export const PIN_VIEW_LIMITATION_NOTE =
+  "پین شخصی به‌صورت یک‌طرفه (هش‌شده با bcrypt و نمک تصادفی) ذخیره می‌شود و متن اصلی آن قابل بازیابی یا نمایش مجدد نیست. می‌توانید پین خود را بررسی، تغییر یا غیرفعال کنید.";
+
+export function validatePersonalPin(rawPin) {
+  const clean = normalizeDigits(rawPin).trim();
+  if (!/^\d{4,8}$/.test(clean)) {
+    return {
+      ok: false,
+      code: "INVALID_PIN_FORMAT",
+      message: "پین شخصی باید شامل ۴ تا ۸ رقم عددی باشد.",
+    };
+  }
+  if (/^(\d)\1+$/.test(clean)) {
+    return {
+      ok: false,
+      code: "WEAK_PIN",
+      message: "پین شخصی نباید شامل ارقام کاملاً تکراری باشد.",
+    };
+  }
+  if ("0123456789".includes(clean) || "9876543210".includes(clean)) {
+    return {
+      ok: false,
+      code: "WEAK_PIN",
+      message: "پین شخصی نباید یک توالی ساده مانند ۱۲۳۴ باشد.",
+    };
+  }
+  return { ok: true, pin: clean };
+}
+
+export function buildSafePinStatus(user, nowMs = Date.now()) {
+  const hasPin = Boolean(user && user.pinEnabled && typeof user.personalPinHash === "string" && user.personalPinHash.length > 0);
+  const lockedUntilRaw = String(user?.pinLockedUntil || "");
+  const lockedUntilMs = lockedUntilRaw ? (Date.parse(lockedUntilRaw) || 0) : 0;
+  const isLocked = lockedUntilMs > nowMs;
+  const failed = isLocked ? PIN_MAX_FAILED_ATTEMPTS : Math.max(0, Number(user?.pinFailedAttempts || 0));
+  const attemptsRemaining = Math.max(0, PIN_MAX_FAILED_ATTEMPTS - failed);
+  return {
+    hasPin,
+    pinEnabled: hasPin,
+    pinUpdatedAt: String(user?.pinUpdatedAt || ""),
+    pinUpdatedBy: String(user?.pinUpdatedBy || ""),
+    isLocked,
+    pinLockedUntil: isLocked ? lockedUntilRaw : "",
+    retryAfterSeconds: isLocked ? Math.ceil((lockedUntilMs - nowMs) / 1000) : 0,
+    attemptsRemaining,
+    viewSupported: false,
+    viewLimitationNote: PIN_VIEW_LIMITATION_NOTE,
+  };
+}
+
 
 export function isStrictIranianMobile(rawPhone) {
   const digits = normalizeDigits(rawPhone)
@@ -548,7 +613,141 @@ const PUBLIC_GUEST_REQUEST_TYPES = new Set([
   "CHAIR_RESEARCHER",
   "RESEARCHER",
   "FREE_THINKING_CHAIRS",
+  "CHAIR_SPEAKER",
+  "CHAIR_AMBASSADOR",
+  "AMBASSADOR",
+  "AMBASSADOR_APPLICATION",
+  "AMBASSADOR_LIAISON",
+  "ANGELS",
+  "GOLDEN_ANGELS",
+  "GOLDEN_ANGELS_PORTAL",
+  "ATLAS",
+  "POSITION_ATLAS",
+  "ATLAS_PORTAL",
+  "WORKSHOP",
+  "WORKSHOP_REG",
+  "ARC_MUSIC",
+  "ART_MUSIC",
+  "MUSIC_CLINIC",
+  "CLINIC_MUSIC",
+  "CLINIC_CHAIR_SPEAKER",
+  "CLINIC_MUSIC_NIGHTS_PERFORMER",
+  "BAND_PATH",
+  "ENSEMBLE",
+  "ENSEMBLE_SUBSCRIPTION",
+  "CAMPAIGN",
+  "CAMPAIGN_REG",
+  "OUN_BA_MAN",
+  "OUN_BA_MAN_COMMITMENT",
+  "CITY_NEED",
+  "NO_WINNER_CONTEST",
+  "EVENT_SPECTATOR",
+  "EVENT_PARTICIPANT",
+  "EVENT",
+  "PANJEREH",
+  "MUSIC_NIGHTS",
+  "CONTACT",
+  "SUGGESTION",
+  "CRITICISM",
+  "TALENT_PLAN",
+  "SKILL_CENTER",
+  "MUSIC_SERVICE",
+  "STUDENT_ONBOARDING",
+  "CREATE_ORGANIZATION",
+  "GENERAL",
 ]);
+
+function generateRequestTrackingCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.randomBytes(8);
+  let suffix = "";
+  for (let i = 0; i < 8; i++) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `MOK-${suffix}`;
+}
+
+function resolveRequestSourceModule(requestType) {
+  const t = String(requestType || "GENERAL").trim().toUpperCase();
+  if (t.includes("AMBASSADOR")) return "AMBASSADOR";
+  if (t.includes("ANGEL")) return "GOLDEN_ANGELS";
+  if (t.includes("ATLAS")) return "ATLAS";
+  if (t.includes("WORKSHOP")) return "WORKSHOPS";
+  if (t.includes("ARC_MUSIC") || t.includes("ART_MUSIC") || t.includes("TALENT")) return "ARC_MUSIC";
+  if (t.includes("CLINIC")) return "MUSIC_CLINIC";
+  if (t.includes("BAND") || t.includes("ENSEMBLE")) return "ENSEMBLES";
+  if (t.includes("CITY_NEED")) return "CITY_NEEDS";
+  if (t.includes("OUN_BA_MAN") || t.includes("CAMPAIGN")) return "CAMPAIGNS";
+  if (t.includes("CHAIR") || t.includes("RESEARCHER")) return "FREE_THINKING_CHAIRS";
+  if (t.includes("NO_WINNER") || t.includes("BIBARANDEH")) return "NO_WINNER_CONTEST";
+  if (t.includes("PANJEREH") || t.includes("MUSIC_NIGHTS") || t.includes("EVENT")) return "EVENTS";
+  if (t.includes("CLUB") || t.includes("ORG")) return "CLUBS";
+  if (t.includes("MEMBERSHIP")) return "MEMBERSHIP";
+  if (t.includes("SUGGESTION")) return "SUGGESTIONS";
+  if (t.includes("CRITICISM")) return "CRITICISM";
+  return "CONTACT";
+}
+
+function sanitizeAmbassadorLiaisons(rawLiaisons) {
+  if (!Array.isArray(rawLiaisons)) return { ok: true, liaisons: [] };
+  if (rawLiaisons.length > 10) {
+    return { ok: false, status: 400, code: "TOO_MANY_LIAISONS", message: "حداکثر ۱۰ رابط همزمان مجاز است." };
+  }
+  const clean = [];
+  for (const entry of rawLiaisons) {
+    if (!entry || typeof entry !== "object") continue;
+    const firstName = String(entry.firstName || "").trim().slice(0, 80);
+    const lastName = String(entry.lastName || "").trim().slice(0, 80);
+    const fullName = (String(entry.fullName || "").trim() || `${firstName} ${lastName}`.trim()).slice(0, 120);
+    const phone = normalizePhone(entry.phone || "") || String(entry.phone || "").trim().slice(0, 40);
+    const relation = String(entry.relation || entry.role || "").trim().slice(0, 80);
+    const notes = String(entry.notes || "").trim().slice(0, 400);
+    if (!fullName && !phone) continue;
+    if (fullName && fullName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_LIAISON_NAME", message: "نام هر رابط باید حداقل ۲ کاراکتر باشد." };
+    }
+    if (phone && !normalizePhone(phone)) {
+      return { ok: false, status: 400, code: "INVALID_LIAISON_PHONE", message: "شماره تماس یکی از رابط‌ها معتبر نیست." };
+    }
+    clean.push({
+      id: String(entry.id || `lia_${crypto.randomBytes(4).toString("hex")}`).slice(0, 64),
+      firstName,
+      lastName,
+      fullName,
+      phone,
+      relation,
+      notes,
+    });
+  }
+  return { ok: true, liaisons: clean };
+}
+
+function sanitizeRequestForUser(record) {
+  if (!record || typeof record !== "object") return null;
+  const copy = stripNationalIdKeys(record);
+  delete copy.internalNote;
+  delete copy.atlasRestrictedRef;
+  delete copy.maskedNationalId;
+  delete copy.restrictedNationalId;
+  delete copy.claimOtpHash;
+  delete copy.claimOtpSalt;
+  delete copy.claimOtpExpiresAt;
+  delete copy.claimOtpAttempts;
+  return {
+    ...copy,
+    trackingCode: String(copy.trackingCode || copy.id || ""),
+    sourceModule: String(copy.sourceModule || resolveRequestSourceModule(copy.requestType)),
+    publicResponse: String(copy.publicResponse || copy.reviewNotes || ""),
+    reviewNotes: String(copy.publicResponse || copy.reviewNotes || ""),
+    liaisons: Array.isArray(copy.liaisons) ? copy.liaisons : [],
+  };
+}
+
+function maskPhoneNumber(rawPhone) {
+  const digits = String(rawPhone || "").replace(/\D/g, "");
+  if (digits.length < 6) return "****";
+  return `${digits.slice(0, 4)}***${digits.slice(-2)}`;
+}
 
 const ALLOWED_REQUEST_ATTACHMENT_MIMES = new Set([
   "application/pdf",
@@ -2777,6 +2976,291 @@ export class BetmoAuthService {
     };
   }
 
+  _checkPinIpRateLimit(clientIp = "unknown", action = "pin", nowMs = this.nowFn()) {
+    if (!this._pinRateMap) this._pinRateMap = new Map();
+    const key = `${action}:${String(clientIp || "unknown").slice(0, 64)}`;
+    const windowMs = 10 * 60 * 1000;
+    const maxHits = action === "verify" ? 20 : 15;
+    const recent = (this._pinRateMap.get(key) || []).filter((ts) => nowMs - ts < windowMs);
+    if (recent.length >= maxHits) {
+      return {
+        blocked: true,
+        status: 429,
+        code: "PIN_RATE_LIMITED",
+        message: "تعداد تلاش‌های مربوط به پین بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.",
+      };
+    }
+    recent.push(nowMs);
+    this._pinRateMap.set(key, recent);
+    return { blocked: false };
+  }
+
+  _verifyCurrentPinOrPassword(user, { currentPin = "", currentPassword = "", nowMs = this.nowFn() }) {
+    const cleanPassword = String(currentPassword || "");
+    if (cleanPassword) {
+      if (verifyPassword(cleanPassword, user.passwordHash)) {
+        return { ok: true, method: "PASSWORD" };
+      }
+      return {
+        ok: false,
+        status: 403,
+        code: "INVALID_CURRENT_PASSWORD",
+        message: "رمز عبور فعلی حساب کاربری نادرست است.",
+      };
+    }
+
+    const cleanPin = normalizeDigits(currentPin).trim();
+    if (!cleanPin) {
+      return {
+        ok: false,
+        status: 400,
+        code: "CURRENT_CREDENTIAL_REQUIRED",
+        message: "برای تغییر یا غیرفعال‌سازی پین، وارد کردن پین فعلی یا رمز عبور حساب الزامی است.",
+      };
+    }
+
+    const lockedUntilMs = user.pinLockedUntil ? (Date.parse(user.pinLockedUntil) || 0) : 0;
+    if (lockedUntilMs > nowMs) {
+      const retryAfterSeconds = Math.ceil((lockedUntilMs - nowMs) / 1000);
+      return {
+        ok: false,
+        status: 429,
+        code: "PIN_LOCKED",
+        message: "پین شخصی به دلیل تلاش‌های ناموفق متعدد موقتاً قفل شده است. می‌توانید با رمز عبور حساب اقدام کنید.",
+        retryAfterSeconds,
+      };
+    }
+
+    if (verifyPassword(cleanPin, user.personalPinHash)) {
+      user.pinFailedAttempts = 0;
+      user.pinLockedUntil = "";
+      return { ok: true, method: "PIN" };
+    }
+
+    user.pinFailedAttempts = Number(user.pinFailedAttempts || 0) + 1;
+    if (user.pinFailedAttempts >= PIN_MAX_FAILED_ATTEMPTS) {
+      user.pinLockedUntil = new Date(nowMs + PIN_LOCKOUT_MS).toISOString();
+      this._persist();
+      return {
+        ok: false,
+        status: 429,
+        code: "PIN_LOCKED",
+        message: "تعداد تلاش‌های ناموفق پین به حد مجاز رسید و پین موقتاً قفل شد. ورود عادی با رمز عبور بدون تغییر فعال است.",
+        retryAfterSeconds: Math.ceil(PIN_LOCKOUT_MS / 1000),
+      };
+    }
+    this._persist();
+    return {
+      ok: false,
+      status: 403,
+      code: "INVALID_PIN",
+      message: "پین فعلی واردشده نادرست است.",
+      attemptsRemaining: Math.max(0, PIN_MAX_FAILED_ATTEMPTS - user.pinFailedAttempts),
+    };
+  }
+
+  getOwnPinStatus({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!auth.user) {
+      return {
+        ok: false,
+        status: 403,
+        code: "USER_ACCOUNT_REQUIRED",
+        message: "پین شخصی فقط برای حساب‌های کاربری ثبت‌شده در دسترس است.",
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: buildSafePinStatus(auth.user, this.nowFn()),
+    };
+  }
+
+  verifyOwnPin({ token, pin = "", clientIp = "unknown" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!auth.user) {
+      return { ok: false, status: 403, code: "USER_ACCOUNT_REQUIRED", message: "پین شخصی فقط برای حساب‌های کاربری ثبت‌شده در دسترس است." };
+    }
+    const nowMs = this.nowFn();
+    const ipLimit = this._checkPinIpRateLimit(clientIp, "verify", nowMs);
+    if (ipLimit.blocked) {
+      return { ok: false, status: ipLimit.status, code: ipLimit.code, message: ipLimit.message };
+    }
+    const user = auth.user;
+    if (!user.pinEnabled || !user.personalPinHash) {
+      return {
+        ok: false,
+        status: 404,
+        code: "PIN_NOT_CONFIGURED",
+        message: "هنوز پین شخصی برای حساب شما تنظیم نشده است.",
+      };
+    }
+    const lockedUntilMs = user.pinLockedUntil ? (Date.parse(user.pinLockedUntil) || 0) : 0;
+    if (lockedUntilMs > nowMs) {
+      return {
+        ok: false,
+        status: 429,
+        code: "PIN_LOCKED",
+        message: "پین شخصی به دلیل تلاش‌های ناموفق متعدد موقتاً قفل شده است. ورود عادی به حساب بدون تغییر فعال است.",
+        retryAfterSeconds: Math.ceil((lockedUntilMs - nowMs) / 1000),
+      };
+    }
+    const cleanPin = normalizeDigits(pin).trim();
+    if (!/^\d{4,8}$/.test(cleanPin)) {
+      return { ok: false, status: 400, code: "INVALID_PIN_FORMAT", message: "پین شخصی باید شامل ۴ تا ۸ رقم عددی باشد." };
+    }
+    const ok = verifyPassword(cleanPin, user.personalPinHash);
+    if (!ok) {
+      user.pinFailedAttempts = Number(user.pinFailedAttempts || 0) + 1;
+      if (user.pinFailedAttempts >= PIN_MAX_FAILED_ATTEMPTS) {
+        user.pinLockedUntil = new Date(nowMs + PIN_LOCKOUT_MS).toISOString();
+        this._recordAuditLog({
+          actorId: user.userId,
+          actorUsername: user.phone,
+          actorRole: user.role || "USER",
+          action: "USER_PIN_LOCKED",
+          targetType: "USER",
+          targetId: user.userId,
+          result: "FAILURE",
+          summary: "قفل موقت پین شخصی پس از تلاش‌های ناموفق متعدد",
+        });
+        this._persist();
+        return {
+          ok: false,
+          status: 429,
+          code: "PIN_LOCKED",
+          message: "تعداد تلاش‌های ناموفق پین به حد مجاز رسید و پین موقتاً قفل شد. ورود عادی به حساب با رمز عبور فعال است.",
+          retryAfterSeconds: Math.ceil(PIN_LOCKOUT_MS / 1000),
+        };
+      }
+      this._persist();
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_PIN",
+        message: "پین واردشده نادرست است.",
+        attemptsRemaining: Math.max(0, PIN_MAX_FAILED_ATTEMPTS - user.pinFailedAttempts),
+      };
+    }
+    user.pinFailedAttempts = 0;
+    user.pinLockedUntil = "";
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        verified: true,
+        ...buildSafePinStatus(user, nowMs),
+      },
+    };
+  }
+
+  setOrChangeOwnPin({ token, pin = "", currentPin = "", currentPassword = "", clientIp = "unknown" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!auth.user) {
+      return { ok: false, status: 403, code: "USER_ACCOUNT_REQUIRED", message: "پین شخصی فقط برای حساب‌های کاربری ثبت‌شده در دسترس است." };
+    }
+    const nowMs = this.nowFn();
+    const ipLimit = this._checkPinIpRateLimit(clientIp, "update", nowMs);
+    if (ipLimit.blocked) {
+      return { ok: false, status: ipLimit.status, code: ipLimit.code, message: ipLimit.message };
+    }
+    const validation = validatePersonalPin(pin);
+    if (!validation.ok) {
+      return { ok: false, status: 400, code: validation.code, message: validation.message };
+    }
+    const user = auth.user;
+    const isReplacing = Boolean(user.pinEnabled && user.personalPinHash);
+    if (isReplacing) {
+      const credCheck = this._verifyCurrentPinOrPassword(user, { currentPin, currentPassword, nowMs });
+      if (!credCheck.ok) return credCheck;
+    }
+    const nowIso = new Date(nowMs).toISOString();
+    user.personalPinHash = hashPassword(validation.pin);
+    user.pinEnabled = true;
+    user.pinUpdatedAt = nowIso;
+    user.pinUpdatedBy = "USER";
+    user.pinFailedAttempts = 0;
+    user.pinLockedUntil = "";
+    user.updatedAt = nowIso;
+
+    this._recordAuditLog({
+      actorId: user.userId,
+      actorUsername: user.phone,
+      actorRole: user.role || "USER",
+      action: isReplacing ? "USER_PIN_CHANGE" : "USER_PIN_SET",
+      targetType: "USER",
+      targetId: user.userId,
+      summary: isReplacing ? "تغییر پین شخصی توسط کاربر" : "فعال‌سازی پین شخصی اختیاری توسط کاربر",
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        message: isReplacing ? "پین شخصی با موفقیت تغییر کرد." : "پین شخصی با موفقیت فعال شد.",
+        ...buildSafePinStatus(user, nowMs),
+      },
+    };
+  }
+
+  disableOwnPin({ token, currentPin = "", currentPassword = "", clientIp = "unknown" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!auth.user) {
+      return { ok: false, status: 403, code: "USER_ACCOUNT_REQUIRED", message: "پین شخصی فقط برای حساب‌های کاربری ثبت‌شده در دسترس است." };
+    }
+    const nowMs = this.nowFn();
+    const ipLimit = this._checkPinIpRateLimit(clientIp, "disable", nowMs);
+    if (ipLimit.blocked) {
+      return { ok: false, status: ipLimit.status, code: ipLimit.code, message: ipLimit.message };
+    }
+    const user = auth.user;
+    if (!user.pinEnabled || !user.personalPinHash) {
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          message: "پین شخصی از قبل غیرفعال است.",
+          ...buildSafePinStatus(user, nowMs),
+        },
+      };
+    }
+    const credCheck = this._verifyCurrentPinOrPassword(user, { currentPin, currentPassword, nowMs });
+    if (!credCheck.ok) return credCheck;
+
+    const nowIso = new Date(nowMs).toISOString();
+    delete user.personalPinHash;
+    user.pinEnabled = false;
+    user.pinUpdatedAt = nowIso;
+    user.pinUpdatedBy = "USER";
+    user.pinFailedAttempts = 0;
+    user.pinLockedUntil = "";
+    user.updatedAt = nowIso;
+
+    this._recordAuditLog({
+      actorId: user.userId,
+      actorUsername: user.phone,
+      actorRole: user.role || "USER",
+      action: "USER_PIN_DISABLE",
+      targetType: "USER",
+      targetId: user.userId,
+      summary: "غیرفعال‌سازی پین شخصی توسط کاربر",
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        message: "پین شخصی غیرفعال شد. حساب کاربری شما بدون هیچ محدودیتی فعال است.",
+        ...buildSafePinStatus(user, nowMs),
+      },
+    };
+  }
+
   syncOwnProfileIdentity({ token, firstName = "", lastName = "", phone = "", confirmOverwrite = false }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -2917,6 +3401,10 @@ export class BetmoAuthService {
       avatarUrl,
       profilePhotos: photos,
       profileMeta: cleanMeta,
+      hasPin: Boolean(user.pinEnabled && user.personalPinHash),
+      pinEnabled: Boolean(user.pinEnabled && user.personalPinHash),
+      pinUpdatedAt: String(user.pinUpdatedAt || ""),
+      isPinLocked: Boolean(user.pinLockedUntil && (Date.parse(user.pinLockedUntil) || 0) > this.nowFn()),
     };
   }
 
@@ -3987,6 +4475,11 @@ export class BetmoAuthService {
         position: u.position || "PUBLIC",
         avatarUrl: u.avatarUrl || "",
         isRevoked: Boolean(u.isRevoked),
+        hasPin: Boolean(u.pinEnabled && u.personalPinHash),
+        pinEnabled: Boolean(u.pinEnabled && u.personalPinHash),
+        pinUpdatedAt: String(u.pinUpdatedAt || ""),
+        pinUpdatedBy: String(u.pinUpdatedBy || ""),
+        isPinLocked: Boolean(u.pinLockedUntil && (Date.parse(u.pinLockedUntil) || 0) > this.nowFn()),
         createdAt: u.createdAt,
       };
     });
@@ -4340,6 +4833,136 @@ export class BetmoAuthService {
       ok: true,
       status: 200,
       data: this._formatUserSessionResponse(target, ""),
+    };
+  }
+
+  getAdminUserPinStatus({ token, phoneOrUserId }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const target = this._findUser(phoneOrUserId);
+    if (!target || target.isDeleted) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    const actor = this._getActorHierarchy(auth);
+    if ((this._isPrimaryOwnerUserEntry(target) || target.role === "Owner") && !actor.isPrimaryOwner) {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "مشاهده وضعیت امنیتی حساب مالک فقط برای مالک اصلی مجاز است." };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.userId,
+        fullName: target.fullName || target.phone,
+        phone: target.phone,
+        ...buildSafePinStatus(target, this.nowFn()),
+      },
+    };
+  }
+
+  adminSetOrResetUserPin({ token, phoneOrUserId, pin = "" }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
+    const target = this._findUser(phoneOrUserId);
+    if (!target || target.isDeleted) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    const targetIsPrimary = this._isPrimaryOwnerUserEntry(target);
+    if ((targetIsPrimary || target.role === "Owner") && !actor.isPrimaryOwner) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "ADMIN_USER_PIN_RESET",
+        targetId: target.userId,
+        reason: "تلاش غیرمجاز برای تغییر پین حساب مالک",
+      });
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "مدیریت پین حساب مالک فقط توسط مالک اصلی مجاز است." };
+    }
+    const validation = validatePersonalPin(pin);
+    if (!validation.ok) {
+      return { ok: false, status: 400, code: validation.code, message: validation.message };
+    }
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const hadPin = Boolean(target.pinEnabled && target.personalPinHash);
+    target.personalPinHash = hashPassword(validation.pin);
+    target.pinEnabled = true;
+    target.pinUpdatedAt = nowIso;
+    target.pinUpdatedBy = `ADMIN:${auth.admin.username}`;
+    target.pinFailedAttempts = 0;
+    target.pinLockedUntil = "";
+    target.updatedAt = nowIso;
+
+    this._recordAuditLog({
+      actorId: actor.actorId,
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: hadPin ? "ADMIN_USER_PIN_RESET" : "ADMIN_USER_PIN_SET",
+      targetType: "USER",
+      targetId: target.userId,
+      summary: hadPin
+        ? `بازنشانی پین شخصی کاربر ${target.fullName || target.phone} توسط مدیر ${auth.admin.username}`
+        : `تخصیص پین شخصی به کاربر ${target.fullName || target.phone} توسط مدیر ${auth.admin.username}`,
+      metadata: { hadPin },
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.userId,
+        fullName: target.fullName || target.phone,
+        message: "پین جدید تنظیم شد. این مقدار فقط همین یک‌بار نمایش داده می‌شود و در سرور به‌صورت هش یک‌طرفه ذخیره شده است.",
+        assignedPinOnce: validation.pin,
+        ...buildSafePinStatus(target, nowMs),
+      },
+    };
+  }
+
+  adminDisableUserPin({ token, phoneOrUserId }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
+    const target = this._findUser(phoneOrUserId);
+    if (!target || target.isDeleted) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    const targetIsPrimary = this._isPrimaryOwnerUserEntry(target);
+    if ((targetIsPrimary || target.role === "Owner") && !actor.isPrimaryOwner) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "ADMIN_USER_PIN_DISABLE",
+        targetId: target.userId,
+        reason: "تلاش غیرمجاز برای غیرفعال‌سازی پین حساب مالک",
+      });
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "مدیریت پین حساب مالک فقط توسط مالک اصلی مجاز است." };
+    }
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    delete target.personalPinHash;
+    target.pinEnabled = false;
+    target.pinUpdatedAt = nowIso;
+    target.pinUpdatedBy = `ADMIN:${auth.admin.username}`;
+    target.pinFailedAttempts = 0;
+    target.pinLockedUntil = "";
+    target.updatedAt = nowIso;
+
+    this._recordAuditLog({
+      actorId: actor.actorId,
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ADMIN_USER_PIN_DISABLE",
+      targetType: "USER",
+      targetId: target.userId,
+      summary: `غیرفعال‌سازی پین شخصی کاربر ${target.fullName || target.phone} توسط مدیر ${auth.admin.username}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.userId,
+        fullName: target.fullName || target.phone,
+        message: "پین شخصی کاربر غیرفعال شد. حساب کاربری بدون محدودیت فعال است.",
+        ...buildSafePinStatus(target, nowMs),
+      },
     };
   }
 
@@ -6194,6 +6817,10 @@ export class BetmoAuthService {
     specialty = "",
     resumeText = "",
     attachments = [],
+    liaisons = [],
+    idempotencyKey = "",
+    sourceModule = "",
+    workshopId = "",
     confirmProfileOverwrite = false,
     applicantProfileSnapshot = null,
   }) {
@@ -6201,15 +6828,20 @@ export class BetmoAuthService {
     const nowIso = new Date(nowMs).toISOString();
     const upperReqType = String(requestType || "CONTACT").trim().toUpperCase();
     const cleanToken = String(token || "").trim();
-    let auth = cleanToken ? this.verifyToken(cleanToken) : { ok: false, status: 401, code: "UNAUTHORIZED", message: "ورود به حساب کاربری الزامی است." };
+    const rawAuth = cleanToken ? this.verifyToken(cleanToken) : { ok: false, status: 401, code: "UNAUTHORIZED", message: "ورود به حساب کاربری الزامی است." };
     const isGuestAllowedType = PUBLIC_GUEST_REQUEST_TYPES.has(upperReqType);
+    const hadInvalidTokenOnGuestForm = Boolean(cleanToken && !rawAuth.ok && isGuestAllowedType);
+    const auth = rawAuth;
 
     if (!auth.ok && !isGuestAllowedType) {
       return auth;
     }
 
-    const isGuest = !auth.ok;
-    const gatedPerformerEventKey = normalizeGatedEventKey(upperReqType) || normalizeGatedEventKey(participantRole);
+    const isNoWinnerContest = upperReqType === "NO_WINNER_CONTEST";
+    const isGuest = isNoWinnerContest ? true : !auth.ok;
+    const gatedPerformerEventKey = isNoWinnerContest
+      ? ""
+      : (normalizeGatedEventKey(upperReqType) || normalizeGatedEventKey(participantRole));
     if (gatedPerformerEventKey) {
       if (isGuest || !auth.ok) {
         return {
@@ -6226,12 +6858,19 @@ export class BetmoAuthService {
         }
       }
     }
-    const attachmentCheck = sanitizeRequestAttachments(attachments);
+    const attachmentCheck = isNoWinnerContest ? { ok: true, attachments: [] } : sanitizeRequestAttachments(attachments);
     if (!attachmentCheck.ok) return attachmentCheck;
+    const liaisonsCheck = isNoWinnerContest ? { ok: true, liaisons: [] } : sanitizeAmbassadorLiaisons(liaisons);
+    if (!liaisonsCheck.ok) return liaisonsCheck;
 
-    const cleanSpecialty = String(specialty || "").trim().slice(0, 240);
-    const cleanResumeText = String(resumeText || "").trim().slice(0, 4000);
+    const cleanSpecialty = isNoWinnerContest ? "" : String(specialty || "").trim().slice(0, 240);
+    const cleanResumeText = isNoWinnerContest ? "" : String(resumeText || "").trim().slice(0, 4000);
     const cleanAttachments = attachmentCheck.attachments;
+    const cleanLiaisons = liaisonsCheck.liaisons;
+    const cleanIdempotencyKey = String(idempotencyKey || "").trim().slice(0, 128);
+    const resolvedSourceModule = isNoWinnerContest
+      ? "NO_WINNER_CONTEST"
+      : (String(sourceModule || "").trim().toUpperCase().slice(0, 48) || resolveRequestSourceModule(upperReqType));
 
     let actorObj = null;
     let actorId = "";
@@ -6242,23 +6881,53 @@ export class BetmoAuthService {
     if (isGuest) {
       const cleanFirst = String(firstName || "").trim();
       const cleanLast = String(lastName || "").trim();
-      const combinedName = `${cleanFirst} ${cleanLast}`.trim() || String(userName || "").trim();
+      const combinedName = `${cleanFirst} ${cleanLast}`.trim() || (isNoWinnerContest ? "" : String(userName || "").trim());
       const normalizedGuestPhone = normalizePhone(phone);
 
-      if (isFakeGuestName(cleanFirst) && isFakeGuestName(combinedName)) {
-        return { ok: false, status: 400, code: "INVALID_FIRST_NAME", message: "لطفاً نام واقعی خود را وارد کنید." };
-      }
-      if (cleanFirst && isFakeGuestName(cleanFirst)) {
-        return { ok: false, status: 400, code: "INVALID_FIRST_NAME", message: "نام وارد شده معتبر نیست." };
-      }
-      if (cleanLast && isFakeGuestName(cleanLast)) {
-        return { ok: false, status: 400, code: "INVALID_LAST_NAME", message: "نام خانوادگی وارد شده معتبر نیست." };
-      }
-      if (combinedName.length < 2) {
-        return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی الزامی است." };
-      }
-      if (!normalizedGuestPhone) {
-        return { ok: false, status: 400, code: "INVALID_PHONE", message: "لطفاً شماره تماس معتبر وارد کنید." };
+      if (isNoWinnerContest) {
+        if (cleanFirst.length < 2 || isFakeGuestName(cleanFirst)) {
+          return { ok: false, status: 400, code: "INVALID_FIRST_NAME", message: "لطفاً نام واقعی خود را وارد کنید (حداقل ۲ کاراکتر)." };
+        }
+        if (cleanLast.length < 2 || isFakeGuestName(cleanLast)) {
+          return { ok: false, status: 400, code: "INVALID_LAST_NAME", message: "لطفاً نام خانوادگی واقعی خود را وارد کنید (حداقل ۲ کاراکتر)." };
+        }
+        if (!normalizedGuestPhone) {
+          return { ok: false, status: 400, code: "INVALID_PHONE", message: "لطفاً شماره تماس معتبر وارد کنید." };
+        }
+        if (!this._noWinnerRateMap) this._noWinnerRateMap = new Map();
+        const nwWindowMs = 15 * 60 * 1000;
+        const ipKey = `nw-ip:${String(clientIp || "unknown").slice(0, 64)}`;
+        const phKey = `nw-ph:${normalizedGuestPhone}`;
+        const ipHits = (this._noWinnerRateMap.get(ipKey) || []).filter((ts) => nowMs - ts < nwWindowMs);
+        const phHits = (this._noWinnerRateMap.get(phKey) || []).filter((ts) => nowMs - ts < nwWindowMs);
+        if (ipHits.length >= 10 || phHits.length >= 3) {
+          return {
+            ok: false,
+            status: 429,
+            code: "RATE_LIMITED",
+            message: "تعداد ثبت‌نام‌های مسابقه بی‌برنده از این نشانی یا شماره در دقایق اخیر بیش از حد مجاز است.",
+          };
+        }
+        ipHits.push(nowMs);
+        phHits.push(nowMs);
+        this._noWinnerRateMap.set(ipKey, ipHits);
+        this._noWinnerRateMap.set(phKey, phHits);
+      } else {
+        if (isFakeGuestName(cleanFirst) && isFakeGuestName(combinedName)) {
+          return { ok: false, status: 400, code: "INVALID_FIRST_NAME", message: "لطفاً نام واقعی خود را وارد کنید." };
+        }
+        if (cleanFirst && isFakeGuestName(cleanFirst)) {
+          return { ok: false, status: 400, code: "INVALID_FIRST_NAME", message: "نام وارد شده معتبر نیست." };
+        }
+        if (cleanLast && isFakeGuestName(cleanLast)) {
+          return { ok: false, status: 400, code: "INVALID_LAST_NAME", message: "نام خانوادگی وارد شده معتبر نیست." };
+        }
+        if (combinedName.length < 2) {
+          return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی الزامی است." };
+        }
+        if (!normalizedGuestPhone) {
+          return { ok: false, status: 400, code: "INVALID_PHONE", message: "لطفاً شماره تماس معتبر وارد کنید." };
+        }
       }
 
       // Lightweight sliding-window rate limiting per IP & phone for guest requests
@@ -6291,17 +6960,26 @@ export class BetmoAuthService {
         fullName: finalFull,
         phone: normalizedGuestPhone,
       };
-      snapshot = {
-        firstName: finalFirst,
-        lastName: finalLast,
-        fullName: finalFull,
-        phone: normalizedGuestPhone,
-        city: String(city || "").trim().slice(0, 80),
-        specialty: cleanSpecialty,
-        primaryInstrument: String(instrument || "").trim().slice(0, 120),
-        isGuest: true,
-        submittedAt: nowIso,
-      };
+      snapshot = isNoWinnerContest
+        ? {
+            firstName: finalFirst,
+            lastName: finalLast,
+            fullName: finalFull,
+            phone: normalizedGuestPhone,
+            isGuest: true,
+            submittedAt: nowIso,
+          }
+        : {
+            firstName: finalFirst,
+            lastName: finalLast,
+            fullName: finalFull,
+            phone: normalizedGuestPhone,
+            city: String(city || "").trim().slice(0, 80),
+            specialty: cleanSpecialty,
+            primaryInstrument: String(instrument || "").trim().slice(0, 120),
+            isGuest: true,
+            submittedAt: nowIso,
+          };
     } else {
       actorObj = auth.audience === "user" ? auth.user : auth.admin;
       actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
@@ -6340,8 +7018,24 @@ export class BetmoAuthService {
     const isApprovalEventRole = isResearcherReq || Boolean(
       resolvedEntitlementKey && APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(resolvedEntitlementKey)
     );
-    const initialStatus = isOpenEventRole ? "ACTIVE" : "NEW";
+    let initialStatus = isOpenEventRole ? "ACTIVE" : "NEW";
+    const cleanWorkshopId = String(workshopId || "").trim().slice(0, 128);
+    if (cleanWorkshopId && (upperReqType === "WORKSHOP" || upperReqType === "WORKSHOP_REG")) {
+      const wsItem = (this.state.portalData?.workshops || []).find((w) => w && w.id === cleanWorkshopId);
+      const maxCap = Number(wsItem?.capacity || wsItem?.maxCapacity || 0);
+      if (maxCap > 0) {
+        const occupied = (this.state.requests || []).filter((r) =>
+          r &&
+          (r.workshopId === cleanWorkshopId || (r.targetTitle && wsItem?.title && r.targetTitle === wsItem.title)) &&
+          ["NEW", "SUBMITTED", "PENDING_REVIEW", "REVIEWING", "APPROVED", "COMPLETED", "ACTIVE"].includes(String(r.status || "").toUpperCase())
+        ).length;
+        if (occupied >= maxCap) {
+          initialStatus = "WAITLISTED";
+        }
+      }
+    }
     const reqId = `req_${crypto.randomBytes(6).toString("hex")}`;
+    const trackingCode = generateRequestTrackingCode();
     const orgsById = new Map((this.state.portalData?.organizations || []).map((o) => [o.id, o]));
     const classification = classifyPortalRequest({
       requestType,
@@ -6351,6 +7045,21 @@ export class BetmoAuthService {
       description,
       organizationId,
     }, orgsById);
+
+    if (cleanIdempotencyKey) {
+      const existingByKey = (this.state.requests || []).find((r) => r && r.idempotencyKey === cleanIdempotencyKey);
+      if (existingByKey) {
+        return {
+          ok: true,
+          status: 200,
+          data: {
+            ...(isGuest ? sanitizeRequestForUser(existingByKey) : sanitizeRequestForUser(existingByKey)),
+            deduplicated: true,
+            ...(profileSync ? { profileSync } : {}),
+          },
+        };
+      }
+    }
 
     const recentDup = (this.state.requests || []).find((r) => {
       if (!r) return false;
@@ -6371,7 +7080,7 @@ export class BetmoAuthService {
         ok: true,
         status: 200,
         data: {
-          ...recentDup,
+          ...sanitizeRequestForUser(recentDup),
           deduplicated: true,
           ...(profileSync ? { profileSync } : {}),
         },
@@ -6380,8 +7089,14 @@ export class BetmoAuthService {
 
     const item = {
       id: reqId,
+      trackingCode,
+      sourceModule: resolvedSourceModule,
+      idempotencyKey: cleanIdempotencyKey,
+      workshopId: cleanWorkshopId,
       userId: actorId,
+      linkedUserId: isGuest ? "" : actorId,
       isGuest,
+      staleSessionFallback: hadInvalidTokenOnGuestForm,
       guestContact: isGuest
         ? {
             firstName: contact.firstName,
@@ -6394,30 +7109,33 @@ export class BetmoAuthService {
       lastName: String(snapshot.lastName || "").trim().slice(0, 80),
       userName: String(contact.fullName || snapshot.fullName || "").trim().slice(0, 120),
       phone: String(contact.phone || snapshot.phone || "").trim().slice(0, 40),
-      city: String(city || snapshot.city || "").trim().slice(0, 80),
+      city: isNoWinnerContest ? "" : String(city || snapshot.city || "").trim().slice(0, 80),
       specialty: cleanSpecialty,
       resumeText: cleanResumeText,
       attachments: cleanAttachments,
-      requestType: String(requestType || "CONTACT"),
+      liaisons: cleanLiaisons,
+      requestType: isNoWinnerContest ? "NO_WINNER_CONTEST" : String(requestType || "CONTACT"),
       categoryGroup: classification.categoryGroup,
       categoryId: classification.categoryId,
       subcategoryId: classification.subcategoryId,
       requestSubtype: classification.requestSubtype,
-      targetTitle: String(targetTitle || "").trim().slice(0, 160),
-      description: String(description || "").trim().slice(0, 4000),
-      organizationId: String(organizationId || "").trim().slice(0, 128),
-      participantRole: String(participantRole || (isResearcherReq ? "CHAIR_RESEARCHER" : "")).trim().slice(0, 40),
-      entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (isResearcherReq ? "CHAIR_RESEARCHER" : (resolvedEntitlementKey || "")),
-      requiresExpertApproval: isApprovalEventRole || isAtlasReq,
-      accessTier: isOpenEventRole ? "OPEN_FREE" : ((isApprovalEventRole || isAtlasReq) ? "APPROVAL_REQUIRED" : ""),
-      instrument: String(instrument || snapshot.primaryInstrument || "").trim().slice(0, 120),
-      ambassadorId: String(ambassadorId || "").trim().slice(0, 128),
-      ambassadorName: String(ambassadorName || "").trim().slice(0, 120),
+      targetTitle: isNoWinnerContest ? "مسابقه بی‌برنده" : String(targetTitle || "").trim().slice(0, 160),
+      description: isNoWinnerContest ? "" : String(description || "").trim().slice(0, 4000),
+      organizationId: isNoWinnerContest ? "" : String(organizationId || "").trim().slice(0, 128),
+      participantRole: isNoWinnerContest ? "" : String(participantRole || (isResearcherReq ? "CHAIR_RESEARCHER" : "")).trim().slice(0, 40),
+      entitlementKey: isNoWinnerContest ? "" : (isAtlasReq ? "ATLAS_PORTAL" : (isResearcherReq ? "CHAIR_RESEARCHER" : (resolvedEntitlementKey || ""))),
+      requiresExpertApproval: isNoWinnerContest || isApprovalEventRole || isAtlasReq,
+      accessTier: isNoWinnerContest ? "APPROVAL_REQUIRED" : (isOpenEventRole ? "OPEN_FREE" : ((isApprovalEventRole || isAtlasReq) ? "APPROVAL_REQUIRED" : "")),
+      instrument: isNoWinnerContest ? "" : String(instrument || snapshot.primaryInstrument || "").trim().slice(0, 120),
+      ambassadorId: isNoWinnerContest ? "" : String(ambassadorId || "").trim().slice(0, 128),
+      ambassadorName: isNoWinnerContest ? "" : String(ambassadorName || "").trim().slice(0, 120),
       ...(profileSync?.hasConflict ? { identityConflict: { hasConflict: true, conflicts: profileSync.conflicts } } : {}),
       applicantProfileSnapshot: snapshot,
-      status: initialStatus,
+      status: isNoWinnerContest ? "NEW" : initialStatus,
       assignedTo: "",
       reviewNotes: "",
+      publicResponse: "",
+      internalNote: "",
       oneTimeCode: "",
       codeGeneratedAt: "",
       codeUsedAt: "",
@@ -6432,9 +7150,13 @@ export class BetmoAuthService {
           adminRole: isGuest ? "GUEST" : (auth.audience === "user" ? (auth.user.role || "USER") : auth.admin.role),
           timestamp: nowIso,
           codeGenerated: false,
-          note: isOpenEventRole
-            ? "دسترسی آزاد بدون نیاز به تأیید کارشناس"
-            : (isGuest ? "ثبت اولیه درخواست بدون نیاز به حساب کاربری" : "ثبت اولیه درخواست"),
+          note: initialStatus === "WAITLISTED"
+            ? "ظرفیت تکمیل بود و درخواست در لیست انتظار ثبت شد"
+            : (isOpenEventRole
+              ? "دسترسی آزاد بدون نیاز به تأیید کارشناس"
+              : (isGuest
+                ? (hadInvalidTokenOnGuestForm ? "ثبت درخواست به‌صورت مهمان (نشست قبلی منقضی بود)" : "ثبت اولیه درخواست بدون نیاز به حساب کاربری")
+                : "ثبت اولیه درخواست")),
         },
       ],
       createdAt: nowIso,
@@ -6467,7 +7189,7 @@ export class BetmoAuthService {
       ok: true,
       status: 201,
       data: {
-        ...item,
+        ...sanitizeRequestForUser(item),
         ...(profileSync ? { profileSync } : {}),
       },
     };
@@ -6579,7 +7301,7 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { requests: filtered, categorySummary } };
   }
 
-  updateUserRequestStatus({ token, requestId, status, reviewNotes = "", assignedTo = "" }) {
+  updateUserRequestStatus({ token, requestId, status, reviewNotes = "", publicResponse = "", internalNote = undefined, assignedTo = "" }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
     if (!auth.ok) return auth;
     const normalizedStatus = String(status || "").trim().toUpperCase();
@@ -6592,20 +7314,26 @@ export class BetmoAuthService {
     }
     const prevStatus = target.status || "NEW";
     const nowIso = new Date(this.nowFn()).toISOString();
-    const cleanNotes = String(reviewNotes || "").trim().slice(0, 1500);
+    const cleanPublic = String(publicResponse || reviewNotes || "").trim().slice(0, 1500);
     const cleanAssigned = String(assignedTo || "").trim().slice(0, 120);
     const codeGenerated = normalizedStatus === "APPROVED";
     if (codeGenerated) {
       target.oneTimeCode = generateSixDigitCode();
       target.codeGeneratedAt = nowIso;
       target.codeUsedAt = "";
-    } else if (["REJECTED", "SUSPENDED", "NEW"].includes(normalizedStatus)) {
+    } else if (["REJECTED", "SUSPENDED", "NEW", "CANCELLED"].includes(normalizedStatus)) {
       target.oneTimeCode = "";
       target.codeGeneratedAt = "";
       target.codeUsedAt = "";
     }
     target.status = normalizedStatus;
-    if (cleanNotes) target.reviewNotes = cleanNotes;
+    if (cleanPublic) {
+      target.reviewNotes = cleanPublic;
+      target.publicResponse = cleanPublic;
+    }
+    if (internalNote !== undefined) {
+      target.internalNote = String(internalNote || "").trim().slice(0, 2000);
+    }
     if (cleanAssigned) target.assignedTo = cleanAssigned;
     target.reviewedByAdminId = auth.admin.username;
     target.reviewedAt = nowIso;
@@ -6618,9 +7346,10 @@ export class BetmoAuthService {
       adminRole: auth.admin.role,
       timestamp: nowIso,
       codeGenerated,
-      note: cleanNotes,
+      note: cleanPublic,
     });
-    if (target.unifiedMembershipRecordId && ["APPROVED", "REJECTED", "SUSPENDED"].includes(normalizedStatus)) {
+    const verifiedOwnerId = target.linkedUserId || (!target.isGuest ? target.userId : "");
+    if (verifiedOwnerId && target.unifiedMembershipRecordId && ["APPROVED", "REJECTED", "SUSPENDED", "CANCELLED"].includes(normalizedStatus)) {
       const mappedAction = normalizedStatus === "APPROVED"
         ? "APPROVE"
         : normalizedStatus === "REJECTED"
@@ -6630,7 +7359,7 @@ export class BetmoAuthService {
         recordId: target.unifiedMembershipRecordId,
         action: mappedAction,
         admin: auth.admin,
-        note: cleanNotes,
+        note: cleanPublic,
         nowMs: this.nowFn(),
       });
     }
@@ -6640,7 +7369,7 @@ export class BetmoAuthService {
       action: "REQUEST_STATUS_CHANGE",
       targetType: "user_requests",
       targetId: requestId,
-      summary: `تغییر وضعیت درخواست ${target.phone || requestId} از ${prevStatus} به ${normalizedStatus}${codeGenerated ? " (کد یک‌بارمصرف ۶ رقمی صادر شد)" : ""}`,
+      summary: `تغییر وضعیت درخواست ${target.trackingCode || target.phone || requestId} از ${prevStatus} به ${normalizedStatus}${codeGenerated ? " (کد یک‌بارمصرف ۶ رقمی صادر شد)" : ""}`,
       metadata: {
         fromStatus: prevStatus,
         toStatus: normalizedStatus,
@@ -6650,6 +7379,175 @@ export class BetmoAuthService {
     });
     this._persist();
     return { ok: true, status: 200, data: target };
+  }
+
+  listMyRequests({ token, status = "", requestType = "" } = {}) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user" || !auth.user?.userId) {
+      return { ok: true, status: 200, data: { requests: [], summary: { total: 0 } } };
+    }
+    const uid = auth.user.userId;
+    const normStatus = String(status || "").trim().toUpperCase();
+    const normType = String(requestType || "").trim().toUpperCase();
+    const mine = (this.state.requests || [])
+      .filter((r) => r && (r.linkedUserId === uid || (!r.isGuest && r.userId === uid)))
+      .map(sanitizeRequestForUser)
+      .filter((r) => {
+        if (!r) return false;
+        if (normStatus && normStatus !== "ALL" && String(r.status || "").toUpperCase() !== normStatus) return false;
+        if (normType && normType !== "ALL" && String(r.requestType || "").toUpperCase() !== normType && String(r.sourceModule || "").toUpperCase() !== normType) return false;
+        return true;
+      })
+      .sort((a, b) => (Date.parse(b.updatedAt || b.createdAt || "") || 0) - (Date.parse(a.updatedAt || a.createdAt || "") || 0));
+    const summary = mine.reduce((acc, r) => {
+      acc.total += 1;
+      const st = String(r.status || "NEW").toUpperCase();
+      acc[st] = (acc[st] || 0) + 1;
+      return acc;
+    }, { total: 0 });
+    return { ok: true, status: 200, data: { requests: mine, summary } };
+  }
+
+  updateMyRequest({ token, requestId, action = "UPDATE", description = undefined, specialty = undefined, resumeText = undefined, attachments = undefined } = {}) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user" || !auth.user?.userId) {
+      return { ok: false, status: 403, code: "USER_REQUIRED", message: "فقط کاربر صاحب درخواست مجاز به ویرایش یا لغو است." };
+    }
+    const uid = auth.user.userId;
+    const target = (this.state.requests || []).find((r) => r && r.id === requestId);
+    if (!target) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست مورد نظر یافت نشد." };
+    }
+    const isOwner = target.linkedUserId === uid || (!target.isGuest && target.userId === uid);
+    if (!isOwner) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "شما فقط می‌توانید درخواست‌های خودتان را مدیریت کنید." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const curStatus = String(target.status || "NEW").toUpperCase();
+    const upperAction = String(action || "UPDATE").trim().toUpperCase();
+
+    if (upperAction === "CANCEL") {
+      if (!USER_CANCELLABLE_REQUEST_STATUSES.has(curStatus)) {
+        return { ok: false, status: 409, code: "CANNOT_CANCEL", message: "این درخواست در وضعیت فعلی قابل لغو نیست." };
+      }
+      target.status = "CANCELLED";
+      target.updatedAt = nowIso;
+      target.statusHistory = Array.isArray(target.statusHistory) ? target.statusHistory : [];
+      target.statusHistory.push({
+        fromStatus: curStatus,
+        toStatus: "CANCELLED",
+        adminId: uid,
+        adminRole: auth.user.role || "USER",
+        timestamp: nowIso,
+        codeGenerated: false,
+        note: "لغو درخواست توسط خود متقاضی",
+      });
+      this._persist();
+      return { ok: true, status: 200, data: sanitizeRequestForUser(target) };
+    }
+
+    if (!USER_EDITABLE_REQUEST_STATUSES.has(curStatus)) {
+      return { ok: false, status: 409, code: "NOT_EDITABLE", message: "این درخواست در وضعیت فعلی قابل ویرایش نیست." };
+    }
+    if (attachments !== undefined) {
+      const check = sanitizeRequestAttachments(attachments);
+      if (!check.ok) return check;
+      target.attachments = check.attachments;
+    }
+    if (description !== undefined) target.description = String(description || "").trim().slice(0, 4000);
+    if (specialty !== undefined) target.specialty = String(specialty || "").trim().slice(0, 240);
+    if (resumeText !== undefined) target.resumeText = String(resumeText || "").trim().slice(0, 4000);
+
+    const movedFromRevision = curStatus === "NEEDS_INFO" || curStatus === "NEEDS_REVISION";
+    if (movedFromRevision) {
+      target.status = "PENDING_REVIEW";
+    }
+    target.updatedAt = nowIso;
+    target.statusHistory = Array.isArray(target.statusHistory) ? target.statusHistory : [];
+    target.statusHistory.push({
+      fromStatus: curStatus,
+      toStatus: target.status,
+      adminId: uid,
+      adminRole: auth.user.role || "USER",
+      timestamp: nowIso,
+      codeGenerated: false,
+      note: movedFromRevision ? "تکمیل و ارسال اصلاحیه توسط متقاضی" : "ویرایش اطلاعات درخواست توسط متقاضی",
+    });
+    this._persist();
+    return { ok: true, status: 200, data: sanitizeRequestForUser(target) };
+  }
+
+  trackRequestByCode({ trackingCode = "", phone = "", clientIp = "unknown" } = {}) {
+    const nowMs = this.nowFn();
+    if (!this._trackRateMap) this._trackRateMap = new Map();
+    const ipKey = `tr-ip:${String(clientIp || "unknown").slice(0, 64)}`;
+    const recent = (this._trackRateMap.get(ipKey) || []).filter((ts) => nowMs - ts < 10 * 60 * 1000);
+    if (recent.length >= 20) {
+      return {
+        ok: false,
+        status: 429,
+        code: "RATE_LIMITED",
+        message: "تعداد درخواست‌های پیگیری بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.",
+      };
+    }
+    recent.push(nowMs);
+    this._trackRateMap.set(ipKey, recent);
+
+    const cleanCode = String(trackingCode || "").trim().toUpperCase();
+    const normPhone = normalizePhone(phone);
+    if (!cleanCode || !normPhone) {
+      return { ok: false, status: 400, code: "INVALID_TRACK_INPUT", message: "کد پیگیری و شماره تماس ثبت‌شده را وارد کنید." };
+    }
+    const match = (this.state.requests || []).find((r) => {
+      if (!r) return false;
+      const codeMatch = String(r.trackingCode || "").toUpperCase() === cleanCode || String(r.id || "").toUpperCase() === cleanCode;
+      if (!codeMatch) return false;
+      return normalizePhone(r.phone || "") === normPhone;
+    });
+    if (!match) {
+      return { ok: false, status: 404, code: "REQUEST_NOT_FOUND", message: "درخواستی با این کد پیگیری و شماره تماس یافت نشد." };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        id: match.id,
+        trackingCode: match.trackingCode || match.id,
+        requestType: match.requestType,
+        sourceModule: match.sourceModule || resolveRequestSourceModule(match.requestType),
+        targetTitle: match.targetTitle || "",
+        status: match.status || "NEW",
+        publicResponse: String(match.publicResponse || match.reviewNotes || ""),
+        maskedPhone: maskPhoneNumber(match.phone),
+        isGuest: Boolean(match.isGuest),
+        isClaimed: Boolean(match.linkedUserId),
+        createdAt: match.createdAt,
+        updatedAt: match.updatedAt,
+      },
+    };
+  }
+
+  authorizeRequestAttachmentAccess({ token = "", requestId = "", mediaId = "" } = {}) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const reqItem = (this.state.requests || []).find((r) => r && r.id === requestId);
+    if (!reqItem) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست مورد نظر یافت نشد." };
+    }
+    const isAdmin = auth.audience === "admin"
+      && !auth.admin?.mustChangePassword
+      && (auth.admin?.role === "Owner" || hasAdminPermission(auth, ["REQUESTS"]));
+    const isOwner = auth.audience === "user" && (reqItem.linkedUserId === auth.user.userId || (!reqItem.isGuest && reqItem.userId === auth.user.userId));
+    if (!isAdmin && !isOwner) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به فایل پیوست این درخواست مجاز نیست." };
+    }
+    const found = (reqItem.attachments || []).find((a) => a && (a.mediaId === mediaId || a.id === mediaId));
+    if (!found) {
+      return { ok: false, status: 404, code: "ATTACHMENT_NOT_FOUND", message: "پیوست مورد نظر در این درخواست یافت نشد." };
+    }
+    return { ok: true, status: 200, data: { attachment: found, request: reqItem } };
   }
 
   acceptChatRules({ token }) {
@@ -7436,40 +8334,68 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { deleted: true, id } };
   }
 
-  submitChairRegistration({ token, chairId = "", userName = "", phone = "", firstName = "", lastName = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "", applicantProfileSnapshot = null }) {
-    const auth = this.verifyToken(token);
-    if (!auth.ok) return auth;
-    if (!auth.user) {
-      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." };
-    }
+  submitChairRegistration({ token = "", chairId = "", userName = "", phone = "", firstName = "", lastName = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "", applicantProfileSnapshot = null }) {
+    const cleanToken = String(token || "").trim();
+    const rawAuth = cleanToken ? this.verifyToken(cleanToken) : { ok: false, code: "UNAUTHORIZED" };
     const allowedKinds = ["ATTENDEE", "VIEWER", "SPEAKER", "AMBASSADOR", "RESEARCHER", "TOPIC_PROPOSAL"];
     const upperKind = String(submissionKind || "ATTENDEE").trim().toUpperCase();
     const validKind = allowedKinds.includes(upperKind) ? upperKind : "ATTENDEE";
+    const isGuestAllowedChairKind = ["ATTENDEE", "VIEWER", "RESEARCHER", "SPEAKER", "AMBASSADOR", "TOPIC_PROPOSAL"].includes(validKind);
+    const isGuest = !rawAuth.ok || !rawAuth.user;
+    if (isGuest && !isGuestAllowedChairKind) {
+      return rawAuth.ok ? { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." } : rawAuth;
+    }
     const isOpenViewer = validKind === "ATTENDEE" || validKind === "VIEWER";
     const chairEntitlementKey = resolveEventRoleEntitlement({
       eventKey: "FREE_THINKING_CHAIRS",
       roleKey: validKind,
     });
     const nowIso = new Date(this.nowFn()).toISOString();
-    const contact = resolveSubmittedContact(auth.user, { firstName, lastName, userName, phone });
+    const contact = isGuest
+      ? {
+          firstName: String(firstName || "").trim(),
+          lastName: String(lastName || "").trim(),
+          fullName: `${String(firstName || "").trim()} ${String(lastName || "").trim()}`.trim() || String(userName || "").trim(),
+          phone: normalizePhone(phone) || String(phone || "").trim(),
+        }
+      : resolveSubmittedContact(rawAuth.user, { firstName, lastName, userName, phone });
     const cleanName = String(contact.fullName || "").trim();
-    const cleanPhone = String(contact.phone || auth.user.phone || "").trim();
-    if (cleanPhone.length < 5) {
+    const cleanPhone = String(contact.phone || (!isGuest ? rawAuth.user.phone : "") || "").trim();
+    if (cleanName.length < 2 || (isGuest && isFakeGuestName(cleanName))) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "لطفاً نام و نام خانوادگی واقعی خود را وارد کنید." };
+    }
+    if (!normalizePhone(cleanPhone)) {
       return { ok: false, status: 400, code: "INVALID_CONTACT", message: "شماره تماس معتبر وارد کنید." };
     }
     if (validKind === "TOPIC_PROPOSAL" && String(proposedTopic || "").trim().length < 3) {
       return { ok: false, status: 400, code: "TOPIC_REQUIRED", message: "موضوع پیشنهادی را بنویسید." };
     }
-    const snapshot = buildApplicantProfileSnapshot(
-      auth.user,
-      { firstName, lastName, userName: cleanName, phone: cleanPhone, applicantProfileSnapshot },
-      nowIso
-    );
+    const actorId = isGuest
+      ? `guest:${crypto.createHash("sha256").update(normalizePhone(cleanPhone)).digest("hex").slice(0, 12)}`
+      : rawAuth.user.userId;
+    const snapshot = isGuest
+      ? {
+          firstName: String(contact.firstName || cleanName.split(/\s+/)[0] || "").slice(0, 80),
+          lastName: String(contact.lastName || cleanName.split(/\s+/).slice(1).join(" ") || "").slice(0, 80),
+          fullName: cleanName.slice(0, 120),
+          phone: normalizePhone(cleanPhone),
+          isGuest: true,
+          submittedAt: nowIso,
+        }
+      : buildApplicantProfileSnapshot(
+          rawAuth.user,
+          { firstName, lastName, userName: cleanName, phone: cleanPhone, applicantProfileSnapshot },
+          nowIso
+        );
     this.state.chairRegistrations = this.state.chairRegistrations || [];
+    const trackingCode = generateRequestTrackingCode();
     const item = {
       id: `chreg_${crypto.randomBytes(6).toString("hex")}`,
+      trackingCode,
       chairId: String(chairId || "").trim().slice(0, 128),
-      userId: auth.user.userId,
+      userId: actorId,
+      linkedUserId: isGuest ? "" : actorId,
+      isGuest,
       userName: (cleanName || cleanPhone).slice(0, 120),
       phone: cleanPhone.slice(0, 40),
       submissionKind: validKind,
@@ -7483,9 +8409,9 @@ export class BetmoAuthService {
       unifiedMembershipRecordId: "",
       createdAt: nowIso,
     };
-    if (["AMBASSADOR", "RESEARCHER", "SPEAKER"].includes(validKind) && chairEntitlementKey) {
+    if (!isGuest && ["AMBASSADOR", "RESEARCHER", "SPEAKER"].includes(validKind) && chairEntitlementKey) {
       const mirrored = createUnifiedMembershipRequest(this.state, {
-        user: auth.user,
+        user: rawAuth.user,
         entitlementKey: chairEntitlementKey,
         source: "FREE_THINKING_CHAIRS",
         note: item.notes || item.proposedTopic || `درخواست ${validKind} در کرسی آزاداندیشی`,
@@ -7500,6 +8426,37 @@ export class BetmoAuthService {
       }
     }
     this.state.chairRegistrations.unshift(item);
+    // Mirror into central requests queue so admin & My Requests stay unified
+    this.state.requests = this.state.requests || [];
+    this.state.requests.push({
+      id: item.id,
+      trackingCode,
+      sourceModule: "FREE_THINKING_CHAIRS",
+      userId: actorId,
+      linkedUserId: isGuest ? "" : actorId,
+      isGuest,
+      firstName: snapshot.firstName || "",
+      lastName: snapshot.lastName || "",
+      userName: item.userName,
+      phone: item.phone,
+      requestType: validKind === "RESEARCHER" ? "CHAIR_RESEARCHER" : "FREE_THINKING_CHAIRS",
+      categoryGroup: "PROGRAMS",
+      categoryId: "CHAIRS",
+      subcategoryId: validKind,
+      requestSubtype: validKind,
+      targetTitle: item.proposedTopic || `کرسی آزاداندیشی (${validKind})`,
+      description: item.notes || item.proposedTopic || "",
+      participantRole: validKind,
+      entitlementKey: item.entitlementKey,
+      status: isOpenViewer ? "APPROVED" : "NEW",
+      reviewNotes: item.adminNote || "",
+      publicResponse: item.adminNote || "",
+      internalNote: "",
+      attachments: [],
+      liaisons: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
     this._persist();
     return { ok: true, status: 201, data: item };
   }
@@ -14923,7 +15880,45 @@ export class BetmoAuthService {
       rateMap: this._ounBaManCityNeedRateMap,
       nowMs: this.nowFn(),
     });
-    if (res.ok && !res.data?.deduplicated) this._persist();
+    if (res.ok && !res.data?.deduplicated && res.data?.need) {
+      const need = res.data.need;
+      const isGuest = Boolean(need.isGuest || !actor.actorUser?.userId);
+      const actorId = isGuest
+        ? `guest:${crypto.createHash("sha256").update(String(payload?.phone || need.id)).digest("hex").slice(0, 12)}`
+        : actor.actorUser.userId;
+      const trackingCode = generateRequestTrackingCode();
+      const nowIso = need.createdAtIso || new Date(this.nowFn()).toISOString();
+      this.state.requests = this.state.requests || [];
+      this.state.requests.push({
+        id: need.id,
+        trackingCode,
+        sourceModule: "CITY_NEEDS",
+        userId: actorId,
+        linkedUserId: isGuest ? "" : actorId,
+        isGuest,
+        firstName: String(payload?.firstName || "").trim().slice(0, 80),
+        lastName: String(payload?.lastName || "").trim().slice(0, 80),
+        userName: `${String(payload?.firstName || "").trim()} ${String(payload?.lastName || "").trim()}`.trim().slice(0, 120),
+        phone: String(payload?.phone || actor.actorUser?.phone || "").trim().slice(0, 40),
+        requestType: "CITY_NEED",
+        categoryGroup: "PROGRAMS",
+        categoryId: "CAMPAIGNS",
+        subcategoryId: "CITY_NEEDS",
+        requestSubtype: "CITY_NEED",
+        targetTitle: String(need.title || "نیاز محله / شهر").slice(0, 160),
+        description: String(payload?.description || "").trim().slice(0, 4000),
+        status: "NEW",
+        reviewNotes: "",
+        publicResponse: "",
+        internalNote: "",
+        attachments: [],
+        liaisons: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      res.data.need.trackingCode = trackingCode;
+      this._persist();
+    }
     return res;
   }
   listOunBaManCityNeeds({ token = "", status = "", sort = "desc" } = {}) {

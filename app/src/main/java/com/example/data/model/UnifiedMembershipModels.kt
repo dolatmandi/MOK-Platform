@@ -285,11 +285,6 @@ object UnifiedMembershipCountdown {
 
     val defaultClinicRequests: List<Triple<String, String, String>> = listOf(
         Triple(
-            "CLINIC_BTMO_REGISTRATION",
-            "درخواست و ثبت‌نام در BTMO",
-            "اشتراک ۳۰ روزه • بررسی و فعال‌سازی در پنل مدیریت"
-        ),
-        Triple(
             "CLINIC_CHAIR_SPEAKER",
             "درخواست سخنران و محقق کرسی آزاداندیشی",
             "نیازمند اشتراک ۳۰ روزه و تأیید کارشناس"

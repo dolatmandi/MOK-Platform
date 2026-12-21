@@ -5403,19 +5403,20 @@ class BtmoCommunityRepository(
             sortOrder = 0L,
             active = true
         )
-        localOunBaManNeeds.value = listOf(newItem) + localOunBaManNeeds.value
         if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            localOunBaManNeeds.value = listOf(newItem) + localOunBaManNeeds.value
             persistPortalConfigList(
                 session,
                 "mok_oun_ba_man_needs",
                 PortalJsonMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
             )
-        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.submitPortalRequest(
-                token = session.token,
+        } else if (AdminAuthClient.isConfigured()) {
+            val serverResult = AdminAuthClient.submitPortalRequest(
+                token = if (session.authenticated) session.token else "",
                 userName = cleanName,
-                phone = authorPhone.trim().ifBlank { "09000000000" },
-                requestType = EventParticipationRole.OUN_BA_MAN_COMMITMENT.sqlRequestType,
+                phone = authorPhone.trim(),
+                requestType = "CITY_NEED",
+                sourceModule = "CITY_NEEDS",
                 targetTitle = "کاستی موسیقی شهر (اون با من) | ${newItem.title}",
                 description = buildString {
                     append(newItem.description)
@@ -5423,6 +5424,10 @@ class BtmoCommunityRepository(
                     if (isBandRequirement) append("\nمرتبط با گروه‌نوازی")
                 }
             )
+            serverResult.getOrThrow()
+            localOunBaManNeeds.value = listOf(newItem) + localOunBaManNeeds.value
+        } else {
+            localOunBaManNeeds.value = listOf(newItem) + localOunBaManNeeds.value
         }
         newItem
     }

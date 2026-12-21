@@ -733,6 +733,9 @@ class BetmoRepository(
         specialty: String = "",
         resumeText: String = "",
         attachments: List<com.example.data.model.RequestAttachment> = emptyList(),
+        liaisonsJson: List<org.json.JSONObject> = emptyList(),
+        idempotencyKey: String = "",
+        sourceModule: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<Unit> {
@@ -744,7 +747,49 @@ class BetmoRepository(
                 "SPECIALIZED_CLUB_MEMBER",
                 "CHAIR_RESEARCHER",
                 "RESEARCHER",
-                "FREE_THINKING_CHAIRS"
+                "FREE_THINKING_CHAIRS",
+                "CHAIR_SPEAKER",
+                "CHAIR_AMBASSADOR",
+                "AMBASSADOR",
+                "AMBASSADOR_APPLICATION",
+                "AMBASSADOR_LIAISON",
+                "ANGELS",
+                "GOLDEN_ANGELS",
+                "GOLDEN_ANGELS_PORTAL",
+                "ATLAS",
+                "POSITION_ATLAS",
+                "ATLAS_PORTAL",
+                "WORKSHOP",
+                "WORKSHOP_REG",
+                "ARC_MUSIC",
+                "ART_MUSIC",
+                "MUSIC_CLINIC",
+                "CLINIC_MUSIC",
+                "CLINIC_CHAIR_SPEAKER",
+                "CLINIC_MUSIC_NIGHTS_PERFORMER",
+                "BAND_PATH",
+                "ENSEMBLE",
+                "ENSEMBLE_SUBSCRIPTION",
+                "CAMPAIGN",
+                "CAMPAIGN_REG",
+                "OUN_BA_MAN",
+                "OUN_BA_MAN_COMMITMENT",
+                "CITY_NEED",
+                "NO_WINNER_CONTEST",
+                "EVENT_SPECTATOR",
+                "EVENT_PARTICIPANT",
+                "EVENT",
+                "PANJEREH",
+                "MUSIC_NIGHTS",
+                "CONTACT",
+                "SUGGESTION",
+                "CRITICISM",
+                "TALENT_PLAN",
+                "SKILL_CENTER",
+                "MUSIC_SERVICE",
+                "STUDENT_ONBOARDING",
+                "CREATE_ORGANIZATION",
+                "GENERAL"
             )
             val isGuestAllowed = normalizedType in guestAllowedTypes
             val isGuestSubmission = !session.authenticated
@@ -825,6 +870,9 @@ class BetmoRepository(
                         specialty = specialty,
                         resumeText = resumeText,
                         attachments = attachments,
+                        liaisons = liaisonsJson,
+                        idempotencyKey = idempotencyKey.ifBlank { "req_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}" },
+                        sourceModule = sourceModule,
                         confirmProfileOverwrite = confirmProfileOverwrite && !isGuestSubmission,
                         applicantProfileSnapshot = resolvedSnapshot
                     )
@@ -938,6 +986,16 @@ class BetmoRepository(
                 append("توضیحات: ${notes.trim()}")
             }
         }
+        val structuredLiaisons = validLiaisons.map { l ->
+            org.json.JSONObject().apply {
+                put("fullName", l.fullName.trim())
+                put("relation", l.responsibility.trim())
+                put("notes", listOfNotNull(
+                    l.gradeLevel.takeIf { it.isNotBlank() }?.let { "پایه: $it" },
+                    l.className.takeIf { it.isNotBlank() }?.let { "کلاس: $it" }
+                ).joinToString(" | "))
+            }
+        }
         return submitRequest(
             session = session,
             userName = cleanName,
@@ -947,7 +1005,9 @@ class BetmoRepository(
             description = summary,
             organizationId = cleanOrgName,
             participantRole = cleanOrgType,
-            instrument = cleanSchoolOrOrg
+            instrument = cleanSchoolOrOrg,
+            liaisonsJson = structuredLiaisons,
+            sourceModule = "AMBASSADOR"
         )
     }
 

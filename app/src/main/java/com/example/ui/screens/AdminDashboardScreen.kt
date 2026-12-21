@@ -1551,7 +1551,14 @@ fun AdminDashboardScreen(
                     clubPublicPrograms = clubPublicPrograms,
                     onAddClubPublicProgram = { editingClubProgram = null; showClubProgramDialog = true },
                     onEditClubPublicProgram = { editingClubProgram = it; showClubProgramDialog = true },
-                    onDeleteClubPublicProgram = { viewModel.deleteClubPublicProgram(it) }
+                    onDeleteClubPublicProgram = { viewModel.deleteClubPublicProgram(it) },
+                    canManageUserPin = portalSession.role == UserRole.OWNER || (portalSession.role == UserRole.ADMIN && portalSession.hasPermission("USERS")),
+                    onAdminResetUserPin = { uidOrPhone, newPin, cb ->
+                        viewModel.adminSetOrResetUserPin(uidOrPhone, newPin, cb)
+                    },
+                    onAdminDisableUserPin = { uidOrPhone, cb ->
+                        viewModel.adminDisableUserPin(uidOrPhone, cb)
+                    }
                 )
                 "CHAT_OVERSIGHT" -> adminChatOversightSection(
                     state = chatOversightState,

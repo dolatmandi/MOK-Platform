@@ -135,9 +135,9 @@ enum class SmartAccessSection(
     ),
     ART_MUSIC(
         key = "ART_MUSIC",
-        titleFa = "ART MUSIC",
-        shortDescriptionFa = "مسیر کشف استعداد، شکوفایی، برندینگ هنری و معرفی آثار در ART MUSIC (ARC MUSIC).",
-        destinationPathFa = "ART MUSIC / ARC MUSIC"
+        titleFa = "آرک موزیک",
+        shortDescriptionFa = "مسیر کشف استعداد، شکوفایی، برندینگ هنری و معرفی آثار در آرک موزیک (ARC MUSIC).",
+        destinationPathFa = "آرک موزیک / ARC MUSIC"
     ),
     KERMANSHAH_MUSIC_NIGHTS(
         key = "KERMANSHAH_MUSIC_NIGHTS",

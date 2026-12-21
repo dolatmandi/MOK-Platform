@@ -714,6 +714,10 @@ private fun BetmoMainPortal(
     val managedUsers by viewModel.managedUsers.collectAsStateWithLifecycle()
     val contactSettings by viewModel.contactSettings.collectAsStateWithLifecycle()
     val requests by viewModel.requests.collectAsStateWithLifecycle()
+    val myServerRequests by viewModel.myServerRequests.collectAsStateWithLifecycle()
+    val myServerRequestsLoading by viewModel.myServerRequestsLoading.collectAsStateWithLifecycle()
+    val personalPinState by viewModel.personalPinState.collectAsStateWithLifecycle()
+    val myServerRequestsError by viewModel.myServerRequestsError.collectAsStateWithLifecycle()
     val eventTimers by viewModel.eventTimers.collectAsStateWithLifecycle()
     val eventCategories by viewModel.eventCategories.collectAsStateWithLifecycle()
     val homeEventsDisplayConfig by viewModel.homeEventsDisplayConfig.collectAsStateWithLifecycle()
@@ -3505,25 +3509,22 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onSubmitRequest = { name, phone, type, target, desc ->
-                                        requireAuthOr(BetmoRoutes.AMBASSADOR_PORTAL) {
-                                            viewModel.submitRequest(name, phone, type, target, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, type, target, desc)
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
-                                    onSubmitAmbassadorWithLiaisons = { fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes ->
-                                        requireAuthOr(BetmoRoutes.AMBASSADOR_PORTAL) {
-                                            viewModel.submitAmbassadorApplicationWithLiaisons(
-                                                fullName = fullName,
-                                                phone = phone,
-                                                orgName = orgName,
-                                                orgType = orgType,
-                                                schoolOrOrgName = schoolOrOrgName,
-                                                liaisons = liaisons,
-                                                notes = notes
-                                            )
-                                        }
+                                    onSubmitAmbassadorWithLiaisons = { fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes, onResult ->
+                                        viewModel.submitAmbassadorApplicationWithLiaisons(
+                                            fullName = fullName,
+                                            phone = phone,
+                                            orgName = orgName,
+                                            orgType = orgType,
+                                            schoolOrOrgName = schoolOrOrgName,
+                                            liaisons = liaisons,
+                                            notes = notes,
+                                            onResult = onResult
+                                        )
                                     },
                                     unifiedMembershipOverview = myUnifiedMemberships,
                                     isMembershipBusy = unifiedMembershipSubmitting,
@@ -3545,9 +3546,7 @@ private fun BetmoMainPortal(
                                     organizations = organizations,
                                     contactSettings = contactSettings,
                                     onSubmitRequest = { name, phone, type, target, desc ->
-                                        requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
-                                            viewModel.submitRequest(name, phone, type, target, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, type, target, desc)
                                     },
                                     onOpenAboutBtmo = {
                                         navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
@@ -3576,9 +3575,7 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, ow ->
-                                        requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
-                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, ow)
-                                        }
+                                        submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, ow)
                                     }
                                 )
                             }
@@ -3613,9 +3610,7 @@ private fun BetmoMainPortal(
                                     organizations = organizations,
                                     contactSettings = contactSettings,
                                     onSubmitRequest = { name, phone, type, target, desc ->
-                                        requireAuthOr(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
-                                            viewModel.submitRequest(name, phone, type, target, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, type, target, desc)
                                     },
                                     onOpenAboutBtmo = {
                                         navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
@@ -3638,14 +3633,17 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, ow ->
-                                        requireAuthOr(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
-                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, ow)
-                                        }
+                                        submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, ow)
                                     }
                                 )
                             }
 
                             composable(BetmoRoutes.PROFILE) {
+                                LaunchedEffect(portalSession.authenticated, portalSession.userId, portalSession.isAdminSession) {
+                                    if (portalSession.authenticated && !portalSession.isAdminSession) {
+                                        viewModel.refreshMyServerRequests(showErrorToast = false)
+                                    }
+                                }
                                 ProfileScreen(
                                     portalSession = portalSession,
                                     organizations = organizations,
@@ -3676,7 +3674,9 @@ private fun BetmoMainPortal(
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
-                                    requests = if (portalSession.authenticated) requests else emptyList(),
+                                    requests = if (portalSession.authenticated) {
+                                        if (myServerRequests.isNotEmpty()) myServerRequests else requests
+                                    } else emptyList(),
                                     joinedClubIds = if (portalSession.authenticated) joinedClubIds else emptySet(),
                                     clubs = clubs,
                                     houses = houses,
@@ -3777,6 +3777,29 @@ private fun BetmoMainPortal(
                                     },
                                     onClearAccountSwitchError = {
                                         viewModel.clearAccountSwitchError()
+                                    },
+                                    isMyRequestsLoading = myServerRequestsLoading,
+                                    myRequestsError = myServerRequestsError,
+                                    onRefreshMyRequests = { viewModel.refreshMyServerRequests(showErrorToast = true) },
+                                    onUpdateMyRequest = { reqId, action, desc, cb ->
+                                        viewModel.updateMyServerRequest(
+                                            requestId = reqId,
+                                            action = action,
+                                            description = desc,
+                                            onResult = cb
+                                        )
+                                    },
+                                    onTrackGuestRequest = { code, phone, cb ->
+                                        viewModel.trackGuestRequestByCode(code, phone, cb)
+                                    },
+                                    personalPinState = personalPinState,
+                                    onRefreshPersonalPin = { viewModel.refreshOwnPinStatus() },
+                                    onVerifyPersonalPin = { pin, cb -> viewModel.verifyOwnPin(pin, cb) },
+                                    onSetOrChangePersonalPin = { newPin, curPin, curPwd, cb ->
+                                        viewModel.setOrChangeOwnPin(newPin, curPin, curPwd, cb)
+                                    },
+                                    onDisablePersonalPin = { curPin, curPwd, cb ->
+                                        viewModel.disableOwnPin(curPin, curPwd, cb)
                                     }
                                 )
                             }
@@ -3821,17 +3844,15 @@ private fun BetmoMainPortal(
                                         clinicDraft = musicClinicDraft,
                                         onClinicDraftChange = viewModel::updateMusicClinicDraft,
                                         onSubmitClinicRequestStructured = { name, phone, target, desc, instrument, onComplete ->
-                                            requireAuthOr(BetmoRoutes.CLINIC_MUSIC) {
-                                                viewModel.submitRequest(
-                                                    userName = name,
-                                                    phone = phone,
-                                                    requestType = "MUSIC_CLINIC",
-                                                    targetTitle = target,
-                                                    description = desc,
-                                                    instrument = instrument,
-                                                    onResult = onComplete
-                                                )
-                                            }
+                                            viewModel.submitRequest(
+                                                userName = name,
+                                                phone = phone,
+                                                requestType = "MUSIC_CLINIC",
+                                                targetTitle = target,
+                                                description = desc,
+                                                instrument = instrument,
+                                                onResult = onComplete
+                                            )
                                         },
                                         clinicProblems = clinicProblems,
                                         unifiedMembershipOverview = myUnifiedMemberships,
@@ -4187,9 +4208,7 @@ private fun BetmoMainPortal(
                                     currentUserName = currentUserName,
                                     defaultPhone = portalSession.phone,
                                     onSubmitRequest = { name, phone, type, target, desc ->
-                                        requireAuthOr(BetmoRoutes.ARC_MUSIC) {
-                                            viewModel.submitRequest(name, phone, type, target, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, type, target, desc)
                                     }
                                 )
                             }
@@ -4211,9 +4230,7 @@ private fun BetmoMainPortal(
                                     isEditor = isEditor,
                                     onOpenLink = openExternalLink,
                                     onSubmitRequest = { name, phone, type, target, desc ->
-                                        requireAuthOr(BetmoRoutes.arcSub(subId)) {
-                                            viewModel.submitRequest(name, phone, type, target, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, type, target, desc)
                                     },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
                                     onOpenAdmin = openAdminPanelOrAuth
@@ -4695,14 +4712,10 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.eventHub(MokEventKey.OUN_BA_MAN.key)) { launchSingleTop = true }
                                     },
                                     onSubmitWorkshopRegistration = { ws, name, phone, details ->
-                                        requireAuthOr(BetmoRoutes.programs(1)) {
-                                            viewModel.submitWorkshopRegistration(ws, name, phone, details)
-                                        }
+                                        viewModel.submitWorkshopRegistration(ws, name, phone, details)
                                     },
                                     onSubmitCampaignRegistration = { camp, name, phone, details ->
-                                        requireAuthOr(BetmoRoutes.programs(2)) {
-                                            viewModel.submitCampaignRegistration(camp, name, phone, details)
-                                        }
+                                        viewModel.submitCampaignRegistration(camp, name, phone, details)
                                     },
                                     categories = categories,
                                     venues = venues,
@@ -4725,9 +4738,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.arcSub(subId)) { launchSingleTop = true }
                                     },
                                     onSubmitCampaignParticipation = { camp, name, phone, details, inst, role ->
-                                        requireAuthOr(BetmoRoutes.programs(2)) {
-                                            viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
-                                        }
+                                        viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
                                     },
                                     initialTabIndex = initialProgramsTab,
                                     musicClinicDraft = musicClinicDraft,
@@ -4753,17 +4764,15 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.eventHub(key.key)) { launchSingleTop = true }
                                     },
                                     onSubmitClinicRequestStructured = { name, phone, target, desc, instrument, onComplete ->
-                                        requireAuthOr(BetmoRoutes.programs(3)) {
-                                            viewModel.submitRequest(
-                                                userName = name,
-                                                phone = phone,
-                                                requestType = "MUSIC_CLINIC",
-                                                targetTitle = target,
-                                                description = desc,
-                                                instrument = instrument,
-                                                onResult = onComplete
-                                            )
-                                        }
+                                        viewModel.submitRequest(
+                                            userName = name,
+                                            phone = phone,
+                                            requestType = "MUSIC_CLINIC",
+                                            targetTitle = target,
+                                            description = desc,
+                                            instrument = instrument,
+                                            onResult = onComplete
+                                        )
                                     },
                                     organizations = organizations,
                                     onUploadEventPosterBytes = viewModel::uploadEventPosterBytes,
@@ -5044,6 +5053,9 @@ private fun BetmoMainPortal(
                                             ) { res ->
                                                 if (res.isSuccess) onDone()
                                             }
+                                        },
+                                        onSubmitGuestRegistration = { f, l, p, cb ->
+                                            viewModel.submitNoWinnerGuestRegistration(f, l, p, cb)
                                         }
                                     )
                                     MokEventKey.PANJEREH -> PanjerehEventScreen(
@@ -5229,10 +5241,8 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
                                     },
                                     onSubmitWorkshopRegistration = { name, phone, _, _, desc ->
-                                        requireAuthOr(BetmoRoutes.workshop(workshopId)) {
-                                            if (workshop != null) {
-                                                viewModel.submitWorkshopRegistration(workshop, name, phone, desc)
-                                            }
+                                        if (workshop != null) {
+                                            viewModel.submitWorkshopRegistration(workshop, name, phone, desc)
                                         }
                                     },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
@@ -5385,14 +5395,10 @@ private fun BetmoMainPortal(
                                     onOpenBannerRoute = navigateToElevatorFloorKey,
                                     currentUserName = currentUserName,
                                     onSubmitCampaignRegistration = { camp, name, phone, details ->
-                                        requireAuthOr(BetmoRoutes.CAMPAIGNS) {
-                                            viewModel.submitCampaignRegistration(camp, name, phone, details)
-                                        }
+                                        viewModel.submitCampaignRegistration(camp, name, phone, details)
                                     },
                                     onSubmitCampaignParticipation = { camp, name, phone, details, inst, role ->
-                                        requireAuthOr(BetmoRoutes.CAMPAIGNS) {
-                                            viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
-                                        }
+                                        viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
                                     },
                                     onRequireAuth = {
                                         pendingAuthRoute = BetmoRoutes.CAMPAIGNS
@@ -5448,14 +5454,10 @@ private fun BetmoMainPortal(
                                     portalSession = portalSession,
                                     currentUserName = currentUserName,
                                     onSubmitCampaignRegistration = { camp, name, phone, details ->
-                                        requireAuthOr(BetmoRoutes.campaign(campaignId)) {
-                                            viewModel.submitCampaignRegistration(camp, name, phone, details)
-                                        }
+                                        viewModel.submitCampaignRegistration(camp, name, phone, details)
                                     },
                                     onSubmitCampaignParticipation = { camp, name, phone, details, inst, role ->
-                                        requireAuthOr(BetmoRoutes.campaign(campaignId)) {
-                                            viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
-                                        }
+                                        viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
                                     },
                                     onRequireAuth = {
                                         pendingAuthRoute = BetmoRoutes.campaign(campaignId)
@@ -6060,9 +6062,7 @@ private fun BetmoMainPortal(
                                     mediaItems = mediaItems,
                                     session = portalSession,
                                     onSubmitRequest = { name, phone, type, title, desc ->
-                                        requireAuthOr(BetmoRoutes.bandDetail(resolvedPath.pathId)) {
-                                            viewModel.submitRequest(name, phone, type, title, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, type, title, desc)
                                     },
                                     onOpenOrganization = { orgId ->
                                         navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
@@ -6881,7 +6881,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.COMMUNITY -> "تشکل‌های موسیقی کرمانشاه"
         BetmoRoutes.STORES -> "نمایشگاه موسیقی"
         BetmoRoutes.MUSIC_SERVICES -> "نمایشگاه موسیقی"
-        BetmoRoutes.ARC_MUSIC -> "ART MUSIC"
+        BetmoRoutes.ARC_MUSIC -> "آرک موزیک"
         BetmoRoutes.PERFORMANCES, BetmoRoutes.PERFORMANCES_PATTERN -> "اجراها و فضاها"
         BetmoRoutes.PROGRAMS -> "برنامه‌ها و کارگاه‌ها"
         BetmoRoutes.BARG_RIZAN -> "برگ\u200Cریزان"

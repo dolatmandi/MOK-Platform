@@ -1971,6 +1971,9 @@ class BetmoViewModel(
         _btmoAdminWorkspace.value = BtmoAdminWorkspaceBundle()
         _btmoMembershipGate.value = com.example.data.model.BtmoMembershipGateState()
         _myPerformerApplications.value = emptyList()
+        _myServerRequests.value = emptyList()
+        _myServerRequestsLoading.value = false
+        _myServerRequestsError.value = null
         _adminPerformerApplications.value = emptyList()
         _btmoSyncLogs.value = emptyList()
         _pendingBtmoReturnRoute.value = null
@@ -3105,6 +3108,312 @@ class BetmoViewModel(
         )
     }
 
+    private val _myServerRequests = MutableStateFlow<List<UserRequest>>(emptyList())
+    val myServerRequests: StateFlow<List<UserRequest>> = _myServerRequests.asStateFlow()
+
+    private val _myServerRequestsLoading = MutableStateFlow(false)
+    val myServerRequestsLoading: StateFlow<Boolean> = _myServerRequestsLoading.asStateFlow()
+
+    private val _myServerRequestsError = MutableStateFlow<String?>(null)
+    val myServerRequestsError: StateFlow<String?> = _myServerRequestsError.asStateFlow()
+
+    private val _personalPinState = MutableStateFlow(com.example.ui.components.PersonalPinUiState())
+    val personalPinState: StateFlow<com.example.ui.components.PersonalPinUiState> = _personalPinState.asStateFlow()
+
+    fun refreshMyServerRequests(
+        status: String = "",
+        requestType: String = "",
+        showErrorToast: Boolean = false
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank() || !AdminAuthClient.isConfigured()) {
+            _myServerRequests.value = emptyList()
+            _myServerRequestsError.value = null
+            return
+        }
+        viewModelScope.launch {
+            _myServerRequestsLoading.value = true
+            _myServerRequestsError.value = null
+            AdminAuthClient.listMyRequests(
+                token = session.token,
+                status = status,
+                requestType = requestType
+            ).onSuccess { list ->
+                _myServerRequests.value = list
+                _myServerRequestsError.value = null
+            }.onFailure { err ->
+                val isNotFound = (err as? com.example.auth.BackendHttpException)?.isNotFoundError == true
+                val friendlyMessage = if (isNotFound) {
+                    "بخش «درخواست‌های من» روی نسخه فعلی سرور فعال نیست (۴۰۴). پس از به‌روزرسانی سرور دوباره تلاش کنید."
+                } else {
+                    err.localizedMessage ?: "بارگذاری فهرست درخواست‌های شما ناموفق بود."
+                }
+                _myServerRequestsError.value = friendlyMessage
+                if (showErrorToast || !isNotFound) {
+                    _toastMessage.tryEmit(friendlyMessage)
+                }
+            }
+            _myServerRequestsLoading.value = false
+        }
+    }
+
+    fun updateMyServerRequest(
+        requestId: String,
+        action: String,
+        description: String? = null,
+        specialty: String? = null,
+        resumeText: String? = null,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            onResult(false, "برای ویرایش یا لغو درخواست، ابتدا وارد حساب کاربری خود شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.updateMyRequest(
+                token = session.token,
+                requestId = requestId,
+                action = action,
+                description = description,
+                specialty = specialty,
+                resumeText = resumeText
+            ).fold(
+                onSuccess = {
+                    val msg = if (action.equals("CANCEL", ignoreCase = true)) {
+                        "درخواست شما لغو شد."
+                    } else {
+                        "اطلاعات درخواست با موفقیت به‌روزرسانی شد."
+                    }
+                    _toastMessage.tryEmit(msg)
+                    refreshMyServerRequests()
+                    onResult(true, msg)
+                },
+                onFailure = { err ->
+                    val msg = err.localizedMessage ?: "به‌روزرسانی درخواست ناموفق بود."
+                    _toastMessage.tryEmit(msg)
+                    onResult(false, msg)
+                }
+            )
+        }
+    }
+
+    fun trackGuestRequestByCode(
+        trackingCode: String,
+        phone: String,
+        onResult: (Boolean, org.json.JSONObject?, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            AdminAuthClient.trackGuestRequest(trackingCode, phone).fold(
+                onSuccess = { json -> onResult(true, json, "وضعیت درخواست با موفقیت دریافت شد.") },
+                onFailure = { err -> onResult(false, null, err.localizedMessage ?: "درخواستی با این مشخصات یافت نشد.") }
+            )
+        }
+    }
+
+    fun refreshOwnPinStatus() {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank() || session.isAdminSession) {
+            _personalPinState.value = com.example.ui.components.PersonalPinUiState()
+            return
+        }
+        _personalPinState.value = _personalPinState.value.copy(isLoading = true, errorMessage = null)
+        viewModelScope.launch {
+            AdminAuthClient.getOwnPinStatus(session.token).fold(
+                onSuccess = { obj ->
+                    _personalPinState.value = com.example.ui.components.PersonalPinUiState(
+                        hasPin = obj.optBoolean("hasPin", false),
+                        pinEnabled = obj.optBoolean("pinEnabled", false),
+                        pinUpdatedAt = obj.optString("pinUpdatedAt", ""),
+                        pinUpdatedBy = obj.optString("pinUpdatedBy", ""),
+                        isLocked = obj.optBoolean("isLocked", false),
+                        attemptsRemaining = obj.optInt("attemptsRemaining", 5),
+                        viewLimitationNote = obj.optString(
+                            "viewLimitationNote",
+                            _personalPinState.value.viewLimitationNote
+                        ),
+                        isLoading = false,
+                        errorMessage = null
+                    )
+                },
+                onFailure = { err ->
+                    _personalPinState.value = _personalPinState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.localizedMessage ?: "دریافت وضعیت پین انجام نشد."
+                    )
+                }
+            )
+        }
+    }
+
+    fun verifyOwnPin(pin: String, onResult: (Boolean, String) -> Unit) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            onResult(false, "برای بررسی پین ابتدا وارد حساب کاربری شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.verifyOwnPin(session.token, pin).fold(
+                onSuccess = { obj ->
+                    _personalPinState.value = _personalPinState.value.copy(
+                        hasPin = obj.optBoolean("hasPin", true),
+                        pinEnabled = obj.optBoolean("pinEnabled", true),
+                        isLocked = false,
+                        attemptsRemaining = obj.optInt("attemptsRemaining", 5),
+                        errorMessage = null
+                    )
+                    onResult(true, "پین واردشده صحیح است.")
+                },
+                onFailure = { err ->
+                    refreshOwnPinStatus()
+                    onResult(false, err.localizedMessage ?: "پین واردشده نادرست است.")
+                }
+            )
+        }
+    }
+
+    fun setOrChangeOwnPin(
+        newPin: String,
+        currentPin: String,
+        currentPassword: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            onResult(false, "برای تنظیم پین ابتدا وارد حساب کاربری شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.setOrChangeOwnPin(session.token, newPin, currentPin, currentPassword).fold(
+                onSuccess = { obj ->
+                    val msg = obj.optString("message").ifBlank { "پین شخصی با موفقیت ذخیره شد." }
+                    _personalPinState.value = _personalPinState.value.copy(
+                        hasPin = obj.optBoolean("hasPin", true),
+                        pinEnabled = obj.optBoolean("pinEnabled", true),
+                        pinUpdatedAt = obj.optString("pinUpdatedAt", ""),
+                        pinUpdatedBy = obj.optString("pinUpdatedBy", "USER"),
+                        isLocked = false,
+                        attemptsRemaining = obj.optInt("attemptsRemaining", 5),
+                        errorMessage = null
+                    )
+                    _toastMessage.tryEmit(msg)
+                    onResult(true, msg)
+                },
+                onFailure = { err ->
+                    onResult(false, err.localizedMessage ?: "ذخیره پین انجام نشد.")
+                }
+            )
+        }
+    }
+
+    fun disableOwnPin(
+        currentPin: String,
+        currentPassword: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            onResult(false, "برای غیرفعال‌سازی پین ابتدا وارد حساب کاربری شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.disableOwnPin(session.token, currentPin, currentPassword).fold(
+                onSuccess = { obj ->
+                    val msg = obj.optString("message").ifBlank { "پین شخصی غیرفعال شد." }
+                    _personalPinState.value = _personalPinState.value.copy(
+                        hasPin = false,
+                        pinEnabled = false,
+                        pinUpdatedAt = obj.optString("pinUpdatedAt", ""),
+                        pinUpdatedBy = obj.optString("pinUpdatedBy", "USER"),
+                        isLocked = false,
+                        attemptsRemaining = 5,
+                        errorMessage = null
+                    )
+                    _toastMessage.tryEmit(msg)
+                    onResult(true, msg)
+                },
+                onFailure = { err ->
+                    onResult(false, err.localizedMessage ?: "غیرفعال‌سازی پین انجام نشد.")
+                }
+            )
+        }
+    }
+
+    fun adminSetOrResetUserPin(
+        targetUserIdOrPhone: String,
+        newPin: String,
+        onResult: (Boolean, String?, String) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) {
+            onResult(false, null, "دسترسی مدیریت برای این عملیات الزامی است.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.adminSetOrResetUserPin(session.token, targetUserIdOrPhone, newPin).fold(
+                onSuccess = { obj ->
+                    val assignedOnce = obj.optString("assignedPinOnce").takeIf { it.isNotBlank() }
+                    val msg = obj.optString("message").ifBlank { "پین جدید برای کاربر تنظیم شد." }
+                    _toastMessage.tryEmit("پین جدید کاربر با موفقیت تنظیم شد.")
+                    onResult(true, assignedOnce, msg)
+                },
+                onFailure = { err ->
+                    onResult(false, null, err.localizedMessage ?: "بازنشانی پین کاربر ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun adminDisableUserPin(
+        targetUserIdOrPhone: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) {
+            onResult(false, "دسترسی مدیریت برای این عملیات الزامی است.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.adminDisableUserPin(session.token, targetUserIdOrPhone).fold(
+                onSuccess = { obj ->
+                    val msg = obj.optString("message").ifBlank { "پین کاربر غیرفعال شد." }
+                    _toastMessage.tryEmit(msg)
+                    onResult(true, msg)
+                },
+                onFailure = { err ->
+                    onResult(false, err.localizedMessage ?: "غیرفعال‌سازی پین کاربر ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun submitNoWinnerGuestRegistration(
+        firstName: String,
+        lastName: String,
+        phone: String,
+        onResult: (Boolean, String, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val idemKey = "nw_${System.currentTimeMillis()}_${phone.trim().takeLast(4)}"
+            AdminAuthClient.submitNoWinnerGuestRegistration(
+                firstName = firstName,
+                lastName = lastName,
+                phone = phone,
+                idempotencyKey = idemKey
+            ).fold(
+                onSuccess = { req ->
+                    val code = req.trackingCode.ifBlank { req.id }
+                    val msg = "ثبت‌نام مهمان شما در مسابقه بی‌برنده با موفقیت ثبت شد."
+                    _toastMessage.tryEmit(msg)
+                    onResult(true, code, msg)
+                },
+                onFailure = { err ->
+                    onResult(false, "", err.localizedMessage ?: "ثبت درخواست انجام نشد. لطفاً دوباره تلاش کنید.")
+                }
+            )
+        }
+    }
+
     fun submitAmbassadorApplicationWithLiaisons(
         fullName: String,
         phone: String,
@@ -3112,11 +3421,26 @@ class BetmoViewModel(
         orgType: String,
         schoolOrOrgName: String,
         liaisons: List<LiaisonContact>,
-        notes: String = ""
-    ) = runMutation("فرم سفیر و رابطین با موفقیت ثبت و برای بررسی ارسال شد.") {
-        repository.submitAmbassadorApplicationWithLiaisons(
-            _portalSession.value, fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes
-        )
+        notes: String = "",
+        onResult: ((Boolean, String) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            repository.submitAmbassadorApplicationWithLiaisons(
+                _portalSession.value, fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes
+            ).fold(
+                onSuccess = {
+                    val msg = "فرم سفیر و رابطین با موفقیت ثبت و برای بررسی ارسال شد."
+                    _toastMessage.tryEmit(msg)
+                    refreshMyServerRequests()
+                    onResult?.invoke(true, msg)
+                },
+                onFailure = { err ->
+                    val msg = err.localizedMessage ?: "ارسال فرم سفیر ناموفق بود. لطفاً دوباره تلاش کنید."
+                    _toastMessage.tryEmit(msg)
+                    onResult?.invoke(false, msg)
+                }
+            )
+        }
     }
 
     fun updateRequestStatus(

@@ -249,7 +249,7 @@ fun ProgramsScreen(
     val tabs = listOf(
         "۱. رویدادها",
         "۲. کارگاه‌ها",
-        "۳. ART MUSIC",
+        "۳. آرک موزیک",
         "۴. کلینیک موزیک"
     )
     var selectedTab by remember(initialTabIndex) { mutableIntStateOf(initialTabIndex.coerceIn(0, tabs.lastIndex)) }

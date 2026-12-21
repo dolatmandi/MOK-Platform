@@ -133,8 +133,9 @@ fun AmbassadorPortalScreen(
         orgType: String,
         schoolOrOrgName: String,
         liaisons: List<LiaisonContact>,
-        notes: String
-    ) -> Unit = { fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes ->
+        notes: String,
+        onResult: (Boolean, String) -> Unit
+    ) -> Unit = { fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes, onResult ->
         val liaisonText = liaisons.filter { it.fullName.isNotBlank() }.joinToString(" | ") {
             "${it.fullName} (پایه: ${it.gradeLevel}، کلاس: ${it.className}، سمت: ${it.responsibility})"
         }
@@ -145,6 +146,7 @@ fun AmbassadorPortalScreen(
             "سفیر: $orgName",
             "نوع تشکل: $orgType | مدرسه/سازمان: $schoolOrOrgName | رابطین: $liaisonText | $notes"
         )
+        onResult(true, "درخواست ارسال شد.")
     },
     unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
     isMembershipBusy: Boolean = false,
@@ -197,6 +199,7 @@ fun AmbassadorPortalScreen(
     var ambassadorUniversity by remember { mutableStateOf("") }
     var ambassadorNotes by remember { mutableStateOf("") }
     var liaisonError by remember { mutableStateOf<String?>(null) }
+    var isSubmittingLiaisons by remember { mutableStateOf(false) }
     val liaisons = remember { mutableStateListOf(LiaisonContact()) }
 
     val ambassadorMembershipRecord = remember(unifiedMembershipOverview.records) {
@@ -832,6 +835,8 @@ fun AmbassadorPortalScreen(
                                                 if (cleanUniversity.isNotBlank()) append(" | دانشگاه: $cleanUniversity")
                                                 if (ambassadorNotes.isNotBlank()) append(" | توضیحات: ${ambassadorNotes.trim()}")
                                             }
+                                            isSubmittingLiaisons = true
+                                            liaisonError = null
                                             onSubmitAmbassadorWithLiaisons(
                                                 cleanName,
                                                 cleanPhone,
@@ -840,29 +845,38 @@ fun AmbassadorPortalScreen(
                                                 resolvedInstitution,
                                                 liaisons.toList(),
                                                 combinedNotes
-                                            )
-                                            // Reset form cleanly (keeping full name strictly empty)
-                                            ambassadorFullName = ""
-                                            ambassadorCity = ""
-                                            ambassadorHistory = ""
-                                            ambassadorOrgName = ""
-                                            ambassadorSchoolOrOrg = ""
-                                            ambassadorUniversity = ""
-                                            ambassadorNotes = ""
-                                            liaisons.clear()
-                                            liaisons.add(LiaisonContact())
-                                            liaisonError = null
-                                            showLiaisonApplicationForm = false
+                                            ) { ok, msg ->
+                                                isSubmittingLiaisons = false
+                                                if (ok) {
+                                                    ambassadorFullName = ""
+                                                    ambassadorCity = ""
+                                                    ambassadorHistory = ""
+                                                    ambassadorOrgName = ""
+                                                    ambassadorSchoolOrOrg = ""
+                                                    ambassadorUniversity = ""
+                                                    ambassadorNotes = ""
+                                                    liaisons.clear()
+                                                    liaisons.add(LiaisonContact())
+                                                    liaisonError = null
+                                                    showLiaisonApplicationForm = false
+                                                } else {
+                                                    liaisonError = msg.ifBlank { "ارسال فرم ناموفق بود. لطفاً دوباره تلاش کنید." }
+                                                }
+                                            }
                                         }
                                     }
                                 },
+                                enabled = !isSubmittingLiaisons,
                                 darkStyle = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .testTag("ambassador_liaison_submit_btn")
                             ) {
-                                Text("ارسال نهایی فرم سفیر و رابطین", fontWeight = FontWeight.Normal)
+                                Text(
+                                    if (isSubmittingLiaisons) "در حال ارسال..." else "ارسال نهایی فرم سفیر و رابطین",
+                                    fontWeight = FontWeight.Normal
+                                )
                             }
                         }
                     }

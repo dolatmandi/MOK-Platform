@@ -734,13 +734,24 @@ fun ClubMembershipRequestDialog(
     ) -> Unit
 ) {
     val sessionProfile = com.example.ui.components.LocalPortalSession.current
-    val resolvedFirstName = defaultFirstName.ifBlank { sessionProfile.firstName }
-    val resolvedLastName = defaultLastName.ifBlank { sessionProfile.lastName }
-    val resolvedPhone = defaultPhone.ifBlank { sessionProfile.phone }
+    val sanitizeIdentity: (String) -> String = { raw ->
+        val clean = raw.trim()
+        val lower = clean.lowercase()
+        if (lower in setOf("مهمان", "mok", "مهمان mok", "کاربر مهمان", "بازدیدکننده مهمان mok", "بازدیدکننده مهمان")) "" else clean
+    }
+    val resolvedFirstName = sanitizeIdentity(defaultFirstName).ifBlank {
+        if (sessionProfile.authenticated) sanitizeIdentity(sessionProfile.firstName) else ""
+    }
+    val resolvedLastName = sanitizeIdentity(defaultLastName).ifBlank {
+        if (sessionProfile.authenticated) sanitizeIdentity(sessionProfile.lastName) else ""
+    }
+    val resolvedPhone = defaultPhone.trim().ifBlank {
+        if (sessionProfile.authenticated) sessionProfile.phone.trim() else ""
+    }
     var firstName by remember(target.id, resolvedFirstName) { mutableStateOf(resolvedFirstName) }
     var lastName by remember(target.id, resolvedLastName) { mutableStateOf(resolvedLastName) }
     var phone by remember(target.id, resolvedPhone) { mutableStateOf(resolvedPhone) }
-    val hasAutofill = resolvedFirstName.isNotBlank() || resolvedLastName.isNotBlank() || resolvedPhone.isNotBlank()
+    val hasAutofill = sessionProfile.authenticated && (resolvedFirstName.isNotBlank() || resolvedLastName.isNotBlank() || resolvedPhone.isNotBlank())
 
     var firstNameError by remember(target.id) { mutableStateOf<String?>(null) }
     var lastNameError by remember(target.id) { mutableStateOf<String?>(null) }

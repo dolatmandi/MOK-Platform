@@ -1041,8 +1041,14 @@ fun SharedEventRegistrationDialog(
     onDismiss: () -> Unit,
     onSubmit: (EventRegistrationApplication) -> Unit
 ) {
-    var fullName by remember(session) { mutableStateOf(session.displayName) }
-    var phone by remember(session) { mutableStateOf(session.phone) }
+    var fullName by remember(session.authenticated, session.displayName) {
+        mutableStateOf(
+            if (session.authenticated) session.displayName.takeIf { it.isNotBlank() && it != "مهمان MOK" }.orEmpty() else ""
+        )
+    }
+    var phone by remember(session.authenticated, session.phone) {
+        mutableStateOf(if (session.authenticated) session.phone else "")
+    }
     var city by remember { mutableStateOf("کرمانشاه") }
     var instrumentOrSkill by remember(session) { mutableStateOf(session.primaryInstrument) }
     var ensembleName by remember { mutableStateOf("") }

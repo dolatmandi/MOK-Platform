@@ -431,7 +431,7 @@ private fun defaultVisitorSession(): PortalAuthSession = PortalAuthSession(
     authenticated = false,
     audience = AuthAudience.VISITOR,
     userId = "visitor",
-    displayName = "مهمان MOK",
+    displayName = "",
     role = UserRole.GUEST,
     roleLabel = UserRole.GUEST.persianLabel,
     position = UserPosition.PUBLIC
@@ -835,8 +835,12 @@ private fun BetmoMainPortal(
     }
 
     val currentRole = portalSession.role
-    val currentUserName = portalSession.displayName.ifBlank {
-        portalSession.username.ifBlank { "مهمان MOK" }
+    val currentUserName = if (portalSession.authenticated) {
+        portalSession.displayName
+            .takeIf { it.isNotBlank() && it != "مهمان MOK" }
+            ?: portalSession.username.takeIf { it.isNotBlank() && it != "مهمان MOK" }.orEmpty()
+    } else {
+        ""
     }
     val isEditor = portalSession.isAdminSession && !portalSession.mustChangePassword
     val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(
@@ -4278,33 +4282,21 @@ private fun BetmoMainPortal(
                                     initialTabCode = "HALL",
                                     currentUserName = currentUserName,
                                     onSubmitClubMembership = { name, phone, target, desc ->
-                                        requireAuthOr(BetmoRoutes.performances("CLUB")) {
-                                            viewModel.submitRequest(name, phone, "MEMBERSHIP", target, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, "MEMBERSHIP", target, desc)
                                     },
                                     onOpenEvents = {
                                         navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
                                     },
                                     defaultPhone = portalSession.phone.takeIf { portalSession.authenticated }.orEmpty(),
                                     onSubmitClubMembershipRequest = { firstName, lastName, phone, clubTitle, clubCategory, onResult ->
-                                        if (!portalSession.authenticated) {
-                                            pendingAuthRoute = BetmoRoutes.performances("SOCIETY")
-                                            showGuestAuthDialog = true
-                                            onResult(
-                                                Result.failure(
-                                                    IllegalStateException("برای ارسال درخواست عضویت، ابتدا وارد حساب کاربری خود شوید.")
-                                                )
-                                            )
-                                        } else {
-                                            viewModel.submitClubMembershipRequest(
-                                                firstName = firstName,
-                                                lastName = lastName,
-                                                phone = phone,
-                                                clubTitle = clubTitle,
-                                                clubCategory = clubCategory,
-                                                onResult = onResult
-                                            )
-                                        }
+                                        viewModel.submitClubMembershipRequest(
+                                            firstName = firstName,
+                                            lastName = lastName,
+                                            phone = phone,
+                                            clubTitle = clubTitle,
+                                            clubCategory = clubCategory,
+                                            onResult = onResult
+                                        )
                                     },
                                     portalSession = portalSession,
                                     onSaveVenue = viewModel::saveVenue,
@@ -4367,33 +4359,21 @@ private fun BetmoMainPortal(
                                     initialClubTarget = clubTarget,
                                     currentUserName = currentUserName,
                                     onSubmitClubMembership = { name, phone, target, desc ->
-                                        requireAuthOr(BetmoRoutes.performances(tabCode)) {
-                                            viewModel.submitRequest(name, phone, "MEMBERSHIP", target, desc)
-                                        }
+                                        viewModel.submitRequest(name, phone, "MEMBERSHIP", target, desc)
                                     },
                                     onOpenEvents = {
                                         navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
                                     },
                                     defaultPhone = portalSession.phone.takeIf { portalSession.authenticated }.orEmpty(),
                                     onSubmitClubMembershipRequest = { firstName, lastName, phone, clubTitle, clubCategory, onResult ->
-                                        if (!portalSession.authenticated) {
-                                            pendingAuthRoute = BetmoRoutes.performances("SOCIETY")
-                                            showGuestAuthDialog = true
-                                            onResult(
-                                                Result.failure(
-                                                    IllegalStateException("برای ارسال درخواست عضویت، ابتدا وارد حساب کاربری خود شوید.")
-                                                )
-                                            )
-                                        } else {
-                                            viewModel.submitClubMembershipRequest(
-                                                firstName = firstName,
-                                                lastName = lastName,
-                                                phone = phone,
-                                                clubTitle = clubTitle,
-                                                clubCategory = clubCategory,
-                                                onResult = onResult
-                                            )
-                                        }
+                                        viewModel.submitClubMembershipRequest(
+                                            firstName = firstName,
+                                            lastName = lastName,
+                                            phone = phone,
+                                            clubTitle = clubTitle,
+                                            clubCategory = clubCategory,
+                                            onResult = onResult
+                                        )
                                     },
                                     portalSession = portalSession,
                                     onSaveVenue = viewModel::saveVenue,
@@ -4830,6 +4810,27 @@ private fun BetmoMainPortal(
                                                      source = "EVENT_HUB",
                                                      note = note,
                                                      targetRef = MokEventKey.FREE_THINKING_CHAIRS.key
+                                                 )
+                                             },
+                                             onSubmitChairResearcherRequest = { firstName, lastName, phone, specialty, desc, resumeText, attachments, onResult ->
+                                                 viewModel.submitChairResearcherRequest(
+                                                     firstName = firstName,
+                                                     lastName = lastName,
+                                                     phone = phone,
+                                                     specialty = specialty,
+                                                     description = desc,
+                                                     resumeText = resumeText,
+                                                     attachments = attachments,
+                                                     onResult = onResult
+                                                 )
+                                             },
+                                             onUploadRequestAttachment = { fileName, mimeType, bytes, kind, onResult ->
+                                                 viewModel.uploadRequestAttachment(
+                                                     fileName = fileName,
+                                                     mimeType = mimeType,
+                                                     bytes = bytes,
+                                                     kind = kind,
+                                                     onResult = onResult
                                                  )
                                              },
                                              mediaItems = mediaItems,

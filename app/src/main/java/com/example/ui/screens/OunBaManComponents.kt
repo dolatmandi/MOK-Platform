@@ -711,8 +711,14 @@ fun OunBaManCommentDialog(
     onDismiss: () -> Unit,
     onSubmit: (authorName: String, authorPhone: String, title: String, statement: String, onResult: (Boolean, String) -> Unit) -> Unit
 ) {
-    var authorName by remember(session) { mutableStateOf(session.displayName) }
-    var authorPhone by remember(session) { mutableStateOf(session.phone) }
+    var authorName by remember(session.authenticated, session.displayName) {
+        mutableStateOf(
+            if (session.authenticated) session.displayName.takeIf { it.isNotBlank() && it != "مهمان MOK" }.orEmpty() else ""
+        )
+    }
+    var authorPhone by remember(session.authenticated, session.phone) {
+        mutableStateOf(if (session.authenticated) session.phone else "")
+    }
     var title by remember { mutableStateOf("") }
     var statement by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -810,8 +816,14 @@ fun OunBaManParticipationDialog(
     onDismiss: () -> Unit,
     onSubmit: (applicantName: String, phone: String, city: String, skillOrPlan: String, message: String, onResult: (Boolean, String) -> Unit) -> Unit
 ) {
-    var applicantName by remember(session) { mutableStateOf(session.displayName) }
-    var phone by remember(session) { mutableStateOf(session.phone) }
+    var applicantName by remember(session.authenticated, session.displayName) {
+        mutableStateOf(
+            if (session.authenticated) session.displayName.takeIf { it.isNotBlank() && it != "مهمان MOK" }.orEmpty() else ""
+        )
+    }
+    var phone by remember(session.authenticated, session.phone) {
+        mutableStateOf(if (session.authenticated) session.phone else "")
+    }
     var city by remember { mutableStateOf("کرمانشاه") }
     var skillOrPlan by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }

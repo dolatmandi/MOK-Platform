@@ -730,19 +730,33 @@ class BetmoRepository(
         campaign: Campaign? = null,
         firstName: String = "",
         lastName: String = "",
+        specialty: String = "",
+        resumeText: String = "",
+        attachments: List<com.example.data.model.RequestAttachment> = emptyList(),
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<Unit> {
         return try {
+            val normalizedType = requestType.trim().uppercase()
+            val guestAllowedTypes = setOf(
+                "MEMBERSHIP",
+                "CLUB_MEMBERSHIP",
+                "SPECIALIZED_CLUB_MEMBER",
+                "CHAIR_RESEARCHER",
+                "RESEARCHER",
+                "FREE_THINKING_CHAIRS"
+            )
+            val isGuestAllowed = normalizedType in guestAllowedTypes
+            val isGuestSubmission = !session.authenticated
+
             require(userName.trim().isNotEmpty()) { "نام و نام خانوادگی الزامی است." }
             require(phone.trim().length >= 3) { "شماره تماس معتبر وارد کنید." }
             require(description.trim().isNotEmpty()) { "متن پیام یا درخواست الزامی است." }
-            if (!session.authenticated) {
+            if (isGuestSubmission && !isGuestAllowed) {
                 return Result.failure(
-                    IllegalStateException("برای ارسال پیام و ثبت درخواست، ابتدا با شماره موبایل خود وارد شوید.")
+                    IllegalStateException("برای ارسال این درخواست، ابتدا وارد حساب کاربری خود شوید.")
                 )
             }
-            val normalizedType = requestType.trim().uppercase()
             val normalizedRole = participantRole.trim().uppercase()
             val accessResult: AccessCheckResult = when {
                 normalizedType == "EVENT_PARTICIPANT" || normalizedRole == "PARTICIPANT" ->
@@ -768,28 +782,36 @@ class BetmoRepository(
             if (accessResult is AccessCheckResult.Denied) {
                 return Result.failure(IllegalStateException(accessResult.message))
             }
-            val baseSnapshot = applicantProfileSnapshot ?: session.toApplicantSnapshot(
-                contactNameOverride = userName,
-                contactPhoneOverride = phone,
-                instrumentOverride = instrument
-            )
-            val resolvedSnapshot = baseSnapshot.copy(
-                firstName = firstName.trim().ifBlank { baseSnapshot.firstName },
-                lastName = lastName.trim().ifBlank { baseSnapshot.lastName }
-            )
-            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-                val res = if (requestType == "AMBASSADOR_REFERRAL") {
+            val resolvedSnapshot = if (isGuestSubmission) {
+                null
+            } else {
+                val baseSnapshot = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+                    contactNameOverride = userName,
+                    contactPhoneOverride = phone,
+                    instrumentOverride = instrument
+                )
+                baseSnapshot.copy(
+                    firstName = firstName.trim().ifBlank { baseSnapshot.firstName },
+                    lastName = lastName.trim().ifBlank { baseSnapshot.lastName }
+                )
+            }
+            val effectiveToken = if (isGuestSubmission) "" else session.token
+            val resolvedFirst = if (isGuestSubmission) firstName.trim() else resolvedSnapshot?.firstName.orEmpty()
+            val resolvedLast = if (isGuestSubmission) lastName.trim() else resolvedSnapshot?.lastName.orEmpty()
+            var createdFromServer: UserRequest? = null
+            if (AdminAuthClient.isConfigured() && (effectiveToken.isNotBlank() || isGuestAllowed)) {
+                val res = if (requestType == "AMBASSADOR_REFERRAL" && effectiveToken.isNotBlank()) {
                     AdminAuthClient.submitAmbassadorReferral(
-                        token = session.token,
+                        token = effectiveToken,
                         candidateName = userName,
                         candidatePhone = phone,
                         organizationId = organizationId,
                         instrument = instrument,
                         notes = description
-                    ).map { Unit }
+                    ).map { null }
                 } else {
                     AdminAuthClient.submitPortalRequest(
-                        token = session.token,
+                        token = effectiveToken,
                         userName = userName,
                         phone = phone,
                         requestType = requestType,
@@ -798,20 +820,30 @@ class BetmoRepository(
                         organizationId = organizationId,
                         participantRole = participantRole,
                         instrument = instrument,
-                        firstName = resolvedSnapshot.firstName,
-                        lastName = resolvedSnapshot.lastName,
-                        confirmProfileOverwrite = confirmProfileOverwrite,
+                        firstName = resolvedFirst,
+                        lastName = resolvedLast,
+                        specialty = specialty,
+                        resumeText = resumeText,
+                        attachments = attachments,
+                        confirmProfileOverwrite = confirmProfileOverwrite && !isGuestSubmission,
                         applicantProfileSnapshot = resolvedSnapshot
-                    ).map { Unit }
+                    )
                 }
-                if (res.isFailure) return res
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("خطا در ارسال درخواست."))
+                createdFromServer = res.getOrNull()
             }
-            val id = "req_${System.currentTimeMillis()}"
-            val req = UserRequest(
+            val id = createdFromServer?.id?.ifBlank { null } ?: "req_${System.currentTimeMillis()}"
+            val req = createdFromServer ?: UserRequest(
                 id = id,
-                userId = session.userId,
+                userId = if (isGuestSubmission) "" else session.userId,
+                isGuest = isGuestSubmission,
                 userName = userName.trim().take(120),
+                firstName = resolvedFirst.take(80),
+                lastName = resolvedLast.take(80),
                 phone = phone.trim().take(40),
+                specialty = specialty.trim().take(240),
+                resumeText = resumeText.trim().take(4000),
+                attachments = attachments,
                 requestType = requestType,
                 targetTitle = targetTitle.trim().take(160),
                 description = description.trim().take(4000),
@@ -819,17 +851,17 @@ class BetmoRepository(
                 participantRole = participantRole.trim().take(60),
                 instrument = instrument.trim().take(120),
                 ambassadorId = ambassadorId.ifBlank {
-                    if (requestType == "AMBASSADOR_REFERRAL") session.userId else ""
+                    if (requestType == "AMBASSADOR_REFERRAL" && !isGuestSubmission) session.userId else ""
                 }.take(128),
                 ambassadorName = ambassadorName.ifBlank {
-                    if (requestType == "AMBASSADOR_REFERRAL") session.displayName else ""
+                    if (requestType == "AMBASSADOR_REFERRAL" && !isGuestSubmission) session.displayName else ""
                 }.take(120),
                 status = "NEW",
                 createdAt = Timestamp.now(),
                 updatedAt = Timestamp.now()
             )
             localRequests.upsertLocal(id, { it.id }, req)
-            runCatching {
+            if (!isGuestSubmission) runCatching {
                 val firestore = db ?: return@runCatching
                 val map = mutableMapOf<String, Any>(
                     "userId" to req.userId,

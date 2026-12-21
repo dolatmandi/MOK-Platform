@@ -54,6 +54,9 @@ fun EventRoleAccessCard(
     openButtonLabel: String = "ورود و استفاده آزاد",
     requestButtonLabel: String = "ثبت درخواست برای تأیید کارشناس",
     approvedButtonLabel: String = "ورود به امکانات اختصاصی",
+    allowGuestRequest: Boolean = false,
+    guestRequestButtonLabel: String = "ارسال درخواست",
+    guestMessageOverride: String = "",
     onActionClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -114,13 +117,18 @@ fun EventRoleAccessCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                val badgeLabel = if (allowGuestRequest && roleState.status == EventRoleAccessStatus.REQUIRES_LOGIN) {
+                    "ثبت درخواست آزاد"
+                } else {
+                    roleState.status.labelFa
+                }
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = badgeColor.copy(alpha = 0.12f),
                     modifier = Modifier.testTag("event_role_status_${roleState.entitlementKey}")
                 ) {
                     Text(
-                        text = roleState.status.labelFa,
+                        text = badgeLabel,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = badgeColor,
@@ -130,7 +138,11 @@ fun EventRoleAccessCard(
             }
 
             Text(
-                text = roleState.messageFa,
+                text = if (allowGuestRequest && roleState.status == EventRoleAccessStatus.REQUIRES_LOGIN && guestMessageOverride.isNotBlank()) {
+                    guestMessageOverride
+                } else {
+                    roleState.messageFa
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 fontWeight = FontWeight.Normal
@@ -196,7 +208,10 @@ fun EventRoleAccessCard(
                             .heightIn(min = 48.dp)
                             .testTag("event_role_action_${roleState.entitlementKey}")
                     ) {
-                        Text("ورود به حساب و ارسال درخواست", fontWeight = FontWeight.Normal)
+                        Text(
+                            text = if (allowGuestRequest) guestRequestButtonLabel else "ورود به حساب و ارسال درخواست",
+                            fontWeight = FontWeight.Normal
+                        )
                     }
                 }
                 EventRoleAccessStatus.NOT_REQUESTED,

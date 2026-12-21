@@ -814,8 +814,44 @@ object AdminAuthClient {
         requestJson("POST", "$baseUrl/api/users/me/role", body, token = userToken)
     }
 
+    suspend fun uploadRequestAttachment(
+        token: String = "",
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        kind: String = "DOCUMENT",
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.RequestAttachment> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        if (bytes.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("فایل انتخاب‌شده خالی است."))
+        }
+        if (bytes.size > 5 * 1024 * 1024) {
+            return@withContext Result.failure(IllegalArgumentException("حداکثر حجم مجاز برای هر فایل پیوست ۵ مگابایت است."))
+        }
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val body = JSONObject().apply {
+            put("fileName", fileName.trim().ifBlank { "attachment" })
+            put("mimeType", mimeType.trim().lowercase())
+            put("base64Data", b64)
+            put("kind", kind.trim().uppercase().ifBlank { "DOCUMENT" })
+        }
+        requestJson("POST", "$baseUrl/api/portal/requests/attachments", body, token = token.trim()).map { obj ->
+            com.example.data.model.RequestAttachment(
+                id = obj.optString("id"),
+                mediaId = obj.optString("mediaId"),
+                name = obj.optString("name", fileName),
+                mimeType = obj.optString("mimeType", mimeType),
+                sizeBytes = obj.optLong("sizeBytes", bytes.size.toLong()),
+                kind = obj.optString("kind", kind),
+                url = obj.optString("url")
+            )
+        }
+    }
+
     suspend fun submitPortalRequest(
-        token: String,
+        token: String = "",
         userName: String,
         phone: String,
         requestType: String,
@@ -826,6 +862,9 @@ object AdminAuthClient {
         instrument: String = "",
         firstName: String = "",
         lastName: String = "",
+        specialty: String = "",
+        resumeText: String = "",
+        attachments: List<com.example.data.model.RequestAttachment> = emptyList(),
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
@@ -840,6 +879,25 @@ object AdminAuthClient {
             put("description", description.trim())
             if (firstName.isNotBlank()) put("firstName", firstName.trim())
             if (lastName.isNotBlank()) put("lastName", lastName.trim())
+            if (specialty.isNotBlank()) put("specialty", specialty.trim())
+            if (resumeText.isNotBlank()) put("resumeText", resumeText.trim())
+            if (attachments.isNotEmpty()) {
+                val arr = JSONArray()
+                attachments.forEach { att ->
+                    arr.put(
+                        JSONObject().apply {
+                            put("id", att.id)
+                            put("mediaId", att.mediaId)
+                            put("name", att.name)
+                            put("mimeType", att.mimeType)
+                            put("sizeBytes", att.sizeBytes)
+                            put("kind", att.kind)
+                            put("url", att.url)
+                        }
+                    )
+                }
+                put("attachments", arr)
+            }
             if (confirmProfileOverwrite) put("confirmProfileOverwrite", true)
             if (organizationId.isNotBlank()) put("organizationId", organizationId.trim())
             if (participantRole.isNotBlank()) put("participantRole", participantRole.trim())
@@ -848,20 +906,8 @@ object AdminAuthClient {
                 put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
             }
         }
-        requestJson("POST", "$baseUrl/api/portal/requests", body, token = token).map { obj ->
-            UserRequest(
-                id = obj.optString("id"),
-                userId = obj.optString("userId"),
-                userName = obj.optString("userName", userName),
-                phone = obj.optString("phone", phone),
-                requestType = obj.optString("requestType", requestType),
-                targetTitle = obj.optString("targetTitle", targetTitle),
-                description = obj.optString("description", description),
-                organizationId = obj.optString("organizationId", organizationId),
-                participantRole = obj.optString("participantRole", participantRole),
-                instrument = obj.optString("instrument", instrument),
-                status = obj.optString("status", "NEW")
-            )
+        requestJson("POST", "$baseUrl/api/portal/requests", body, token = token.trim()).map { obj ->
+            PortalJsonMappers.mapUserRequest(obj)
         }
     }
 

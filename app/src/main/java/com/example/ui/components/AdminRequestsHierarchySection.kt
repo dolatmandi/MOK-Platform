@@ -78,7 +78,7 @@ private sealed interface UnifiedCategoryEntry {
     ) : UnifiedCategoryEntry {
         override val sortKey: String get() = request.createdAt?.toDate()?.time?.toString().orEmpty()
         override val isPendingOrNew: Boolean get() = request.status.equals(UserRequestStatus.NEW, ignoreCase = true)
-        override val searchText: String get() = "${request.userName} ${request.phone} ${request.targetTitle} ${request.description} ${request.requestType}".lowercase()
+        override val searchText: String get() = "${request.userName} ${request.phone} ${request.targetTitle} ${request.specialty} ${request.description} ${request.requestType}".lowercase()
         override val isSmartProfile: Boolean get() = classification.subtype == AdminRequestCategories.SUBTYPE_SMART_PROFILE
     }
 

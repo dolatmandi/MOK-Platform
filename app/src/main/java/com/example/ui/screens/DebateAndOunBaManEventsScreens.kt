@@ -142,6 +142,23 @@ fun FreeThinkingDebateEventScreen(
     unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
     onRequireAuth: () -> Unit = {},
     onSubmitRoleApprovalRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> },
+    onSubmitChairResearcherRequest: (
+        firstName: String,
+        lastName: String,
+        phone: String,
+        specialty: String,
+        description: String,
+        resumeText: String,
+        attachments: List<com.example.data.model.RequestAttachment>,
+        onResult: (Result<Unit>) -> Unit
+    ) -> Unit = { _, _, _, _, _, _, _, cb -> cb(Result.success(Unit)) },
+    onUploadRequestAttachment: (
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        kind: String,
+        onResult: (Result<com.example.data.model.RequestAttachment>) -> Unit
+    ) -> Unit = { _, _, _, _, cb -> cb(Result.failure(IllegalStateException("بارگذاری پیوست در دسترس نیست."))) },
     mediaItems: List<com.example.data.model.MediaItem> = emptyList(),
     onOpenVideo: (String) -> Unit = {},
     onSaveMedia: ((com.example.data.model.MediaItem) -> Unit)? = null,
@@ -150,6 +167,7 @@ fun FreeThinkingDebateEventScreen(
     val eventKey = MokEventKey.FREE_THINKING_CHAIRS
     val accent = accentColorForMokEvent(eventKey)
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+    var showResearcherDialog by remember { mutableStateOf(false) }
     val researcherAccess = remember(session, unifiedMembershipOverview) {
         EventRoleAccessRules.resolve("CHAIR_RESEARCHER", session, unifiedMembershipOverview)
     }
@@ -407,18 +425,21 @@ fun FreeThinkingDebateEventScreen(
             }
         }
 
-        // Expert-approval-required role status card (viewer & ambassador sections removed)
+        // Researcher application card (open to guests & signed-in users without forced login)
         item {
             EventRoleAccessCard(
                 roleState = researcherAccess,
                 accentColor = MokRoyalNavy,
-                requestButtonLabel = "ثبت درخواست محقق کرسی آزاداندیشی",
+                requestButtonLabel = "ارسال درخواست",
+                guestRequestButtonLabel = "ارسال درخواست",
+                allowGuestRequest = true,
+                guestMessageOverride = "می‌توانید بدون نیاز به ایجاد حساب کاربری، فرم درخواست همکاری به‌عنوان محقق کرسی آزاداندیشی را تکمیل و ارسال کنید.",
                 approvedButtonLabel = "ورود به فعالیت محقق کرسی",
                 onActionClick = {
-                    when {
-                        !session.authenticated -> onRequireAuth()
-                        researcherAccess.allowed -> activeRole = EventParticipationRole.DEBATER_RESEARCHER
-                        else -> onSubmitRoleApprovalRequest("CHAIR_RESEARCHER", "درخواست نقش محقق کرسی آزاداندیشی")
+                    if (researcherAccess.allowed) {
+                        activeRole = EventParticipationRole.DEBATER_RESEARCHER
+                    } else {
+                        showResearcherDialog = true
                     }
                 }
             )
@@ -520,6 +541,15 @@ fun FreeThinkingDebateEventScreen(
             }
         )
     }
+
+    if (showResearcherDialog) {
+        com.example.ui.components.ChairResearcherApplicationDialog(
+            session = session,
+            onDismiss = { showResearcherDialog = false },
+            onUploadAttachment = onUploadRequestAttachment,
+            onSubmit = onSubmitChairResearcherRequest
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -599,8 +629,16 @@ private fun DebateParticipationModal(
     onSubmit: (fullName: String, phone: String, subRole: String, statement: String) -> Unit
 ) {
     val isDebater = role == EventParticipationRole.DEBATER_AGREE || role == EventParticipationRole.DEBATER_OPPOSE
-    var fullName by remember(session) { mutableStateOf(session.displayName) }
-    var phone by remember(session) { mutableStateOf(session.phone) }
+    var fullName by remember(session.authenticated, session.displayName) {
+        mutableStateOf(
+            if (session.authenticated) {
+                session.displayName.takeIf { it.isNotBlank() && it != "مهمان MOK" }.orEmpty()
+            } else ""
+        )
+    }
+    var phone by remember(session.authenticated, session.phone) {
+        mutableStateOf(if (session.authenticated) session.phone else "")
+    }
     var debaterSubRole by remember { mutableStateOf("SPEAKER") }
     var statement by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }

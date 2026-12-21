@@ -278,9 +278,18 @@ fun AdminRequestDetailDialog(
                                 if (request.firstName.isNotBlank()) MokAdminInfoRow("نام", request.firstName)
                                 if (request.lastName.isNotBlank()) MokAdminInfoRow("نام خانوادگی", request.lastName)
                                 MokAdminInfoRow("شماره تماس", JalaliCalendar.toPersianDigits(request.phone))
-                                MokAdminInfoRow("نام کاربری", resolvedUsername.ifBlank { "ثبت‌نشده" })
+                                MokAdminInfoRow(
+                                    "نوع متقاضی",
+                                    if (request.isGuest || request.userId.startsWith("guest:")) "متقاضی مهمان (ثبت بدون حساب کاربری)" else "کاربر دارای حساب"
+                                )
+                                if (!request.isGuest && !request.userId.startsWith("guest:")) {
+                                    MokAdminInfoRow("نام کاربری", resolvedUsername.ifBlank { "ثبت‌نشده" })
+                                }
                                 MokAdminInfoRow("بخش / مجموعه هدف", request.targetTitle.ifBlank { request.organizationId.ifBlank { "عمومی" } })
                                 MokAdminInfoRow("نوع عضویت / دسترسی", request.requestType)
+                                if (request.specialty.isNotBlank()) {
+                                    MokAdminInfoRow("موضوع / زمینه تخصصی", request.specialty)
+                                }
                                 if (request.participantRole.isNotBlank()) {
                                     MokAdminInfoRow("نقش درخواستی", request.participantRole)
                                 }
@@ -319,6 +328,88 @@ fun AdminRequestDetailDialog(
                                         style = MokTypography.bodySecondary,
                                         color = MokAdminPalette.TextPrimary
                                     )
+                                }
+                            }
+                        }
+
+                        if (request.resumeText.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MokAdminPalette.Surface,
+                                border = BorderStroke(0.8.dp, MokAdminPalette.Border),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "رزومه و سوابق علمی و پژوهشی",
+                                        style = MokTypography.adminSectionTitle,
+                                        color = MokAdminPalette.Navy800
+                                    )
+                                    Text(
+                                        text = request.resumeText,
+                                        style = MokTypography.bodySecondary,
+                                        color = MokAdminPalette.TextPrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        if (request.attachments.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MokAdminPalette.SurfaceAlt,
+                                border = BorderStroke(0.8.dp, MokAdminPalette.Border),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "فایل‌ها و مدارک پیوست (${JalaliCalendar.toPersianDigits(request.attachments.size.toString())})",
+                                        style = MokTypography.adminSectionTitle,
+                                        color = MokAdminPalette.Navy800
+                                    )
+                                    request.attachments.forEach { att ->
+                                        val sizeKb = ((att.sizeBytes + 1023L) / 1024L).coerceAtLeast(1L)
+                                        val kindLabel = when (att.kind.uppercase()) {
+                                            "RESUME" -> "رزومه"
+                                            "DOCUMENTS", "DOCUMENT" -> "مدرک"
+                                            else -> "پیوست"
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MokAdminPalette.Surface,
+                                            border = BorderStroke(0.6.dp, MokAdminPalette.Border),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = att.name.ifBlank { "فایل پیوست" },
+                                                        style = MokTypography.bodySecondary,
+                                                        color = MokAdminPalette.TextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "$kindLabel • ${JalaliCalendar.toPersianDigits(sizeKb.toString())} کیلوبایت",
+                                                        style = MokTypography.bodySupporting,
+                                                        color = MokAdminPalette.TextSecondary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

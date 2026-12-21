@@ -1159,11 +1159,27 @@ object PortalJsonMappers {
                 note = h.str("note")
             )
         }
+        val attArr = obj.optJSONArray("attachments") ?: JSONArray()
+        val attachments = mapArray(attArr) { a ->
+            com.example.data.model.RequestAttachment(
+                id = a.str("id"),
+                mediaId = a.str("mediaId", "media_id"),
+                name = a.str("name"),
+                mimeType = a.str("mimeType", "mime_type"),
+                sizeBytes = a.optLong("sizeBytes", a.optLong("size_bytes", 0L)),
+                kind = a.strNonBlank("kind", default = "DOCUMENT"),
+                url = a.str("url")
+            )
+        }
         return UserRequest(
             id = obj.str("id").trim(),
             userId = obj.str("userId", "user_id").trim(),
+            isGuest = obj.bool("isGuest", "is_guest", default = false),
             userName = obj.str("userName", "user_name"),
             phone = obj.str("phone"),
+            specialty = obj.str("specialty"),
+            resumeText = obj.str("resumeText", "resume_text"),
+            attachments = attachments,
             requestType = obj.strNonBlank("requestType", "request_type", default = "CONTACT"),
             targetTitle = obj.str("targetTitle", "target_title"),
             description = obj.str("description"),

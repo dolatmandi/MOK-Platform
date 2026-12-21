@@ -131,7 +131,9 @@ fun PanjerehPerformerApplicationDialog(
             }
         )
     }
-    var phone by remember(session.userId) { mutableStateOf(session.phone) }
+    var phone by remember(session.authenticated, session.userId, session.phone) {
+        mutableStateOf(if (session.authenticated) session.phone else "")
+    }
     var city by remember(session.userId) { mutableStateOf(session.resolvedCity.ifBlank { "کرمانشاه" }) }
     var experience by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }

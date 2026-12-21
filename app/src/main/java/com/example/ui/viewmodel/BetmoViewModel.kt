@@ -2869,16 +2869,110 @@ class BetmoViewModel(
             )
             result.fold(
                 onSuccess = {
-                    syncLocalProfileIdentityIfIncomplete(
-                        firstName = cleanFirst,
-                        lastName = cleanLast,
-                        phone = cleanPhone
-                    )
+                    if (_portalSession.value.authenticated) {
+                        syncLocalProfileIdentityIfIncomplete(
+                            firstName = cleanFirst,
+                            lastName = cleanLast,
+                            phone = cleanPhone
+                        )
+                    }
                     _toastMessage.tryEmit("درخواست عضویت شما با موفقیت برای تیم مدیریت MOK ارسال شد.")
                     onResult(Result.success(Unit))
                 },
                 onFailure = { err ->
-                    _toastMessage.tryEmit("ارسال درخواست با مشکل مواجه شد. لطفاً دوباره تلاش کنید.")
+                    _toastMessage.tryEmit(err.message ?: "ارسال درخواست با مشکل مواجه شد. لطفاً دوباره تلاش کنید.")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
+    }
+
+    fun uploadRequestAttachment(
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        kind: String = "DOCUMENT",
+        onResult: (Result<com.example.data.model.RequestAttachment>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val token = if (_portalSession.value.authenticated) _portalSession.value.token else ""
+            val res = com.example.auth.AdminAuthClient.uploadRequestAttachment(
+                token = token,
+                fileName = fileName,
+                mimeType = mimeType,
+                bytes = bytes,
+                kind = kind
+            )
+            onResult(res)
+        }
+    }
+
+    fun submitChairResearcherRequest(
+        firstName: String,
+        lastName: String,
+        phone: String,
+        specialty: String,
+        description: String,
+        resumeText: String = "",
+        attachments: List<com.example.data.model.RequestAttachment> = emptyList(),
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val cleanFirst = firstName.trim()
+            val cleanLast = lastName.trim()
+            val cleanPhone = phone.trim()
+            val cleanSpecialty = specialty.trim()
+            val cleanDesc = description.trim()
+            val cleanResume = resumeText.trim()
+            val fullName = "$cleanFirst $cleanLast".trim()
+            val formattedDescription = buildString {
+                append("درخواست همکاری به‌عنوان محقق کرسی آزاداندیشی")
+                if (cleanSpecialty.isNotBlank()) {
+                    append("\nموضوع / زمینه تخصصی: ")
+                    append(cleanSpecialty)
+                }
+                if (cleanDesc.isNotBlank()) {
+                    append("\nتوضیحات و معرفی متقاضی: ")
+                    append(cleanDesc)
+                }
+                if (cleanResume.isNotBlank()) {
+                    append("\nرزومه / سوابق علمی و پژوهشی: ")
+                    append(cleanResume)
+                }
+                if (attachments.isNotEmpty()) {
+                    append("\nفایل‌های پیوست: ")
+                    append(attachments.joinToString("، ") { it.name })
+                }
+            }
+            val result = repository.submitRequest(
+                session = _portalSession.value,
+                userName = fullName,
+                phone = cleanPhone,
+                requestType = "CHAIR_RESEARCHER",
+                targetTitle = "محقق کرسی آزاداندیشی",
+                description = formattedDescription,
+                participantRole = "CHAIR_RESEARCHER",
+                instrument = cleanSpecialty,
+                firstName = cleanFirst,
+                lastName = cleanLast,
+                specialty = cleanSpecialty,
+                resumeText = cleanResume,
+                attachments = attachments
+            )
+            result.fold(
+                onSuccess = {
+                    if (_portalSession.value.authenticated) {
+                        syncLocalProfileIdentityIfIncomplete(
+                            firstName = cleanFirst,
+                            lastName = cleanLast,
+                            phone = cleanPhone
+                        )
+                    }
+                    _toastMessage.tryEmit("درخواست همکاری به‌عنوان محقق کرسی آزاداندیشی با موفقیت ثبت و برای بررسی کارشناسان ارسال شد.")
+                    onResult(Result.success(Unit))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.message ?: "ارسال درخواست با مشکل مواجه شد. لطفاً دوباره تلاش کنید.")
                     onResult(Result.failure(err))
                 }
             )

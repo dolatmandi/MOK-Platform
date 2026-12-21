@@ -837,10 +837,91 @@ export function createBetmoHttpServer(
         );
       }
 
+      if (req.method === "POST" && url.pathname === "/api/portal/requests/attachments") {
+        const nowMs = Date.now();
+        if (!globalThis.__mokReqAttachRate) globalThis.__mokReqAttachRate = new Map();
+        const ipKey = String(clientIp || "unknown").slice(0, 64);
+        const recent = (globalThis.__mokReqAttachRate.get(ipKey) || []).filter((ts) => nowMs - ts < 10 * 60 * 1000);
+        if (recent.length >= 10) {
+          return sendJson(res, 429, {
+            error: "RATE_LIMITED",
+            message: "تعداد فایل‌های بارگذاری‌شده در دقایق اخیر بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.",
+          });
+        }
+        const body = await readJsonBody(req, 8 * 1024 * 1024);
+        const allowedMimes = new Set([
+          "application/pdf",
+          "application/msword",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "image/jpeg",
+          "image/jpg",
+          "image/png",
+          "image/webp",
+        ]);
+        const mimeType = String(body.mimeType || "").trim().toLowerCase();
+        if (!allowedMimes.has(mimeType)) {
+          return sendJson(res, 400, {
+            error: "INVALID_MIME",
+            message: "فرمت فایل مجاز نیست. فقط PDF، Word و تصاویر JPG/PNG/WEBP پشتیبانی می‌شوند.",
+          });
+        }
+        const rawBase64 = String(body.base64Data || "").trim();
+        if (!rawBase64 || rawBase64.length > 7 * 1024 * 1024) {
+          return sendJson(res, 400, {
+            error: "INVALID_SIZE",
+            message: "حجم فایل پیوست باید بین ۱ بایت تا ۵ مگابایت باشد.",
+          });
+        }
+        const decodedSize = Math.floor((rawBase64.replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "").length * 3) / 4);
+        if (decodedSize <= 0 || decodedSize > 5 * 1024 * 1024) {
+          return sendJson(res, 400, {
+            error: "FILE_TOO_LARGE",
+            message: "حداکثر حجم مجاز برای هر فایل پیوست ۵ مگابایت است.",
+          });
+        }
+        const safeName = String(body.fileName || "attachment").replace(/[\\/:*?"<>|\r\n]/g, "_").trim().slice(0, 120) || "attachment";
+        const token = extractBearer(req);
+        const auth = token ? await authService.verifyToken(token) : { ok: false };
+        const ownerActorId = auth.ok
+          ? (auth.audience === "user" ? (auth.user?.userId || auth.user?.id || "") : `admin:${auth.admin?.username || ""}`)
+          : `guest_upload:${ipKey}`;
+        const saved = mediaStore.saveBase64Media({
+          fileName: safeName,
+          mimeType,
+          base64Data: rawBase64,
+          folder: "request-attachments",
+          visibility: "request_attachment",
+          scopeId: "portal_requests",
+          ownerUserId: ownerActorId,
+        });
+        if (!saved.ok) {
+          return sendJson(res, saved.status, { error: saved.code, message: saved.message });
+        }
+        recent.push(nowMs);
+        globalThis.__mokReqAttachRate.set(ipKey, recent);
+        registerSavedMediaInDb(saved.data, {
+          visibility: "request_attachment",
+          scopeId: "portal_requests",
+          actorId: ownerActorId,
+          roomId: "",
+          ticketId: "",
+        });
+        return sendJson(res, 201, {
+          id: saved.data.id,
+          mediaId: saved.data.id,
+          name: safeName,
+          mimeType: saved.data.mimeType || mimeType,
+          sizeBytes: saved.data.sizeBytes || decodedSize,
+          kind: String(body.kind || "DOCUMENT").trim().toUpperCase().slice(0, 32),
+          url: saved.data.url,
+        });
+      }
+
       if (req.method === "POST" && url.pathname === "/api/portal/requests") {
         const body = await readJsonBody(req);
         const result = await authService.submitUserRequest({
           token: extractBearer(req),
+          clientIp,
           ...body,
         });
         return sendJson(
@@ -1753,7 +1834,11 @@ export function createBetmoHttpServer(
           roomId: dbRec?.roomId || meta.roomId || "",
           ticketId: dbRec?.ticketId || meta.ticketId || "",
         };
-        const isRestricted = effectiveMeta.visibility === "ticket" || effectiveMeta.visibility === "room" || effectiveMeta.visibility === "private_owner";
+        const isRestricted =
+          effectiveMeta.visibility === "ticket" ||
+          effectiveMeta.visibility === "room" ||
+          effectiveMeta.visibility === "private_owner" ||
+          effectiveMeta.visibility === "request_attachment";
         if (isRestricted) {
           const accessSig = url.searchParams.get("access") || "";
           const expParam = url.searchParams.get("exp") || "";

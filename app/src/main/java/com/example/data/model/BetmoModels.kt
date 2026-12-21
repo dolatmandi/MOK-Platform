@@ -1292,11 +1292,27 @@ data class RequestStatusHistoryEntry(
 
 @Keep
 @IgnoreExtraProperties
+data class RequestAttachment(
+    val id: String = "",
+    val mediaId: String = "",
+    val name: String = "",
+    val mimeType: String = "",
+    val sizeBytes: Long = 0L,
+    val kind: String = "DOCUMENT",
+    val url: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
 data class UserRequest(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val isGuest: Boolean = false,
     val userName: String = "",
     val phone: String = "",
+    val specialty: String = "",
+    val resumeText: String = "",
+    val attachments: List<RequestAttachment> = emptyList(),
     val requestType: String = "CONTACT",
     val targetTitle: String = "",
     val description: String = "",

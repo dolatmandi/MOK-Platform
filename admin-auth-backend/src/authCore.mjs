@@ -510,6 +510,76 @@ export function normalizePhone(rawPhone) {
   return digits;
 }
 
+const PUBLIC_GUEST_REQUEST_TYPES = new Set([
+  "MEMBERSHIP",
+  "CLUB_MEMBERSHIP",
+  "SPECIALIZED_CLUB_MEMBER",
+  "CHAIR_RESEARCHER",
+  "RESEARCHER",
+  "FREE_THINKING_CHAIRS",
+]);
+
+const ALLOWED_REQUEST_ATTACHMENT_MIMES = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+
+const FAKE_GUEST_NAMES = new Set(["مهمان", "mok", "مهمان mok", "کاربر مهمان", "بازدیدکننده مهمان mok", "بازدیدکننده مهمان"]);
+
+function isFakeGuestName(raw) {
+  const clean = String(raw || "").trim().toLowerCase().replace(/\s+/g, " ");
+  return !clean || FAKE_GUEST_NAMES.has(clean);
+}
+
+function sanitizeRequestAttachments(rawAttachments) {
+  if (!Array.isArray(rawAttachments)) return { ok: true, attachments: [] };
+  if (rawAttachments.length > 6) {
+    return { ok: false, status: 400, code: "TOO_MANY_ATTACHMENTS", message: "حداکثر ۶ فایل پیوست مجاز است." };
+  }
+  const clean = [];
+  for (const entry of rawAttachments) {
+    if (!entry || typeof entry !== "object") continue;
+    const rawUrl = String(entry.url || "").trim();
+    const isSafeUrl =
+      rawUrl.startsWith("/api/portal/media/") ||
+      rawUrl.startsWith("https://") ||
+      rawUrl.startsWith("http://");
+    if (!rawUrl || !isSafeUrl) {
+      return { ok: false, status: 400, code: "INVALID_ATTACHMENT_URL", message: "نشانی فایل پیوست معتبر نیست." };
+    }
+    const lowerUrl = rawUrl.toLowerCase();
+    if (lowerUrl.startsWith("javascript:") || lowerUrl.startsWith("data:") || lowerUrl.includes("..")) {
+      return { ok: false, status: 400, code: "INVALID_ATTACHMENT_URL", message: "نشانی فایل پیوست غیرمجاز است." };
+    }
+    const mimeType = String(entry.mimeType || "").trim().toLowerCase();
+    if (mimeType && !ALLOWED_REQUEST_ATTACHMENT_MIMES.has(mimeType)) {
+      return { ok: false, status: 400, code: "INVALID_ATTACHMENT_MIME", message: "فرمت فایل پیوست مجاز نیست. فقط PDF، Word و تصاویر مجاز هستند." };
+    }
+    const sizeBytes = Number(entry.sizeBytes || 0);
+    if (!Number.isFinite(sizeBytes) || sizeBytes < 0 || sizeBytes > 5 * 1024 * 1024) {
+      return { ok: false, status: 400, code: "INVALID_ATTACHMENT_SIZE", message: "حجم هر فایل پیوست باید حداکثر ۵ مگابایت باشد." };
+    }
+    const name = String(entry.name || "attachment").replace(/[\\/:*?"<>|\r\n]/g, "_").trim().slice(0, 120) || "attachment";
+    const kind = String(entry.kind || "DOCUMENT").trim().toUpperCase().slice(0, 32);
+    const mediaId = String(entry.mediaId || "").trim().slice(0, 120);
+    clean.push({
+      id: mediaId || `att_${crypto.randomBytes(4).toString("hex")}`,
+      mediaId,
+      name,
+      mimeType: mimeType || "application/octet-stream",
+      sizeBytes: Math.round(sizeBytes),
+      kind,
+      url: rawUrl.slice(0, 512),
+    });
+  }
+  return { ok: true, attachments: clean };
+}
+
 export function sanitizePublicProfileMeta(meta) {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return {};
   const copy = { ...meta };
@@ -6056,12 +6126,13 @@ export class BetmoAuthService {
   }
 
   submitUserRequest({
-    token,
-    userName,
-    phone,
-    requestType,
-    targetTitle,
-    description,
+    token = "",
+    clientIp = "",
+    userName = "",
+    phone = "",
+    requestType = "CONTACT",
+    targetTitle = "",
+    description = "",
     organizationId = "",
     participantRole = "",
     instrument = "",
@@ -6071,49 +6142,135 @@ export class BetmoAuthService {
     lastName = "",
     city = "",
     specialty = "",
+    resumeText = "",
+    attachments = [],
     confirmProfileOverwrite = false,
     applicantProfileSnapshot = null,
   }) {
-    const auth = this.verifyToken(token);
-    if (!auth.ok) return auth;
-    const actorObj = auth.audience === "user" ? auth.user : auth.admin;
-    const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
-    const nowIso = new Date(this.nowFn()).toISOString();
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
     const upperReqType = String(requestType || "CONTACT").trim().toUpperCase();
-    const isAtlasReq = upperReqType === "POSITION_ATLAS" || upperReqType === "ATLAS" || upperReqType === "ATLAS_PORTAL";
+    const cleanToken = String(token || "").trim();
+    let auth = cleanToken ? this.verifyToken(cleanToken) : { ok: false, status: 401, code: "UNAUTHORIZED", message: "ورود به حساب کاربری الزامی است." };
+    const isGuestAllowedType = PUBLIC_GUEST_REQUEST_TYPES.has(upperReqType);
 
-    let profileSync = null;
-    if (auth.audience === "user" && auth.user) {
-      profileSync = syncUserProfileFromSubmission(
-        auth.user,
-        { firstName, lastName, userName, phone, applicantProfileSnapshot },
-        { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(confirmProfileOverwrite) }
-      );
+    if (!auth.ok && !isGuestAllowedType) {
+      return auth;
     }
 
-    const snapshot = buildApplicantProfileSnapshot(
-      actorObj,
-      {
-        firstName,
-        lastName,
-        userName,
-        phone,
-        instrument,
-        organizationId,
-        city,
-        specialty,
-        applicantProfileSnapshot,
-      },
-      nowIso
-    );
-    const contact = resolveSubmittedContact(actorObj, { firstName, lastName, userName, phone });
+    const isGuest = !auth.ok;
+    const attachmentCheck = sanitizeRequestAttachments(attachments);
+    if (!attachmentCheck.ok) return attachmentCheck;
+
+    const cleanSpecialty = String(specialty || "").trim().slice(0, 240);
+    const cleanResumeText = String(resumeText || "").trim().slice(0, 4000);
+    const cleanAttachments = attachmentCheck.attachments;
+
+    let actorObj = null;
+    let actorId = "";
+    let profileSync = null;
+    let snapshot = null;
+    let contact = null;
+
+    if (isGuest) {
+      const cleanFirst = String(firstName || "").trim();
+      const cleanLast = String(lastName || "").trim();
+      const combinedName = `${cleanFirst} ${cleanLast}`.trim() || String(userName || "").trim();
+      const normalizedGuestPhone = normalizePhone(phone);
+
+      if (isFakeGuestName(cleanFirst) && isFakeGuestName(combinedName)) {
+        return { ok: false, status: 400, code: "INVALID_FIRST_NAME", message: "لطفاً نام واقعی خود را وارد کنید." };
+      }
+      if (cleanFirst && isFakeGuestName(cleanFirst)) {
+        return { ok: false, status: 400, code: "INVALID_FIRST_NAME", message: "نام وارد شده معتبر نیست." };
+      }
+      if (cleanLast && isFakeGuestName(cleanLast)) {
+        return { ok: false, status: 400, code: "INVALID_LAST_NAME", message: "نام خانوادگی وارد شده معتبر نیست." };
+      }
+      if (combinedName.length < 2) {
+        return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی الزامی است." };
+      }
+      if (!normalizedGuestPhone) {
+        return { ok: false, status: 400, code: "INVALID_PHONE", message: "لطفاً شماره تماس معتبر وارد کنید." };
+      }
+
+      // Lightweight sliding-window rate limiting per IP & phone for guest requests
+      if (!this._guestRequestRateMap) this._guestRequestRateMap = new Map();
+      const rateKeys = [`ip:${String(clientIp || "unknown").slice(0, 64)}`, `ph:${normalizedGuestPhone}`];
+      const windowMs = 10 * 60 * 1000;
+      for (const rk of rateKeys) {
+        const list = (this._guestRequestRateMap.get(rk) || []).filter((ts) => nowMs - ts < windowMs);
+        if (list.length >= 20) {
+          return {
+            ok: false,
+            status: 429,
+            code: "RATE_LIMITED",
+            message: "تعداد درخواست‌های شما در دقایق اخیر زیاد بوده است. لطفاً کمی بعد دوباره تلاش کنید.",
+          };
+        }
+        list.push(nowMs);
+        this._guestRequestRateMap.set(rk, list);
+      }
+
+      const phoneDigest = crypto.createHash("sha256").update(normalizedGuestPhone).digest("hex").slice(0, 12);
+      actorId = `guest:${phoneDigest}`;
+      const derivedParts = combinedName.split(/\s+/).filter(Boolean);
+      const finalFirst = (cleanFirst || derivedParts[0] || "").slice(0, 80);
+      const finalLast = (cleanLast || derivedParts.slice(1).join(" ") || "").slice(0, 80);
+      const finalFull = `${finalFirst} ${finalLast}`.trim().slice(0, 120) || combinedName.slice(0, 120);
+      contact = {
+        firstName: finalFirst,
+        lastName: finalLast,
+        fullName: finalFull,
+        phone: normalizedGuestPhone,
+      };
+      snapshot = {
+        firstName: finalFirst,
+        lastName: finalLast,
+        fullName: finalFull,
+        phone: normalizedGuestPhone,
+        city: String(city || "").trim().slice(0, 80),
+        specialty: cleanSpecialty,
+        primaryInstrument: String(instrument || "").trim().slice(0, 120),
+        isGuest: true,
+        submittedAt: nowIso,
+      };
+    } else {
+      actorObj = auth.audience === "user" ? auth.user : auth.admin;
+      actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+      if (auth.audience === "user" && auth.user) {
+        profileSync = syncUserProfileFromSubmission(
+          auth.user,
+          { firstName, lastName, userName, phone, applicantProfileSnapshot },
+          { usersMap: this.state.users, nowIso, confirmOverwrite: Boolean(confirmProfileOverwrite) }
+        );
+      }
+      snapshot = buildApplicantProfileSnapshot(
+        actorObj,
+        {
+          firstName,
+          lastName,
+          userName,
+          phone,
+          instrument,
+          organizationId,
+          city,
+          specialty: cleanSpecialty,
+          applicantProfileSnapshot,
+        },
+        nowIso
+      );
+      contact = resolveSubmittedContact(actorObj, { firstName, lastName, userName, phone });
+    }
+    const isAtlasReq = upperReqType === "POSITION_ATLAS" || upperReqType === "ATLAS" || upperReqType === "ATLAS_PORTAL";
     const resolvedEntitlementKey = resolveEventRoleEntitlement({
       eventKey: requestType,
       roleKey: participantRole || requestType,
       subRole: "",
     });
-    const isOpenEventRole = Boolean(resolvedEntitlementKey && isOpenGuestEntitlement(resolvedEntitlementKey));
-    const isApprovalEventRole = Boolean(
+    const isResearcherReq = upperReqType === "CHAIR_RESEARCHER" || upperReqType === "RESEARCHER" || upperReqType === "FREE_THINKING_CHAIRS";
+    const isOpenEventRole = !isResearcherReq && Boolean(resolvedEntitlementKey && isOpenGuestEntitlement(resolvedEntitlementKey));
+    const isApprovalEventRole = isResearcherReq || Boolean(
       resolvedEntitlementKey && APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(resolvedEntitlementKey)
     );
     const initialStatus = isOpenEventRole ? "ACTIVE" : "NEW";
@@ -6121,16 +6278,20 @@ export class BetmoAuthService {
     const orgsById = new Map((this.state.portalData?.organizations || []).map((o) => [o.id, o]));
     const classification = classifyPortalRequest({
       requestType,
-      participantRole,
-      entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (resolvedEntitlementKey || ""),
+      participantRole: participantRole || (isResearcherReq ? "CHAIR_RESEARCHER" : ""),
+      entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (isResearcherReq ? "CHAIR_RESEARCHER" : (resolvedEntitlementKey || "")),
       targetTitle,
       description,
       organizationId,
     }, orgsById);
 
-    const nowMs = this.nowFn();
     const recentDup = (this.state.requests || []).find((r) => {
-      if (!r || r.userId !== actorId) return false;
+      if (!r) return false;
+      if (isGuest) {
+        if (!r.isGuest || String(r.phone || "").trim() !== String(contact.phone || "").trim()) return false;
+      } else if (r.userId !== actorId) {
+        return false;
+      }
       if (String(r.status || "").toUpperCase() !== initialStatus) return false;
       const rTime = Date.parse(r.createdAt || "") || 0;
       if (nowMs - rTime > 120_000) return false;
@@ -6153,11 +6314,23 @@ export class BetmoAuthService {
     const item = {
       id: reqId,
       userId: actorId,
+      isGuest,
+      guestContact: isGuest
+        ? {
+            firstName: contact.firstName,
+            lastName: contact.lastName,
+            fullName: contact.fullName,
+            phone: contact.phone,
+          }
+        : null,
       firstName: String(snapshot.firstName || "").trim().slice(0, 80),
       lastName: String(snapshot.lastName || "").trim().slice(0, 80),
       userName: String(contact.fullName || snapshot.fullName || "").trim().slice(0, 120),
       phone: String(contact.phone || snapshot.phone || "").trim().slice(0, 40),
       city: String(city || snapshot.city || "").trim().slice(0, 80),
+      specialty: cleanSpecialty,
+      resumeText: cleanResumeText,
+      attachments: cleanAttachments,
       requestType: String(requestType || "CONTACT"),
       categoryGroup: classification.categoryGroup,
       categoryId: classification.categoryId,
@@ -6166,8 +6339,8 @@ export class BetmoAuthService {
       targetTitle: String(targetTitle || "").trim().slice(0, 160),
       description: String(description || "").trim().slice(0, 4000),
       organizationId: String(organizationId || "").trim().slice(0, 128),
-      participantRole: String(participantRole || "").trim().slice(0, 40),
-      entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (resolvedEntitlementKey || ""),
+      participantRole: String(participantRole || (isResearcherReq ? "CHAIR_RESEARCHER" : "")).trim().slice(0, 40),
+      entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (isResearcherReq ? "CHAIR_RESEARCHER" : (resolvedEntitlementKey || "")),
       requiresExpertApproval: isApprovalEventRole || isAtlasReq,
       accessTier: isOpenEventRole ? "OPEN_FREE" : ((isApprovalEventRole || isAtlasReq) ? "APPROVAL_REQUIRED" : ""),
       instrument: String(instrument || snapshot.primaryInstrument || "").trim().slice(0, 120),
@@ -6189,23 +6362,25 @@ export class BetmoAuthService {
           fromStatus: "",
           toStatus: initialStatus,
           adminId: actorId,
-          adminRole: auth.audience === "user" ? (auth.user.role || "USER") : auth.admin.role,
+          adminRole: isGuest ? "GUEST" : (auth.audience === "user" ? (auth.user.role || "USER") : auth.admin.role),
           timestamp: nowIso,
           codeGenerated: false,
-          note: isOpenEventRole ? "دسترسی آزاد بدون نیاز به تأیید کارشناس" : "ثبت اولیه درخواست",
+          note: isOpenEventRole
+            ? "دسترسی آزاد بدون نیاز به تأیید کارشناس"
+            : (isGuest ? "ثبت اولیه درخواست بدون نیاز به حساب کاربری" : "ثبت اولیه درخواست"),
         },
       ],
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-    if (requestType === "ANGELS" && auth.audience === "user") {
+    if (requestType === "ANGELS" && !isGuest && auth.audience === "user") {
       auth.user.angelsStatus = "PENDING";
       auth.user.updatedAt = nowIso;
     }
-    if ((isApprovalEventRole || isAtlasReq) && auth.audience === "user" && auth.user?.userId) {
+    if (!isGuest && (isApprovalEventRole || isAtlasReq) && auth.audience === "user" && auth.user?.userId) {
       const mirrored = createUnifiedMembershipRequest(this.state, {
         user: auth.user,
-        entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : resolvedEntitlementKey,
+        entitlementKey: isAtlasReq ? "ATLAS_PORTAL" : (isResearcherReq ? "CHAIR_RESEARCHER" : resolvedEntitlementKey),
         source: isAtlasReq ? "ATLAS_POSITION" : "EVENT_REQUEST",
         note: item.description || item.targetTitle,
         targetRef: item.id,
@@ -13599,6 +13774,13 @@ export class BetmoAuthService {
         return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "این فایل خصوصی متعلق به کاربر دیگری است." };
       }
       return { ok: true, status: 200, data: { actorId: viewerActorId, isOwnerViewer } };
+    }
+    if (vis === "request_attachment") {
+      const reqAdminAuth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+      if (!reqAdminAuth.ok) {
+        return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "فقط کارشناسان مجاز بخش درخواست‌ها به فایل‌های پیوست دسترسی دارند." };
+      }
+      return { ok: true, status: 200, data: { actorId: `admin:${reqAdminAuth.admin.username}`, visibility: vis } };
     }
     return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "دسترسی به این فایل مجاز نیست." };
   }

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BtmoAuthService } from "../src/authCore.mjs";
-import { createPortalMediaStore } from "../src/mediaStore.mjs";
+import { createPortalMediaStore, parseByteRangeHeader } from "../src/mediaStore.mjs";
 import { createBtmoHttpServer } from "../src/server.mjs";
 
 function sha256Hex(buf) {
@@ -668,3 +668,19 @@ test("Permanent server-side media persistence across restarts, formats, chunked 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("parseByteRangeHeader handles closed, open-ended, suffix, and invalid RFC 9110 ranges", () => {
+  assert.deepEqual(parseByteRangeHeader("bytes=0-1023", 4096), { ok: true, start: 0, end: 1023 });
+  assert.deepEqual(parseByteRangeHeader("bytes=500-", 4096), { ok: true, start: 500, end: 4095 });
+  assert.deepEqual(parseByteRangeHeader("bytes=4000-99999", 4096), { ok: true, start: 4000, end: 4095 });
+  assert.deepEqual(parseByteRangeHeader("bytes=-256", 4096), { ok: true, start: 3840, end: 4095 });
+  assert.deepEqual(parseByteRangeHeader("bytes=-99999", 4096), { ok: true, start: 0, end: 4095 });
+
+  assert.equal(parseByteRangeHeader("bytes=4096-5000", 4096).ok, false);
+  assert.equal(parseByteRangeHeader("bytes=500-100", 4096).ok, false);
+  assert.equal(parseByteRangeHeader("bytes=-0", 4096).ok, false);
+  assert.equal(parseByteRangeHeader("bytes=-", 4096).ok, false);
+  assert.equal(parseByteRangeHeader("items=0-10", 4096).ok, false);
+  assert.equal(parseByteRangeHeader("bytes=0-10", 0).ok, false);
+});
+

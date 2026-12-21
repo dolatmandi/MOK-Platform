@@ -98,7 +98,11 @@ import kotlinx.coroutines.launch
 private data class EventVideoEngagement(
     val viewCount: Long,
     val likesCount: Int,
-    val likedByMe: Boolean
+    val likedByMe: Boolean,
+    val commentsCount: Int = 0,
+    val savesCount: Int = 0,
+    val savedByMe: Boolean = false,
+    val sharesCount: Int = 0
 )
 
 val EVENT_VIDEO_PUBLISH_TYPES = listOf(
@@ -133,13 +137,25 @@ fun eventVideoCategoriesFor(eventKey: MokEventKey): List<Pair<String, String>> =
 }
 
 /**
+ * Returns the default video sort order for each MOK event hub.
+ * Free Discussion Forums, Kermanshah Music Nights (Panjereh), and Competition Without a Winner
+ * default to newest-to-oldest; other hubs (e.g. MUSIC_NIGHTS) preserve oldest-to-newest.
+ */
+fun defaultVideoSortForEvent(eventKey: MokEventKey): BargRizanVideoSort = when (eventKey) {
+    MokEventKey.FREE_THINKING_CHAIRS,
+    MokEventKey.PANJEREH,
+    MokEventKey.NO_WINNER_CONTEST -> BargRizanVideoSort.NEWEST
+    else -> BargRizanVideoSort.OLDEST
+}
+
+/**
  * Compact Barg-Rizan-style video controls & list reused across MOK events
  * (FREE_THINKING_CHAIRS, PANJEREH, NO_WINNER_CONTEST, MUSIC_NIGHTS).
  *
  * Reuses Barg-Rizan's exact small icon controls (MokVideoSearchIconButton, MokVideoSearchBar,
  * BargRizanSortFilterButton) and a matching compact filter dropdown for category/style and
- * content publish type. Defaults to Oldest -> Newest sorting with real backend likes & views.
- * Never displays empty "no video uploaded" placeholder boxes.
+ * content publish type. Defaults follow [defaultVideoSortForEvent] with per-user persistence
+ * and real backend likes & views. Never displays empty "no video uploaded" placeholder boxes.
  */
 @Composable
 fun EventVideoHubSection(
@@ -175,13 +191,32 @@ fun EventVideoHubSection(
         return resolved
     }
 
+    val defaultSort = remember(eventKey.key) { defaultVideoSortForEvent(eventKey) }
+    val sortAccountScope = remember(session.authenticated, session.userId) {
+        if (session.authenticated && session.userId.isNotBlank()) session.userId else "guest"
+    }
+
     var searchExpanded by remember(eventKey.key) { mutableStateOf(false) }
     var searchQuery by remember(eventKey.key) { mutableStateOf("") }
     var selectedCategory by remember(eventKey.key) { mutableStateOf("ALL") }
     var selectedPublishType by remember(eventKey.key) { mutableStateOf("ALL") }
-    var selectedSort by remember(eventKey.key) { mutableStateOf(BargRizanVideoSort.OLDEST) }
+    var selectedSort by remember(eventKey.key, sortAccountScope) { mutableStateOf(defaultSort) }
+    var userChangedSort by remember(eventKey.key, sortAccountScope) { mutableStateOf(false) }
+    var sortPrefLoaded by remember(eventKey.key, sortAccountScope) { mutableStateOf(false) }
     var filterMenuExpanded by remember(eventKey.key) { mutableStateOf(false) }
     var showUploadDialog by remember(eventKey.key) { mutableStateOf(false) }
+
+    LaunchedEffect(eventKey.key, sortAccountScope) {
+        val savedSort = runCatching {
+            prefsRepo.getEventVideoSort(eventKey.key, sortAccountScope)
+        }.getOrNull()
+        if (!userChangedSort && savedSort != null) {
+            selectedSort = savedSort
+        } else if (!userChangedSort) {
+            selectedSort = defaultSort
+        }
+        sortPrefLoaded = true
+    }
 
     val availableCategories = remember(categories, videos) {
         val base = categories.toMutableList()
@@ -202,11 +237,13 @@ fun EventVideoHubSection(
         eventKey.key,
         session.token,
         videos.size,
+        sortPrefLoaded,
         selectedSort,
         searchQuery,
         selectedCategory,
         selectedPublishType
     ) {
+        if (!sortPrefLoaded) return@LaunchedEffect
         val guestId = resolveGuestId()
         val result = BargRizanVideoApiClient.fetchVideos(
             sort = selectedSort,
@@ -224,7 +261,11 @@ fun EventVideoHubSection(
             engagementMap[remote.id] = EventVideoEngagement(
                 viewCount = remote.viewCount,
                 likesCount = remote.likesCount,
-                likedByMe = remote.likedByMe
+                likedByMe = remote.likedByMe,
+                commentsCount = remote.commentsCount,
+                savesCount = remote.savesCount,
+                savedByMe = remote.savedByMe,
+                sharesCount = remote.sharesCount
             )
         }
     }
@@ -295,8 +336,9 @@ fun EventVideoHubSection(
             )
             res.fold(
                 onSuccess = { server ->
-                    engagementMap[item.id] = EventVideoEngagement(
-                        viewCount = engagementMap[item.id]?.viewCount ?: item.viewCount,
+                    val latest = engagementMap[item.id] ?: prev
+                    engagementMap[item.id] = latest.copy(
+                        viewCount = maxOf(latest.viewCount, item.viewCount),
                         likesCount = server.likesCount,
                         likedByMe = server.likedByMe
                     )
@@ -306,6 +348,61 @@ fun EventVideoHubSection(
                 }
             )
             remoteLikeInFlight[item.id] = false
+        }
+    }
+
+    fun handleToggleSave(item: MediaItem) {
+        val prev = engagementMap[item.id] ?: EventVideoEngagement(
+            viewCount = item.viewCount,
+            likesCount = item.likesCount,
+            likedByMe = item.likedByMe,
+            commentsCount = item.commentsCount
+        )
+        val optimisticSaved = !prev.savedByMe
+        val optimisticCount = (prev.savesCount + if (optimisticSaved) 1 else -1).coerceAtLeast(0)
+        engagementMap[item.id] = prev.copy(savedByMe = optimisticSaved, savesCount = optimisticCount)
+
+        scope.launch {
+            val guestId = resolveGuestId()
+            BargRizanVideoApiClient.toggleSave(
+                token = session.token,
+                videoId = item.id,
+                videoType = "MEDIA",
+                action = "toggle",
+                guestId = guestId
+            ).fold(
+                onSuccess = { server ->
+                    val latest = engagementMap[item.id] ?: prev
+                    engagementMap[item.id] = latest.copy(
+                        savedByMe = server.savedByMe,
+                        savesCount = server.savesCount
+                    )
+                },
+                onFailure = {
+                    engagementMap[item.id] = prev
+                }
+            )
+        }
+    }
+
+    fun handleShareVideo(item: MediaItem) {
+        val shareUrl = "https://mok.app/video?section=${eventKey.key.lowercase()}&type=MEDIA&id=${item.id}"
+        shareMokVideoLink(
+            context = context,
+            title = item.title,
+            shareUrl = shareUrl
+        )
+        scope.launch {
+            BargRizanVideoApiClient.recordShare(videoId = item.id, videoType = "MEDIA")
+                .onSuccess { server ->
+                    val latest = engagementMap[item.id] ?: EventVideoEngagement(
+                        viewCount = item.viewCount,
+                        likesCount = item.likesCount,
+                        likedByMe = item.likedByMe,
+                        commentsCount = item.commentsCount
+                    )
+                    engagementMap[item.id] = latest.copy(sharesCount = server.sharesCount)
+                }
         }
     }
 
@@ -468,10 +565,19 @@ fun EventVideoHubSection(
                     }
                 }
 
-                // Reuse Barg-Rizan's exact sort menu component (defaults to OLDEST)
+                // Reuse Barg-Rizan's exact sort menu component with per-event default & persistence
                 BargRizanSortFilterButton(
                     selectedSort = selectedSort,
-                    onSelectSort = { selectedSort = it }
+                    defaultSort = defaultSort,
+                    onSelectSort = { chosen ->
+                        userChangedSort = true
+                        selectedSort = chosen
+                        scope.launch {
+                            runCatching {
+                                prefsRepo.saveEventVideoSort(eventKey.key, chosen, sortAccountScope)
+                            }
+                        }
+                    }
                 )
             }
 
@@ -518,12 +624,19 @@ fun EventVideoHubSection(
         if (filteredVideos.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 filteredVideos.forEach { item ->
+                    val eng = engagementMap[item.id]
                     EventVideoCard(
                         item = item,
                         eventKey = eventKey,
                         accentColor = accentColor,
+                        savedByMe = eng?.savedByMe ?: false,
+                        savesCount = eng?.savesCount ?: 0,
+                        sharesCount = eng?.sharesCount ?: 0,
+                        commentsCount = eng?.commentsCount ?: item.commentsCount,
                         onOpen = { handleOpenVideo(item) },
-                        onToggleLike = { handleToggleLike(item) }
+                        onToggleLike = { handleToggleLike(item) },
+                        onToggleSave = { handleToggleSave(item) },
+                        onShare = { handleShareVideo(item) }
                     )
                 }
             }
@@ -619,11 +732,17 @@ private fun EventVideoCard(
     item: MediaItem,
     eventKey: MokEventKey,
     accentColor: Color,
+    savedByMe: Boolean = false,
+    savesCount: Int = 0,
+    sharesCount: Int = 0,
+    commentsCount: Int = item.commentsCount,
     onOpen: () -> Unit,
-    onToggleLike: () -> Unit
+    onToggleLike: () -> Unit,
+    onToggleSave: () -> Unit = {},
+    onShare: () -> Unit = {}
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = WarmWhite,
         border = BorderStroke(1.dp, GoldHairline),
         modifier = Modifier
@@ -712,54 +831,21 @@ private fun EventVideoCard(
                 }
             }
             HorizontalDivider(color = GoldHairline.copy(alpha = 0.5f))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.testTag("event_video_views_${item.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Visibility,
-                        contentDescription = "تعداد بازدید",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${JalaliCalendar.toPersianDigits(item.viewCount.toString())} بازدید",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onToggleLike)
-                        .padding(horizontal = 8.dp)
-                        .testTag("event_video_like_${item.id}")
-                ) {
-                    Icon(
-                        imageVector = if (item.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = if (item.likedByMe) "لغو پسند" else "پسندیدن ویدیو",
-                        tint = if (item.likedByMe) ErrorRed else accentColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = JalaliCalendar.toPersianDigits(item.likesCount.toString()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (item.likedByMe) ErrorRed else TextPrimary
-                    )
-                }
-            }
+            BargRizanVideoEngagementBar(
+                viewCount = item.viewCount,
+                likesCount = item.likesCount,
+                commentsCount = commentsCount,
+                likedByMe = item.likedByMe,
+                savedByMe = savedByMe,
+                savesCount = savesCount,
+                sharesCount = sharesCount,
+                onToggleLike = onToggleLike,
+                onFocusComments = onOpen,
+                onShare = onShare,
+                onToggleSave = onToggleSave,
+                darkSurface = false,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            )
         }
     }
 }

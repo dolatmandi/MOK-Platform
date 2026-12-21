@@ -435,9 +435,8 @@ fun HouseDetailScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     if (house == null) {
         Column(
@@ -716,7 +715,6 @@ fun HouseDetailScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = false,
                 showBtmoBadge = true,
                 onRequireAuth = onRequireAuth,
                 onSubmitRequest = onSubmitUnifiedMembership,

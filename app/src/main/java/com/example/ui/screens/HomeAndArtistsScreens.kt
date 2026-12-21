@@ -129,9 +129,8 @@ fun QuickAccessHubScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val row1Items = listOf(
         HomeGridIconSpec("home_grid_band", "گروه‌نوازی", Icons.Default.LibraryMusic, DarkBrown, onClick = onOpenBand),

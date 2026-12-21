@@ -472,19 +472,8 @@ fun OrganizationIntroVideoCard(
                             Icon(Icons.Default.Close, contentDescription = "بستن پخش ویدیو", tint = WarmWhite)
                         }
                     }
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setVideoURI(Uri.parse(playingUrl))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = false
-                                    start()
-                                }
-                            }
-                        },
+                    InlineNativeVideoPlayer(
+                        videoUrl = playingUrl,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)

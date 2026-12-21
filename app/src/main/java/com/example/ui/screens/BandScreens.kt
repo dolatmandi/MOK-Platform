@@ -117,9 +117,8 @@ fun BandExplorerScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     // Single-open pillar accordion state for compact screens (starts with all 4 pillars collapsed)
@@ -441,9 +440,8 @@ fun BandPathDetailScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val palette = bandPaletteFor(path.pillarId)
     val ageColor = bandAgeGroupColor(path.ageGroup)

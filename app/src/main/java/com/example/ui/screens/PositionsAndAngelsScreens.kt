@@ -299,7 +299,6 @@ fun PositionDetailScreen(
         requestType: String,
         targetTitle: String,
         description: String,
-        nationalId: String,
         confirmOverwrite: Boolean
     ) -> Unit)? = null
 ) {

@@ -132,9 +132,8 @@ fun AmbassadorPortalScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val activeOrgs = organizations.filter { it.active }
     val referrals = requests.filter {
@@ -237,7 +236,6 @@ fun AmbassadorPortalScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = true,
                 showBtmoBadge = false,
                 onRequireAuth = onRequireAuthForMembership,
                 onSubmitRequest = onSubmitUnifiedMembership,

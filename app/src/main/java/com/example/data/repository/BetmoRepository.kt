@@ -730,7 +730,6 @@ class BetmoRepository(
         campaign: Campaign? = null,
         firstName: String = "",
         lastName: String = "",
-        nationalId: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<Unit> {
@@ -801,7 +800,6 @@ class BetmoRepository(
                         instrument = instrument,
                         firstName = resolvedSnapshot.firstName,
                         lastName = resolvedSnapshot.lastName,
-                        nationalId = nationalId,
                         confirmProfileOverwrite = confirmProfileOverwrite,
                         applicantProfileSnapshot = resolvedSnapshot
                     ).map { Unit }
@@ -1236,6 +1234,9 @@ class BetmoRepository(
         likesCount: Int? = null,
         commentsCount: Int? = null,
         likedByMe: Boolean? = null,
+        savesCount: Int? = null,
+        savedByMe: Boolean? = null,
+        sharesCount: Int? = null,
         publishedAtMs: Long? = null
     ) {
         localMedia.value = localMedia.value.map { item ->
@@ -1245,6 +1246,9 @@ class BetmoRepository(
                     likesCount = likesCount?.coerceAtLeast(0) ?: item.likesCount,
                     commentsCount = commentsCount?.coerceAtLeast(0) ?: item.commentsCount,
                     likedByMe = likedByMe ?: item.likedByMe,
+                    savesCount = savesCount?.coerceAtLeast(0) ?: item.savesCount,
+                    savedByMe = savedByMe ?: item.savedByMe,
+                    sharesCount = sharesCount?.coerceAtLeast(0) ?: item.sharesCount,
                     publishedAtMs = publishedAtMs?.takeIf { it > 0L } ?: item.publishedAtMs
                 )
             } else item

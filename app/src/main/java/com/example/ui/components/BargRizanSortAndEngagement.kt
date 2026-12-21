@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -42,6 +47,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.ui.draw.scale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -269,10 +275,11 @@ fun MokVideoSearchBar(
 fun BargRizanSortFilterButton(
     selectedSort: BargRizanVideoSort,
     onSelectSort: (BargRizanVideoSort) -> Unit,
+    defaultSort: BargRizanVideoSort = BargRizanVideoSort.NEWEST,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val isCustomSort = selectedSort != BargRizanVideoSort.NEWEST
+    val isCustomSort = selectedSort != defaultSort
 
     Box(modifier = modifier) {
         IconButton(
@@ -469,8 +476,12 @@ private fun StatChip(
 }
 
 /**
- * Interactive video engagement strip showing real view count, toggleable like button
- * (accessible to both guests and members), comment counter, and native Share button.
+ * Instagram-inspired minimal horizontal video interaction bar:
+ * - Animated heart like button + Persian count
+ * - Comment bubble button + Persian count
+ * - Share icon button + optional share count
+ * - End-aligned Bookmark/Save icon with spring animation
+ * - Subtle view count caption row beneath
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -483,142 +494,193 @@ fun BargRizanVideoEngagementBar(
     onFocusComments: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     darkSurface: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    savedByMe: Boolean = false,
+    savesCount: Int = 0,
+    sharesCount: Int = 0,
+    onToggleSave: (() -> Unit)? = null
 ) {
     val primaryInk = if (darkSurface) WarmWhite else DarkBrown
     val subtleInk = if (darkSurface) WarmWhite.copy(alpha = 0.72f) else TextSecondary
-    val chipBg = if (darkSurface) WarmWhite.copy(alpha = 0.08f) else DeepGold.copy(alpha = 0.09f)
-    val likedBg = if (darkSurface) StageBurgundy.copy(alpha = 0.45f) else StageBurgundy.copy(alpha = 0.14f)
+    val accentGold = if (darkSurface) GoldLight else DeepGold
+    val heartTint = if (likedByMe) Color(0xFFFF3B5C) else primaryInk
 
-    FlowRow(
+    val likeScale by animateFloatAsState(
+        targetValue = if (likedByMe) 1.15f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "like_heart_scale"
+    )
+    val saveScale by animateFloatAsState(
+        targetValue = if (savedByMe) 1.12f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "save_bookmark_scale"
+    )
+
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = chipBg,
-            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("barg_video_view_count_badge")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Visibility,
-                    contentDescription = "تعداد بازدید",
-                    tint = if (darkSurface) GoldLight else DeepGold,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "${JalaliCalendar.toPersianDigits(viewCount.coerceAtLeast(0L).toString())} بازدید",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = primaryInk,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1
-                )
-            }
-        }
-
-        Surface(
-            onClick = onToggleLike,
-            shape = RoundedCornerShape(12.dp),
-            color = if (likedByMe) likedBg else chipBg,
-            border = BorderStroke(
-                1.dp,
-                if (likedByMe) StageBurgundy else GoldAccent.copy(alpha = 0.35f)
-            ),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("barg_video_like_button")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = if (likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = if (likedByMe) "لغو لایک" else "لایک ویدیو",
-                    tint = if (likedByMe) Color(0xFFFF6B81) else subtleInk,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = JalaliCalendar.toPersianDigits(likesCount.coerceAtLeast(0).toString()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = primaryInk,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1
-                )
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = chipBg,
-            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .then(
-                    if (onFocusComments != null) Modifier.clickable(onClick = onFocusComments)
-                    else Modifier
-                )
-                .testTag("barg_video_comment_count_badge")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ChatBubbleOutline,
-                    contentDescription = "تعداد نظرات",
-                    tint = subtleInk,
-                    modifier = Modifier.size(17.dp)
-                )
-                Text(
-                    text = JalaliCalendar.toPersianDigits(commentsCount.coerceAtLeast(0).toString()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = primaryInk,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1
-                )
-            }
-        }
-
-        if (onShare != null) {
-            Surface(
-                onClick = onShare,
-                shape = RoundedCornerShape(12.dp),
-                color = chipBg,
-                border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("barg_video_share_button")
-            ) {
+                // Like (animated Instagram heart)
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleLike)
+                        .padding(horizontal = 8.dp)
+                        .testTag("barg_video_like_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "اشتراک‌گذاری ویدئو",
-                        tint = if (darkSurface) GoldLight else DeepGold,
-                        modifier = Modifier.size(17.dp)
+                        imageVector = if (likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (likedByMe) "لغو لایک" else "لایک ویدیو",
+                        tint = heartTint,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .scale(likeScale)
                     )
-                    Text(
-                        text = "اشتراک",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = primaryInk,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 1
+                    if (likesCount > 0) {
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = JalaliCalendar.toPersianDigits(likesCount.coerceAtLeast(0).toString()),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (likedByMe) heartTint else primaryInk,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Comment
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (onFocusComments != null) Modifier.clickable(onClick = onFocusComments)
+                            else Modifier
+                        )
+                        .padding(horizontal = 8.dp)
+                        .testTag("barg_video_comment_count_badge")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChatBubbleOutline,
+                        contentDescription = "دیدگاه‌ها",
+                        tint = primaryInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    if (commentsCount > 0) {
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = JalaliCalendar.toPersianDigits(commentsCount.coerceAtLeast(0).toString()),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primaryInk,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Share
+                if (onShare != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onShare)
+                            .padding(horizontal = 8.dp)
+                            .testTag("barg_video_share_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "اشتراک‌گذاری ویدئو",
+                            tint = primaryInk,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        if (sharesCount > 0) {
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = JalaliCalendar.toPersianDigits(sharesCount.coerceAtLeast(0).toString()),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = primaryInk,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // End-aligned Bookmark / Save
+            if (onToggleSave != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleSave)
+                        .padding(horizontal = 8.dp)
+                        .testTag("barg_video_save_button")
+                ) {
+                    if (savesCount > 0) {
+                        Text(
+                            text = JalaliCalendar.toPersianDigits(savesCount.toString()),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (savedByMe) accentGold else subtleInk,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Icon(
+                        imageVector = if (savedByMe) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        contentDescription = if (savedByMe) "حذف از ذخیره‌شده‌ها" else "ذخیره ویدیو",
+                        tint = if (savedByMe) accentGold else primaryInk,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .scale(saveScale)
                     )
                 }
+            }
+        }
+
+        // Subtle caption line: view count + likes summary
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .testTag("barg_video_view_count_badge"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "${JalaliCalendar.toPersianDigits(viewCount.coerceAtLeast(0L).toString())} بازدید",
+                style = MaterialTheme.typography.labelSmall,
+                color = subtleInk,
+                maxLines = 1
+            )
+            if (likesCount > 0) {
+                Text(
+                    text = "•  ${JalaliCalendar.toPersianDigits(likesCount.toString())} پسند",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtleInk,
+                    maxLines = 1
+                )
             }
         }
     }

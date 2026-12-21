@@ -99,27 +99,6 @@ object IdentityValidators {
         if (!isAdminSession && normalizeIranianMobile(phone) == null) missing += "phone"
         return missing
     }
-
-    fun normalizeNationalIdDigits(raw: String): String =
-        normalizeDigits(raw).replace(Regex("[\\s\\-]+"), "")
-
-    fun isValidIranianNationalId(raw: String): Boolean {
-        val digits = normalizeNationalIdDigits(raw)
-        if (!Regex("^\\d{10}$").matches(digits)) return false
-        if (digits.toSet().size == 1) return false
-        val check = digits[9].digitToInt()
-        var sum = 0
-        for (i in 0..8) {
-            sum += digits[i].digitToInt() * (10 - i)
-        }
-        val remainder = sum % 11
-        return if (remainder < 2) check == remainder else check == (11 - remainder)
-    }
-
-    fun maskNationalId(raw: String): String {
-        val digits = normalizeNationalIdDigits(raw)
-        return if (digits.length >= 4) "******${digits.takeLast(4)}" else ""
-    }
 }
 
 object ProfileImageProcessor {

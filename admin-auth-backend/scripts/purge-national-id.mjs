@@ -6,99 +6,112 @@ const NATIONAL_ID_KEYS = [
   "nationalId",
   "national_id",
   "nationalCode",
+  "national_code",
   "nationalIdDigest",
+  "melliCode",
+  "codeMelli",
+  "maskedNationalId",
+  "restrictedNationalId",
+  "atlasRestrictedRef",
 ];
 
-export function collectNationalIdStats(state) {
-  const counts = {
+const NESTED_SNAPSHOT_KEYS = [
+  "profileMeta",
+  "applicantProfileSnapshot",
+  "profileSnapshot",
+];
+
+const MAP_BUCKETS = ["users", "admins", "deletedAdmins"];
+const ARRAY_BUCKETS = [
+  "identityChangeRequests",
+  "recoveryRequests",
+  "requests",
+  "unifiedMembershipRequests",
+  "eventRegistrations",
+  "auditLogs",
+  "unifiedMembershipAuditLogs",
+];
+
+function createEmptyStats() {
+  return {
     users: 0,
     admins: 0,
     deletedAdmins: 0,
     identityChangeRequests: 0,
     recoveryRequests: 0,
+    requests: 0,
+    unifiedMembershipRequests: 0,
+    eventRegistrations: 0,
+    auditLogs: 0,
+    unifiedMembershipAuditLogs: 0,
+    atlasRestrictedIdentities: 0,
     profileMeta: 0,
     totalFields: 0,
   };
-  if (!state || typeof state !== "object") return counts;
+}
 
-  const inspectRecord = (record, bucket) => {
-    if (!record || typeof record !== "object") return;
-    for (const key of NATIONAL_ID_KEYS) {
-      if (Object.prototype.hasOwnProperty.call(record, key)) {
-        counts[bucket] += 1;
-        counts.totalFields += 1;
-      }
+function processRecord(record, bucket, stats, mutate) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) return;
+  for (const key of NATIONAL_ID_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(record, key)) {
+      if (mutate) delete record[key];
+      stats[bucket] = (stats[bucket] || 0) + 1;
+      stats.totalFields += 1;
     }
-    if (record.profileMeta && typeof record.profileMeta === "object" && !Array.isArray(record.profileMeta)) {
+  }
+  for (const nestedKey of NESTED_SNAPSHOT_KEYS) {
+    const nested = record[nestedKey];
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
       for (const key of NATIONAL_ID_KEYS) {
-        if (Object.prototype.hasOwnProperty.call(record.profileMeta, key)) {
-          counts.profileMeta += 1;
-          counts.totalFields += 1;
+        if (Object.prototype.hasOwnProperty.call(nested, key)) {
+          if (mutate) delete nested[key];
+          stats.profileMeta += 1;
+          stats.totalFields += 1;
         }
       }
     }
-  };
+  }
+}
 
-  for (const mapKey of ["users", "admins", "deletedAdmins"]) {
+function scanOrPurge(state, mutate) {
+  const stats = createEmptyStats();
+  if (!state || typeof state !== "object") return stats;
+
+  for (const mapKey of MAP_BUCKETS) {
     const mapObj = state[mapKey];
     if (mapObj && typeof mapObj === "object" && !Array.isArray(mapObj)) {
-      for (const rec of Object.values(mapObj)) inspectRecord(rec, mapKey);
+      for (const rec of Object.values(mapObj)) processRecord(rec, mapKey, stats, mutate);
     }
   }
-  for (const arrKey of ["identityChangeRequests", "recoveryRequests"]) {
+
+  for (const arrKey of ARRAY_BUCKETS) {
     const arr = state[arrKey];
     if (Array.isArray(arr)) {
-      for (const rec of arr) inspectRecord(rec, arrKey);
+      for (const rec of arr) processRecord(rec, arrKey, stats, mutate);
     }
   }
-  return counts;
+
+  if (
+    state.atlasRestrictedIdentities &&
+    typeof state.atlasRestrictedIdentities === "object" &&
+    !Array.isArray(state.atlasRestrictedIdentities)
+  ) {
+    const count = Object.keys(state.atlasRestrictedIdentities).length;
+    stats.atlasRestrictedIdentities = count;
+    stats.totalFields += count;
+    if (mutate) delete state.atlasRestrictedIdentities;
+  }
+
+  return stats;
+}
+
+export function collectNationalIdStats(state) {
+  return scanOrPurge(state, false);
 }
 
 export function purgeNationalIdFromState(state) {
   const clone = structuredClone(state);
-  const removed = {
-    users: 0,
-    admins: 0,
-    deletedAdmins: 0,
-    identityChangeRequests: 0,
-    recoveryRequests: 0,
-    profileMeta: 0,
-    totalFields: 0,
-  };
-
-  const cleanRecord = (record, bucket) => {
-    if (!record || typeof record !== "object") return;
-    for (const key of NATIONAL_ID_KEYS) {
-      if (Object.prototype.hasOwnProperty.call(record, key)) {
-        delete record[key];
-        removed[bucket] += 1;
-        removed.totalFields += 1;
-      }
-    }
-    if (record.profileMeta && typeof record.profileMeta === "object" && !Array.isArray(record.profileMeta)) {
-      for (const key of NATIONAL_ID_KEYS) {
-        if (Object.prototype.hasOwnProperty.call(record.profileMeta, key)) {
-          delete record.profileMeta[key];
-          removed.profileMeta += 1;
-          removed.totalFields += 1;
-        }
-      }
-    }
-  };
-
-  for (const mapKey of ["users", "admins", "deletedAdmins"]) {
-    const mapObj = clone[mapKey];
-    if (mapObj && typeof mapObj === "object" && !Array.isArray(mapObj)) {
-      for (const rec of Object.values(mapObj)) cleanRecord(rec, mapKey);
-    }
-  }
-  for (const arrKey of ["identityChangeRequests", "recoveryRequests"]) {
-    const arr = clone[arrKey];
-    if (Array.isArray(arr)) {
-      for (const rec of arr) cleanRecord(rec, arrKey);
-    }
-  }
-
+  const removed = scanOrPurge(clone, true);
   return { cleanedState: clone, removed };
 }
 
@@ -178,7 +191,7 @@ export function runPurgeCli(argv = process.argv.slice(2)) {
   }
 
   let backupPath = "";
-  if (counts.totalFields > 0) {
+  if (counts.totalFields > 0 || Object.prototype.hasOwnProperty.call(parsed, "atlasRestrictedIdentities")) {
     const ts = new Date().toISOString().replace(/[:.]/g, "-");
     backupPath = `${resolvedStore}.pre-nid-purge-${ts}.bak.json`;
     fs.copyFileSync(resolvedStore, backupPath);

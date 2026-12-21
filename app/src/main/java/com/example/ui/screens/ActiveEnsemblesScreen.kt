@@ -125,9 +125,8 @@ fun ActiveEnsemblesScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     var showDisabledForAdmin by rememberSaveable { mutableStateOf(true) }
     var editingItem by remember { mutableStateOf<ActiveEnsembleItem?>(null) }

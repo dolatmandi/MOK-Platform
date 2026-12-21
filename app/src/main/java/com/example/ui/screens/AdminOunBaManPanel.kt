@@ -1,0 +1,628 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.VideoFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.OunBaManCampaignStatus
+import com.example.data.model.OunBaManNeedItem
+import com.example.data.model.OunBaManParticipationRequest
+import com.example.data.model.OunBaManParticipationStatus
+import com.example.data.model.OunBaManVideoItem
+import com.example.data.model.OunBaManViewpoint
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldHairline
+import com.example.ui.theme.MokDeepNavy
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TraditionalJade
+import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminOunBaManManagementDialog(
+    needs: List<OunBaManNeedItem>,
+    videos: List<OunBaManVideoItem>,
+    comments: List<OunBaManViewpoint>,
+    participations: List<OunBaManParticipationRequest>,
+    onDismiss: () -> Unit,
+    onSaveNeed: (OunBaManNeedItem, onResult: (Boolean, String) -> Unit) -> Unit,
+    onPatchNeed: (needId: String, statusKey: String?, totalCapacity: Int?) -> Unit,
+    onDeleteNeed: (String) -> Unit,
+    onSaveVideo: (OunBaManVideoItem, onResult: (Boolean, String) -> Unit) -> Unit,
+    onPatchVideo: (videoId: String, statusKey: String?, totalCapacity: Int?) -> Unit,
+    onDeleteVideo: (String) -> Unit,
+    onModerateComment: (commentId: String, action: String, replyText: String) -> Unit,
+    onDeleteComment: (String) -> Unit,
+    onUpdateParticipation: (participationId: String, statusKey: String, adminNotes: String) -> Unit,
+    onDeleteParticipation: (String) -> Unit,
+    onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (Result<String>) -> Unit) -> Unit)? = null
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var editingNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
+    var editingVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
+    var replyingComment by remember { mutableStateOf<OunBaManViewpoint?>(null) }
+    val tabTitles = listOf("نیازها", "ویدیوها", "دیدگاه‌ها", "مشارکت‌ها")
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = WarmWhite,
+            border = BorderStroke(1.2.dp, GoldAccent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 24.dp)
+                .testTag("admin_obm_management_dialog")
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "مدیریت جامع پویش «اون با من»",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "بستن", tint = TextSecondary)
+                    }
+                }
+
+                TabRow(selectedTabIndex = selectedTab, containerColor = CreamBg, contentColor = MokDeepNavy) {
+                    tabTitles.forEachIndexed { idx, label ->
+                        Tab(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            text = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (selectedTab) {
+                        0 -> {
+                            Button(
+                                onClick = { editingNeed = OunBaManNeedItem() },
+                                colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_obm_add_need_btn")
+                            ) {
+                                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("ثبت فرصت / نیازمندی جدید", fontWeight = FontWeight.Normal)
+                            }
+                            needs.forEach { need ->
+                                AdminNeedRow(
+                                    need = need,
+                                    onEdit = { editingNeed = need },
+                                    onPatch = { st, cap -> onPatchNeed(need.id, st, cap) },
+                                    onDelete = { onDeleteNeed(need.id) }
+                                )
+                            }
+                        }
+                        1 -> {
+                            Button(
+                                onClick = { editingVideo = OunBaManVideoItem() },
+                                colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_obm_add_video_btn")
+                            ) {
+                                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("انتشار ویدیوی جدید در پویش", fontWeight = FontWeight.Normal)
+                            }
+                            videos.forEach { video ->
+                                AdminVideoRow(
+                                    video = video,
+                                    onEdit = { editingVideo = video },
+                                    onPatch = { st, cap -> onPatchVideo(video.id, st, cap) },
+                                    onDelete = { onDeleteVideo(video.id) }
+                                )
+                            }
+                        }
+                        2 -> {
+                            if (comments.isEmpty()) {
+                                Text("هنوز دیدگاهی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            }
+                            comments.forEach { comment ->
+                                OunBaManCommentCard(
+                                    comment = comment,
+                                    isAdmin = true,
+                                    onToggleVisibility = {
+                                        onModerateComment(comment.id, if (comment.isHidden) "restore" else "hide", "")
+                                    },
+                                    onReply = { replyingComment = comment },
+                                    onDeleteReply = { onModerateComment(comment.id, "delete_reply", "") },
+                                    onDeletePermanent = { onDeleteComment(comment.id) }
+                                )
+                            }
+                        }
+                        3 -> {
+                            if (participations.isEmpty()) {
+                                Text("هنوز درخواست مشارکتی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            }
+                            participations.forEach { part ->
+                                AdminParticipationRow(
+                                    part = part,
+                                    onStatusChange = { st -> onUpdateParticipation(part.id, st, part.adminNotes) },
+                                    onDelete = { onDeleteParticipation(part.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editingNeed?.let { base ->
+        AdminNeedEditorDialog(
+            initial = base,
+            onDismiss = { editingNeed = null },
+            onSave = { item, cb ->
+                onSaveNeed(item) { ok, msg ->
+                    if (ok) editingNeed = null
+                    cb(ok, msg)
+                }
+            }
+        )
+    }
+
+    editingVideo?.let { base ->
+        AdminVideoEditorDialog(
+            initial = base,
+            needs = needs,
+            onUploadMediaBytes = onUploadMediaBytes,
+            onDismiss = { editingVideo = null },
+            onSave = { item, cb ->
+                onSaveVideo(item) { ok, msg ->
+                    if (ok) editingVideo = null
+                    cb(ok, msg)
+                }
+            }
+        )
+    }
+
+    replyingComment?.let { comment ->
+        var replyText by remember(comment) { mutableStateOf(comment.adminReply?.text.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { replyingComment = null },
+            containerColor = WarmWhite,
+            title = { Text("پاسخ مدیر به دیدگاه ${comment.authorName}", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = {
+                OutlinedTextField(
+                    value = replyText,
+                    onValueChange = { replyText = it },
+                    label = { Text("متن پاسخ مدیریت") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (replyText.trim().length >= 2) {
+                            val action = if (comment.adminReply == null) "reply" else "edit_reply"
+                            onModerateComment(comment.id, action, replyText.trim())
+                            replyingComment = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("ذخیره پاسخ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { replyingComment = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("انصراف", color = TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminNeedRow(
+    need: OunBaManNeedItem,
+    onEdit: () -> Unit,
+    onPatch: (statusKey: String?, totalCapacity: Int?) -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CreamBg,
+        border = BorderStroke(1.dp, GoldHairline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(need.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = MokDeepNavy) }
+                IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = ErrorRed) }
+            }
+            OunBaManCapacityBar(need.totalCapacity, need.registeredCount, need.parsedCampaignStatus)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = { onPatch(null, (need.totalCapacity + 1).coerceAtLeast(1)) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("+۱ ظرفیت", style = MaterialTheme.typography.labelSmall) }
+                OutlinedButton(
+                    onClick = { onPatch(null, (need.totalCapacity - 1).coerceAtLeast(0)) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("-۱ ظرفیت", style = MaterialTheme.typography.labelSmall) }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OunBaManCampaignStatus.entries.forEach { st ->
+                    FilterChip(
+                        selected = need.parsedCampaignStatus == st,
+                        onClick = { onPatch(st.key, null) },
+                        label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminVideoRow(
+    video: OunBaManVideoItem,
+    onEdit: () -> Unit,
+    onPatch: (statusKey: String?, totalCapacity: Int?) -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CreamBg,
+        border = BorderStroke(1.dp, GoldHairline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(video.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش ویدیو", tint = MokDeepNavy) }
+                IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف ویدیو", tint = ErrorRed) }
+            }
+            OunBaManCapacityBar(video.resolvedCapacity, video.resolvedRegistered, video.parsedEffectiveStatus)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OunBaManCampaignStatus.entries.forEach { st ->
+                    FilterChip(
+                        selected = video.parsedStatus == st,
+                        onClick = { onPatch(st.key, null) },
+                        label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminParticipationRow(
+    part: OunBaManParticipationRequest,
+    onStatusChange: (String) -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CreamBg,
+        border = BorderStroke(1.dp, GoldHairline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "${part.applicantName} (${JalaliCalendar.toPersianDigits(part.phone)})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف درخواست", tint = ErrorRed) }
+            }
+            if (part.videoTitle.isNotBlank()) Text("ویدیو: ${part.videoTitle}", style = MaterialTheme.typography.labelSmall, color = MokDeepNavy)
+            if (part.needTitle.isNotBlank()) Text("نیازمندی: ${part.needTitle}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+            if (part.skillOrPlan.isNotBlank()) Text("توانمندی: ${part.skillOrPlan}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+            if (part.message.isNotBlank()) Text(part.message, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            HorizontalDivider(color = GoldHairline.copy(alpha = 0.6f))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OunBaManParticipationStatus.entries.forEach { st ->
+                    FilterChip(
+                        selected = part.parsedStatus == st,
+                        onClick = { onStatusChange(st.key) },
+                        label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminNeedEditorDialog(
+    initial: OunBaManNeedItem,
+    onDismiss: () -> Unit,
+    onSave: (OunBaManNeedItem, (Boolean, String) -> Unit) -> Unit
+) {
+    var title by remember(initial) { mutableStateOf(initial.title) }
+    var city by remember(initial) { mutableStateOf(initial.city.ifBlank { "کرمانشاه" }) }
+    var category by remember(initial) { mutableStateOf(initial.category) }
+    var description by remember(initial) { mutableStateOf(initial.description) }
+    var skills by remember(initial) { mutableStateOf(initial.requiredSkills) }
+    var equipment by remember(initial) { mutableStateOf(initial.requiredEquipment) }
+    var opportunities by remember(initial) { mutableStateOf(initial.opportunities) }
+    var additionalInfo by remember(initial) { mutableStateOf(initial.additionalInfo) }
+    var contactPhone by remember(initial) { mutableStateOf(initial.contactPhone) }
+    var externalLink by remember(initial) { mutableStateOf(initial.externalLink) }
+    var videoUrl by remember(initial) { mutableStateOf(initial.videoUrl) }
+    var capacityText by remember(initial) { mutableStateOf(initial.totalCapacity.toString()) }
+    var isBand by remember(initial) { mutableStateOf(initial.isBandRequirement) }
+    var statusKey by remember(initial) { mutableStateOf(initial.parsedCampaignStatus.key) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = { Text("ثبت / ویرایش فرصت و نیازمندی پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("عنوان فرصت یا نیازمندی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر یا محل") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("دسته‌بندی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("شرح کامل نیاز") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = skills, onValueChange = { skills = it }, label = { Text("مهارت‌ها / توانمندی‌های مورد نیاز") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { Text("تجهیزات یا منابع مورد نیاز") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = opportunities, onValueChange = { opportunities = it }, label = { Text("فرصت‌ها و مزایای مشارکت") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = additionalInfo, onValueChange = { additionalInfo = it }, label = { Text("اطلاعات تکمیلی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("شماره تماس هماهنگی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { Text("لینک ویدیوی پشتیبان (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت کل (۰ = نامحدود)") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = isBand, onCheckedChange = { isBand = it })
+                    Text("مرتبط با نیازمندی گروه‌نوازی کرمانشاه", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+                }
+                errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (title.trim().length < 3) {
+                        errorMsg = "عنوان باید حداقل ۳ کاراکتر باشد."
+                        return@Button
+                    }
+                    onSave(
+                        initial.copy(
+                            title = title.trim(),
+                            city = city.trim().ifBlank { "کرمانشاه" },
+                            category = category.trim(),
+                            description = description.trim(),
+                            requiredSkills = skills.trim(),
+                            requiredEquipment = equipment.trim(),
+                            opportunities = opportunities.trim(),
+                            additionalInfo = additionalInfo.trim(),
+                            contactPhone = contactPhone.trim(),
+                            externalLink = externalLink.trim(),
+                            videoUrl = videoUrl.trim(),
+                            totalCapacity = capacityText.toIntOrNull() ?: 0,
+                            isBandRequirement = isBand,
+                            campaignStatusKey = statusKey,
+                            active = statusKey != OunBaManCampaignStatus.HIDDEN.key
+                        )
+                    ) { ok, msg -> if (!ok) errorMsg = msg }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("ذخیره فرصت") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextSecondary) }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminVideoEditorDialog(
+    initial: OunBaManVideoItem,
+    needs: List<OunBaManNeedItem>,
+    onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (Result<String>) -> Unit) -> Unit)?,
+    onDismiss: () -> Unit,
+    onSave: (OunBaManVideoItem, (Boolean, String) -> Unit) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var title by remember(initial) { mutableStateOf(initial.title) }
+    var videoUrl by remember(initial) { mutableStateOf(initial.videoUrl) }
+    var description by remember(initial) { mutableStateOf(initial.description) }
+    var explanatoryText by remember(initial) { mutableStateOf(initial.explanatoryText) }
+    var promoText by remember(initial) { mutableStateOf(initial.promoText) }
+    var contactPhone by remember(initial) { mutableStateOf(initial.contactPhone) }
+    var externalLink by remember(initial) { mutableStateOf(initial.externalLink) }
+    var linkedNeedId by remember(initial) { mutableStateOf(initial.linkedNeedId) }
+    var capacityText by remember(initial) { mutableStateOf(initial.totalCapacity.toString()) }
+    var statusText by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && onUploadMediaBytes != null) {
+            scope.launch {
+                statusText = "در حال بارگذاری ویدیو..."
+                val loaded = withContext(Dispatchers.IO) {
+                    val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    bytes?.let { Triple("obm_${System.currentTimeMillis()}.mp4", it, mime) }
+                }
+                if (loaded == null) {
+                    statusText = ""
+                    errorMsg = "خواندن فایل ویدیو ناموفق بود."
+                } else {
+                    onUploadMediaBytes("oun_ba_man_videos", loaded.first, loaded.second, loaded.third) { res ->
+                        res.fold(
+                            onSuccess = { url ->
+                                videoUrl = url
+                                statusText = "ویدیو بارگذاری شد."
+                            },
+                            onFailure = { err ->
+                                statusText = ""
+                                errorMsg = err.localizedMessage ?: "بارگذاری ویدیو ناموفق بود."
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = { Text("انتشار / ویرایش ویدیوی پویش اون با من", color = TextPrimary, fontWeight = FontWeight.Normal) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("عنوان ویدیو") }, modifier = Modifier.fillMaxWidth())
+                if (onUploadMediaBytes != null) {
+                    OutlinedButton(
+                        onClick = { videoPicker.launch("video/*") },
+                        border = BorderStroke(1.dp, DeepGold),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.VideoFile, null, tint = DeepGold, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("انتخاب و بارگذاری ویدیو از دستگاه", color = DeepGold)
+                    }
+                }
+                if (statusText.isNotBlank()) Text(statusText, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; errorMsg = null }, label = { Text("نشانی ویدیو (URL)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات کامل فارسی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = explanatoryText, onValueChange = { explanatoryText = it }, label = { Text("متن توضیحی زیر ویدیو") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = promoText, onValueChange = { promoText = it }, label = { Text("متن تبلیغاتی / معرفی فرصت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("شماره تماس (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک مرتبط (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت اختصاصی ویدیو (۰ = نامحدود یا پیرو نیازمندی)") }, modifier = Modifier.fillMaxWidth())
+                if (needs.isNotEmpty()) {
+                    Text("اتصال به نیازمندی (اختیاری):", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(selected = linkedNeedId.isBlank(), onClick = { linkedNeedId = "" }, label = { Text("بدون اتصال") })
+                        needs.forEach { n ->
+                            FilterChip(selected = linkedNeedId == n.id, onClick = { linkedNeedId = n.id }, label = { Text(n.title) })
+                        }
+                    }
+                }
+                errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        title.trim().length < 2 -> errorMsg = "عنوان ویدیو الزامی است."
+                        videoUrl.trim().isBlank() -> errorMsg = "نشانی یا فایل ویدیو الزامی است."
+                        else -> onSave(
+                            initial.copy(
+                                title = title.trim(),
+                                videoUrl = videoUrl.trim(),
+                                description = description.trim(),
+                                explanatoryText = explanatoryText.trim(),
+                                promoText = promoText.trim(),
+                                contactPhone = contactPhone.trim(),
+                                externalLink = externalLink.trim(),
+                                linkedNeedId = linkedNeedId,
+                                totalCapacity = capacityText.toIntOrNull() ?: 0
+                            )
+                        ) { ok, msg -> if (!ok) errorMsg = msg }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("انتشار ویدیو") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextSecondary) }
+        }
+    )
+}

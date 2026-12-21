@@ -37,14 +37,7 @@ class UnifiedProfileAndRenewalTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun identityValidators_validateIranianNationalIdAndProfileFields() {
-        assertTrue(IdentityValidators.isValidIranianNationalId("0499370899"))
-        assertTrue(IdentityValidators.isValidIranianNationalId("۰۴۹۹۳۷۰۸۹۹"))
-        assertFalse(IdentityValidators.isValidIranianNationalId("1111111111"))
-        assertFalse(IdentityValidators.isValidIranianNationalId("0499370890"))
-        assertFalse(IdentityValidators.isValidIranianNationalId("12345"))
-        assertEquals("******0899", IdentityValidators.maskNationalId("0499370899"))
-
+    fun identityValidators_validateProfileFieldsWithoutNationalId() {
         val missing = IdentityValidators.computeMissingIdentityFields(
             firstName = "ع",
             lastName = "",
@@ -100,7 +93,7 @@ class UnifiedProfileAndRenewalTest {
     }
 
     @Test
-    fun mappersParseUnifiedRecordAndAtlasRestrictedFieldsCleanly() {
+    fun mappersParseUnifiedRecordAndIgnoreLegacyNationalIdFields() {
         val recordJson = JSONObject().apply {
             put("id", "um_123")
             put("userId", "u_1")
@@ -127,8 +120,6 @@ class UnifiedProfileAndRenewalTest {
         assertEquals("RENEWAL", parsed.requestKind)
         assertEquals("تمدید عضویت", parsed.requestKindLabelFa)
         assertEquals("RENEWAL_PENDING", parsed.effectiveUiStatus)
-        assertEquals("******0899", parsed.maskedNationalId)
-        assertEquals("0499370899", parsed.restrictedNationalId)
         assertTrue(parsed.hasIdentityConflict)
 
         val userReqJson = JSONObject().apply {
@@ -146,8 +137,6 @@ class UnifiedProfileAndRenewalTest {
         val userReq = PortalJsonMappers.mapUserRequest(userReqJson)
         assertEquals("نگار", userReq.firstName)
         assertEquals("صادقی", userReq.lastName)
-        assertEquals("******0899", userReq.maskedNationalId)
-        assertEquals("0499370899", userReq.restrictedNationalId)
     }
 
     @Test
@@ -189,7 +178,7 @@ class UnifiedProfileAndRenewalTest {
                     isBusy = false,
                     showBtmoBadge = true,
                     onRequireAuth = {},
-                    onSubmitRequest = { _, _, _, _, _, _, _ -> }
+                    onSubmitRequest = { _, _, _, _, _, _ -> }
                 )
             }
         }
@@ -201,9 +190,9 @@ class UnifiedProfileAndRenewalTest {
     }
 
     @Test
-    fun unifiedIdentityDialog_autofillsProfileAndValidatesAtlasNationalId() {
-        var submittedNationalId = ""
+    fun unifiedIdentityDialog_autofillsProfileWithoutNationalId() {
         var submittedConfirmOverwrite = false
+        var submitted = false
         val session = PortalAuthSession(
             authenticated = true,
             audience = AuthAudience.USER,
@@ -219,10 +208,9 @@ class UnifiedProfileAndRenewalTest {
                     sectionTitleFa = "پورتال آتلس‌ها",
                     requestKind = "MEMBERSHIP",
                     portalSession = session,
-                    requiresNationalId = true,
                     onDismiss = {},
-                    onConfirm = { _, _, _, _, nid, overwrite ->
-                        submittedNationalId = nid
+                    onConfirm = { _, _, _, _, overwrite ->
+                        submitted = true
                         submittedConfirmOverwrite = overwrite
                     }
                 )
@@ -231,9 +219,9 @@ class UnifiedProfileAndRenewalTest {
         composeRule.onNodeWithTag("unified_identity_first_name").assertIsDisplayed()
         composeRule.onNodeWithTag("unified_identity_last_name").assertIsDisplayed()
         composeRule.onNodeWithTag("unified_identity_phone").assertIsDisplayed()
-        composeRule.onNodeWithTag("unified_identity_national_id").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("unified_identity_national_id").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("unified_identity_submit_btn").performClick()
-        assertEquals("", submittedNationalId)
+        assertTrue(submitted)
         assertFalse(submittedConfirmOverwrite)
     }
 }

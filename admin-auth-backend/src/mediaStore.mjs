@@ -91,6 +91,38 @@ export function computeBufferSha256(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
+/**
+ * Parses an HTTP RFC 9110 Range header (bytes=start-end, bytes=start-, bytes=-suffix).
+ * Returns { ok: true, start, end } or { ok: false }.
+ */
+export function parseByteRangeHeader(rangeHeader, totalBytes) {
+  const total = Number(totalBytes);
+  if (!Number.isFinite(total) || total <= 0) return { ok: false };
+  const raw = String(rangeHeader || "").trim();
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(raw);
+  if (!match) return { ok: false };
+  const [, startStr, endStr] = match;
+  if (!startStr && !endStr) return { ok: false };
+
+  let start;
+  let end;
+  if (!startStr && endStr) {
+    // Suffix byte-range-spec: last N bytes of the representation
+    const suffixLength = Number.parseInt(endStr, 10);
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) return { ok: false };
+    start = Math.max(0, total - suffixLength);
+    end = total - 1;
+  } else {
+    start = Number.parseInt(startStr, 10);
+    end = endStr ? Math.min(Number.parseInt(endStr, 10), total - 1) : total - 1;
+  }
+
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= total) {
+    return { ok: false };
+  }
+  return { ok: true, start, end };
+}
+
 function writeFileAtomicSync(targetPath, data, mode = 0o600) {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   const tmpPath = `${targetPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
@@ -870,6 +902,32 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
     return updated;
   }
 
+  function getMediaStreamInfo(rawId) {
+    const cleanId = path.basename(String(rawId || "").trim());
+    if (!isValidMediaId(cleanId)) return null;
+    const targetPath = dataPathForId(cleanId);
+    if (!targetPath.startsWith(rootDir + path.sep) || !fs.existsSync(targetPath)) {
+      return null;
+    }
+    const stat = fs.statSync(targetPath);
+    if (!stat.isFile()) return null;
+    const meta = readMetaById(cleanId);
+    const ext = path.extname(cleanId).toLowerCase();
+    const mimeEntry = Object.entries(ALLOWED_MIME_EXT).find(([, e]) => e === ext);
+    const mimeType = meta?.mimeType || (mimeEntry ? mimeEntry[0] : "application/octet-stream");
+    return {
+      filePath: targetPath,
+      sizeBytes: stat.size,
+      mtimeMs: stat.mtimeMs,
+      mimeType,
+      id: cleanId,
+      sha256: meta?.sha256 || "",
+      meta: meta
+        ? { ...meta }
+        : { id: cleanId, visibility: "public", scopeId: "", ownerUserId: "" },
+    };
+  }
+
   function readMediaById(rawId) {
     const cleanId = path.basename(String(rawId || "").trim());
     if (!isValidMediaId(cleanId)) return null;
@@ -1180,6 +1238,7 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
     getUploadSessionStatus,
     finalizeUploadSession,
     abortUploadSession,
+    getMediaStreamInfo,
     readMediaById,
     verifyMediaIntegrity,
     deleteMediaById,

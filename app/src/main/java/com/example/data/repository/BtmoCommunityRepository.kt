@@ -4884,6 +4884,9 @@ class BtmoCommunityRepository(
         likesCount: Int? = null,
         commentsCount: Int? = null,
         likedByMe: Boolean? = null,
+        savesCount: Int? = null,
+        savedByMe: Boolean? = null,
+        sharesCount: Int? = null,
         publishedAtMs: Long? = null
     ) {
         localBargRizanVideos.value = localBargRizanVideos.value.map { video ->
@@ -4893,6 +4896,9 @@ class BtmoCommunityRepository(
                     likesCount = likesCount?.coerceAtLeast(0) ?: video.likesCount,
                     commentsCount = commentsCount?.coerceAtLeast(0) ?: video.commentsCount,
                     likedByMe = likedByMe ?: video.likedByMe,
+                    savesCount = savesCount?.coerceAtLeast(0) ?: video.savesCount,
+                    savedByMe = savedByMe ?: video.savedByMe,
+                    sharesCount = sharesCount?.coerceAtLeast(0) ?: video.sharesCount,
                     publishedAtMs = publishedAtMs?.takeIf { it > 0L } ?: video.publishedAtMs
                 )
             } else video

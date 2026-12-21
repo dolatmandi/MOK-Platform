@@ -113,9 +113,8 @@ fun ClubSubscriptionDetailScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     var showMembershipRequestDialog by remember { mutableStateOf(false) }
     var requestDialogKind by remember { mutableStateOf<String?>(null) } // "EXECUTION" or "MUSIC_IDEA"
@@ -512,7 +511,6 @@ fun ClubSubscriptionDetailScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = false,
                 showBtmoBadge = true,
                 onRequireAuth = onRequireAuth,
                 onSubmitRequest = onSubmitUnifiedMembership,

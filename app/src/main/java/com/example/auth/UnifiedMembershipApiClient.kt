@@ -35,7 +35,6 @@ object UnifiedMembershipApiClient {
         note: String = "",
         targetRef: String = "",
         requestKind: String = "MEMBERSHIP",
-        nationalId: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<UnifiedMembershipRecord> = withContext(Dispatchers.IO) {
@@ -181,7 +180,6 @@ object UnifiedMembershipApiClient {
                         categoryFa = item.optString("categoryFa"),
                         requiresApproval = item.optBoolean("requiresApproval", false),
                         requiresSubscription = item.optBoolean("requiresSubscription", false),
-                        requiresNationalId = item.optBoolean("requiresNationalId", false),
                         btmoEligibleSection = item.optBoolean("btmoEligibleSection", false),
                         isClinicRequest = item.optBoolean("clinicRequest", false),
                         clinicLabelFa = item.optString("clinicLabelFa"),
@@ -328,8 +326,6 @@ object UnifiedMembershipApiClient {
             hasAccess = o.optBoolean("hasAccess", false),
             btmoEligible = o.optBoolean("btmoEligible", false),
             btmoStatusLabelFa = o.optString("btmoStatusLabelFa"),
-            maskedNationalId = o.optString("maskedNationalId"),
-            restrictedNationalId = o.optString("restrictedNationalId"),
             hasIdentityConflict = hasConflict,
             startAt = o.optString("startAt"),
             startAtMs = o.optLong("startAtMs", 0L),

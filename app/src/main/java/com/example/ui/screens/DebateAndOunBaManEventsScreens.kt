@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -36,9 +37,12 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +51,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,8 +81,11 @@ import com.example.data.model.EventParticipationRole
 import com.example.data.model.EventRegistrationApplication
 import com.example.data.model.EventRoleAccessRules
 import com.example.data.model.MokEventKey
+import com.example.data.model.OunBaManCampaignStatus
+import com.example.data.model.OunBaManDashboardSnapshot
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.OunBaManNeedStatus
+import com.example.data.model.OunBaManVideoItem
 import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UnifiedMembershipUserOverview
@@ -725,7 +734,7 @@ fun OunBaManEventScreen(
     applications: List<EventRegistrationApplication>,
     session: PortalAuthSession,
     contactSettings: ContactSettings,
-    onSubmitViewpoint: (authorName: String, authorPhone: String, title: String, statement: String, onSuccess: () -> Unit) -> Unit,
+    onSubmitViewpoint: (authorName: String, authorPhone: String, title: String, statement: String, onSuccess: () -> Unit) -> Unit = { _, _, _, _, _ -> },
     onSubmitLocalShortcoming: (
         authorName: String,
         authorPhone: String,
@@ -735,21 +744,72 @@ fun OunBaManEventScreen(
         isBandRequirement: Boolean,
         onSuccess: () -> Unit
     ) -> Unit = { _, _, _, _, _, _, onDone -> onDone() },
-    onAcceptResponsibility: (needId: String, fullName: String, phone: String, skillOrPlan: String, note: String, onSuccess: () -> Unit) -> Unit,
+    onAcceptResponsibility: (needId: String, fullName: String, phone: String, skillOrPlan: String, note: String, onSuccess: () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
     onNavigateToBand: () -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    snapshot: OunBaManDashboardSnapshot = OunBaManDashboardSnapshot(),
+    isLoading: Boolean = false,
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null,
+    isAdmin: Boolean = false,
+    onRefresh: () -> Unit = {},
+    onClearError: () -> Unit = {},
+    onSubmitComment: ((authorName: String, authorPhone: String, title: String, statement: String, onResult: (Boolean, String) -> Unit) -> Unit)? = null,
+    onModerateComment: (commentId: String, action: String, replyText: String) -> Unit = { _, _, _ -> },
+    onDeleteComment: (commentId: String) -> Unit = {},
+    onSaveOpportunity: (OunBaManNeedItem, onResult: (Boolean, String) -> Unit) -> Unit = { _, cb -> cb(true, "") },
+    onPatchNeed: (needId: String, statusKey: String?, totalCapacity: Int?) -> Unit = { _, _, _ -> },
+    onDeleteOpportunity: (String) -> Unit = {},
+    onSaveVideo: (OunBaManVideoItem, onResult: (Boolean, String) -> Unit) -> Unit = { _, cb -> cb(true, "") },
+    onPatchVideo: (videoId: String, statusKey: String?, totalCapacity: Int?) -> Unit = { _, _, _ -> },
+    onDeleteVideo: (String) -> Unit = {},
+    onSubmitParticipation: ((needId: String, videoId: String, applicantName: String, phone: String, city: String, skillOrPlan: String, message: String, onResult: (Boolean, String) -> Unit) -> Unit)? = null,
+    onUpdateParticipation: (participationId: String, statusKey: String, adminNotes: String) -> Unit = { _, _, _ -> },
+    onDeleteParticipation: (String) -> Unit = {},
+    onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (Result<String>) -> Unit) -> Unit)? = null
 ) {
     val eventKey = MokEventKey.OUN_BA_MAN
     val accent = accentColorForMokEvent(eventKey)
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
-    var selectedNeedForResponsibility by remember { mutableStateOf<OunBaManNeedItem?>(null) }
-    var showAddViewpointDialog by remember { mutableStateOf(false) }
-    var showAddShortcomingDialog by remember { mutableStateOf(false) }
 
-    val bandNeeds by remember(needs) { derivedStateOf { needs.filter { it.isBandRequirement && it.active } } }
-    val generalNeeds by remember(needs) { derivedStateOf { needs.filter { it.active } } }
-    val eventApps by remember(applications) { derivedStateOf { applications.filter { it.eventKey == eventKey.key } } }
+    var showAddCommentDialog by remember { mutableStateOf(false) }
+    var showAdminPanel by remember { mutableStateOf(false) }
+    var inlineReplyTarget by remember { mutableStateOf<OunBaManViewpoint?>(null) }
+    var inlineDeleteTarget by remember { mutableStateOf<OunBaManViewpoint?>(null) }
+    var participationTargetNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
+    var participationTargetVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
+
+    LaunchedEffect(session.token) {
+        onRefresh()
+    }
+
+    val useSnapshot = snapshot.updatedAtMs > 0L
+    val allComments by remember(snapshot.comments, viewpoints, useSnapshot, isAdmin) {
+        derivedStateOf {
+            val base = if (useSnapshot) snapshot.comments else viewpoints
+            if (isAdmin) base else base.filterNot { it.isHidden }
+        }
+    }
+    val visibleNeeds by remember(snapshot.needs, needs, useSnapshot, isAdmin) {
+        derivedStateOf {
+            val base = if (useSnapshot) snapshot.needs else needs
+            if (isAdmin) base else base.filter { it.active && it.parsedCampaignStatus != OunBaManCampaignStatus.HIDDEN }
+        }
+    }
+    val visibleVideos by remember(snapshot.videos, isAdmin) {
+        derivedStateOf {
+            if (isAdmin) snapshot.videos
+            else snapshot.videos.filter { it.parsedStatus != OunBaManCampaignStatus.HIDDEN }
+        }
+    }
+    val bandNeedsCount by remember(visibleNeeds) {
+        derivedStateOf {
+            visibleNeeds.count { it.isBandRequirement && it.parsedCampaignStatus != OunBaManCampaignStatus.HIDDEN }
+        }
+    }
+    val eventApps by remember(applications) {
+        derivedStateOf { applications.filter { it.eventKey == eventKey.key } }
+    }
 
     LazyColumn(
         state = listState,
@@ -769,49 +829,310 @@ fun OunBaManEventScreen(
             )
         }
 
-        // Campaign Entry Icon-Action («ورود به پویش اون با من»)
-        item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.2.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("oun_ba_man_entry_action_card")
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+        if (isLoading) {
+            item {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .testTag("obm_loading_bar"),
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.16f)
+                )
+            }
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ErrorRed.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("obm_error_banner")
                 ) {
-                    Text(
-                        text = "مشارکت فعال در پویش اون با من",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Button(
-                        onClick = {
-                            coroutineScope.launch { listState.animateScrollToItem(4) }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = WarmWhite
-                        ),
-                        shape = RoundedCornerShape(12.dp),
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("oun_ba_man_enter_campaign_btn")
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("ورود به پویش اون با من", fontWeight = FontWeight.Normal)
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ErrorRed,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = {
+                                    onClearError()
+                                    onRefresh()
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = ErrorRed)
+                                Spacer(Modifier.width(4.dp))
+                                Text("تلاش مجدد", color = ErrorRed)
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Dedicated Band Connection CTA + Kermanshah Band Needs Highlight («اتصال به گروه‌نوازی»)
+        // Admin-only comprehensive management entry
+        if (isAdmin) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MokDeepNavy,
+                    border = BorderStroke(1.2.dp, GoldAccent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("obm_admin_summary_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "پنل مدیریت پویش اون با من",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Normal
+                            )
+                            val hiddenComments = allComments.count { it.isHidden }
+                            Text(
+                                text = com.example.util.JalaliCalendar.toPersianDigits(
+                                    "${visibleNeeds.size} نیاز • ${visibleVideos.size} ویدیو • ${allComments.size} دیدگاه ($hiddenComments مخفی) • ${snapshot.participations.size} مشارکت"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmWhite.copy(alpha = 0.85f)
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = { showAdminPanel = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("obm_open_admin_panel_btn")
+                        ) {
+                            Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("مدیریت جامع", fontWeight = FontWeight.Normal)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Campaign Videos Section
+        if (visibleVideos.isNotEmpty() || isAdmin) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = accent)
+                        Text(
+                            text = "ویدیوهای پویش اون با من",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                    if (isAdmin) {
+                        TextButton(
+                            onClick = { showAdminPanel = true },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("مدیریت ویدیوها", color = accent)
+                        }
+                    }
+                }
+            }
+
+            if (visibleVideos.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = WarmWhite,
+                        border = BorderStroke(1.dp, GoldHairline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("obm_videos_empty")
+                    ) {
+                        Text(
+                            text = "هنوز ویدیویی در پویش اون با من منتشر نشده است. از دکمه «مدیریت جامع» می‌توانید ویدیوی جدید منتشر کنید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            } else {
+                items(items = visibleVideos, key = { "video_${it.id}" }) { video ->
+                    OunBaManVideoCard(
+                        video = video,
+                        authToken = session.token,
+                        onParticipate = { participationTargetVideo = video }
+                    )
+                }
+            }
+        }
+
+        // 2. Admin-Managed Campaign Needs & Opportunities (Strictly separate from Participant Comments)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.VolunteerActivism, contentDescription = null, tint = TraditionalJade)
+                    Text(
+                        text = "نیازها و فرصت‌های مشارکت پویش",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+                if (isAdmin) {
+                    TextButton(
+                        onClick = { showAdminPanel = true },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("افزودن / ویرایش", color = TraditionalJade)
+                    }
+                }
+            }
+        }
+
+        if (visibleNeeds.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, GoldHairline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("oun_ba_man_needs_empty")
+                ) {
+                    Text(
+                        text = "در حال حاضر نیاز یا فرصت فعالی برای مشارکت منتشر نشده است.",
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+        } else {
+            items(items = visibleNeeds, key = { "need_${it.id}" }) { need ->
+                OunBaManNeedCard(
+                    need = need,
+                    authToken = session.token,
+                    onParticipate = { participationTargetNeed = need }
+                )
+            }
+        }
+
+        // 3. Participant Comments Section («دیدگاه مشارکت‌کنندگان»)
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = WarmWhite,
+                border = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("oun_ba_man_viewpoint_section")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Forum, contentDescription = null, tint = TraditionalJade)
+                            Text(
+                                text = "دیدگاه مشارکت‌کنندگان",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showAddCommentDialog = true },
+                            border = BorderStroke(1.dp, TraditionalJade),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("oun_ba_man_add_viewpoint_btn")
+                        ) {
+                            Icon(Icons.Default.AddComment, contentDescription = null, tint = TraditionalJade, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("ثبت دیدگاه", color = TraditionalJade, fontWeight = FontWeight.Normal)
+                        }
+                    }
+
+                    if (allComments.isEmpty()) {
+                        Text(
+                            text = "هنوز دیدگاهی ثبت نشده. اولین دیدگاه درباره نیازمندی موسیقی کرمانشاه را بنویسید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            modifier = Modifier.testTag("obm_comments_empty")
+                        )
+                    } else {
+                        allComments.forEach { comment ->
+                            OunBaManCommentCard(
+                                comment = comment,
+                                isAdmin = isAdmin,
+                                onToggleVisibility = {
+                                    onModerateComment(
+                                        comment.id,
+                                        if (comment.isHidden) "restore" else "hide",
+                                        ""
+                                    )
+                                },
+                                onReply = { inlineReplyTarget = comment },
+                                onDeleteReply = { onModerateComment(comment.id, "delete_reply", "") },
+                                onDeletePermanent = { inlineDeleteTarget = comment }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        eventApplicationsHistoryItems(eventApps)
+
+        // 4. Moved to Bottom: Kermanshah Group Music Requirements & Band Connection
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -849,7 +1170,7 @@ fun OunBaManEventScreen(
                                 fontWeight = FontWeight.Normal
                             )
                             Text(
-                                text = com.example.util.JalaliCalendar.toPersianDigits("${bandNeeds.size} نیاز فعال مرتبط با گروه‌نوازی در پویش اون با من"),
+                                text = com.example.util.JalaliCalendar.toPersianDigits("$bandNeedsCount نیاز فعال مرتبط با گروه‌نوازی در پویش اون با من"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.88f)
                             )
@@ -875,410 +1196,125 @@ fun OunBaManEventScreen(
             }
         }
 
-        // Dedicated Viewpoint Area («محل قرارگیری دیدگاه»)
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("oun_ba_man_viewpoint_section")
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Forum, null, tint = TraditionalJade)
-                            Text(
-                                text = "دیدگاه‌های مشارکت‌کنندگان",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Normal
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { showAddViewpointDialog = true },
-                            border = BorderStroke(1.dp, TraditionalJade),
-                            modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .testTag("oun_ba_man_add_viewpoint_btn")
-                        ) {
-                            Icon(Icons.Default.AddComment, null, tint = TraditionalJade, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("ثبت دیدگاه", color = TraditionalJade, fontWeight = FontWeight.Normal)
-                        }
-                    }
-
-                    if (viewpoints.isEmpty()) {
-                        Text(
-                            text = "هنوز دیدگاهی ثبت نشده است. اولین دیدگاه درباره نیازهای موسیقی کرمانشاه را بنویسید.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    } else {
-                        viewpoints.forEach { vp ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = CreamBg,
-                                border = BorderStroke(1.dp, GoldHairline),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = vp.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                    Text(
-                                        text = vp.statement,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = "ارسال‌کننده: ${vp.authorName} ${if (vp.createdAtText.isNotBlank()) "• ${vp.createdAtText}" else ""}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Dedicated user shortcoming submission area («محل قرار دادن کاستی موسیقی شهر از دید شما»)
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.65f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("oun_ba_man_local_shortcoming_section")
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = DeepGold)
-                        Text(
-                            text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                    Text(
-                        text = "اگر کاستی یا نیازی در فضای موسیقی کرمانشاه می‌بینید، اینجا ثبت کنید تا افراد توانمند با دکمه «اون با من» مسئولیت جبران و برطرف‌کردن آن را بپذیرند.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    Button(
-                        onClick = { showAddShortcomingDialog = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MokRoyalNavy,
-                            contentColor = WarmWhite
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("oun_ba_man_add_shortcoming_btn")
-                    ) {
-                        Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("ثبت کاستی موسیقی شهر", fontWeight = FontWeight.Normal)
-                    }
-                }
-            }
-        }
-
-        item {
-            Text(
-                text = "کاستی‌ها و نیازهای موسیقی کرمانشاه",
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
-                fontWeight = FontWeight.Normal
-            )
-        }
-
-        if (generalNeeds.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = WarmWhite,
-                    border = BorderStroke(1.dp, GoldHairline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("oun_ba_man_needs_empty")
-                ) {
-                    Text(
-                        text = "در حال حاضر موردی ثبت نشده است. می‌توانید کاستی‌ها یا نیازهای موسیقی کرمانشاه را در بخش بالا ثبت کنید.",
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-            }
-        }
-
-        items(
-            items = generalNeeds,
-            key = { it.id }
-        ) { need ->
-            val status = OunBaManNeedStatus.fromKey(need.statusKey)
-            val isTaken = status != OunBaManNeedStatus.OPEN
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = WarmWhite,
-                border = BorderStroke(
-                    1.2.dp,
-                    if (need.isBandRequirement) GoldAccent else TraditionalJade.copy(alpha = 0.45f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("oun_ba_man_need_card_${need.id}")
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (need.isBandRequirement) {
-                            BetmoAccentBadge(text = "نیازمندی گروه‌نوازی", accentColor = FestivalAmber, lightText = false)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (isTaken) SuccessGreen.copy(alpha = 0.14f) else TraditionalJade.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = status.labelFa,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isTaken) SuccessGreen else TraditionalJade,
-                                fontWeight = FontWeight.Normal
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = need.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
-                    )
-                    if (need.description.isNotBlank()) {
-                        Text(
-                            text = need.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextPrimary
-                        )
-                    }
-                    if (need.requiredSkills.isNotBlank()) {
-                        Text(
-                            text = "توانمندی مورد نیاز: ${need.requiredSkills}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MokRoyalNavy,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                    if (need.participationRequirements.isNotBlank()) {
-                        Text(
-                            text = "شرایط مشارکت: ${need.participationRequirements}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-
-                    if (need.responsibleName.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ParchmentCream,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.CheckCircle, null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
-                                Text(
-                                    text = "مسئول داوطلب: ${need.responsibleName}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
-
-                    if (need.adminNotes.isNotBlank()) {
-                        Text(
-                            text = "پیگیری مدیریت: ${need.adminNotes}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DeepGold
-                        )
-                    }
-
-                    Button(
-                        onClick = { selectedNeedForResponsibility = need },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = TraditionalJade,
-                            contentColor = WarmWhite
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("oun_ba_man_accept_btn_${need.id}")
-                    ) {
-                        Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (isTaken) "اون با من (اعلام همکاری تکمیلی)" else "اون با من",
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
-            }
-        }
-
-        eventApplicationsHistoryItems(eventApps)
-
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
         }
     }
 
-    selectedNeedForResponsibility?.let { need ->
-        SharedEventRegistrationDialog(
-            eventKey = eventKey,
-            role = EventParticipationRole.OUN_BA_MAN_COMMITMENT,
+    if (showAddCommentDialog) {
+        OunBaManCommentDialog(
             session = session,
-            relatedNeedId = need.id,
-            relatedNeedTitle = need.title,
-            onDismiss = { selectedNeedForResponsibility = null },
-            onSubmit = { app ->
-                onAcceptResponsibility(
-                    need.id,
-                    app.applicantName,
-                    app.phone,
-                    app.instrumentOrSkill,
-                    app.notes
-                ) {
-                    selectedNeedForResponsibility = null
+            submitting = isSubmitting,
+            onDismiss = { showAddCommentDialog = false },
+            onSubmit = { authorName, authorPhone, title, statement, onResult ->
+                if (onSubmitComment != null) {
+                    onSubmitComment(authorName, authorPhone, title, statement, onResult)
+                } else {
+                    onSubmitViewpoint(authorName, authorPhone, title, statement) {
+                        onResult(true, "ثبت شد.")
+                    }
                 }
             }
         )
     }
 
-    if (showAddViewpointDialog) {
-        var authorName by remember(session) { mutableStateOf(session.displayName) }
-        var authorPhone by remember(session) { mutableStateOf(session.phone) }
-        var title by remember { mutableStateOf("") }
-        var statement by remember { mutableStateOf("") }
-        var errorMsg by remember { mutableStateOf<String?>(null) }
+    participationTargetNeed?.let { need ->
+        OunBaManParticipationDialog(
+            targetTitle = need.title,
+            targetSubtitle = if (need.city.isNotBlank()) "شهر: ${need.city}" else "مشارکت در نیاز پویش اون با من",
+            session = session,
+            submitting = isSubmitting,
+            onDismiss = { participationTargetNeed = null },
+            onSubmit = { applicantName, phone, city, skillOrPlan, message, onResult ->
+                if (onSubmitParticipation != null) {
+                    onSubmitParticipation(need.id, "", applicantName, phone, city, skillOrPlan, message, onResult)
+                } else {
+                    onAcceptResponsibility(need.id, applicantName, phone, skillOrPlan, message) {
+                        onResult(true, "ثبت شد.")
+                    }
+                }
+            }
+        )
+    }
 
+    participationTargetVideo?.let { video ->
+        OunBaManParticipationDialog(
+            targetTitle = video.title,
+            targetSubtitle = if (video.linkedNeedTitle.isNotBlank()) "مرتبط با نیاز: ${video.linkedNeedTitle}" else "مشارکت در ویدیوی پویش اون با من",
+            session = session,
+            submitting = isSubmitting,
+            onDismiss = { participationTargetVideo = null },
+            onSubmit = { applicantName, phone, city, skillOrPlan, message, onResult ->
+                if (onSubmitParticipation != null) {
+                    onSubmitParticipation(video.linkedNeedId, video.id, applicantName, phone, city, skillOrPlan, message, onResult)
+                } else if (video.linkedNeedId.isNotBlank()) {
+                    onAcceptResponsibility(video.linkedNeedId, applicantName, phone, skillOrPlan, message) {
+                        onResult(true, "ثبت شد.")
+                    }
+                } else {
+                    onResult(false, "سرویس مشارکت در حال دسترس نیست.")
+                }
+            }
+        )
+    }
+
+    inlineReplyTarget?.let { target ->
+        var replyText by remember(target.id) { mutableStateOf(target.adminReply?.text.orEmpty()) }
+        var replyErr by remember { mutableStateOf<String?>(null) }
         AlertDialog(
-            onDismissRequest = { showAddViewpointDialog = false },
+            onDismissRequest = { inlineReplyTarget = null },
             containerColor = WarmWhite,
             title = {
                 Text(
-                    text = "ثبت دیدگاه در «پویش اون با من»",
+                    text = if (target.adminReply == null) "ثبت پاسخ مدیریت" else "ویرایش پاسخ مدیریت",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = authorName,
-                        onValueChange = { authorName = it; errorMsg = null },
-                        label = { Text("نام و نام خانوادگی") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_vp_name_input")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "دیدگاه «${target.authorName}»: ${target.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
                     )
                     OutlinedTextField(
-                        value = authorPhone,
-                        onValueChange = { authorPhone = it },
-                        label = { Text("شماره تماس (اختیاری)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it; errorMsg = null },
-                        label = { Text("عنوان دیدگاه یا کاستی") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_vp_title_input")
-                    )
-                    OutlinedTextField(
-                        value = statement,
-                        onValueChange = { statement = it; errorMsg = null },
-                        label = { Text("شرح کامل دیدگاه یا پیشنهاد برای کرمانشاه") },
+                        value = replyText,
+                        onValueChange = { replyText = it; replyErr = null },
+                        label = { Text("متن پاسخ مدیریت") },
                         minLines = 3,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("obm_vp_statement_input")
+                            .testTag("obm_inline_reply_input")
                     )
-                    errorMsg?.let { msg ->
-                        Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-                    }
+                    replyErr?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        when {
-                            authorName.trim().length < 2 -> errorMsg = "نام خود را وارد کنید."
-                            title.trim().length < 3 -> errorMsg = "عنوان دیدگاه را وارد کنید."
-                            statement.trim().length < 5 -> errorMsg = "متن دیدگاه باید حداقل ۵ کاراکتر باشد."
-                            else -> onSubmitViewpoint(authorName, authorPhone, title, statement) {
-                                showAddViewpointDialog = false
-                            }
+                        if (replyText.trim().length < 2) {
+                            replyErr = "متن پاسخ را وارد کنید."
+                        } else {
+                            onModerateComment(
+                                target.id,
+                                if (target.adminReply == null) "reply" else "edit_reply",
+                                replyText.trim()
+                            )
+                            inlineReplyTarget = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                    colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("obm_vp_submit_btn")
+                        .testTag("obm_inline_reply_submit_btn")
                 ) {
-                    Text("ثبت دیدگاه", fontWeight = FontWeight.Normal)
+                    Text("ذخیره پاسخ", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showAddViewpointDialog = false },
+                    onClick = { inlineReplyTarget = null },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("انصراف", color = TextSecondary)
@@ -1287,130 +1323,62 @@ fun OunBaManEventScreen(
         )
     }
 
-    if (showAddShortcomingDialog) {
-        var authorName by remember(session) { mutableStateOf(session.displayName) }
-        var authorPhone by remember(session) { mutableStateOf(session.phone) }
-        var title by remember { mutableStateOf("") }
-        var description by remember { mutableStateOf("") }
-        var requiredSkills by remember { mutableStateOf("") }
-        var isBandRequirement by remember { mutableStateOf(false) }
-        var errorMsg by remember { mutableStateOf<String?>(null) }
-
+    inlineDeleteTarget?.let { target ->
         AlertDialog(
-            onDismissRequest = { showAddShortcomingDialog = false },
+            onDismissRequest = { inlineDeleteTarget = null },
             containerColor = WarmWhite,
-            title = {
-                Text(
-                    text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Normal
-                )
-            },
+            title = { Text("حذف دائمی دیدگاه", color = ErrorRed, fontWeight = FontWeight.Normal) },
             text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = authorName,
-                        onValueChange = { authorName = it; errorMsg = null },
-                        label = { Text("نام و نام خانوادگی") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_shortcoming_name_input")
-                    )
-                    OutlinedTextField(
-                        value = authorPhone,
-                        onValueChange = { authorPhone = it },
-                        label = { Text("شماره تماس (اختیاری)") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_shortcoming_phone_input")
-                    )
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it; errorMsg = null },
-                        label = { Text("عنوان کاستی موسیقی شهر") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_shortcoming_title_input")
-                    )
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it; errorMsg = null },
-                        label = { Text("شرح کاستی و پیشنهاد جبران آن") },
-                        minLines = 3,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_shortcoming_desc_input")
-                    )
-                    OutlinedTextField(
-                        value = requiredSkills,
-                        onValueChange = { requiredSkills = it },
-                        label = { Text("توانمندی یا امکانات مورد نیاز (اختیاری)") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_shortcoming_skills_input")
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Checkbox(
-                            checked = isBandRequirement,
-                            onCheckedChange = { isBandRequirement = it },
-                            modifier = Modifier.testTag("obm_shortcoming_band_checkbox")
-                        )
-                        Text(
-                            text = "مرتبط با نیازهای گروه‌نوازی شهر",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextPrimary
-                        )
-                    }
-                    errorMsg?.let { msg ->
-                        Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+                Text(
+                    text = "آیا از حذف دائمی دیدگاه «${target.title}» نوشته «${target.authorName}» مطمئن هستید؟ این عمل قابل بازگشت نیست.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextPrimary
+                )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        when {
-                            authorName.trim().length < 2 -> errorMsg = "نام خود را وارد کنید."
-                            title.trim().length < 3 -> errorMsg = "عنوان کاستی را وارد کنید."
-                            description.trim().length < 5 -> errorMsg = "شرح کاستی باید حداقل ۵ کاراکتر باشد."
-                            else -> onSubmitLocalShortcoming(
-                                authorName,
-                                authorPhone,
-                                title,
-                                description,
-                                requiredSkills,
-                                isBandRequirement
-                            ) {
-                                showAddShortcomingDialog = false
-                            }
-                        }
+                        onDeleteComment(target.id)
+                        inlineDeleteTarget = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MokRoyalNavy, contentColor = WarmWhite),
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("obm_shortcoming_submit_btn")
+                        .testTag("obm_inline_delete_confirm_btn")
                 ) {
-                    Text("ثبت کاستی در پویش", fontWeight = FontWeight.Normal)
+                    Text("حذف دائم", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showAddShortcomingDialog = false },
+                    onClick = { inlineDeleteTarget = null },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("انصراف", color = TextSecondary)
                 }
             }
+        )
+    }
+
+    if (showAdminPanel && isAdmin) {
+        AdminOunBaManManagementDialog(
+            needs = visibleNeeds,
+            videos = visibleVideos,
+            comments = allComments,
+            participations = snapshot.participations,
+            onDismiss = { showAdminPanel = false },
+            onSaveNeed = onSaveOpportunity,
+            onPatchNeed = onPatchNeed,
+            onDeleteNeed = onDeleteOpportunity,
+            onSaveVideo = onSaveVideo,
+            onPatchVideo = onPatchVideo,
+            onDeleteVideo = onDeleteVideo,
+            onModerateComment = onModerateComment,
+            onDeleteComment = onDeleteComment,
+            onUpdateParticipation = onUpdateParticipation,
+            onDeleteParticipation = onDeleteParticipation,
+            onUploadMediaBytes = onUploadMediaBytes
         )
     }
 }
+

@@ -47,36 +47,6 @@ export function isValidIranianMobileLoose(raw) {
   return /^09\d{9}$/.test(norm) ? norm : "";
 }
 
-export function isValidIranianNationalId(raw) {
-  const digits = normalizeDigitsForProfile(raw).replace(/[\s\-]/g, "");
-  if (!digits) {
-    return { valid: false, normalized: "", code: "NATIONAL_ID_REQUIRED", message: "کد ملی ۱۰ رقمی الزامی است." };
-  }
-  if (!/^\d{10}$/.test(digits)) {
-    return { valid: false, normalized: "", code: "INVALID_NATIONAL_ID", message: "کد ملی باید دقیقاً ۱۰ رقم باشد." };
-  }
-  if (/^(\d)\1{9}$/.test(digits)) {
-    return { valid: false, normalized: "", code: "INVALID_NATIONAL_ID", message: "کد ملی واردشده معتبر نیست." };
-  }
-  const check = Number(digits[9]);
-  let sum = 0;
-  for (let i = 0; i < 9; i++) {
-    sum += Number(digits[i]) * (10 - i);
-  }
-  const rem = sum % 11;
-  const expected = rem < 2 ? rem : 11 - rem;
-  if (check !== expected) {
-    return { valid: false, normalized: "", code: "INVALID_NATIONAL_ID", message: "رقم کنترلی کد ملی معتبر نیست." };
-  }
-  return { valid: true, normalized: digits };
-}
-
-export function maskNationalId(raw) {
-  const digits = normalizeDigitsForProfile(raw).replace(/\D/g, "");
-  if (digits.length < 4) return "";
-  return `${"*".repeat(Math.max(4, digits.length - 4))}${digits.slice(-4)}`;
-}
-
 export function normalizeOptionalProfileFields(input = {}, existing = {}) {
   const src = input && typeof input === "object" ? input : {};
   const cur = existing && typeof existing === "object" ? existing : {};

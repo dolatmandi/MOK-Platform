@@ -302,8 +302,15 @@ data class OunBaManViewpoint(
     val title: String = "",
     val statement: String = "",
     val approved: Boolean = true,
-    val createdAtText: String = ""
-)
+    val visibility: String = "VISIBLE", // VISIBLE | HIDDEN
+    val createdAtText: String = "",
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
+    val adminReply: OunBaManAdminReply? = null
+) {
+    val isHidden: Boolean
+        get() = visibility.equals("HIDDEN", ignoreCase = true) || !approved
+}
 
 enum class OunBaManNeedStatus(val key: String, val labelFa: String) {
     OPEN("OPEN", "نیازمند داوطلب"),
@@ -321,10 +328,22 @@ enum class OunBaManNeedStatus(val key: String, val labelFa: String) {
 data class OunBaManNeedItem(
     val id: String = "",
     val title: String = "",
+    val city: String = "کرمانشاه",
+    val category: String = "نیازمندی موسیقی",
     val description: String = "",
     val requiredSkills: String = "",
+    val requiredEquipment: String = "",
+    val opportunities: String = "",
+    val additionalInfo: String = "",
     val participationRequirements: String = "",
+    val contactPhone: String = "",
+    val externalLink: String = "",
+    val imageUrls: List<String> = emptyList(),
+    val videoUrl: String = "",
     val isBandRequirement: Boolean = false,
+    val totalCapacity: Int = 0,
+    val registeredCount: Int = 0,
+    val campaignStatusKey: String = OunBaManCampaignStatus.ACTIVE.key,
     val statusKey: String = OunBaManNeedStatus.OPEN.key,
     val responsibleUserId: String = "",
     val responsibleName: String = "",
@@ -332,8 +351,23 @@ data class OunBaManNeedItem(
     val acceptanceNote: String = "",
     val adminNotes: String = "",
     val sortOrder: Long = 1L,
-    val active: Boolean = true
-)
+    val active: Boolean = true,
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L
+) {
+    val parsedCampaignStatus: OunBaManCampaignStatus
+        get() = if (!active) OunBaManCampaignStatus.HIDDEN else OunBaManCampaignStatus.fromKey(campaignStatusKey)
+
+    val remainingCapacity: Int
+        get() = if (totalCapacity > 0) (totalCapacity - registeredCount).coerceAtLeast(0) else -1
+
+    val isFull: Boolean
+        get() = parsedCampaignStatus == OunBaManCampaignStatus.FULL ||
+            (totalCapacity > 0 && registeredCount >= totalCapacity)
+
+    val isParticipationOpen: Boolean
+        get() = parsedCampaignStatus == OunBaManCampaignStatus.ACTIVE && !isFull
+}
 
 @Immutable
 data class EventRegistrationApplication(

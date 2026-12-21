@@ -349,6 +349,7 @@ fun BetmoSectionHeroCard(
     shape: Shape = RoundedCornerShape(18.dp),
     cardId: String = "hero_banner",
     sectionId: String? = null,
+    overlayAction: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val themeConfig = LocalMokCardThemeConfig.current
@@ -449,6 +450,7 @@ fun BetmoSectionHeroCard(
                     )
                 }
             }
+            overlayAction?.invoke(this)
         }
     }
 }

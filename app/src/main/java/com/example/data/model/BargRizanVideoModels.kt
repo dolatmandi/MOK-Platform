@@ -79,6 +79,9 @@ data class BargRizanUnifiedVideo(
     val likesCount: Int = 0,
     val commentsCount: Int = 0,
     val likedByMe: Boolean = false,
+    val savesCount: Int = 0,
+    val savedByMe: Boolean = false,
+    val sharesCount: Int = 0,
     val shareUrl: String = ""
 )
 
@@ -106,6 +109,21 @@ data class BargRizanLikeToggleResult(
     val videoId: String = "",
     val likedByMe: Boolean = false,
     val likesCount: Int = 0
+)
+
+data class BargRizanSaveToggleResult(
+    val videoKey: String = "",
+    val videoType: String = "",
+    val videoId: String = "",
+    val savedByMe: Boolean = false,
+    val savesCount: Int = 0
+)
+
+data class BargRizanShareRecordResult(
+    val videoKey: String = "",
+    val videoType: String = "",
+    val videoId: String = "",
+    val sharesCount: Int = 0
 )
 
 data class BargRizanVideoCommentItem(

@@ -109,6 +109,12 @@ export function ensureEngagementStore(state) {
   if (!store.commentsByVideo || typeof store.commentsByVideo !== "object" || Array.isArray(store.commentsByVideo)) {
     store.commentsByVideo = {};
   }
+  if (!store.savesByVideo || typeof store.savesByVideo !== "object" || Array.isArray(store.savesByVideo)) {
+    store.savesByVideo = {};
+  }
+  if (!store.shareCounts || typeof store.shareCounts !== "object" || Array.isArray(store.shareCounts)) {
+    store.shareCounts = {};
+  }
   return store;
 }
 
@@ -295,11 +301,19 @@ function getEngagementStats(store, videoKey, record, viewerActorId = "") {
   const likedByMe = Boolean(viewerActorId && likesArr.includes(viewerActorId));
   const rawComments = store.commentsByVideo[videoKey];
   const commentsArr = Array.isArray(rawComments) ? rawComments.filter((c) => c && !c.isDeleted) : [];
+  const rawSaves = store.savesByVideo[videoKey];
+  const savesArr = Array.isArray(rawSaves) ? rawSaves : [];
+  const savedByMe = Boolean(viewerActorId && savesArr.includes(viewerActorId));
+  const rawShares = Number(store.shareCounts[videoKey] || 0);
+  const sharesCount = Number.isFinite(rawShares) ? Math.max(0, Math.floor(rawShares)) : 0;
   return {
     viewCount,
     likesCount: likesArr.length,
     commentsCount: commentsArr.length,
     likedByMe,
+    savesCount: savesArr.length,
+    savedByMe,
+    sharesCount,
   };
 }
 
@@ -319,6 +333,9 @@ export function enrichMediaListWithEngagement(state, mediaList, viewerActorId = 
       likesCount: stats.likesCount,
       commentsCount: stats.commentsCount,
       likedByMe: stats.likedByMe,
+      savesCount: stats.savesCount,
+      savedByMe: stats.savedByMe,
+      sharesCount: stats.sharesCount,
     };
   });
 }
@@ -343,6 +360,9 @@ export function enrichArchiveVideosConfigWithEngagement(state, rawConfig, viewer
         likesCount: stats.likesCount,
         commentsCount: stats.commentsCount,
         likedByMe: stats.likedByMe,
+        savesCount: stats.savesCount,
+        savedByMe: stats.savedByMe,
+        sharesCount: stats.sharesCount,
       };
     }),
   };
@@ -459,6 +479,9 @@ export function listBargRizanVideos(service, {
         likesCount: stats.likesCount,
         commentsCount: stats.commentsCount,
         likedByMe: stats.likedByMe,
+        savesCount: stats.savesCount,
+        savedByMe: stats.savedByMe,
+        sharesCount: stats.sharesCount,
         shareUrl: buildVideoShareUrl({ videoType: "ARCHIVE", videoId: id, section: "barg-rizan" }),
       };
       if (matchesVideoSearchQuery(item, normQuery)) {
@@ -528,6 +551,9 @@ export function listBargRizanVideos(service, {
         likesCount: stats.likesCount,
         commentsCount: stats.commentsCount,
         likedByMe: stats.likedByMe,
+        savesCount: stats.savesCount,
+        savedByMe: stats.savedByMe,
+        sharesCount: stats.sharesCount,
         shareUrl: buildVideoShareUrl({
           videoType: "MEDIA",
           videoId: id,
@@ -741,6 +767,88 @@ export function toggleBargRizanVideoLike(service, {
       videoId: cleanId,
       likedByMe,
       likesCount: updated.length,
+    },
+  };
+}
+
+export function toggleBargRizanVideoSave(service, {
+  token = "",
+  guestId = "",
+  videoId = "",
+  videoType = "",
+  action = "toggle",
+} = {}) {
+  const viewer = resolveEngagementActor(service, token, guestId);
+  if (!viewer?.ok) return viewer;
+
+  const cleanId = cleanVideoId(videoId);
+  if (!cleanId) {
+    return { ok: false, status: 400, code: "INVALID_VIDEO_ID", message: "شناسه ویدیو معتبر نیست." };
+  }
+  const found = findVideoRecord(service.state, cleanId, videoType);
+  if (!found) {
+    return { ok: false, status: 404, code: "VIDEO_NOT_FOUND", message: "ویدیوی مورد نظر یافت نشد." };
+  }
+
+  const videoKey = buildVideoKey(found.videoType, cleanId);
+  const store = ensureEngagementStore(service.state);
+  const currentSet = new Set(Array.isArray(store.savesByVideo[videoKey]) ? store.savesByVideo[videoKey] : []);
+
+  const normAction = String(action || "toggle").trim().toLowerCase();
+  if (normAction === "save") {
+    currentSet.add(viewer.actorId);
+  } else if (normAction === "unsave") {
+    currentSet.delete(viewer.actorId);
+  } else {
+    if (currentSet.has(viewer.actorId)) currentSet.delete(viewer.actorId);
+    else currentSet.add(viewer.actorId);
+  }
+
+  const updated = Array.from(currentSet);
+  store.savesByVideo[videoKey] = updated;
+  const savedByMe = currentSet.has(viewer.actorId);
+  service._persist();
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      videoKey,
+      videoType: found.videoType,
+      videoId: cleanId,
+      savedByMe,
+      savesCount: updated.length,
+    },
+  };
+}
+
+export function recordBargRizanVideoShare(service, {
+  videoId = "",
+  videoType = "",
+} = {}) {
+  const cleanId = cleanVideoId(videoId);
+  if (!cleanId) {
+    return { ok: false, status: 400, code: "INVALID_VIDEO_ID", message: "شناسه ویدیو معتبر نیست." };
+  }
+  const found = findVideoRecord(service.state, cleanId, videoType);
+  if (!found) {
+    return { ok: false, status: 404, code: "VIDEO_NOT_FOUND", message: "ویدیوی مورد نظر یافت نشد." };
+  }
+
+  const videoKey = buildVideoKey(found.videoType, cleanId);
+  const store = ensureEngagementStore(service.state);
+  const nextCount = Math.max(0, Math.floor(Number(store.shareCounts[videoKey] || 0))) + 1;
+  store.shareCounts[videoKey] = nextCount;
+  service._persist();
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      videoKey,
+      videoType: found.videoType,
+      videoId: cleanId,
+      sharesCount: nextCount,
     },
   };
 }

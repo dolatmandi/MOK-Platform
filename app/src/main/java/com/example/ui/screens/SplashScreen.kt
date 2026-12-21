@@ -125,9 +125,8 @@ fun SplashScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val reduceMotion = LocalReduceMotion.current
     val logoScale = remember { Animatable(if (reduceMotion) 1f else 0.88f) }

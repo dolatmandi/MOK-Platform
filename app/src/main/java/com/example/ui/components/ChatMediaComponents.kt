@@ -1237,10 +1237,6 @@ fun VideoPlayerDialog(
     authToken: String = "",
     onDismiss: () -> Unit
 ) {
-    var reloadNonce by remember { mutableIntStateOf(0) }
-    var isBuffering by remember(videoUrl, reloadNonce) { mutableStateOf(true) }
-    var playbackError by remember(videoUrl, reloadNonce) { mutableStateOf<String?>(null) }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1303,88 +1299,18 @@ fun VideoPlayerDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .heightIn(min = 240.dp, max = 520.dp)
                         .background(Color.Black, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (playbackError == null) {
-                        AndroidView(
-                            factory = { ctx ->
-                                VideoView(ctx).apply {
-                                    val controller = MediaController(ctx)
-                                    controller.setAnchorView(this)
-                                    setMediaController(controller)
-                                    setOnPreparedListener { mp ->
-                                        isBuffering = false
-                                        mp.isLooping = false
-                                        start()
-                                    }
-                                    setOnErrorListener { _, _, _ ->
-                                        isBuffering = false
-                                        playbackError = if (isLiveStream) {
-                                            "اتصال به جریان پخش زنده برقرار نشد. وضعیت سرور پخش را بررسی کرده و دوباره تلاش کنید."
-                                        } else {
-                                            "پخش این ویدئو با خطا مواجه شد."
-                                        }
-                                        true
-                                    }
-                                    val videoHeaders = if (authToken.isNotBlank() && videoUrl.contains("/api/portal/media/")) {
-                                        mapOf("Authorization" to "Bearer $authToken")
-                                    } else {
-                                        null
-                                    }
-                                    if (videoHeaders != null) {
-                                        setVideoURI(Uri.parse(videoUrl), videoHeaders)
-                                    } else {
-                                        setVideoURI(Uri.parse(videoUrl))
-                                    }
-                                }
-                            },
-                            update = { view ->
-                                if (reloadNonce > 0 && !view.isPlaying && playbackError == null) {
-                                    val videoHeaders = if (authToken.isNotBlank() && videoUrl.contains("/api/portal/media/")) {
-                                        mapOf("Authorization" to "Bearer $authToken")
-                                    } else {
-                                        null
-                                    }
-                                    if (videoHeaders != null) {
-                                        view.setVideoURI(Uri.parse(videoUrl), videoHeaders)
-                                    } else {
-                                        view.setVideoURI(Uri.parse(videoUrl))
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        )
-                        if (isBuffering) {
-                            CircularProgressIndicator(color = GoldAccent)
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = playbackError!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WarmWhite
-                            )
-                            Button(
-                                onClick = {
-                                    playbackError = null
-                                    isBuffering = true
-                                    reloadNonce += 1
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("video_player_retry_btn")
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("اتصال مجدد", fontWeight = FontWeight.Normal)
-                            }
-                        }
-                    }
+                    InlineNativeVideoPlayer(
+                        videoUrl = videoUrl,
+                        authToken = authToken,
+                        isLiveStream = isLiveStream,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp, max = 520.dp)
+                    )
                 }
             }
         }

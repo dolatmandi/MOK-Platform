@@ -52,7 +52,9 @@ import com.example.data.model.NewsPost
 import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
+import com.example.data.model.OunBaManAdminReply
 import com.example.data.model.OunBaManBranchConfig
+import com.example.data.model.OunBaManCampaignStatus
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.OunBaManNeedStatus
@@ -1180,8 +1182,6 @@ object PortalJsonMappers {
             reviewedAt = obj.str("reviewedAt", "reviewed_at"),
             firstName = obj.str("firstName", "first_name"),
             lastName = obj.str("lastName", "last_name"),
-            restrictedNationalId = obj.str("restrictedNationalId", "restricted_national_id"),
-            maskedNationalId = obj.str("maskedNationalId", "masked_national_id"),
             statusHistory = history
         )
     }
@@ -1196,13 +1196,18 @@ object PortalJsonMappers {
         val defaults = OunBaManConfig()
         val rawBranches = obj.optJSONArray("branches")
         val branches = if (rawBranches != null && rawBranches.length() > 0) {
-            mapArray(rawBranches) { b ->
-                OunBaManBranchConfig(
-                    key = b.strNonBlank("key", default = "DARK"),
-                    title = b.str("title"),
-                    subtitle = b.str("subtitle"),
-                    description = b.str("description")
-                )
+            runCatching {
+                mapArray(rawBranches) { b ->
+                    OunBaManBranchConfig(
+                        key = b.strNonBlank("key", default = "DARK"),
+                        title = b.str("title"),
+                        subtitle = b.str("subtitle"),
+                        description = b.str("description")
+                    )
+                }.ifEmpty { defaults.branches }
+            }.getOrElse { err ->
+                android.util.Log.w("OunBaManConfig", "Falling back to default branches: ${err.message}")
+                defaults.branches
             }
         } else {
             defaults.branches
@@ -1833,8 +1838,20 @@ object PortalJsonMappers {
                     put("authorPhone", v.authorPhone)
                     put("title", v.title)
                     put("statement", v.statement)
-                    put("approved", v.approved)
+                    put("approved", !v.isHidden)
+                    put("visibility", if (v.isHidden) "HIDDEN" else "VISIBLE")
                     put("createdAtText", v.createdAtText)
+                    put("createdAtMs", v.createdAtMs)
+                    put("updatedAtMs", v.updatedAtMs)
+                    v.adminReply?.let { r ->
+                        put("adminReply", JSONObject().apply {
+                            put("text", r.text)
+                            put("adminName", r.adminName)
+                            put("adminUsername", r.adminUsername)
+                            put("createdAtMs", r.createdAtMs)
+                            put("updatedAtMs", r.updatedAtMs)
+                        })
+                    }
                 })
             }
         })
@@ -1842,6 +1859,19 @@ object PortalJsonMappers {
 
     fun mapOunBaManViewpoints(obj: JSONObject?): List<OunBaManViewpoint> =
         mapArray(extractItemsArray(obj, "items", "viewpoints")) { o ->
+            val rawVis = o.str("visibility").uppercase()
+            val approved = o.bool("approved", default = rawVis != "HIDDEN")
+            val vis = if (rawVis == "HIDDEN" || !approved) "HIDDEN" else "VISIBLE"
+            val replyObj = o.optJSONObject("adminReply")
+            val reply = if (replyObj != null && replyObj.optString("text", "").isNotBlank()) {
+                OunBaManAdminReply(
+                    text = replyObj.optString("text", ""),
+                    adminName = replyObj.optString("adminName", "مدیریت پویش اون با من"),
+                    adminUsername = replyObj.optString("adminUsername", ""),
+                    createdAtMs = replyObj.optLong("createdAtMs", 0L),
+                    updatedAtMs = replyObj.optLong("updatedAtMs", 0L)
+                )
+            } else null
             OunBaManViewpoint(
                 id = o.str("id").trim(),
                 authorUserId = o.str("authorUserId", "author_user_id"),
@@ -1849,8 +1879,12 @@ object PortalJsonMappers {
                 authorPhone = o.str("authorPhone", "author_phone"),
                 title = o.str("title"),
                 statement = o.str("statement"),
-                approved = o.bool("approved", default = true),
-                createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+                approved = vis == "VISIBLE",
+                visibility = vis,
+                createdAtText = o.str("createdAtText", "created_at_text", "created_at"),
+                createdAtMs = o.longVal("createdAtMs", "created_at_ms", default = 0L),
+                updatedAtMs = o.longVal("updatedAtMs", "updated_at_ms", default = 0L),
+                adminReply = reply
             )
         }.distinctByNormalizedId { it.id }
 
@@ -1860,10 +1894,22 @@ object PortalJsonMappers {
                 put(JSONObject().apply {
                     put("id", n.id)
                     put("title", n.title)
+                    put("city", n.city)
+                    put("category", n.category)
                     put("description", n.description)
                     put("requiredSkills", n.requiredSkills)
+                    put("requiredEquipment", n.requiredEquipment)
+                    put("opportunities", n.opportunities)
+                    put("additionalInfo", n.additionalInfo)
                     put("participationRequirements", n.participationRequirements)
+                    put("contactPhone", n.contactPhone)
+                    put("externalLink", n.externalLink)
+                    put("imageUrls", JSONArray().apply { n.imageUrls.forEach { put(it) } })
+                    put("videoUrl", n.videoUrl)
                     put("isBandRequirement", n.isBandRequirement)
+                    put("totalCapacity", n.totalCapacity)
+                    put("registeredCount", n.registeredCount)
+                    put("campaignStatusKey", n.parsedCampaignStatus.key)
                     put("statusKey", n.statusKey)
                     put("responsibleUserId", n.responsibleUserId)
                     put("responsibleName", n.responsibleName)
@@ -1879,13 +1925,28 @@ object PortalJsonMappers {
 
     fun mapOunBaManNeeds(obj: JSONObject?): List<OunBaManNeedItem> =
         mapArray(extractItemsArray(obj, "items", "needs")) { o ->
+            val rawCampaignStatus = o.str("campaignStatusKey", "campaign_status_key", "statusKey", "status_key")
+            val parsedStatus = OunBaManCampaignStatus.fromKey(rawCampaignStatus)
+            val isActive = o.bool("active", default = parsedStatus != OunBaManCampaignStatus.HIDDEN)
             OunBaManNeedItem(
                 id = o.str("id").trim(),
                 title = o.str("title"),
+                city = o.strNonBlank("city", default = "کرمانشاه"),
+                category = o.strNonBlank("category", default = "نیازمندی موسیقی"),
                 description = o.str("description"),
                 requiredSkills = o.str("requiredSkills", "required_skills"),
+                requiredEquipment = o.str("requiredEquipment", "required_equipment"),
+                opportunities = o.str("opportunities"),
+                additionalInfo = o.str("additionalInfo", "additional_info"),
                 participationRequirements = o.str("participationRequirements", "participation_requirements"),
+                contactPhone = o.str("contactPhone", "contact_phone"),
+                externalLink = o.str("externalLink", "external_link"),
+                imageUrls = o.strList("imageUrls"),
+                videoUrl = o.str("videoUrl", "video_url"),
                 isBandRequirement = o.bool("isBandRequirement", "is_band_requirement", default = false),
+                totalCapacity = o.intVal("totalCapacity", "total_capacity", default = 0).coerceAtLeast(0),
+                registeredCount = o.intVal("registeredCount", "registered_count", default = 0).coerceAtLeast(0),
+                campaignStatusKey = if (!isActive) OunBaManCampaignStatus.HIDDEN.key else parsedStatus.key,
                 statusKey = OunBaManNeedStatus.fromKey(o.strNonBlank("statusKey", "status_key", default = OunBaManNeedStatus.OPEN.key)).key,
                 responsibleUserId = o.str("responsibleUserId", "responsible_user_id"),
                 responsibleName = o.str("responsibleName", "responsible_name"),
@@ -1893,7 +1954,9 @@ object PortalJsonMappers {
                 acceptanceNote = o.str("acceptanceNote", "acceptance_note"),
                 adminNotes = o.str("adminNotes", "admin_notes"),
                 sortOrder = o.longVal("sortOrder", "sort_order", default = 1L),
-                active = o.bool("active", default = true)
+                active = isActive && parsedStatus != OunBaManCampaignStatus.HIDDEN,
+                createdAtMs = o.longVal("createdAtMs", "created_at_ms", default = 0L),
+                updatedAtMs = o.longVal("updatedAtMs", "updated_at_ms", default = 0L)
             )
         }.distinctByNormalizedId { it.id }
 

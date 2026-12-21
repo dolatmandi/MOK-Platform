@@ -647,6 +647,10 @@ private fun BetmoMainPortal(
     }
 
     val portalSession by viewModel.portalSession.collectAsStateWithLifecycle()
+    val activeAccountMode by viewModel.activeAccountMode.collectAsStateWithLifecycle()
+    val savedMainAccountSession by viewModel.savedMainAccountSession.collectAsStateWithLifecycle()
+    val isAccountSwitching by viewModel.isAccountSwitching.collectAsStateWithLifecycle()
+    val accountSwitchError by viewModel.accountSwitchError.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val adminSession by viewModel.adminSession.collectAsStateWithLifecycle()
     val backendAdmins by viewModel.backendAdmins.collectAsStateWithLifecycle()
@@ -731,6 +735,10 @@ private fun BetmoMainPortal(
     val debateParticipants by viewModel.debateParticipants.collectAsStateWithLifecycle()
     val ounBaManViewpoints by viewModel.ounBaManViewpoints.collectAsStateWithLifecycle()
     val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
+    val ounBaManSnapshot by viewModel.ounBaManSnapshot.collectAsStateWithLifecycle()
+    val ounBaManLoading by viewModel.ounBaManLoading.collectAsStateWithLifecycle()
+    val ounBaManSubmitting by viewModel.ounBaManSubmitting.collectAsStateWithLifecycle()
+    val ounBaManError by viewModel.ounBaManError.collectAsStateWithLifecycle()
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val smartMembershipProfile by viewModel.smartMembershipProfile.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
@@ -2163,9 +2171,8 @@ private fun BetmoMainPortal(
                             lastName: String,
                             phone: String,
                             note: String,
-                            nationalId: String,
                             confirmOverwrite: Boolean
-                        ) -> Unit = { key, src, kind, fName, lName, ph, note, natId, overwrite ->
+                        ) -> Unit = { key, src, kind, fName, lName, ph, note, overwrite ->
                             val snapshot = ApplicantProfileSnapshot(
                                 userId = portalSession.userId,
                                 fullName = "$fName $lName".trim().ifBlank { portalSession.displayName },
@@ -2183,7 +2190,6 @@ private fun BetmoMainPortal(
                                     entitlementKey = key,
                                     source = src,
                                     note = note,
-                                    nationalId = natId,
                                     confirmProfileOverwrite = overwrite,
                                     applicantProfileSnapshot = snapshot
                                 )
@@ -2192,7 +2198,6 @@ private fun BetmoMainPortal(
                                     entitlementKey = key,
                                     source = src,
                                     note = note,
-                                    nationalId = natId,
                                     confirmProfileOverwrite = overwrite,
                                     applicantProfileSnapshot = snapshot
                                 )
@@ -2206,9 +2211,8 @@ private fun BetmoMainPortal(
                             requestType: String,
                             targetTitle: String,
                             description: String,
-                            nationalId: String,
                             confirmOverwrite: Boolean
-                        ) -> Unit = { fName, lName, uName, ph, reqType, target, desc, natId, overwrite ->
+                        ) -> Unit = { fName, lName, uName, ph, reqType, target, desc, overwrite ->
                             viewModel.submitRequest(
                                 userName = uName,
                                 phone = ph,
@@ -2217,7 +2221,6 @@ private fun BetmoMainPortal(
                                 description = desc,
                                 firstName = fName,
                                 lastName = lName,
-                                nationalId = natId,
                                 confirmProfileOverwrite = overwrite
                             )
                         }
@@ -2279,9 +2282,9 @@ private fun BetmoMainPortal(
                                     onRequireAuthForMembership = {
                                         onOpenAuth(false, BetmoRoutes.ACCESS)
                                     },
-                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.ACCESS) {
-                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "SPLASH", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "SPLASH", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )
@@ -3116,9 +3119,9 @@ private fun BetmoMainPortal(
                                             viewModel.submitRequest(name, phone, type, target, desc)
                                         }
                                     },
-                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, nid, ow ->
+                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, ow ->
                                         requireAuthOr(BetmoRoutes.positionDetail(posKey)) {
-                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, nid, ow)
+                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, ow)
                                         }
                                     }
                                 )
@@ -3175,9 +3178,9 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.SARAYE_NAVAZANDEGAN
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitHouseMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitHouseMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.SARAYE_NAVAZANDEGAN) {
-                                            submitUnifiedAction("HOUSE_MEMBER", "SARAYE", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("HOUSE_MEMBER", "SARAYE", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )
@@ -3252,9 +3255,9 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.CLUBS
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitClubMembershipUnified = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitClubMembershipUnified = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.CLUBS) {
-                                            submitUnifiedAction("CLUB_MEMBER", "CLUBS", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("CLUB_MEMBER", "CLUBS", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )
@@ -3500,9 +3503,9 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.AMBASSADOR_PORTAL
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitUnifiedMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitUnifiedMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.AMBASSADOR_PORTAL) {
-                                            submitUnifiedAction("AMBASSADOR_PORTAL", "AMBASSADOR_PORTAL", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("AMBASSADOR_PORTAL", "AMBASSADOR_PORTAL", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )
@@ -3539,14 +3542,14 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.ATLAS_PORTAL
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitUnifiedMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitUnifiedMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
-                                            submitUnifiedAction("ATLAS_PORTAL", "ATLAS_PORTAL", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("ATLAS_PORTAL", "ATLAS_PORTAL", kind, f, l, p, note, ow)
                                         }
                                     },
-                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, nid, ow ->
+                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, ow ->
                                         requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
-                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, nid, ow)
+                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, ow)
                                         }
                                     }
                                 )
@@ -3601,14 +3604,14 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.GOLDEN_ANGELS_PORTAL
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitUnifiedMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitUnifiedMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
-                                            submitUnifiedAction("GOLDEN_ANGELS_PORTAL", "GOLDEN_ANGELS_PORTAL", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("GOLDEN_ANGELS_PORTAL", "GOLDEN_ANGELS_PORTAL", kind, f, l, p, note, ow)
                                         }
                                     },
-                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, nid, ow ->
+                                    onSubmitRequestWithIdentity = { f, l, u, p, rt, tt, d, ow ->
                                         requireAuthOr(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
-                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, nid, ow)
+                                            submitRequestWithIdentityAction(f, l, u, p, rt, tt, d, ow)
                                         }
                                     }
                                 )
@@ -3645,13 +3648,13 @@ private fun BetmoMainPortal(
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
-                                    requests = requests,
-                                    joinedClubIds = joinedClubIds,
+                                    requests = if (portalSession.authenticated) requests else emptyList(),
+                                    joinedClubIds = if (portalSession.authenticated) joinedClubIds else emptySet(),
                                     clubs = clubs,
                                     houses = houses,
-                                    selectedHouseId = selectedHouseId,
-                                    orgMemberships = orgMemberships,
-                                    spaceMemberships = spaceMemberships,
+                                    selectedHouseId = if (portalSession.authenticated) selectedHouseId else null,
+                                    orgMemberships = if (portalSession.authenticated) orgMemberships else emptyList(),
+                                    spaceMemberships = if (portalSession.authenticated) spaceMemberships else emptyList(),
                                     onUpdateProfileWithMeta = { fName, lName, age, inst, goal, meta ->
                                         viewModel.updateOwnProfile(
                                             firstName = fName,
@@ -3733,6 +3736,19 @@ private fun BetmoMainPortal(
                                             source = "PROFILE",
                                             note = note
                                         )
+                                    },
+                                    activeAccountMode = activeAccountMode,
+                                    hasSavedMainAccount = savedMainAccountSession != null,
+                                    isAccountSwitching = isAccountSwitching,
+                                    accountSwitchError = accountSwitchError,
+                                    onSwitchAccountMode = { targetMode ->
+                                        viewModel.switchAccountMode(
+                                            target = targetMode,
+                                            onRequireAuth = { onOpenAuth(false, BetmoRoutes.PROFILE) }
+                                        )
+                                    },
+                                    onClearAccountSwitchError = {
+                                        viewModel.clearAccountSwitchError()
                                     }
                                 )
                             }
@@ -4564,15 +4580,14 @@ private fun BetmoMainPortal(
                                                     overview = myUnifiedMemberships,
                                                     portalSession = portalSession,
                                                     isBusy = unifiedMembershipSubmitting,
-                                                    requiresNationalId = false,
                                                     showBtmoBadge = true,
                                                     onRequireAuth = {
                                                         pendingAuthRoute = BetmoRoutes.venue(venueId)
                                                         showGuestAuthDialog = true
                                                     },
-                                                    onSubmitRequest = { kind, f, l, p, note, nid, ow ->
+                                                    onSubmitRequest = { kind, f, l, p, note, ow ->
                                                         requireAuthOr(BetmoRoutes.venue(venueId)) {
-                                                            submitUnifiedAction("CLUB_MEMBER", "CLUB_DETAIL", kind, f, l, p, note, nid, ow)
+                                                            submitUnifiedAction("CLUB_MEMBER", "CLUB_DETAIL", kind, f, l, p, note, ow)
                                                         }
                                                     },
                                                     tagPrefix = "venue_club_${venueId}"
@@ -4828,48 +4843,113 @@ private fun BetmoMainPortal(
                                              }
                                          )
                                      }
-                                    MokEventKey.OUN_BA_MAN -> OunBaManEventScreen(
-                                        banner = eventBanner,
-                                        viewpoints = ounBaManViewpoints,
-                                        needs = ounBaManNeeds,
-                                        applications = eventRegistrations,
-                                        session = portalSession,
-                                        contactSettings = contactSettings,
-                                        onSubmitViewpoint = { authorName, authorPhone, title, statement, onDone ->
-                                            viewModel.submitOunBaManViewpoint(
-                                                authorName = authorName,
-                                                authorPhone = authorPhone,
-                                                title = title,
-                                                statement = statement,
-                                                onSuccessSubmitted = onDone
-                                            )
-                                        },
-                                        onSubmitLocalShortcoming = { authorName, authorPhone, title, description, requiredSkills, isBandRequirement, onDone ->
-                                            viewModel.submitOunBaManLocalShortcoming(
-                                                authorName = authorName,
-                                                authorPhone = authorPhone,
-                                                title = title,
-                                                description = description,
-                                                requiredSkills = requiredSkills,
-                                                isBandRequirement = isBandRequirement,
-                                                onSuccessSubmitted = onDone
-                                            )
-                                        },
-                                        onAcceptResponsibility = { needId, fullName, phone, skillOrPlan, note, onDone ->
-                                            viewModel.acceptOunBaManNeedResponsibility(
-                                                needId = needId,
-                                                fullName = fullName,
-                                                phone = phone,
-                                                skillOrPlan = skillOrPlan,
-                                                note = note,
-                                                onSuccessSubmitted = onDone
-                                            )
-                                        },
-                                        onNavigateToBand = {
-                                            navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
-                                        },
-                                        onOpenContact = openContactPage
-                                    )
+                                    MokEventKey.OUN_BA_MAN -> {
+                                        val isOunBaManAdmin = portalSession.isAdminSession &&
+                                            !portalSession.isRevoked &&
+                                            !portalSession.mustChangePassword &&
+                                            (
+                                                portalSession.role.name.equals("OWNER", true) ||
+                                                    portalSession.role.name.equals("ADMIN", true) ||
+                                                    portalSession.hasPermission("PAGES") ||
+                                                    portalSession.hasPermission("EVENTS") ||
+                                                    portalSession.hasPermission("MEDIA") ||
+                                                    portalSession.hasPermission("MODERATION")
+                                                )
+                                        OunBaManEventScreen(
+                                            banner = eventBanner,
+                                            viewpoints = ounBaManViewpoints,
+                                            needs = ounBaManNeeds,
+                                            applications = eventRegistrations,
+                                            session = portalSession,
+                                            contactSettings = contactSettings,
+                                            snapshot = ounBaManSnapshot,
+                                            isLoading = ounBaManLoading,
+                                            isSubmitting = ounBaManSubmitting,
+                                            errorMessage = ounBaManError,
+                                            isAdmin = isOunBaManAdmin,
+                                            onRefresh = { viewModel.refreshOunBaManState() },
+                                            onClearError = { viewModel.clearOunBaManError() },
+                                            onSubmitComment = { authorName, authorPhone, title, statement, onResult ->
+                                                viewModel.submitOunBaManComment(
+                                                    authorName = authorName,
+                                                    authorPhone = authorPhone,
+                                                    title = title,
+                                                    statement = statement,
+                                                    onResult = onResult
+                                                )
+                                            },
+                                            onModerateComment = { commentId, action, replyText ->
+                                                viewModel.moderateOunBaManComment(commentId, action, replyText)
+                                            },
+                                            onDeleteComment = { commentId ->
+                                                viewModel.deleteOunBaManComment(commentId)
+                                            },
+                                            onSaveOpportunity = { item, onResult ->
+                                                viewModel.saveOunBaManOpportunity(item, onResult)
+                                            },
+                                            onPatchNeed = { needId, statusKey, totalCapacity ->
+                                                viewModel.patchOunBaManNeedStatusOrCapacity(
+                                                    needId = needId,
+                                                    statusKey = statusKey,
+                                                    totalCapacity = totalCapacity
+                                                )
+                                            },
+                                            onDeleteOpportunity = { needId ->
+                                                viewModel.deleteOunBaManNeed(needId)
+                                            },
+                                            onSaveVideo = { video, onResult ->
+                                                viewModel.saveOunBaManVideo(video, onResult)
+                                            },
+                                            onPatchVideo = { videoId, statusKey, totalCapacity ->
+                                                viewModel.patchOunBaManVideoStatusOrCapacity(
+                                                    videoId = videoId,
+                                                    statusKey = statusKey,
+                                                    totalCapacity = totalCapacity
+                                                )
+                                            },
+                                            onDeleteVideo = { videoId ->
+                                                viewModel.deleteOunBaManVideo(videoId)
+                                            },
+                                            onSubmitParticipation = { needId, videoId, applicantName, phone, city, skillOrPlan, message, onResult ->
+                                                viewModel.submitOunBaManParticipation(
+                                                    needId = needId,
+                                                    videoId = videoId,
+                                                    applicantName = applicantName,
+                                                    phone = phone,
+                                                    city = city,
+                                                    skillOrPlan = skillOrPlan,
+                                                    message = message,
+                                                    onResult = onResult
+                                                )
+                                            },
+                                            onUpdateParticipation = { participationId, statusKey, adminNotes ->
+                                                viewModel.updateOunBaManParticipationStatus(participationId, statusKey, adminNotes)
+                                            },
+                                            onDeleteParticipation = { participationId ->
+                                                viewModel.deleteOunBaManParticipation(participationId)
+                                            },
+                                            onUploadMediaBytes = { folder, fName, bytes, mime, cb ->
+                                                viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, "") { uploadedUrl ->
+                                                    if (uploadedUrl.isNotBlank()) cb(Result.success(uploadedUrl))
+                                                    else cb(Result.failure(IllegalStateException("بارگذاری فایل ویدیو انجام نشد.")))
+                                                }
+                                            },
+                                            onAcceptResponsibility = { needId, fullName, phone, skillOrPlan, note, onDone ->
+                                                viewModel.acceptOunBaManNeedResponsibility(
+                                                    needId = needId,
+                                                    fullName = fullName,
+                                                    phone = phone,
+                                                    skillOrPlan = skillOrPlan,
+                                                    note = note,
+                                                    onSuccessSubmitted = onDone
+                                                )
+                                            },
+                                            onNavigateToBand = {
+                                                navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                            },
+                                            onOpenContact = openContactPage
+                                        )
+                                    }
                                     MokEventKey.NO_WINNER_CONTEST -> NoWinnerContestScreen(
                                         banner = eventBanner,
                                         calendarEntries = eventCalendarEntries,
@@ -5192,6 +5272,8 @@ private fun BetmoMainPortal(
                                             videoType = vType
                                         )
                                     },
+                                    onToggleVideoSave = viewModel::toggleBargRizanVideoSave,
+                                    onRecordVideoShare = viewModel::recordBargRizanVideoShare,
                                     onLoadVideoComments = viewModel::fetchBargRizanVideoComments,
                                     onAddVideoComment = viewModel::addBargRizanVideoComment,
                                     onDeleteVideoComment = viewModel::deleteBargRizanVideoComment
@@ -5221,6 +5303,8 @@ private fun BetmoMainPortal(
                                             videoType = vType
                                         )
                                     },
+                                    onToggleSave = viewModel::toggleBargRizanVideoSave,
+                                    onRecordShare = viewModel::recordBargRizanVideoShare,
                                     onLoadComments = viewModel::fetchBargRizanVideoComments,
                                     onAddComment = viewModel::addBargRizanVideoComment,
                                     onDeleteComment = viewModel::deleteBargRizanVideoComment
@@ -5284,9 +5368,9 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.OUN_BA_MAN
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.OUN_BA_MAN) {
-                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "OUN_BA_MAN", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "OUN_BA_MAN", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )
@@ -5449,15 +5533,14 @@ private fun BetmoMainPortal(
                                                 overview = myUnifiedMemberships,
                                                 portalSession = portalSession,
                                                 isBusy = unifiedMembershipSubmitting,
-                                                requiresNationalId = false,
                                                 showBtmoBadge = true,
                                                 onRequireAuth = {
                                                     pendingAuthRoute = BetmoRoutes.house(houseId)
                                                     showGuestAuthDialog = true
                                                 },
-                                                onSubmitRequest = { kind, f, l, p, note, nid, ow ->
+                                                onSubmitRequest = { kind, f, l, p, note, ow ->
                                                     requireAuthOr(BetmoRoutes.house(houseId)) {
-                                                        submitUnifiedAction("HOUSE_MEMBER", "HOUSE_DETAIL", kind, f, l, p, note, nid, ow)
+                                                        submitUnifiedAction("HOUSE_MEMBER", "HOUSE_DETAIL", kind, f, l, p, note, ow)
                                                     }
                                                 },
                                                 tagPrefix = "house_space_${houseId}"
@@ -5669,18 +5752,17 @@ private fun BetmoMainPortal(
                                                     overview = myUnifiedMemberships,
                                                     portalSession = portalSession,
                                                     isBusy = unifiedMembershipSubmitting,
-                                                    requiresNationalId = false,
                                                     showBtmoBadge = true,
                                                     onRequireAuth = {
                                                         pendingAuthRoute = selfRoute
                                                         showGuestAuthDialog = true
                                                     },
-                                                    onSubmitRequest = { kind, f, l, p, note, nid, ow ->
+                                                    onSubmitRequest = { kind, f, l, p, note, ow ->
                                                         requireAuthOr(selfRoute) {
                                                             submitUnifiedAction(
                                                                 if (normType == "CLUB") "CLUB_MEMBER" else "HOUSE_MEMBER",
                                                                 "SOCIAL_SPACE",
-                                                                kind, f, l, p, note, nid, ow
+                                                                kind, f, l, p, note, ow
                                                             )
                                                         }
                                                     },
@@ -5836,9 +5918,9 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.BAND
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.BAND) {
-                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "BAND_EXPLORER", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "BAND_EXPLORER", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )
@@ -5886,9 +5968,9 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.ACTIVE_ENSEMBLES
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.ACTIVE_ENSEMBLES) {
-                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "ACTIVE_ENSEMBLES", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "ACTIVE_ENSEMBLES", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )
@@ -5934,9 +6016,9 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.bandDetail(resolvedPath.pathId)
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitEnsembleMembership = { kind, f, l, p, note, nid, ow ->
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, ow ->
                                         requireAuthOr(BetmoRoutes.bandDetail(resolvedPath.pathId)) {
-                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "BAND_DETAIL", kind, f, l, p, note, nid, ow)
+                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "BAND_DETAIL", kind, f, l, p, note, ow)
                                         }
                                     }
                                 )

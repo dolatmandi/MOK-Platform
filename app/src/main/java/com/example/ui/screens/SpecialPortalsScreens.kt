@@ -236,9 +236,8 @@ fun AtlasPortalScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onSubmitRequestWithIdentity: ((
         firstName: String,
         lastName: String,
@@ -247,7 +246,6 @@ fun AtlasPortalScreen(
         requestType: String,
         targetTitle: String,
         description: String,
-        nationalId: String,
         confirmOverwrite: Boolean
     ) -> Unit)? = null
 ) {
@@ -293,7 +291,6 @@ fun AtlasPortalScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = false,
                 showBtmoBadge = false,
                 onRequireAuth = onRequireAuthForMembership,
                 onSubmitRequest = onSubmitUnifiedMembership,
@@ -697,9 +694,8 @@ fun GoldenAngelsPortalScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onSubmitRequestWithIdentity: ((
         firstName: String,
         lastName: String,
@@ -708,7 +704,6 @@ fun GoldenAngelsPortalScreen(
         requestType: String,
         targetTitle: String,
         description: String,
-        nationalId: String,
         confirmOverwrite: Boolean
     ) -> Unit)? = null
 ) {
@@ -754,7 +749,6 @@ fun GoldenAngelsPortalScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = false,
                 showBtmoBadge = false,
                 onRequireAuth = onRequireAuthForMembership,
                 onSubmitRequest = onSubmitUnifiedMembership,

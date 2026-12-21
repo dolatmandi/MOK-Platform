@@ -164,6 +164,8 @@ fun BargRizanScreen(
     onLoadMoreVideos: () -> Unit = {},
     onRecordVideoView: (videoId: String, videoType: String, watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit = { _, _, _, _, _ -> },
     onToggleVideoLike: (videoId: String, videoType: String) -> Unit = { _, _ -> },
+    onToggleVideoSave: (videoId: String, videoType: String) -> Unit = { _, _ -> },
+    onRecordVideoShare: (videoId: String, videoType: String) -> Unit = { _, _ -> },
     onLoadVideoComments: (videoId: String, videoType: String, onResult: (Result<List<BargRizanVideoCommentItem>>) -> Unit) -> Unit = { _, _, cb -> cb(Result.success(emptyList())) },
     onAddVideoComment: (videoId: String, videoType: String, body: String, parentCommentId: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     onDeleteVideoComment: (videoId: String, videoType: String, commentId: String, onResult: (Result<Int>) -> Unit) -> Unit = { _, _, _, _ -> }
@@ -495,8 +497,12 @@ fun BargRizanScreen(
                         likesCount = playing.likesCount,
                         commentsCount = playing.commentsCount,
                         likedByMe = playing.likedByMe,
+                        savesCount = playing.savesCount,
+                        savedByMe = playing.savedByMe,
+                        sharesCount = playing.sharesCount,
                         darkSurface = true,
                         onToggleLike = { onToggleVideoLike(playing.id, archiveType) },
+                        onToggleSave = { onToggleVideoSave(playing.id, archiveType) },
                         onShare = {
                             val link = BargRizanVideoSorter.buildShareUrl(
                                 section = "barg_rizan",
@@ -504,6 +510,7 @@ fun BargRizanScreen(
                                 videoId = playing.id
                             )
                             shareMokVideoLink(context, playing.title, link)
+                            onRecordVideoShare(playing.id, archiveType)
                         }
                     )
                     if (playing.description.isNotBlank()) {
@@ -787,6 +794,8 @@ fun VideoPlayerScreen(
     onOpenProfile: () -> Unit = onRequireAuth,
     onRecordView: (videoId: String, videoType: String, watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit = { _, _, _, _, _ -> },
     onToggleLike: (videoId: String, videoType: String) -> Unit = { _, _ -> },
+    onToggleSave: (videoId: String, videoType: String) -> Unit = { _, _ -> },
+    onRecordShare: (videoId: String, videoType: String) -> Unit = { _, _ -> },
     onLoadComments: (videoId: String, videoType: String, onResult: (Result<List<BargRizanVideoCommentItem>>) -> Unit) -> Unit = { _, _, cb -> cb(Result.success(emptyList())) },
     onAddComment: (videoId: String, videoType: String, body: String, parentCommentId: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     onDeleteComment: (videoId: String, videoType: String, commentId: String, onResult: (Result<Int>) -> Unit) -> Unit = { _, _, _, _ -> }
@@ -940,7 +949,11 @@ fun VideoPlayerScreen(
                         likesCount = media.likesCount,
                         commentsCount = media.commentsCount,
                         likedByMe = media.likedByMe,
+                        savesCount = media.savesCount,
+                        savedByMe = media.savedByMe,
+                        sharesCount = media.sharesCount,
                         onToggleLike = { onToggleLike(media.id, mediaTypeKey) },
+                        onToggleSave = { onToggleSave(media.id, mediaTypeKey) },
                         onShare = {
                             val link = BargRizanVideoSorter.buildShareUrl(
                                 section = "barg_rizan",
@@ -948,6 +961,7 @@ fun VideoPlayerScreen(
                                 videoId = media.id
                             )
                             shareMokVideoLink(context, media.title, link)
+                            onRecordShare(media.id, mediaTypeKey)
                         }
                     )
                     if (media.description.isNotBlank()) {

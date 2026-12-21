@@ -39,3 +39,26 @@ npm start
 
 - **آپارات:** نشانی‌های `aparat.com/v/...` به‌صورت خودکار توسط `UrlUtils.toAparatEmbedUrl` به نسخه استاندارد Embed تبدیل شده و در `VideoPlayerScreen` با گزینه جایگزین «مشاهده در آپارات» نمایش داده می‌شوند.
 - **پشتیبانی:** پشتیبانی درون‌برنامه‌ای از طریق سیستم تیکت پشتیبانی MOK و تماس مستقیم انجام می‌شود.
+
+---
+
+## ۴. پیکربندی بهینه Nginx برای استریم ویدئو (HTTP Range / 206)
+
+بک‌اند Node.js اکنون فایل‌های ویدئویی را با `fs.createReadStream` (بدون بارگذاری کامل فایل در حافظه)، پشتیبانی از `GET`/`HEAD`، پاسخ `206 Partial Content` برای تمام انواع Range (از جمله suffix range مثل `bytes=-500`) و هدر `X-Accel-Buffering: no` سرو می‌کند. در صورت استقرار پشت Nginx، این تنظیمات را برای مسیر رسانه اضافه کنید:
+
+```nginx
+location /api/portal/media/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_force_ranges on;
+    proxy_set_header Range $http_range;
+    proxy_set_header If-Range $http_if_range;
+    proxy_set_header Host $host;
+    proxy_read_timeout 120s;
+    sendfile on;
+    tcp_nopush on;
+}
+```
+

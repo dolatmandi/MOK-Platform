@@ -10,9 +10,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.mapper.PortalJsonMappers
+import com.example.data.model.ActiveAccountMode
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AuthAudience
+import com.example.data.model.BargRizanVideoSort
 import com.example.data.model.ChatAppearancePreferences
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UserPosition
@@ -81,9 +83,20 @@ class PreferencesRepository(private val context: Context) {
     private val pinnedChatMessagesByAccountJsonKey = stringPreferencesKey("mok_pinned_chat_messages_by_account_json")
     private val btmoPublicOverviewJsonKey = stringPreferencesKey("mok_btmo_public_overview_json")
     private val guestEngagementIdKey = stringPreferencesKey("mok_guest_engagement_id")
+    private val activeAccountModeKey = stringPreferencesKey("mok_active_account_mode")
+    private val eventVideoSortPrefsJsonKey = stringPreferencesKey("mok_event_video_sort_prefs_json")
+    private val ounBaManSnapshotJsonKey = stringPreferencesKey("mok_oun_ba_man_snapshot_json")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
+    }
+
+    val activeAccountMode: Flow<ActiveAccountMode> = context.betmoDataStore.data.map { prefs ->
+        ActiveAccountMode.fromRaw(prefs[activeAccountModeKey])
+    }
+
+    val eventVideoSortPrefsJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[eventVideoSortPrefsJsonKey] ?: ""
     }
 
     val savedCardThemeConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
@@ -396,6 +409,56 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearSessionJson() {
         context.betmoDataStore.edit { prefs ->
             prefs.remove(authSessionJsonKey)
+        }
+    }
+
+    suspend fun getActiveAccountMode(): ActiveAccountMode {
+        val raw = context.betmoDataStore.data.first()[activeAccountModeKey]
+        return ActiveAccountMode.fromRaw(raw)
+    }
+
+    suspend fun setActiveAccountMode(mode: ActiveAccountMode) {
+        context.betmoDataStore.edit { prefs ->
+            prefs[activeAccountModeKey] = mode.storageKey
+        }
+    }
+
+    suspend fun getEventVideoSort(eventKey: String, accountScope: String = "guest"): BargRizanVideoSort? {
+        val cleanEvent = eventKey.trim().uppercase()
+        if (cleanEvent.isBlank()) return null
+        val cleanScope = accountScope.trim().ifBlank { "guest" }
+        val raw = context.betmoDataStore.data.first()[eventVideoSortPrefsJsonKey].orEmpty()
+        if (raw.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val scopedKey = "$cleanScope:$cleanEvent"
+            val value = obj.optString(scopedKey, "")
+            if (value.isBlank()) null else BargRizanVideoSort.fromApiKey(value)
+        }.getOrNull()
+    }
+
+    suspend fun saveEventVideoSort(eventKey: String, sort: BargRizanVideoSort, accountScope: String = "guest") {
+        val cleanEvent = eventKey.trim().uppercase()
+        if (cleanEvent.isBlank()) return
+        val cleanScope = accountScope.trim().ifBlank { "guest" }
+        val scopedKey = "$cleanScope:$cleanEvent"
+        context.betmoDataStore.edit { prefs ->
+            val currentRaw = prefs[eventVideoSortPrefsJsonKey].orEmpty()
+            val obj = runCatching {
+                if (currentRaw.isBlank()) JSONObject() else JSONObject(currentRaw)
+            }.getOrDefault(JSONObject())
+            obj.put(scopedKey, sort.apiKey)
+            prefs[eventVideoSortPrefsJsonKey] = obj.toString()
+        }
+    }
+
+    suspend fun getOunBaManSnapshotJson(): String {
+        return context.betmoDataStore.data.first()[ounBaManSnapshotJsonKey].orEmpty()
+    }
+
+    suspend fun saveOunBaManSnapshotJson(rawJson: String) {
+        context.betmoDataStore.edit { prefs ->
+            prefs[ounBaManSnapshotJsonKey] = rawJson
         }
     }
 

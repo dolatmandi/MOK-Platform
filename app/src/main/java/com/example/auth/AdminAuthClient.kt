@@ -826,7 +826,6 @@ object AdminAuthClient {
         instrument: String = "",
         firstName: String = "",
         lastName: String = "",
-        nationalId: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null

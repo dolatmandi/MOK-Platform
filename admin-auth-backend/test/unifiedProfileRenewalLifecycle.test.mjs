@@ -1,8 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  isValidIranianNationalId,
-  maskNationalId,
   computeProfileState,
   syncUserProfileFromSubmission,
   resolveSubmittedContact,
@@ -44,7 +42,6 @@ function makeState() {
     },
     unifiedMembershipRequests: [],
     unifiedMembershipAuditLogs: [],
-    atlasRestrictedIdentities: {},
     notifications: [],
   };
 }
@@ -447,7 +444,6 @@ test("Atlas membership no longer requires, stores, or exposes national ID", () =
   const atlasAdminView = listUnifiedMembershipsForAdmin(state, {
     category: "ATLAS",
     nowMs: NOW,
-    canViewAtlasNationalId: true,
   });
   assert.equal(atlasAdminView.records.length, 1);
   assert.equal(atlasAdminView.records[0].restrictedNationalId, undefined);

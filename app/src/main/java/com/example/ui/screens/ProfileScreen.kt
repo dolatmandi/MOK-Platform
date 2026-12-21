@@ -26,17 +26,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +54,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -91,6 +97,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import com.example.ui.components.ProfileAvatarFullscreenViewerDialog
 import com.example.ui.components.PublicUsernameEditDialog
 import com.example.ui.components.TelegramAvatarActionSheetDialog
+import com.example.data.model.ActiveAccountMode
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.ContactSettings
@@ -212,7 +219,13 @@ fun ProfileScreen(
     unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
     isUnifiedMembershipLoading: Boolean = false,
     onRefreshUnifiedMemberships: () -> Unit = {},
-    onSubmitUnifiedMembershipRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
+    onSubmitUnifiedMembershipRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> },
+    activeAccountMode: ActiveAccountMode = if (portalSession.authenticated) ActiveAccountMode.MAIN else ActiveAccountMode.GUEST,
+    hasSavedMainAccount: Boolean = portalSession.authenticated,
+    isAccountSwitching: Boolean = false,
+    accountSwitchError: String? = null,
+    onSwitchAccountMode: ((ActiveAccountMode) -> Unit)? = null,
+    onClearAccountSwitchError: (() -> Unit)? = null
 ) {
     val activeOrgName = remember(portalSession.organizationId, organizations) {
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
@@ -223,6 +236,7 @@ fun ProfileScreen(
     var showAvatarOptionsDialog by remember { mutableStateOf(false) }
     var showAvatarFullscreenDialog by remember { mutableStateOf(false) }
     var showUsernameEditDialog by remember { mutableStateOf(false) }
+    var showAccountSwitcherDialog by remember { mutableStateOf(false) }
 
     val singleAvatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -268,8 +282,83 @@ fun ProfileScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (accountSwitchError != null) {
+                item(key = "profile_account_switch_error") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_account_switch_error")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = accountSwitchError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { onClearAccountSwitchError?.invoke() },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("بستن", color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
-                BetmoSectionHeroCard(accentColor = ClassicalNavy) {
+                BetmoSectionHeroCard(
+                    accentColor = ClassicalNavy,
+                    overlayAction = {
+                        IconButton(
+                            onClick = {
+                                if (!isAccountSwitching) {
+                                    onClearAccountSwitchError?.invoke()
+                                    showAccountSwitcherDialog = true
+                                }
+                            },
+                            enabled = !isAccountSwitching,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .testTag("profile_switch_account_button")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = WarmWhite.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.55f)),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isAccountSwitching) {
+                                        CircularProgressIndicator(
+                                            color = GoldLight,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.SwapHoriz,
+                                            contentDescription = "تغییر حساب",
+                                            tint = GoldLight,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -310,7 +399,12 @@ fun ProfileScreen(
                                 }
                             }
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 48.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             BetmoAccentBadge(
                                 text = if (portalSession.authenticated) portalSession.roleLabel else "حساب مهمان",
                                 accentColor = GoldAccent
@@ -977,6 +1071,33 @@ fun ProfileScreen(
         }
     }
 
+    if (showAccountSwitcherDialog) {
+        MokAccountSwitcherDialog(
+            activeAccountMode = if (portalSession.authenticated) ActiveAccountMode.MAIN else ActiveAccountMode.GUEST,
+            currentMainSession = if (portalSession.authenticated) portalSession else null,
+            hasSavedMainAccount = hasSavedMainAccount || portalSession.authenticated,
+            isSwitching = isAccountSwitching,
+            errorMessage = accountSwitchError,
+            onSelectMainAccount = {
+                showAccountSwitcherDialog = false
+                if (hasSavedMainAccount || portalSession.authenticated) {
+                    if (onSwitchAccountMode != null) {
+                        onSwitchAccountMode(ActiveAccountMode.MAIN)
+                    }
+                } else {
+                    onOpenAuth(false)
+                }
+            },
+            onSelectGuestMode = {
+                showAccountSwitcherDialog = false
+                if (onSwitchAccountMode != null) {
+                    onSwitchAccountMode(ActiveAccountMode.GUEST)
+                }
+            },
+            onDismiss = { showAccountSwitcherDialog = false }
+        )
+    }
+
     if (showEditDialog && portalSession.authenticated) {
         ProfileEditDialog(
             portalSession = portalSession,
@@ -1609,3 +1730,260 @@ private fun ProfileInfoRow(label: String, value: String) {
         Text(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
 }
+
+@Composable
+private fun MokAccountSwitcherDialog(
+    activeAccountMode: ActiveAccountMode,
+    currentMainSession: PortalAuthSession?,
+    hasSavedMainAccount: Boolean,
+    isSwitching: Boolean,
+    errorMessage: String?,
+    onSelectMainAccount: () -> Unit,
+    onSelectGuestMode: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = false, onClick = {})
+                        .testTag("account_switcher_sheet")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "انتخاب نوع حساب",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
+                                )
+                                Text(
+                                    text = "جابه‌جایی سریع میان حساب اصلی و حالت مهمان بدون خروج",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DarkBrown.copy(alpha = 0.72f)
+                                )
+                            }
+                            TextButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("بستن", color = DeepGold)
+                            }
+                        }
+
+                        if (!errorMessage.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = errorMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        val isMainSelected = activeAccountMode == ActiveAccountMode.MAIN && currentMainSession != null
+                        val isGuestSelected = activeAccountMode == ActiveAccountMode.GUEST
+
+                        // Option A: Main Account (never leaks private Main Account info while Guest Mode is active)
+                        Surface(
+                            onClick = {
+                                if (!isSwitching && !isMainSelected) onSelectMainAccount() else if (!isSwitching) onDismiss()
+                            },
+                            enabled = !isSwitching,
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isMainSelected) MokDeepNavy.copy(alpha = 0.08f) else CreamBg,
+                            border = BorderStroke(
+                                width = if (isMainSelected) 1.5.dp else 1.dp,
+                                color = if (isMainSelected) TraditionalJade else GoldHairline
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 68.dp)
+                                .testTag("account_switcher_option_main")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(MokDeepNavy),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isMainSelected && currentMainSession.resolvedAvatarUrl.isNotBlank()) {
+                                        ProfileAvatarImage(
+                                            avatarUrl = currentMainSession.resolvedAvatarUrl,
+                                            modifier = Modifier.fillMaxSize(),
+                                            applyDefaultTag = false
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Person,
+                                            contentDescription = "حساب اصلی",
+                                            tint = GoldLight,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isMainSelected) {
+                                            currentMainSession.displayName.ifBlank {
+                                                currentMainSession.resolvedPublicUsername.ifBlank { "حساب اصلی" }
+                                            }
+                                        } else {
+                                            "حساب اصلی"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = when {
+                                            isMainSelected -> "${currentMainSession.roleLabel} • جلسه فعال"
+                                            hasSavedMainAccount -> "بازگشت بدون نیاز به ورود مجدد"
+                                            else -> "ورود یا ثبت‌نام برای استفاده از امکانات حساب"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DarkBrown.copy(alpha = 0.72f)
+                                    )
+                                }
+                                if (isMainSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "فعال",
+                                        tint = TraditionalJade,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Option B: Existing Guest Mode
+                        Surface(
+                            onClick = {
+                                if (!isSwitching && !isGuestSelected) onSelectGuestMode() else if (!isSwitching) onDismiss()
+                            },
+                            enabled = !isSwitching,
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isGuestSelected) GoldAccent.copy(alpha = 0.14f) else CreamBg,
+                            border = BorderStroke(
+                                width = if (isGuestSelected) 1.5.dp else 1.dp,
+                                color = if (isGuestSelected) DeepGold else GoldHairline
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 68.dp)
+                                .testTag("account_switcher_option_guest")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(GoldAccent.copy(alpha = 0.24f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PersonOutline,
+                                        contentDescription = "حساب مهمان",
+                                        tint = DeepGold,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "حساب مهمان",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = "مرور عمومی بدون ثبت‌نام • ایزوله از حساب اصلی",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DarkBrown.copy(alpha = 0.72f)
+                                    )
+                                }
+                                if (isGuestSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "فعال",
+                                        tint = DeepGold,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isSwitching) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator(
+                                    color = DeepGold,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "در حال تغییر حساب...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DeepGold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

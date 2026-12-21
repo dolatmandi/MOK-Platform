@@ -3,6 +3,8 @@ package com.example.auth
 import android.net.Uri
 import com.example.data.model.BargRizanCommentsResult
 import com.example.data.model.BargRizanLikeToggleResult
+import com.example.data.model.BargRizanSaveToggleResult
+import com.example.data.model.BargRizanShareRecordResult
 import com.example.data.model.BargRizanUnifiedVideo
 import com.example.data.model.BargRizanVideoCommentItem
 import com.example.data.model.BargRizanVideoPageResult
@@ -124,6 +126,64 @@ object BargRizanVideoApiClient {
         }
     }
 
+    suspend fun toggleSave(
+        token: String,
+        videoId: String,
+        videoType: String,
+        action: String = "toggle",
+        guestId: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<BargRizanSaveToggleResult> = withContext(Dispatchers.IO) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encodedId = Uri.encode(videoId.trim())
+        val payload = JSONObject().apply {
+            put("videoType", videoType)
+            put("action", action)
+            if (guestId.isNotBlank()) put("guestId", guestId.trim())
+        }
+        AdminAuthClient.requestJson(
+            method = "POST",
+            endpoint = "$baseUrl/api/portal/barg-rizan/videos/$encodedId/save",
+            payload = payload,
+            token = token.takeIf { it.isNotBlank() }
+        ).map { obj ->
+            BargRizanSaveToggleResult(
+                videoKey = obj.optString("videoKey", ""),
+                videoType = obj.optString("videoType", videoType),
+                videoId = obj.optString("videoId", videoId),
+                savedByMe = obj.optBoolean("savedByMe", false),
+                savesCount = obj.optInt("savesCount", 0).coerceAtLeast(0)
+            )
+        }
+    }
+
+    suspend fun recordShare(
+        videoId: String,
+        videoType: String,
+        overrideBaseUrl: String? = null
+    ): Result<BargRizanShareRecordResult> = withContext(Dispatchers.IO) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encodedId = Uri.encode(videoId.trim())
+        val payload = JSONObject().apply {
+            put("videoType", videoType)
+        }
+        AdminAuthClient.requestJson(
+            method = "POST",
+            endpoint = "$baseUrl/api/portal/barg-rizan/videos/$encodedId/share",
+            payload = payload,
+            token = null
+        ).map { obj ->
+            BargRizanShareRecordResult(
+                videoKey = obj.optString("videoKey", ""),
+                videoType = obj.optString("videoType", videoType),
+                videoId = obj.optString("videoId", videoId),
+                sharesCount = obj.optInt("sharesCount", 0).coerceAtLeast(0)
+            )
+        }
+    }
+
     suspend fun listComments(
         videoId: String,
         videoType: String,
@@ -231,6 +291,9 @@ object BargRizanVideoApiClient {
                         likesCount = o.optInt("likesCount", 0).coerceAtLeast(0),
                         commentsCount = o.optInt("commentsCount", 0).coerceAtLeast(0),
                         likedByMe = o.optBoolean("likedByMe", false),
+                        savesCount = o.optInt("savesCount", 0).coerceAtLeast(0),
+                        savedByMe = o.optBoolean("savedByMe", false),
+                        sharesCount = o.optInt("sharesCount", 0).coerceAtLeast(0),
                         shareUrl = o.optString("shareUrl", "")
                     )
                 )

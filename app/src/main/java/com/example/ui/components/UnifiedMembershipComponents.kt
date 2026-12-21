@@ -716,7 +716,6 @@ fun UnifiedTwoIconMembershipCard(
     overview: UnifiedMembershipUserOverview,
     portalSession: PortalAuthSession,
     isBusy: Boolean,
-    requiresNationalId: Boolean = false,
     showBtmoBadge: Boolean = false,
     onRequireAuth: () -> Unit,
     onSubmitRequest: (
@@ -725,7 +724,6 @@ fun UnifiedTwoIconMembershipCard(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
     ) -> Unit,
     modifier: Modifier = Modifier,
@@ -1015,11 +1013,10 @@ fun UnifiedTwoIconMembershipCard(
             sectionTitleFa = sectionTitleFa,
             requestKind = reqKind,
             portalSession = portalSession,
-            requiresNationalId = requiresNationalId,
             onDismiss = { activeDialogKind = null },
-            onConfirm = { first, last, ph, note, natId, confirmOverwrite ->
+            onConfirm = { first, last, ph, note, confirmOverwrite ->
                 activeDialogKind = null
-                onSubmitRequest(reqKind, first, last, ph, note, natId, confirmOverwrite)
+                onSubmitRequest(reqKind, first, last, ph, note, confirmOverwrite)
             }
         )
     }
@@ -1034,7 +1031,6 @@ fun CompactTwoIconMembershipRow(
     sectionTitleFa: String,
     overview: UnifiedMembershipUserOverview,
     portalSession: PortalAuthSession,
-    requiresNationalId: Boolean = false,
     onRequireAuth: () -> Unit,
     onSubmitRequest: (
         requestKind: String,
@@ -1042,7 +1038,6 @@ fun CompactTwoIconMembershipRow(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
     ) -> Unit,
     modifier: Modifier = Modifier,
@@ -1134,11 +1129,10 @@ fun CompactTwoIconMembershipRow(
             sectionTitleFa = sectionTitleFa,
             requestKind = reqKind,
             portalSession = portalSession,
-            requiresNationalId = requiresNationalId,
             onDismiss = { activeDialogKind = null },
-            onConfirm = { first, last, ph, note, natId, confirmOverwrite ->
+            onConfirm = { first, last, ph, note, confirmOverwrite ->
                 activeDialogKind = null
-                onSubmitRequest(reqKind, first, last, ph, note, natId, confirmOverwrite)
+                onSubmitRequest(reqKind, first, last, ph, note, confirmOverwrite)
             }
         )
     }
@@ -1149,14 +1143,12 @@ fun UnifiedMembershipIdentityDialog(
     sectionTitleFa: String,
     requestKind: String,
     portalSession: PortalAuthSession,
-    requiresNationalId: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (
         firstName: String,
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
     ) -> Unit
 ) {
@@ -1172,7 +1164,6 @@ fun UnifiedMembershipIdentityDialog(
     var firstName by remember(portalSession.userId, requestKind) { mutableStateOf(baselineFirst) }
     var lastName by remember(portalSession.userId, requestKind) { mutableStateOf(baselineLast) }
     var phone by remember(portalSession.userId, requestKind) { mutableStateOf(baselinePhone) }
-    var nationalId by remember(portalSession.userId, requestKind) { mutableStateOf("") }
     var note by remember(portalSession.userId, requestKind) { mutableStateOf("") }
     var confirmOverwrite by remember(portalSession.userId, requestKind) { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -1353,7 +1344,7 @@ fun UnifiedMembershipIdentityDialog(
                                     hasDifferingExistingProfile && !confirmOverwrite ->
                                         validationError = "برای جایگزینی اطلاعات قبلی پروفایل، گزینه تأیید را علامت بزنید."
                                     else -> {
-                                        onConfirm(f, l, p, note.trim(), "", confirmOverwrite)
+                                        onConfirm(f, l, p, note.trim(), confirmOverwrite)
                                     }
                                 }
                             },

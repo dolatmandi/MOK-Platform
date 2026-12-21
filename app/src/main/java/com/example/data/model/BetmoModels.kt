@@ -207,6 +207,18 @@ data class ApplicantProfileSnapshot(
     }
 }
 
+enum class ActiveAccountMode(val storageKey: String, val labelFa: String) {
+    MAIN("MAIN", "حساب اصلی"),
+    GUEST("GUEST", "حساب مهمان");
+
+    companion object {
+        fun fromRaw(raw: String?): ActiveAccountMode = when (raw.orEmpty().trim().uppercase()) {
+            "GUEST" -> GUEST
+            else -> MAIN
+        }
+    }
+}
+
 data class PortalAuthSession(
     val authenticated: Boolean = false,
     val audience: AuthAudience = AuthAudience.VISITOR,
@@ -830,6 +842,9 @@ data class MediaItem(
     val likesCount: Int = 0,
     val commentsCount: Int = 0,
     val likedByMe: Boolean = false,
+    val savesCount: Int = 0,
+    val savedByMe: Boolean = false,
+    val sharesCount: Int = 0,
     val publishedAtMs: Long = 0L,
     val approved: Boolean = true,
     val featured: Boolean = false,
@@ -1300,8 +1315,6 @@ data class UserRequest(
     val reviewedAt: String = "",
     val firstName: String = "",
     val lastName: String = "",
-    val restrictedNationalId: String = "",
-    val maskedNationalId: String = "",
     val statusHistory: List<RequestStatusHistoryEntry> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -2660,7 +2673,10 @@ data class BargRizanArchiveVideo(
     val viewCount: Long = 0L,
     val likesCount: Int = 0,
     val commentsCount: Int = 0,
-    val likedByMe: Boolean = false
+    val likedByMe: Boolean = false,
+    val savesCount: Int = 0,
+    val savedByMe: Boolean = false,
+    val sharesCount: Int = 0
 )
 
 

@@ -17,6 +17,7 @@ import com.example.auth.BargRizanVideoApiClient
 import com.example.auth.SocialSpaceApiClient
 import com.example.auth.UnifiedMembershipApiClient
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.ActiveAccountMode
 import com.example.data.model.ActiveEnsembleItem
 import com.example.data.model.ActiveEnsemblesConfig
 import com.example.data.model.EventRoleAccessRules
@@ -131,9 +132,16 @@ import com.example.data.model.NotificationAudiencePreview
 import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
+import com.example.auth.OunBaManApiClient
+import com.example.data.model.OunBaManCampaignStatus
 import com.example.data.model.OunBaManConfig
+import com.example.data.model.OunBaManDashboardSnapshot
 import com.example.data.model.OunBaManNeedItem
+import com.example.data.model.OunBaManParticipationRequest
+import com.example.data.model.OunBaManVideoItem
 import com.example.data.model.OunBaManViewpoint
+import org.json.JSONObject
+import java.util.UUID
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
@@ -227,7 +235,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.InputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -251,6 +258,22 @@ class BetmoViewModel(
 
     private val _portalSession = MutableStateFlow(initialSession)
     val portalSession: StateFlow<PortalAuthSession> = _portalSession.asStateFlow()
+
+    private val _savedMainAccountSession = MutableStateFlow<PortalAuthSession?>(
+        initialSession.takeIf { it.authenticated && !it.isRevoked && it.token.isNotBlank() }
+    )
+    val savedMainAccountSession: StateFlow<PortalAuthSession?> = _savedMainAccountSession.asStateFlow()
+
+    private val _activeAccountMode = MutableStateFlow(
+        if (initialSession.authenticated && !initialSession.isRevoked) ActiveAccountMode.MAIN else ActiveAccountMode.GUEST
+    )
+    val activeAccountMode: StateFlow<ActiveAccountMode> = _activeAccountMode.asStateFlow()
+
+    private val _isAccountSwitching = MutableStateFlow(false)
+    val isAccountSwitching: StateFlow<Boolean> = _isAccountSwitching.asStateFlow()
+
+    private val _accountSwitchError = MutableStateFlow<String?>(null)
+    val accountSwitchError: StateFlow<String?> = _accountSwitchError.asStateFlow()
 
     private val _authLoading = MutableStateFlow(false)
     val authLoading: StateFlow<Boolean> = _authLoading.asStateFlow()
@@ -548,6 +571,20 @@ class BetmoViewModel(
     val ounBaManNeeds: StateFlow<List<OunBaManNeedItem>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeOunBaManNeeds(editor)
     }.safeState(EventsRedesignSeedData.defaultOunBaManNeeds, "کاستی‌های پویش اون با من")
+
+    private val _ounBaManSnapshot = MutableStateFlow(OunBaManDashboardSnapshot())
+    val ounBaManSnapshot: StateFlow<OunBaManDashboardSnapshot> = _ounBaManSnapshot.asStateFlow()
+
+    private val _ounBaManLoading = MutableStateFlow(false)
+    val ounBaManLoading: StateFlow<Boolean> = _ounBaManLoading.asStateFlow()
+
+    private val _ounBaManSubmitting = MutableStateFlow(false)
+    val ounBaManSubmitting: StateFlow<Boolean> = _ounBaManSubmitting.asStateFlow()
+
+    private val _ounBaManError = MutableStateFlow<String?>(null)
+    val ounBaManError: StateFlow<String?> = _ounBaManError.asStateFlow()
+
+    private val _ounBaManCacheLoaded = MutableStateFlow(false)
 
     val eventRegistrations: StateFlow<List<EventRegistrationApplication>> = _portalSession.flatMapLatest { session ->
         repository.community.observeEventRegistrations(session)
@@ -1372,20 +1409,31 @@ class BetmoViewModel(
                     if (!initialSession.authenticated && !_portalSession.value.authenticated) {
                         val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
                         val decoded = PreferencesRepository.decodePortalSession(savedRaw)
-                        if (decoded != null && decoded.authenticated && !decoded.isRevoked) {
-                            sessionMutationEpoch++
-                            _portalSession.value = decoded
-                            _activePosition.value = decoded.position
-                            if (decoded.organizationId.isNotBlank()) {
-                                _activeOrganizationId.value = decoded.organizationId
-                            }
-                            repository.community.seedUserSnapshotForOfflineManagement(decoded)
-                            if (decoded.isAdminSession && !decoded.mustChangePassword) {
-                                if (decoded.canAccessAdminManagement) {
-                                    refreshBackendAdmins()
+                        val preferredMode = prefs.getActiveAccountMode()
+                        if (decoded != null && decoded.authenticated && !decoded.isRevoked && decoded.token.isNotBlank()) {
+                            _savedMainAccountSession.value = decoded
+                            if (preferredMode == ActiveAccountMode.GUEST) {
+                                _activeAccountMode.value = ActiveAccountMode.GUEST
+                                _portalSession.value = PortalAuthSession()
+                            } else {
+                                sessionMutationEpoch++
+                                _activeAccountMode.value = ActiveAccountMode.MAIN
+                                _portalSession.value = decoded
+                                _activePosition.value = decoded.position
+                                if (decoded.organizationId.isNotBlank()) {
+                                    _activeOrganizationId.value = decoded.organizationId
                                 }
-                                refreshAdminStats()
+                                repository.community.seedUserSnapshotForOfflineManagement(decoded)
+                                if (decoded.isAdminSession && !decoded.mustChangePassword) {
+                                    if (decoded.canAccessAdminManagement) {
+                                        refreshBackendAdmins()
+                                    }
+                                    refreshAdminStats()
+                                }
                             }
+                        } else {
+                            _savedMainAccountSession.value = null
+                            _activeAccountMode.value = ActiveAccountMode.GUEST
                         }
                     }
                 } finally {
@@ -1631,22 +1679,28 @@ class BetmoViewModel(
             // Guard against race conditions: if the user logged in/out while sync was in flight,
             // never overwrite or invalidate the newer session with a stale sync response.
             if (sessionMutationEpoch == sessionEpochAtStart) {
-                if (result.sessionInvalidated) {
+                if (result.sessionInvalidated && currentSession.authenticated) {
                     sessionMutationEpoch++
                     _portalSession.value = PortalAuthSession()
+                    _savedMainAccountSession.value = null
+                    _activeAccountMode.value = ActiveAccountMode.GUEST
                     _backendAdmins.value = emptyList()
                     _remoteAdminStats.value = null
                     _btmoUserStatus.value = BtmoUserStatusBundle()
                     _btmoAdminWorkspace.value = BtmoAdminWorkspaceBundle()
                     preferencesRepository?.clearSessionJson()
+                    preferencesRepository?.setActiveAccountMode(ActiveAccountMode.GUEST)
                     _toastMessage.tryEmit("نشست حساب شما توسط سرور لغو شده است. لطفاً مجدداً وارد شوید.")
-                } else if (result.refreshedSession != null &&
+                } else if (currentSession.authenticated &&
+                    _activeAccountMode.value == ActiveAccountMode.MAIN &&
+                    result.refreshedSession != null &&
                     result.refreshedSession.authenticated &&
                     !result.refreshedSession.isRevoked &&
                     result.refreshedSession != _portalSession.value
                 ) {
                     val fresh = result.refreshedSession
                     _portalSession.value = fresh
+                    _savedMainAccountSession.value = fresh
                     _activePosition.value = fresh.position
                     if (fresh.organizationId.isNotBlank()) {
                         _activeOrganizationId.value = fresh.organizationId
@@ -1855,39 +1909,32 @@ class BetmoViewModel(
         _authError.value = null
     }
 
-    fun updateSession(newSession: PortalAuthSession) {
-        val sanitized = if (newSession.isRevoked) PortalAuthSession() else newSession
-        sessionMutationEpoch++
-        _portalSession.value = sanitized
-        _activePosition.value = sanitized.position
-        if (sanitized.organizationId.isNotBlank()) _activeOrganizationId.value = sanitized.organizationId
-        _authError.value = null
-        viewModelScope.launch {
-            if (sanitized.authenticated && sanitized.token.isNotBlank()) {
-                preferencesRepository?.saveSessionJson(sanitized)
-            } else {
-                preferencesRepository?.clearSessionJson()
-            }
-        }
-        if (sanitized.authenticated) {
-            repository.community.seedUserSnapshotForOfflineManagement(sanitized)
-            refreshProfilePhotos()
-            refreshSectionMemberships()
-            if (sanitized.isAdminSession) refreshAdminUnifiedMemberships() else refreshMyUnifiedMemberships()
-            refreshAudioRooms()
-        } else {
-            liveAudioRoomManager?.stopSession()
-            _activeAudioRoom.value = null
-            _sectionMemberships.value = emptyList()
-            _sectionMembershipCounts.value = SectionMembershipCounts()
-            _myUnifiedMemberships.value = UnifiedMembershipUserOverview()
-            _adminUnifiedMemberships.value = UnifiedMembershipAdminOverview()
-            _btmoUserStatus.value = BtmoUserStatusBundle()
-            _btmoAdminWorkspace.value = BtmoAdminWorkspaceBundle()
-            _sectionMembershipAuditLogs.value = emptyList()
-            _identityChangeRequests.value = emptyList()
-            _recoveryAuditLogs.value = emptyList()
-        }
+    fun clearAccountSwitchError() {
+        _accountSwitchError.value = null
+    }
+
+    private fun clearUserScopedTransientStates() {
+        liveAudioRoomManager?.stopSession()
+        _activeAudioRoom.value = null
+        _sectionMemberships.value = emptyList()
+        _sectionMembershipCounts.value = SectionMembershipCounts()
+        _myUnifiedMemberships.value = UnifiedMembershipUserOverview()
+        _adminUnifiedMemberships.value = UnifiedMembershipAdminOverview()
+        _btmoUserStatus.value = BtmoUserStatusBundle()
+        _btmoAdminWorkspace.value = BtmoAdminWorkspaceBundle()
+        _sectionMembershipAuditLogs.value = emptyList()
+        _identityChangeRequests.value = emptyList()
+        _recoveryAuditLogs.value = emptyList()
+        _backendAdmins.value = emptyList()
+        _remoteAdminStats.value = null
+    }
+
+    private fun hydrateAuthenticatedSessionState(sanitized: PortalAuthSession) {
+        repository.community.seedUserSnapshotForOfflineManagement(sanitized)
+        refreshProfilePhotos()
+        refreshSectionMemberships()
+        if (sanitized.isAdminSession) refreshAdminUnifiedMemberships() else refreshMyUnifiedMemberships()
+        refreshAudioRooms()
         if (sanitized.isAdminSession && !sanitized.mustChangePassword) {
             if (sanitized.canAccessAdminManagement) {
                 refreshBackendAdmins()
@@ -1902,6 +1949,110 @@ class BetmoViewModel(
         } else {
             _backendAdmins.value = emptyList()
             _remoteAdminStats.value = null
+        }
+    }
+
+    /**
+     * Switches between the preserved authenticated Main Account and the existing Guest Mode
+     * without logging out, deleting, or invalidating the Main Account session.
+     */
+    fun switchAccountMode(
+        target: ActiveAccountMode,
+        onRequireAuth: (() -> Unit)? = null
+    ) {
+        if (_isAccountSwitching.value) return
+        if (_activeAccountMode.value == target &&
+            ((target == ActiveAccountMode.GUEST && !_portalSession.value.authenticated) ||
+                (target == ActiveAccountMode.MAIN && _portalSession.value.authenticated))
+        ) {
+            return
+        }
+
+        _accountSwitchError.value = null
+        _isAccountSwitching.value = true
+
+        viewModelScope.launch {
+            try {
+                when (target) {
+                    ActiveAccountMode.GUEST -> {
+                        val currentMain = _portalSession.value
+                        if (currentMain.authenticated && !currentMain.isRevoked && currentMain.token.isNotBlank()) {
+                            _savedMainAccountSession.value = currentMain
+                            preferencesRepository?.saveSessionJson(currentMain)
+                        }
+                        sessionMutationEpoch++
+                        _activeAccountMode.value = ActiveAccountMode.GUEST
+                        _portalSession.value = PortalAuthSession()
+                        _activePosition.value = UserPosition.PUBLIC
+                        _activeOrganizationId.value = ""
+                        clearUserScopedTransientStates()
+                        preferencesRepository?.setActiveAccountMode(ActiveAccountMode.GUEST)
+                        _toastMessage.tryEmit("حالت مهمان فعال شد. حساب اصلی شما بدون خروج در پس‌زمینه محفوظ است.")
+                        syncWithBackend(force = true)
+                    }
+
+                    ActiveAccountMode.MAIN -> {
+                        var candidate = _savedMainAccountSession.value
+                        if (candidate == null || !candidate.authenticated || candidate.isRevoked || candidate.token.isBlank()) {
+                            val savedRaw = preferencesRepository?.savedSessionJson?.firstOrNull().orEmpty()
+                            candidate = PreferencesRepository.decodePortalSession(savedRaw)
+                        }
+                        if (candidate == null || !candidate.authenticated || candidate.isRevoked || candidate.token.isBlank()) {
+                            _savedMainAccountSession.value = null
+                            _activeAccountMode.value = ActiveAccountMode.GUEST
+                            preferencesRepository?.setActiveAccountMode(ActiveAccountMode.GUEST)
+                            _accountSwitchError.value = "نشست فعالی برای حساب اصلی یافت نشد. لطفاً وارد شوید."
+                            onRequireAuth?.invoke()
+                            return@launch
+                        }
+                        sessionMutationEpoch++
+                        _savedMainAccountSession.value = candidate
+                        _activeAccountMode.value = ActiveAccountMode.MAIN
+                        _portalSession.value = candidate
+                        _activePosition.value = candidate.position
+                        _activeOrganizationId.value = candidate.organizationId
+                        preferencesRepository?.setActiveAccountMode(ActiveAccountMode.MAIN)
+                        hydrateAuthenticatedSessionState(candidate)
+                        _toastMessage.tryEmit("حساب اصلی بدون نیاز به ورود مجدد بازیابی شد.")
+                        syncWithBackend(force = true)
+                    }
+                }
+            } catch (err: Exception) {
+                _accountSwitchError.value = err.message ?: "خطا در تغییر نوع حساب. لطفاً دوباره تلاش کنید."
+            } finally {
+                _isAccountSwitching.value = false
+            }
+        }
+    }
+
+    fun updateSession(newSession: PortalAuthSession) {
+        val sanitized = if (newSession.isRevoked) PortalAuthSession() else newSession
+        sessionMutationEpoch++
+        _portalSession.value = sanitized
+        _activePosition.value = sanitized.position
+        _activeOrganizationId.value = if (sanitized.authenticated) sanitized.organizationId else ""
+        _authError.value = null
+        _accountSwitchError.value = null
+        if (sanitized.authenticated && sanitized.token.isNotBlank()) {
+            _savedMainAccountSession.value = sanitized
+            _activeAccountMode.value = ActiveAccountMode.MAIN
+        } else {
+            _savedMainAccountSession.value = null
+            _activeAccountMode.value = ActiveAccountMode.GUEST
+        }
+        viewModelScope.launch {
+            if (sanitized.authenticated && sanitized.token.isNotBlank()) {
+                preferencesRepository?.saveSessionJson(sanitized)
+                preferencesRepository?.setActiveAccountMode(ActiveAccountMode.MAIN)
+            } else {
+                preferencesRepository?.clearSessionJson()
+                preferencesRepository?.setActiveAccountMode(ActiveAccountMode.GUEST)
+            }
+        }
+        if (sanitized.authenticated) {
+            hydrateAuthenticatedSessionState(sanitized)
+        } else {
+            clearUserScopedTransientStates()
         }
         syncWithBackend(force = true)
     }
@@ -2637,7 +2788,6 @@ class BetmoViewModel(
         instrument: String = "",
         firstName: String = "",
         lastName: String = "",
-        nationalId: String = "",
         confirmProfileOverwrite: Boolean = false,
         onResult: (Result<Unit>) -> Unit = {}
     ) = runMutation(
@@ -2673,7 +2823,6 @@ class BetmoViewModel(
             organizationId, participantRole, instrument,
             firstName = firstName,
             lastName = lastName,
-            nationalId = nationalId,
             confirmProfileOverwrite = confirmProfileOverwrite
         )
     }
@@ -5958,6 +6107,9 @@ class BetmoViewModel(
                                 likesCount = item.likesCount,
                                 commentsCount = item.commentsCount,
                                 likedByMe = item.likedByMe,
+                                savesCount = item.savesCount,
+                                savedByMe = item.savedByMe,
+                                sharesCount = item.sharesCount,
                                 publishedAtMs = item.publishedAtMs
                             )
                         } else {
@@ -5967,6 +6119,9 @@ class BetmoViewModel(
                                 likesCount = item.likesCount,
                                 commentsCount = item.commentsCount,
                                 likedByMe = item.likedByMe,
+                                savesCount = item.savesCount,
+                                savedByMe = item.savedByMe,
+                                sharesCount = item.sharesCount,
                                 publishedAtMs = item.publishedAtMs
                             )
                         }
@@ -6050,6 +6205,67 @@ class BetmoViewModel(
                 }
             }.onFailure { err ->
                 _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ثبت لایک ویدیو")
+            }
+        }
+    }
+
+    fun toggleBargRizanVideoSave(
+        videoId: String,
+        videoType: String
+    ) {
+        if (!AdminAuthClient.isConfigured() || videoId.isBlank()) return
+        val session = _portalSession.value
+        val token = if (session.authenticated) session.token else ""
+        viewModelScope.launch {
+            val guestId = if (token.isBlank()) resolveGuestEngagementId() else ""
+            BargRizanVideoApiClient.toggleSave(
+                token = token,
+                videoId = videoId,
+                videoType = videoType,
+                guestId = guestId
+            ).onSuccess { res ->
+                if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                    repository.community.applyBargRizanArchiveVideoStats(
+                        videoId = videoId,
+                        savesCount = res.savesCount,
+                        savedByMe = res.savedByMe
+                    )
+                } else {
+                    repository.applyMediaVideoStats(
+                        mediaId = videoId,
+                        savesCount = res.savesCount,
+                        savedByMe = res.savedByMe
+                    )
+                }
+            }.onFailure { err ->
+                _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره ویدیو")
+            }
+        }
+    }
+
+    fun recordBargRizanVideoShare(
+        videoId: String,
+        videoType: String
+    ) {
+        if (!AdminAuthClient.isConfigured() || videoId.isBlank()) return
+        val session = _portalSession.value
+        val token = if (session.authenticated) session.token else ""
+        viewModelScope.launch {
+            BargRizanVideoApiClient.recordShare(
+                videoId = videoId,
+                videoType = videoType
+            ).onSuccess { res ->
+                if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                    repository.community.applyBargRizanArchiveVideoStats(
+                        videoId = videoId,
+                        sharesCount = res.sharesCount
+                    )
+                } else {
+                    repository.applyMediaVideoStats(
+                        mediaId = videoId,
+                        sharesCount = res.sharesCount
+                    )
+                }
             }
         }
     }
@@ -6689,6 +6905,45 @@ class BetmoViewModel(
             repository.community.declareDebateWinner(_portalSession.value, winnerSide, finalResultText)
         }
 
+    private suspend fun hydrateOunBaManCacheIfNeeded() {
+        if (_ounBaManCacheLoaded.value) return
+        _ounBaManCacheLoaded.value = true
+        runCatching {
+            val raw = preferencesRepository?.getOunBaManSnapshotJson().orEmpty()
+            if (raw.isNotBlank()) {
+                _ounBaManSnapshot.value = OunBaManApiClient.parseSnapshot(JSONObject(raw))
+            }
+        }
+    }
+
+    private suspend fun cacheOunBaManSnapshot(snapshot: OunBaManDashboardSnapshot) {
+        _ounBaManSnapshot.value = snapshot
+        runCatching {
+            preferencesRepository?.saveOunBaManSnapshotJson(OunBaManApiClient.encodeSnapshot(snapshot).toString())
+        }
+    }
+
+    fun clearOunBaManError() {
+        _ounBaManError.value = null
+    }
+
+    fun refreshOunBaManState() {
+        viewModelScope.launch {
+            hydrateOunBaManCacheIfNeeded()
+            _ounBaManLoading.value = true
+            _ounBaManError.value = null
+            OunBaManApiClient.fetchState(token = _portalSession.value.token).fold(
+                onSuccess = { snapshot ->
+                    cacheOunBaManSnapshot(snapshot)
+                },
+                onFailure = { err ->
+                    _ounBaManError.value = err.localizedMessage ?: "دریافت اطلاعات پویش اون با من ناموفق بود."
+                }
+            )
+            _ounBaManLoading.value = false
+        }
+    }
+
     fun submitOunBaManViewpoint(
         authorName: String,
         authorPhone: String,
@@ -6696,18 +6951,148 @@ class BetmoViewModel(
         statement: String,
         onSuccessSubmitted: () -> Unit = {}
     ) {
+        submitOunBaManComment(
+            authorName = authorName,
+            authorPhone = authorPhone,
+            title = title,
+            statement = statement,
+            onResult = { ok, _ -> if (ok) onSuccessSubmitted() }
+        )
+    }
+
+    fun submitOunBaManComment(
+        authorName: String,
+        authorPhone: String,
+        title: String,
+        statement: String,
+        onResult: (ok: Boolean, message: String) -> Unit = { _, _ -> }
+    ) {
+        if (_ounBaManSubmitting.value) return
+        val cleanName = authorName.trim()
+        val cleanTitle = title.trim()
+        val cleanStatement = statement.trim()
+        if (cleanName.length < 2) {
+            onResult(false, "لطفاً نام و نام خانوادگی خود را وارد کنید.")
+            return
+        }
+        if (cleanTitle.length < 3) {
+            onResult(false, "عنوان دیدگاه باید حداقل ۳ کاراکتر باشد.")
+            return
+        }
+        if (cleanStatement.length < 5) {
+            onResult(false, "متن دیدگاه باید حداقل ۵ کاراکتر باشد.")
+            return
+        }
         viewModelScope.launch {
-            repository.community.submitOunBaManViewpoint(
-                _portalSession.value, authorName, authorPhone, title, statement
+            _ounBaManSubmitting.value = true
+            _ounBaManError.value = null
+            val createdAtText = com.example.util.JalaliCalendar.formatEpochJalaliDate(System.currentTimeMillis())
+                .ifBlank { "هم‌اکنون" }
+            val idempotencyKey = "obmc_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+            OunBaManApiClient.submitComment(
+                token = _portalSession.value.token,
+                authorName = cleanName,
+                authorPhone = authorPhone,
+                title = cleanTitle,
+                statement = cleanStatement,
+                createdAtText = createdAtText,
+                idempotencyKey = idempotencyKey
             ).fold(
-                onSuccess = {
-                    _toastMessage.tryEmit("دیدگاه شما در بخش «اون با من» ثبت شد.")
-                    onSuccessSubmitted()
+                onSuccess = { saved ->
+                    val current = _ounBaManSnapshot.value
+                    val updatedComments = listOf(saved) + current.comments.filterNot { it.id == saved.id }
+                    cacheOunBaManSnapshot(
+                        current.copy(
+                            comments = updatedComments,
+                            totalCommentsCount = updatedComments.size,
+                            updatedAtMs = System.currentTimeMillis()
+                        )
+                    )
+                    _toastMessage.tryEmit("دیدگاه شما با موفقیت ثبت و ذخیره شد.")
+                    onResult(true, "دیدگاه شما با موفقیت ثبت و ذخیره شد.")
                 },
                 onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت دیدگاه ناموفق بود.")
+                    val msg = err.localizedMessage ?: "ثبت دیدگاه روی سرور ناموفق بود. لطفاً دوباره تلاش کنید."
+                    _ounBaManError.value = msg
+                    _toastMessage.tryEmit(msg)
+                    onResult(false, msg)
                 }
             )
+            _ounBaManSubmitting.value = false
+        }
+    }
+
+    fun moderateOunBaManComment(
+        commentId: String,
+        action: String,
+        replyText: String = "",
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _ounBaManSubmitting.value = true
+            OunBaManApiClient.moderateComment(
+                token = _portalSession.value.token,
+                commentId = commentId,
+                action = action,
+                replyText = replyText
+            ).fold(
+                onSuccess = { updated ->
+                    val current = _ounBaManSnapshot.value
+                    val updatedList = current.comments.map { if (it.id == updated.id) updated else it }
+                    cacheOunBaManSnapshot(
+                        current.copy(
+                            comments = updatedList,
+                            hiddenCommentsCount = updatedList.count { it.isHidden },
+                            updatedAtMs = System.currentTimeMillis()
+                        )
+                    )
+                    _toastMessage.tryEmit(
+                        when (action) {
+                            "hide" -> "دیدگاه با موفقیت مخفی شد."
+                            "restore" -> "دیدگاه دوباره نمایش داده شد."
+                            "reply", "edit_reply" -> "پاسخ مدیریت ذخیره شد."
+                            "delete_reply" -> "پاسخ مدیریت حذف شد."
+                            else -> "دیدگاه به‌روزرسانی شد."
+                        }
+                    )
+                    onDone(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در مدیریت دیدگاه.")
+                    onDone(false)
+                }
+            )
+            _ounBaManSubmitting.value = false
+        }
+    }
+
+    fun deleteOunBaManComment(commentId: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            _ounBaManSubmitting.value = true
+            OunBaManApiClient.deleteComment(
+                token = _portalSession.value.token,
+                commentId = commentId
+            ).fold(
+                onSuccess = {
+                    val current = _ounBaManSnapshot.value
+                    val updatedList = current.comments.filterNot { it.id == commentId }
+                    cacheOunBaManSnapshot(
+                        current.copy(
+                            comments = updatedList,
+                            totalCommentsCount = updatedList.size,
+                            hiddenCommentsCount = updatedList.count { it.isHidden },
+                            updatedAtMs = System.currentTimeMillis()
+                        )
+                    )
+                    _toastMessage.tryEmit("دیدگاه به‌صورت دائم حذف شد.")
+                    onDone(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "حذف دیدگاه ناموفق بود.")
+                    onDone(false)
+                }
+            )
+            _ounBaManSubmitting.value = false
         }
     }
 
@@ -6731,35 +7116,222 @@ class BetmoViewModel(
                 isBandRequirement
             ).fold(
                 onSuccess = {
-                    _toastMessage.tryEmit("کاستی موسیقی پیشنهادی شما در فهرست پویش «اون با من» ثبت شد.")
+                    _toastMessage.tryEmit("درخواست ثبت شد.")
                     onSuccessSubmitted()
                 },
                 onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت کاستی ناموفق بود.")
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت ناموفق بود.")
                 }
             )
         }
     }
 
     fun updateOunBaManViewpointApproval(viewpointId: String, approved: Boolean) =
-        runMutation(if (approved) "دیدگاه تأیید شد." else "دیدگاه پنهان شد.") {
-            repository.community.updateOunBaManViewpointApproval(_portalSession.value, viewpointId, approved)
-        }
+        moderateOunBaManComment(viewpointId, if (approved) "restore" else "hide")
 
-    fun saveOunBaManNeed(need: OunBaManNeedItem) =
-        runMutation("مورد نیاز پویش «اون با من» ذخیره شد.") {
-            repository.community.saveOunBaManNeed(_portalSession.value, need)
-        }
+    fun saveOunBaManNeed(need: OunBaManNeedItem) = saveOunBaManOpportunity(need)
 
-    fun deleteOunBaManNeed(needId: String) =
-        runMutation("مورد نیاز پویش حذف شد.") {
-            repository.community.deleteOunBaManNeed(_portalSession.value, needId)
+    fun saveOunBaManOpportunity(need: OunBaManNeedItem, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            _ounBaManSubmitting.value = true
+            OunBaManApiClient.upsertNeed(_portalSession.value.token, need).fold(
+                onSuccess = { saved ->
+                    refreshOunBaManState()
+                    _toastMessage.tryEmit("فرصت/نیازمندی «${saved.title}» ذخیره شد.")
+                    onResult(true, "ذخیره شد.")
+                },
+                onFailure = { err ->
+                    val msg = err.localizedMessage ?: "ذخیره نیازمندی روی سرور ناموفق بود."
+                    _toastMessage.tryEmit(msg)
+                    onResult(false, msg)
+                }
+            )
+            _ounBaManSubmitting.value = false
         }
+    }
+
+    fun patchOunBaManNeedStatusOrCapacity(
+        needId: String,
+        statusKey: String? = null,
+        totalCapacity: Int? = null,
+        adminNotes: String? = null,
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val patch = JSONObject().apply {
+                if (statusKey != null) put("statusKey", statusKey)
+                if (totalCapacity != null) put("totalCapacity", totalCapacity.coerceAtLeast(0))
+                if (adminNotes != null) put("adminNotes", adminNotes)
+            }
+            OunBaManApiClient.patchNeed(_portalSession.value.token, needId, patch).fold(
+                onSuccess = {
+                    refreshOunBaManState()
+                    _toastMessage.tryEmit("وضعیت/ظرفیت نیازمندی به‌روزرسانی شد.")
+                    onDone(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "به‌روزرسانی نیازمندی ناموفق بود.")
+                    onDone(false)
+                }
+            )
+        }
+    }
+
+    fun deleteOunBaManNeed(needId: String) = viewModelScope.launch {
+        OunBaManApiClient.deleteNeed(_portalSession.value.token, needId).fold(
+            onSuccess = {
+                refreshOunBaManState()
+                _toastMessage.tryEmit("نیازمندی پویش حذف شد.")
+            },
+            onFailure = { err ->
+                _toastMessage.tryEmit(err.localizedMessage ?: "حذف نیازمندی ناموفق بود.")
+            }
+        )
+    }
 
     fun updateOunBaManNeedProgress(needId: String, statusKey: String, adminNotes: String) =
-        runMutation("وضعیت پیگیری کاستی به‌روزرسانی شد.") {
-            repository.community.updateOunBaManNeedProgress(_portalSession.value, needId, statusKey, adminNotes)
+        patchOunBaManNeedStatusOrCapacity(needId, statusKey = OunBaManCampaignStatus.fromKey(statusKey).key, adminNotes = adminNotes)
+
+    fun saveOunBaManVideo(video: OunBaManVideoItem, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            _ounBaManSubmitting.value = true
+            OunBaManApiClient.upsertVideo(_portalSession.value.token, video).fold(
+                onSuccess = { saved ->
+                    refreshOunBaManState()
+                    _toastMessage.tryEmit("ویدیوی «${saved.title}» منتشر شد.")
+                    onResult(true, "ویدیو منتشر شد.")
+                },
+                onFailure = { err ->
+                    val msg = err.localizedMessage ?: "انتشار ویدیو روی سرور ناموفق بود."
+                    _toastMessage.tryEmit(msg)
+                    onResult(false, msg)
+                }
+            )
+            _ounBaManSubmitting.value = false
         }
+    }
+
+    fun patchOunBaManVideoStatusOrCapacity(
+        videoId: String,
+        statusKey: String? = null,
+        totalCapacity: Int? = null,
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val patch = JSONObject().apply {
+                if (statusKey != null) put("statusKey", statusKey)
+                if (totalCapacity != null) put("totalCapacity", totalCapacity.coerceAtLeast(0))
+            }
+            OunBaManApiClient.patchVideo(_portalSession.value.token, videoId, patch).fold(
+                onSuccess = {
+                    refreshOunBaManState()
+                    _toastMessage.tryEmit("وضعیت/ظرفیت ویدیو به‌روزرسانی شد.")
+                    onDone(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "به‌روزرسانی ویدیو ناموفق بود.")
+                    onDone(false)
+                }
+            )
+        }
+    }
+
+    fun deleteOunBaManVideo(videoId: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            OunBaManApiClient.deleteVideo(_portalSession.value.token, videoId).fold(
+                onSuccess = {
+                    refreshOunBaManState()
+                    _toastMessage.tryEmit("ویدیو حذف شد.")
+                    onDone(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "حذف ویدیو ناموفق بود.")
+                    onDone(false)
+                }
+            )
+        }
+    }
+
+    fun submitOunBaManParticipation(
+        needId: String = "",
+        videoId: String = "",
+        applicantName: String,
+        phone: String,
+        city: String = "کرمانشاه",
+        skillOrPlan: String = "",
+        message: String = "",
+        onResult: (ok: Boolean, message: String) -> Unit = { _, _ -> }
+    ) {
+        if (_ounBaManSubmitting.value) return
+        viewModelScope.launch {
+            _ounBaManSubmitting.value = true
+            val createdAtText = com.example.util.JalaliCalendar.formatEpochJalaliDate(System.currentTimeMillis())
+                .ifBlank { "هم‌اکنون" }
+            val idempotencyKey = "obmp_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+            OunBaManApiClient.submitParticipation(
+                token = _portalSession.value.token,
+                needId = needId,
+                videoId = videoId,
+                applicantName = applicantName,
+                phone = phone,
+                city = city,
+                skillOrPlan = skillOrPlan,
+                message = message,
+                createdAtText = createdAtText,
+                idempotencyKey = idempotencyKey
+            ).fold(
+                onSuccess = {
+                    refreshOunBaManState()
+                    val okMsg = "درخواست مشارکت شما با موفقیت ثبت شد."
+                    _toastMessage.tryEmit(okMsg)
+                    onResult(true, okMsg)
+                },
+                onFailure = { err ->
+                    val errMsg = err.localizedMessage ?: "ثبت درخواست مشارکت ناموفق بود."
+                    _toastMessage.tryEmit(errMsg)
+                    onResult(false, errMsg)
+                }
+            )
+            _ounBaManSubmitting.value = false
+        }
+    }
+
+    fun updateOunBaManParticipationStatus(
+        participationId: String,
+        statusKey: String,
+        adminNotes: String = "",
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            OunBaManApiClient.updateParticipation(_portalSession.value.token, participationId, statusKey, adminNotes).fold(
+                onSuccess = {
+                    refreshOunBaManState()
+                    _toastMessage.tryEmit("وضعیت درخواست مشارکت به‌روزرسانی شد.")
+                    onDone(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "به‌روزرسانی وضعیت ناموفق بود.")
+                    onDone(false)
+                }
+            )
+        }
+    }
+
+    fun deleteOunBaManParticipation(participationId: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            OunBaManApiClient.deleteParticipation(_portalSession.value.token, participationId).fold(
+                onSuccess = {
+                    refreshOunBaManState()
+                    _toastMessage.tryEmit("درخواست مشارکت حذف شد.")
+                    onDone(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "حذف درخواست مشارکت ناموفق بود.")
+                    onDone(false)
+                }
+            )
+        }
+    }
 
     fun acceptOunBaManNeedResponsibility(
         needId: String,
@@ -6769,34 +7341,14 @@ class BetmoViewModel(
         note: String = "",
         onSuccessSubmitted: () -> Unit = {}
     ) {
-        viewModelScope.launch {
-            val session = _portalSession.value
-            repository.community.acceptOunBaManNeedResponsibility(
-                session, needId, fullName, phone, skillOrPlan, note
-            ).fold(
-                onSuccess = { app ->
-                    if (session.authenticated) {
-                        runCatching {
-                            repository.submitRequest(
-                                session = session,
-                                userName = app.applicantName,
-                                phone = app.phone,
-                                requestType = "CAMPAIGN",
-                                targetTitle = "اون با من | ${app.relatedNeedTitle}",
-                                description = app.notes.ifBlank { skillOrPlan },
-                                participantRole = "OUN_BA_MAN",
-                                instrument = app.instrumentOrSkill
-                            )
-                        }
-                    }
-                    _toastMessage.tryEmit("مسئولیت «${app.relatedNeedTitle}» با دکمه اون با من به نام شما ثبت شد.")
-                    onSuccessSubmitted()
-                },
-                onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت مسئولیت اون با من ناموفق بود.")
-                }
-            )
-        }
+        submitOunBaManParticipation(
+            needId = needId,
+            applicantName = fullName,
+            phone = phone,
+            skillOrPlan = skillOrPlan,
+            message = note,
+            onResult = { ok, _ -> if (ok) onSuccessSubmitted() }
+        )
     }
 
     fun submitSixEventRegistration(
@@ -8975,7 +9527,6 @@ class BetmoViewModel(
         note: String = "",
         targetRef: String = "",
         requestKind: String = "MEMBERSHIP",
-        nationalId: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null,
@@ -9014,7 +9565,6 @@ class BetmoViewModel(
                         note = note,
                         targetRef = targetRef,
                         requestKind = requestKind,
-                        nationalId = nationalId,
                         confirmProfileOverwrite = confirmProfileOverwrite,
                         applicantProfileSnapshot = snap
                     )
@@ -9052,7 +9602,6 @@ class BetmoViewModel(
         source: String = "APP",
         note: String = "",
         targetRef: String = "",
-        nationalId: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null,
@@ -9064,7 +9613,6 @@ class BetmoViewModel(
             note = note,
             targetRef = targetRef,
             requestKind = "RENEWAL",
-            nationalId = nationalId,
             confirmProfileOverwrite = confirmProfileOverwrite,
             applicantProfileSnapshot = applicantProfileSnapshot,
             overrideBaseUrl = overrideBaseUrl,

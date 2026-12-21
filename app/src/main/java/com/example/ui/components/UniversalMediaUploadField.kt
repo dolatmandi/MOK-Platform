@@ -3,8 +3,6 @@ package com.example.ui.components
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.widget.MediaController
-import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,10 +54,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -787,137 +789,39 @@ fun UniversalMediaUploadField(
 }
 
 /**
- * Reusable in-app native Android VideoView player with buffering state, MediaController controls,
- * and automatic retry support for uploaded MP4/WebM/MOV media streams.
+ * Builds HTTP headers required for streaming protected MOK portal media endpoints.
+ */
+fun resolveVideoStreamHeaders(videoUrl: String, authToken: String): Map<String, String>? {
+    if (authToken.isBlank()) return null
+    return if (videoUrl.contains("/api/portal/media/")) {
+        mapOf("Authorization" to "Bearer $authToken")
+    } else {
+        null
+    }
+}
+
+/**
+ * Reusable in-app progressive-streaming video player backed by AndroidX Media3 ExoPlayer.
+ * Delegates to [MokProgressiveVideoPlayer] so all video surfaces across MOK share:
+ * - Immediate progressive playback (no 100% buffering wait)
+ * - HTTP Range / 206 seeking with scoped auth headers
+ * - Fit/Contain aspect ratio for both portrait and landscape videos
+ * - Always-horizontal controls (play/pause, seek, -10s/+10s, volume/mute, fullscreen)
  */
 @Composable
 fun InlineNativeVideoPlayer(
     videoUrl: String,
     modifier: Modifier = Modifier,
+    authToken: String = "",
+    isLiveStream: Boolean = false,
     onWatchProgress: ((watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit)? = null
 ) {
-    var isBuffering by remember(videoUrl) { mutableStateOf(true) }
-    var playbackError by remember(videoUrl) { mutableStateOf<String?>(null) }
-    var reloadKey by remember(videoUrl) { mutableIntStateOf(0) }
-    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
-
-    LaunchedEffect(videoUrl, reloadKey, onWatchProgress != null) {
-        val callback = onWatchProgress ?: return@LaunchedEffect
-        var accumulatedWatchedMs = 0L
-        var lastPosMs = -1L
-        while (true) {
-            delay(1_000L)
-            val vv = videoViewRef ?: continue
-            val isPlayingNow = runCatching { vv.isPlaying }.getOrDefault(false)
-            if (!isPlayingNow) {
-                lastPosMs = -1L
-                continue
-            }
-            val posMs = runCatching { vv.currentPosition.toLong() }.getOrDefault(0L)
-            val durMs = runCatching { vv.duration.toLong() }.getOrDefault(0L).coerceAtLeast(0L)
-            val delta = if (lastPosMs in 0L until posMs) {
-                (posMs - lastPosMs).coerceAtMost(2_500L)
-            } else {
-                1_000L
-            }
-            accumulatedWatchedMs += delta
-            lastPosMs = posMs
-            val percent = if (durMs > 0L) {
-                ((maxOf(accumulatedWatchedMs, posMs).toDouble() / durMs.toDouble()) * 100.0).coerceIn(0.0, 100.0)
-            } else 0.0
-            callback(accumulatedWatchedMs, durMs, percent)
-        }
-    }
-
-    DisposableEffect(videoUrl, reloadKey) {
-        onDispose {
-            try {
-                videoViewRef?.stopPlayback()
-            } catch (_: Exception) {}
-        }
-    }
-
-    Box(
-        modifier = modifier.background(Color.Black),
-        contentAlignment = Alignment.Center
-    ) {
-        if (playbackError == null) {
-            AndroidView(
-                factory = { ctx ->
-                    VideoView(ctx).apply {
-                        val controller = MediaController(ctx)
-                        controller.setAnchorView(this)
-                        setMediaController(controller)
-                        setOnPreparedListener { mp ->
-                            isBuffering = false
-                            mp.isLooping = false
-                            start()
-                        }
-                        setOnErrorListener { _, _, _ ->
-                            isBuffering = false
-                            playbackError = "پخش مستقیم این ویدئو با خطا مواجه شد."
-                            true
-                        }
-                        setVideoURI(Uri.parse(videoUrl))
-                        videoViewRef = this
-                    }
-                },
-                update = { view ->
-                    if (view.tag != "$videoUrl#$reloadKey") {
-                        view.tag = "$videoUrl#$reloadKey"
-                        isBuffering = true
-                        view.setVideoURI(Uri.parse(videoUrl))
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        if (isBuffering && playbackError == null) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CircularProgressIndicator(color = GoldAccent)
-                Text(
-                    text = "در حال بارگذاری ویدئو...",
-                    color = WarmWhite,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-        }
-
-        if (playbackError != null) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ErrorOutline,
-                    contentDescription = null,
-                    tint = GoldAccent,
-                    modifier = Modifier.size(32.dp)
-                )
-                Text(
-                    text = playbackError.orEmpty(),
-                    color = WarmWhite,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Button(
-                    onClick = {
-                        playbackError = null
-                        isBuffering = true
-                        reloadKey++
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("تلاش مجدد", fontWeight = FontWeight.Normal)
-                }
-            }
-        }
-    }
+    MokProgressiveVideoPlayer(
+        videoUrl = videoUrl,
+        modifier = modifier,
+        authToken = authToken,
+        isLiveStream = isLiveStream,
+        autoPlay = true,
+        onWatchProgress = onWatchProgress
+    )
 }

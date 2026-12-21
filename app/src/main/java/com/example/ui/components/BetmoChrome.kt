@@ -1836,7 +1836,6 @@ fun PositionApplicationDialog(
         requestType: String,
         targetTitle: String,
         description: String,
-        nationalId: String,
         confirmOverwrite: Boolean
     ) -> Unit)? = null
 ) {
@@ -1854,7 +1853,6 @@ fun PositionApplicationDialog(
     var lastName by remember(session.userId, position) { mutableStateOf(baselineLast) }
     var age by remember { mutableStateOf("") }
     var phone by remember(session.userId, position) { mutableStateOf(baselinePhone) }
-    var nationalId by remember(position) { mutableStateOf("") }
     var confirmOverwrite by remember(session.userId, position) { mutableStateOf(false) }
     var selectedOrgTitle by remember(organizations) {
         mutableStateOf(organizations.firstOrNull { it.active }?.name ?: "انجمن موسیقی")
@@ -2095,14 +2093,6 @@ fun PositionApplicationDialog(
                             fontWeight = FontWeight.Normal
                         )
                         OutlinedTextField(
-                            value = nationalId,
-                            onValueChange = { nationalId = it; validationError = null },
-                            label = { Text("کد ملی (۱۰ رقمی — دسترسی محدود کارشناس)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth().testTag("pos_atlas_national_id")
-                        )
-                        OutlinedTextField(
                             value = primaryInstrument,
                             onValueChange = { primaryInstrument = it; validationError = null },
                             label = { Text("ساز تخصصی") },
@@ -2236,7 +2226,6 @@ fun PositionApplicationDialog(
                             val cleanLast = lastName.trim()
                             val fullName = "$cleanFirst $cleanLast".trim()
                             val cleanPhone = IdentityValidators.normalizeDigits(phone.trim())
-                            val cleanNationalId = IdentityValidators.normalizeNationalIdDigits(nationalId)
                             when {
                                 cleanFirst.isEmpty() || cleanLast.isEmpty() ->
                                     validationError = "نام و نام خانوادگی را کامل وارد کنید."
@@ -2248,8 +2237,6 @@ fun PositionApplicationDialog(
                                     validationError = "برای جایگزینی اطلاعات قبلی پروفایل، تیک تأیید را فعال کنید."
                                 position == UserPosition.SPECIALIZED && (gradeLevel.isBlank() || schoolName.isBlank()) ->
                                     validationError = "پایه تحصیلی و نام مدرسه را وارد کنید."
-                                position == UserPosition.ATLAS && !IdentityValidators.isValidIranianNationalId(cleanNationalId) ->
-                                    validationError = "کد ملی ۱۰ رقمی معتبر وارد کنید."
                                 position == UserPosition.ATLAS && (primaryInstrument.isBlank() || trainingDuration.isBlank() || trainingPlace.isBlank()) ->
                                     validationError = "ساز تخصصی، مدت آموزش و محل آموزش را وارد کنید."
                                 position == UserPosition.ANGELS && (primaryInstrument.isBlank() || musicHistory.isBlank()) ->
@@ -2286,7 +2273,6 @@ fun PositionApplicationDialog(
                                             requestType,
                                             targetTitle,
                                             summary,
-                                            if (position == UserPosition.ATLAS) cleanNationalId else "",
                                             confirmOverwrite
                                         )
                                     } else {

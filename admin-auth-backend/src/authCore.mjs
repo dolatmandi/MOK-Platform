@@ -52,11 +52,30 @@ import {
   enrichMediaListWithEngagement,
   listBargRizanVideoComments,
   listBargRizanVideos,
+  recordBargRizanVideoShare,
   recordBargRizanVideoView,
   resolveVideoTimestampMs,
   stampArchiveVideoTimestamps,
   toggleBargRizanVideoLike,
+  toggleBargRizanVideoSave,
 } from "./bargRizanVideoModule.mjs";
+import {
+  buildOunBaManStatePayload,
+  createOunBaManComment,
+  deleteOunBaManComment,
+  deleteOunBaManNeed,
+  deleteOunBaManParticipation,
+  deleteOunBaManVideo,
+  ensureOunBaManStore,
+  moderateOunBaManComment,
+  patchOunBaManNeed,
+  patchOunBaManVideo,
+  sanitizeOunBaManConfig,
+  submitOunBaManParticipation,
+  updateOunBaManParticipation,
+  upsertOunBaManNeed,
+  upsertOunBaManVideo,
+} from "./ounBaManModule.mjs";
 import {
   applyAdminMembershipAction,
   APPROVAL_REQUIRED_EVENT_ROLE_KEYS,
@@ -64,7 +83,6 @@ import {
   createUnifiedMembershipRequest,
   evaluateEventRoleFeatureAccess,
   evaluateUserAccess,
-  getAtlasRestrictedNationalId,
   GUEST_OPEN_SECTIONS,
   isAtlasEntitlementKey,
   isOpenGuestEntitlement,
@@ -74,7 +92,6 @@ import {
   OPEN_EVENT_ROLE_KEYS,
   resolveEventRoleEntitlement,
   runMembershipLifecycleSweep,
-  storeAtlasRestrictedNationalId,
   SUBSCRIPTION_EXPIRY_WARNING_TEXT,
 } from "./unifiedMembershipModule.mjs";
 import {
@@ -170,8 +187,6 @@ import {
 import {
   buildApplicantProfileSnapshot,
   computeProfileState,
-  isValidIranianNationalId,
-  maskNationalId,
   migrateLegacyProfilesAndSnapshots,
   normalizeOptionalProfileFields,
   resolveSubmittedContact,
@@ -507,20 +522,35 @@ export function sanitizePublicProfileMeta(meta) {
 
 export function stripLegacyNationalIdFromStoreState(state) {
   if (!state || typeof state !== "object") return { removedFields: 0 };
+  const nidKeys = [
+    "nationalId",
+    "national_id",
+    "nationalCode",
+    "national_code",
+    "nationalIdDigest",
+    "melliCode",
+    "codeMelli",
+    "maskedNationalId",
+    "restrictedNationalId",
+    "atlasRestrictedRef",
+  ];
   let removedFields = 0;
   const stripObj = (record) => {
-    if (!record || typeof record !== "object") return;
-    for (const key of ["nationalId", "national_id", "nationalCode", "nationalIdDigest"]) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) return;
+    for (const key of nidKeys) {
       if (Object.prototype.hasOwnProperty.call(record, key)) {
         delete record[key];
         removedFields += 1;
       }
     }
-    if (record.profileMeta && typeof record.profileMeta === "object" && !Array.isArray(record.profileMeta)) {
-      for (const key of ["nationalId", "national_id", "nationalCode", "nationalIdDigest"]) {
-        if (Object.prototype.hasOwnProperty.call(record.profileMeta, key)) {
-          delete record.profileMeta[key];
-          removedFields += 1;
+    for (const nestedKey of ["profileMeta", "applicantProfileSnapshot", "profileSnapshot"]) {
+      const nested = record[nestedKey];
+      if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+        for (const key of nidKeys) {
+          if (Object.prototype.hasOwnProperty.call(nested, key)) {
+            delete nested[key];
+            removedFields += 1;
+          }
         }
       }
     }
@@ -531,11 +561,23 @@ export function stripLegacyNationalIdFromStoreState(state) {
       for (const rec of Object.values(mapObj)) stripObj(rec);
     }
   }
-  for (const arrKey of ["identityChangeRequests", "recoveryRequests"]) {
+  for (const arrKey of [
+    "identityChangeRequests",
+    "recoveryRequests",
+    "requests",
+    "unifiedMembershipRequests",
+    "eventRegistrations",
+    "auditLogs",
+    "unifiedMembershipAuditLogs",
+  ]) {
     const arr = state[arrKey];
     if (Array.isArray(arr)) {
       for (const rec of arr) stripObj(rec);
     }
+  }
+  if (state.atlasRestrictedIdentities && typeof state.atlasRestrictedIdentities === "object") {
+    removedFields += Object.keys(state.atlasRestrictedIdentities).length;
+    delete state.atlasRestrictedIdentities;
   }
   return { removedFields };
 }
@@ -1289,10 +1331,9 @@ export class BetmoAuthService {
       mediaBackups: [],
       mediaRetentionPolicy: { retentionDays: 30, softDeleteEnabled: true },
       socialSpaces: {},
-      bargRizanEngagement: { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
+      bargRizanEngagement: { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {}, savesByVideo: {}, shareCounts: {} },
       unifiedMembershipRequests: [],
       unifiedMembershipAuditLogs: [],
-      atlasRestrictedIdentities: {},
     };
   }
 
@@ -6030,7 +6071,6 @@ export class BetmoAuthService {
     lastName = "",
     city = "",
     specialty = "",
-    nationalId = "",
     confirmProfileOverwrite = false,
     applicantProfileSnapshot = null,
   }) {
@@ -6169,7 +6209,6 @@ export class BetmoAuthService {
         source: isAtlasReq ? "ATLAS_POSITION" : "EVENT_REQUEST",
         note: item.description || item.targetTitle,
         targetRef: item.id,
-        nationalId: isAtlasReq ? cleanNationalIdInput : "",
         identityConflict: profileSync?.hasConflict ? { hasConflict: true, conflicts: profileSync.conflicts } : null,
         applicantProfileSnapshot: snapshot,
         nowMs: this.nowFn(),
@@ -7851,8 +7890,22 @@ export class BetmoAuthService {
         };
       }
     }
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_smart_treble_clef_config", "mok_app_update_config", "mok_active_ensembles_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
+    if (!["oun_ba_man_config", "mok_oun_ba_man_viewpoints", "mok_oun_ba_man_needs", "mok_oun_ba_man_videos", "mok_oun_ba_man_participations", "mok_event_registrations", "mok_event_banners", "mok_event_calendar", "mok_debate_topic_config", "mok_debate_participants", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_smart_treble_clef_config", "mok_app_update_config", "mok_active_ensembles_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
+      console.warn(`[PortalConfig] Rejected unknown config key: ${String(key || "")}`);
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
+    }
+    if (key === "oun_ba_man_config") {
+      this.state.portalConfig[key] = sanitizeOunBaManConfig(value, this.state.portalConfig[key] || {});
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_OUN_BA_MAN_CONFIG",
+        targetType: "portal_config",
+        targetId: "oun_ba_man_config",
+        summary: "به‌روزرسانی تنظیمات پویش اون با من",
+      });
+      this._persist();
+      return { ok: true, status: 200, data: { key, saved: true, config: this.state.portalConfig[key] } };
     }
     if (isAppUpdateKey) {
       const rawCfg = value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -14266,6 +14319,8 @@ export class BetmoAuthService {
   }
   recordBargRizanVideoView(args) { return recordBargRizanVideoView(this, args); }
   toggleBargRizanVideoLike(args) { return toggleBargRizanVideoLike(this, args); }
+  toggleBargRizanVideoSave(args) { return toggleBargRizanVideoSave(this, args); }
+  recordBargRizanVideoShare(args) { return recordBargRizanVideoShare(this, args); }
   listBargRizanVideoComments(args) {
     return listBargRizanVideoComments(this, {
       ...args,
@@ -14278,6 +14333,228 @@ export class BetmoAuthService {
       ...args,
       canManageMediaFn: (auth) => this._canManageBargRizanMedia(auth),
     });
+  }
+  // --- OUN BA MAN CAMPAIGN: COMMENTS, NEEDS, VIDEOS & ATOMIC CAPACITY PARTICIPATIONS ---
+  _requireOunBaManAdmin(token = "") {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    if (auth.admin.role === "Owner" || auth.admin.role === "Admin") return auth;
+    const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+    const allowed = ["PAGES", "EVENTS", "MEDIA", "MODERATION", "ALL"].some((p) => hasEffectivePermission(perms, p));
+    if (!allowed) {
+      return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "شما مجوز مدیریت پویش اون با من را ندارید." };
+    }
+    return auth;
+  }
+  _resolveOunBaManActor(token = "") {
+    if (!token) return { isAdmin: false, actorUser: null };
+    const adminCheck = this._requireOunBaManAdmin(token);
+    if (adminCheck.ok) return { isAdmin: true, admin: adminCheck.admin, actorUser: null };
+    const verified = this.verifyToken(token);
+    if (verified.ok && verified.audience === "user" && verified.user) {
+      return { isAdmin: false, actorUser: verified.user };
+    }
+    return { isAdmin: false, actorUser: null };
+  }
+  getOunBaManState({ token = "" } = {}) {
+    const actor = this._resolveOunBaManActor(token);
+    const data = buildOunBaManStatePayload(this.state, {
+      isAdmin: actor.isAdmin,
+      actorUserId: actor.actorUser?.userId || actor.actorUser?.id || "",
+      nowMs: this.nowFn(),
+    });
+    return { ok: true, status: 200, data };
+  }
+  submitOunBaManComment({ token = "", payload = {} } = {}) {
+    const actor = this._resolveOunBaManActor(token);
+    const res = createOunBaManComment(this.state, payload, { actorUser: actor.actorUser, nowMs: this.nowFn() });
+    if (res.ok) this._persist();
+    return res;
+  }
+  moderateOunBaManComment({ token = "", commentId = "", payload = {} } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = moderateOunBaManComment(this.state, commentId, payload, { admin: auth.admin, nowMs: this.nowFn() });
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: `OUN_BA_MAN_COMMENT_${String(payload?.action || "").toUpperCase()}`,
+        targetType: "oun_ba_man_comment",
+        targetId: String(commentId),
+        summary: `مدیریت دیدگاه پویش اون با من: ${String(payload?.action || "")}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  deleteOunBaManComment({ token = "", commentId = "" } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = deleteOunBaManComment(this.state, commentId, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "DELETE_OUN_BA_MAN_COMMENT",
+        targetType: "oun_ba_man_comment",
+        targetId: String(commentId),
+        summary: `حذف دائم دیدگاه پویش اون با من: ${String(commentId)}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  upsertOunBaManNeed({ token = "", payload = {} } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = upsertOunBaManNeed(this.state, payload, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPSERT_OUN_BA_MAN_NEED",
+        targetType: "oun_ba_man_need",
+        targetId: res.data.need.id,
+        summary: `ثبت/ویرایش نیازمندی پویش اون با من: ${res.data.need.title}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  patchOunBaManNeed({ token = "", needId = "", payload = {} } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = patchOunBaManNeed(this.state, needId, payload, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "PATCH_OUN_BA_MAN_NEED",
+        targetType: "oun_ba_man_need",
+        targetId: String(needId),
+        summary: `به‌روزرسانی ظرفیت/وضعیت نیازمندی پویش اون با من: ${res.data.need.title} (${res.data.need.statusKey})`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  deleteOunBaManNeed({ token = "", needId = "" } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = deleteOunBaManNeed(this.state, needId, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "DELETE_OUN_BA_MAN_NEED",
+        targetType: "oun_ba_man_need",
+        targetId: String(needId),
+        summary: `حذف نیازمندی پویش اون با من: ${String(needId)}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  upsertOunBaManVideo({ token = "", payload = {} } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = upsertOunBaManVideo(this.state, payload, { admin: auth.admin, nowMs: this.nowFn() });
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPSERT_OUN_BA_MAN_VIDEO",
+        targetType: "oun_ba_man_video",
+        targetId: res.data.video.id,
+        summary: `انتشار/ویرایش ویدیوی پویش اون با من: ${res.data.video.title}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  patchOunBaManVideo({ token = "", videoId = "", payload = {} } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = patchOunBaManVideo(this.state, videoId, payload, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "PATCH_OUN_BA_MAN_VIDEO",
+        targetType: "oun_ba_man_video",
+        targetId: String(videoId),
+        summary: `به‌روزرسانی وضعیت/توضیحات ویدیوی پویش اون با من: ${res.data.video.title}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  deleteOunBaManVideo({ token = "", videoId = "" } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = deleteOunBaManVideo(this.state, videoId, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "DELETE_OUN_BA_MAN_VIDEO",
+        targetType: "oun_ba_man_video",
+        targetId: String(videoId),
+        summary: `حذف ویدیوی پویش اون با من: ${String(videoId)}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  submitOunBaManParticipation({ token = "", payload = {} } = {}) {
+    const actor = this._resolveOunBaManActor(token);
+    const res = submitOunBaManParticipation(this.state, payload, { actorUser: actor.actorUser, nowMs: this.nowFn() });
+    if (res.ok) this._persist();
+    return res;
+  }
+  listOunBaManParticipations({ token = "", needId = "", videoId = "", status = "" } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const store = ensureOunBaManStore(this.state, this.nowFn());
+    const items = store.participations
+      .filter((p) => (!needId || p.needId === needId) && (!videoId || p.videoId === videoId) && (!status || p.statusKey === status.toUpperCase()))
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    return { ok: true, status: 200, data: { items } };
+  }
+  updateOunBaManParticipation({ token = "", participationId = "", payload = {} } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = updateOunBaManParticipation(this.state, participationId, payload, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_OUN_BA_MAN_PARTICIPATION",
+        targetType: "oun_ba_man_participation",
+        targetId: String(participationId),
+        summary: `تغییر وضعیت مشارکت اون با من: ${res.data.participation.statusKey}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  deleteOunBaManParticipation({ token = "", participationId = "" } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = deleteOunBaManParticipation(this.state, participationId, this.nowFn());
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "DELETE_OUN_BA_MAN_PARTICIPATION",
+        targetType: "oun_ba_man_participation",
+        targetId: String(participationId),
+        summary: `حذف درخواست مشارکت اون با من: ${String(participationId)}`,
+      });
+      this._persist();
+    }
+    return res;
   }
   canManageSocialSpaceMedia({ token, sectionType, sectionId }) {
     const ov = socialSpaces.getSocialSpaceOverview(this, { token, sectionType, sectionId });
@@ -14328,7 +14605,6 @@ export class BetmoAuthService {
     note = "",
     targetRef = "",
     requestKind = "MEMBERSHIP",
-    nationalId = "",
     confirmProfileOverwrite = false,
     firstName = "",
     lastName = "",
@@ -14361,7 +14637,6 @@ export class BetmoAuthService {
       note,
       targetRef,
       requestKind,
-      nationalId,
       identityConflict: profileSync.hasConflict ? { hasConflict: true, conflicts: profileSync.conflicts } : null,
       applicantProfileSnapshot: snapshot,
       nowMs,
@@ -14427,15 +14702,12 @@ export class BetmoAuthService {
     if (!isFullReviewer && !canReviewEvents && !canReviewChairs && !canReviewAtlas && !canReviewClubs && !canReviewBands) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز مشاهده و مدیریت عضویت‌ها را ندارید." };
     }
-    const canViewAtlasNationalId = auth.admin.role === "Owner" || auth.admin.role === "Admin"
-      || hasAdminPermission(auth, ["ATLAS", "USERS", "REQUESTS"]);
     this._expireTimedOutMemberships();
     const data = listUnifiedMembershipsForAdmin(this.state, {
       category,
       status,
       q,
       nowMs: this.nowFn(),
-      canViewAtlasNationalId,
     });
     if (!isFullReviewer) {
       const allowedKeys = new Set([

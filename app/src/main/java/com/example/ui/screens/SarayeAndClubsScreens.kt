@@ -170,9 +170,8 @@ fun SarayeNavazandeganScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
     var editingHouseDialog by remember { mutableStateOf<Pair<Boolean, InstrumentHouse?>>(false to null) }
@@ -228,7 +227,6 @@ fun SarayeNavazandeganScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = false,
                 showBtmoBadge = true,
                 onRequireAuth = onRequireAuthForMembership,
                 onSubmitRequest = onSubmitHouseMembership,
@@ -538,9 +536,8 @@ fun ClubsScreen(
         lastName: String,
         phone: String,
         note: String,
-        nationalId: String,
         confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     var editingClubDialog by remember { mutableStateOf<Pair<Boolean, GenreClub?>>(false to null) }
@@ -786,7 +783,6 @@ fun ClubsScreen(
                 overview = unifiedMembershipOverview,
                 portalSession = portalSession,
                 isBusy = isMembershipBusy,
-                requiresNationalId = false,
                 showBtmoBadge = true,
                 onRequireAuth = onRequireAuthForMembership,
                 onSubmitRequest = onSubmitClubMembershipUnified,

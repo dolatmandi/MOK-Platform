@@ -88,6 +88,7 @@ import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.InlineNativeVideoPlayer
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.theme.CinzelFontFamily
@@ -938,19 +939,8 @@ fun AboutBtmoScreen(
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setVideoURI(Uri.parse(playerEntry.second))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = false
-                                    start()
-                                }
-                            }
-                        },
+                    InlineNativeVideoPlayer(
+                        videoUrl = playerEntry.second,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)

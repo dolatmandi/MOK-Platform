@@ -4,7 +4,7 @@ import path from "node:path";
 import { BtmoAuthService } from "./authCore.mjs";
 import { ATTACHED_VIDEO_ROUTE, resolveAttachedUpdateVideoPath } from "./appUpdateCenterModule.mjs";
 import { RELEASE_CHUNK_MAX_BYTES, createReleaseRepository } from "./releaseRepositoryModule.mjs";
-import { createPortalMediaStore } from "./mediaStore.mjs";
+import { createPortalMediaStore, parseByteRangeHeader } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 import { ChatSocketCoordinator } from "./chatSocketServer.mjs";
 
@@ -1680,7 +1680,7 @@ export function createBetmoHttpServer(
           return sendJson(res, auth.status, { error: auth.code, message: auth.message });
         }
         const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
-        const existingMedia = mediaStore.readMediaById(mediaId);
+        const existingMedia = mediaStore.getMediaStreamInfo(mediaId);
         const actorId = auth.audience === "user"
           ? (auth.user?.userId || auth.user?.id || "")
           : `admin:${auth.admin?.username || ""}`;
@@ -1735,13 +1735,13 @@ export function createBetmoHttpServer(
         );
       }
 
-      if (req.method === "GET" && url.pathname.startsWith("/api/portal/media/")) {
+      if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/api/portal/media/")) {
         const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
         const dbRec = authService.state?.mediaFiles?.[mediaId] || null;
         if (dbRec?.deletedAt) {
           return sendJson(res, 404, { error: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." });
         }
-        const media = mediaStore.readMediaById(mediaId);
+        const media = mediaStore.getMediaStreamInfo(mediaId);
         if (!media) {
           return sendJson(res, 404, { error: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." });
         }
@@ -1780,42 +1780,74 @@ export function createBetmoHttpServer(
           }
         }
         const cacheControl = isRestricted ? "private, no-store" : "public, max-age=86400";
-        const total = media.buffer.length;
+        const total = media.sizeBytes;
         const safeDispositionName = encodeURIComponent(String(media.meta?.originalName || media.id));
         const inlineSafeMime = /^(image|audio|video)\//i.test(media.mimeType) || media.mimeType === "application/pdf";
         const dispositionHeader = `${inlineSafeMime ? "inline" : "attachment"}; filename*=UTF-8''${safeDispositionName}`;
-        const rangeHeader = req.headers.range;
-        if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
-          const [startStr, endStr] = rangeHeader.replace(/bytes=/i, "").split("-");
-          const start = startStr ? parseInt(startStr, 10) : 0;
-          const end = endStr ? Math.min(parseInt(endStr, 10), total - 1) : total - 1;
-          if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
-            res.writeHead(416, { "Content-Range": `bytes */${total}` });
-            return res.end();
-          }
-          const chunk = media.buffer.subarray(start, end + 1);
-          res.writeHead(206, {
-            "Content-Type": media.mimeType,
-            "Content-Range": `bytes ${start}-${end}/${total}`,
-            "Accept-Ranges": "bytes",
-            "Content-Length": String(chunk.length),
-            "Content-Disposition": dispositionHeader,
-            "Cache-Control": cacheControl,
-            ...(media.sha256 ? { ETag: `"${media.sha256}"` } : {}),
-            "X-Content-Type-Options": "nosniff",
-          });
-          return res.end(chunk);
-        }
-        res.writeHead(200, {
+        const etag = media.sha256 ? `"${media.sha256}"` : `"${total.toString(16)}-${Math.floor(media.mtimeMs || 0).toString(16)}"`;
+        const commonHeaders = {
           "Content-Type": media.mimeType,
-          "Content-Length": String(total),
           "Accept-Ranges": "bytes",
           "Content-Disposition": dispositionHeader,
-          ...(media.sha256 ? { ETag: `"${media.sha256}"` } : {}),
           "Cache-Control": cacheControl,
+          "Connection": "keep-alive",
+          "Vary": "Range",
+          ETag: etag,
           "X-Content-Type-Options": "nosniff",
+          "X-Accel-Buffering": "no",
+        };
+
+        const ifNoneMatch = req.headers["if-none-match"];
+        if (!isRestricted && ifNoneMatch && String(ifNoneMatch).trim() === etag) {
+          res.writeHead(304, { ETag: etag, "Cache-Control": cacheControl, "Accept-Ranges": "bytes" });
+          return res.end();
+        }
+
+        const rangeHeader = req.headers.range;
+        const ifRangeHeader = req.headers["if-range"];
+        const ifRangeAllowsPartial = !ifRangeHeader || String(ifRangeHeader).trim() === etag;
+        if (rangeHeader && ifRangeAllowsPartial) {
+          const parsed = parseByteRangeHeader(rangeHeader, total);
+          if (!parsed.ok) {
+            res.writeHead(416, { "Content-Range": `bytes */${total}`, "Accept-Ranges": "bytes" });
+            return res.end();
+          }
+          const { start, end } = parsed;
+          res.writeHead(206, {
+            ...commonHeaders,
+            "Content-Range": `bytes ${start}-${end}/${total}`,
+            "Content-Length": String(end - start + 1),
+          });
+          if (req.method === "HEAD") return res.end();
+          const stream = fs.createReadStream(media.filePath, { start, end, highWaterMark: 256 * 1024 });
+          req.on("close", () => {
+            if (!stream.destroyed) stream.destroy();
+          });
+          stream.on("error", () => {
+            if (!res.headersSent) {
+              res.writeHead(500);
+            }
+            res.end();
+          });
+          return stream.pipe(res);
+        }
+
+        res.writeHead(200, {
+          ...commonHeaders,
+          "Content-Length": String(total),
         });
-        return res.end(media.buffer);
+        if (req.method === "HEAD") return res.end();
+        const stream = fs.createReadStream(media.filePath, { highWaterMark: 256 * 1024 });
+        req.on("close", () => {
+          if (!stream.destroyed) stream.destroy();
+        });
+        stream.on("error", () => {
+          if (!res.headersSent) {
+            res.writeHead(500);
+          }
+          res.end();
+        });
+        return stream.pipe(res);
       }
 
       if (req.method === "GET" && url.pathname === "/api/admin/chat/oversight") {
@@ -1954,6 +1986,25 @@ export function createBetmoHttpServer(
           }));
         }
 
+        if (req.method === "POST" && sub === "save" && segments.length === 2) {
+          const body = await readJsonBody(req);
+          return respond(await authService.toggleBargRizanVideoSave({
+            token,
+            guestId: String(body.guestId || headerGuestId || "").trim(),
+            videoId,
+            videoType: body.videoType || url.searchParams.get("videoType") || "",
+            action: body.action || "toggle",
+          }));
+        }
+
+        if (req.method === "POST" && sub === "share" && segments.length === 2) {
+          const body = await readJsonBody(req).catch(() => ({}));
+          return respond(await authService.recordBargRizanVideoShare({
+            videoId,
+            videoType: body?.videoType || url.searchParams.get("videoType") || "",
+          }));
+        }
+
         if (req.method === "GET" && sub === "comments" && segments.length === 2) {
           return respond(await authService.listBargRizanVideoComments({
             token,
@@ -2073,6 +2124,89 @@ export function createBetmoHttpServer(
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
 
+      // --- OUN BA MAN CAMPAIGN: COMMENTS, NEEDS, VIDEOS & ATOMIC PARTICIPATIONS ---
+      if (req.method === "GET" && url.pathname === "/api/portal/oun-ba-man/state") {
+        const result = await authService.getOunBaManState({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/portal/oun-ba-man/comments") {
+        const body = await readJsonBody(req);
+        const result = await authService.submitOunBaManComment({ token: extractBearer(req), payload: body });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/portal/oun-ba-man/participations") {
+        const body = await readJsonBody(req);
+        const result = await authService.submitOunBaManParticipation({ token: extractBearer(req), payload: body });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (url.pathname.startsWith("/api/admin/oun-ba-man/comments/")) {
+        const commentId = decodeURIComponent(url.pathname.slice("/api/admin/oun-ba-man/comments/".length));
+        if (req.method === "PATCH") {
+          const body = await readJsonBody(req);
+          const result = await authService.moderateOunBaManComment({ token: extractBearer(req), commentId, payload: body });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        if (req.method === "DELETE") {
+          const result = await authService.deleteOunBaManComment({ token: extractBearer(req), commentId });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/oun-ba-man/needs") {
+        const body = await readJsonBody(req);
+        const result = await authService.upsertOunBaManNeed({ token: extractBearer(req), payload: body });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (url.pathname.startsWith("/api/admin/oun-ba-man/needs/")) {
+        const needId = decodeURIComponent(url.pathname.slice("/api/admin/oun-ba-man/needs/".length));
+        if (req.method === "PATCH") {
+          const body = await readJsonBody(req);
+          const result = await authService.patchOunBaManNeed({ token: extractBearer(req), needId, payload: body });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        if (req.method === "DELETE") {
+          const result = await authService.deleteOunBaManNeed({ token: extractBearer(req), needId });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/oun-ba-man/videos") {
+        const body = await readJsonBody(req);
+        const result = await authService.upsertOunBaManVideo({ token: extractBearer(req), payload: body });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (url.pathname.startsWith("/api/admin/oun-ba-man/videos/")) {
+        const videoId = decodeURIComponent(url.pathname.slice("/api/admin/oun-ba-man/videos/".length));
+        if (req.method === "PATCH") {
+          const body = await readJsonBody(req);
+          const result = await authService.patchOunBaManVideo({ token: extractBearer(req), videoId, payload: body });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        if (req.method === "DELETE") {
+          const result = await authService.deleteOunBaManVideo({ token: extractBearer(req), videoId });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/oun-ba-man/participations") {
+        const result = await authService.listOunBaManParticipations({
+          token: extractBearer(req),
+          needId: url.searchParams.get("needId") || "",
+          videoId: url.searchParams.get("videoId") || "",
+          status: url.searchParams.get("status") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (url.pathname.startsWith("/api/admin/oun-ba-man/participations/")) {
+        const participationId = decodeURIComponent(url.pathname.slice("/api/admin/oun-ba-man/participations/".length));
+        if (req.method === "PATCH") {
+          const body = await readJsonBody(req);
+          const result = await authService.updateOunBaManParticipation({ token: extractBearer(req), participationId, payload: body });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        if (req.method === "DELETE") {
+          const result = await authService.deleteOunBaManParticipation({ token: extractBearer(req), participationId });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
+
       if (req.method === "GET" && url.pathname === "/api/portal/config") {
         const result = await authService.getPortalConfig({ token: extractBearer(req) });
         return sendJson(
@@ -2128,42 +2262,49 @@ export function createBetmoHttpServer(
         );
       }
 
-      if (req.method === "GET" && url.pathname === ATTACHED_VIDEO_ROUTE) {
+      if ((req.method === "GET" || req.method === "HEAD") && url.pathname === ATTACHED_VIDEO_ROUTE) {
         const videoPath = resolveAttachedUpdateVideoPath();
         if (!videoPath) {
           return sendJson(res, 404, { error: "NOT_FOUND", message: "ویدئوی پیوست یافت نشد." }, nowMs());
         }
         const stat = fs.statSync(videoPath);
         const fileSize = stat.size;
+        const commonHeaders = {
+          "Accept-Ranges": "bytes",
+          "Content-Type": "video/mp4",
+          "Cache-Control": "public, max-age=3600",
+          "X-Accel-Buffering": "no",
+        };
         const range = req.headers.range;
         if (range) {
-          const match = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
-          if (!match) {
-            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+          const parsed = parseByteRangeHeader(range, fileSize);
+          if (!parsed.ok) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}`, "Accept-Ranges": "bytes" });
             return res.end();
           }
-          const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-          const end = match[2] ? Number.parseInt(match[2], 10) : fileSize - 1;
-          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end >= fileSize || start > end) {
-            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
-            return res.end();
-          }
+          const { start, end } = parsed;
           res.writeHead(206, {
+            ...commonHeaders,
             "Content-Range": `bytes ${start}-${end}/${fileSize}`,
-            "Accept-Ranges": "bytes",
-            "Content-Length": end - start + 1,
-            "Content-Type": "video/mp4",
-            "Cache-Control": "public, max-age=3600",
+            "Content-Length": String(end - start + 1),
           });
-          return fs.createReadStream(videoPath, { start, end }).pipe(res);
+          if (req.method === "HEAD") return res.end();
+          const stream = fs.createReadStream(videoPath, { start, end, highWaterMark: 256 * 1024 });
+          req.on("close", () => {
+            if (!stream.destroyed) stream.destroy();
+          });
+          return stream.pipe(res);
         }
         res.writeHead(200, {
-          "Content-Length": fileSize,
-          "Content-Type": "video/mp4",
-          "Accept-Ranges": "bytes",
-          "Cache-Control": "public, max-age=3600",
+          ...commonHeaders,
+          "Content-Length": String(fileSize),
         });
-        return fs.createReadStream(videoPath).pipe(res);
+        if (req.method === "HEAD") return res.end();
+        const stream = fs.createReadStream(videoPath, { highWaterMark: 256 * 1024 });
+        req.on("close", () => {
+          if (!stream.destroyed) stream.destroy();
+        });
+        return stream.pipe(res);
       }
 
       if (req.method === "POST" && url.pathname === "/api/app/update-telemetry") {
@@ -2317,7 +2458,7 @@ export function createBetmoHttpServer(
         return sendJson(res, 200, { manifest: releaseRepo.toPublicManifest(m), serverNowMs: nowMs() }, nowMs());
       }
 
-      const publicDownloadMatch = req.method === "GET" && /^\/api\/app\/releases\/([A-Za-z0-9._-]+)\/download$/.exec(url.pathname);
+      const publicDownloadMatch = (req.method === "GET" || req.method === "HEAD") && /^\/api\/app\/releases\/([A-Za-z0-9._-]+)\/download$/.exec(url.pathname);
       if (publicDownloadMatch) {
         const art = releaseRepo.getPublishedArtifactForDownload(decodeURIComponent(publicDownloadMatch[1]));
         if (!art.ok) {
@@ -2333,29 +2474,35 @@ export function createBetmoHttpServer(
           "X-Content-SHA256": String(art.manifest.sha256 || ""),
           "X-Content-Type-Options": "nosniff",
           "Cache-Control": "private, max-age=300",
+          "X-Accel-Buffering": "no",
         };
         const range = req.headers.range;
         if (range) {
-          const rm = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
-          if (!rm) {
-            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+          const parsed = parseByteRangeHeader(range, fileSize);
+          if (!parsed.ok) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}`, "Accept-Ranges": "bytes" });
             return res.end();
           }
-          const start = rm[1] ? Number.parseInt(rm[1], 10) : 0;
-          const end = rm[2] ? Number.parseInt(rm[2], 10) : fileSize - 1;
-          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end >= fileSize || start > end) {
-            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
-            return res.end();
-          }
+          const { start, end } = parsed;
           res.writeHead(206, {
             ...commonHeaders,
             "Content-Range": `bytes ${start}-${end}/${fileSize}`,
-            "Content-Length": end - start + 1,
+            "Content-Length": String(end - start + 1),
           });
-          return fs.createReadStream(art.filePath, { start, end }).pipe(res);
+          if (req.method === "HEAD") return res.end();
+          const stream = fs.createReadStream(art.filePath, { start, end, highWaterMark: 256 * 1024 });
+          req.on("close", () => {
+            if (!stream.destroyed) stream.destroy();
+          });
+          return stream.pipe(res);
         }
-        res.writeHead(200, { ...commonHeaders, "Content-Length": fileSize });
-        return fs.createReadStream(art.filePath).pipe(res);
+        res.writeHead(200, { ...commonHeaders, "Content-Length": String(fileSize) });
+        if (req.method === "HEAD") return res.end();
+        const stream = fs.createReadStream(art.filePath, { highWaterMark: 256 * 1024 });
+        req.on("close", () => {
+          if (!stream.destroyed) stream.destroy();
+        });
+        return stream.pipe(res);
       }
 
       if (req.method === "GET" && url.pathname === "/api/admin/app-update/releases") {

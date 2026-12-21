@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { isValidIranianNationalId, maskNationalId } from "./profileModule.mjs";
 
 export const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 export const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
@@ -282,32 +281,6 @@ export function ensureUnifiedMembershipState(state) {
   if (!Array.isArray(state.unifiedMembershipAuditLogs)) {
     state.unifiedMembershipAuditLogs = [];
   }
-  if (!state.atlasRestrictedIdentities || typeof state.atlasRestrictedIdentities !== "object" || Array.isArray(state.atlasRestrictedIdentities)) {
-    state.atlasRestrictedIdentities = {};
-  }
-}
-
-export function storeAtlasRestrictedNationalId(state, { recordId = "", userId = "", entitlementKey = "ATLAS_PORTAL", nationalId = "", nowMs = Date.now() }) {
-  ensureUnifiedMembershipState(state);
-  const check = isValidIranianNationalId(nationalId);
-  if (!check.valid) return { ok: false, status: 400, code: check.code, message: check.message };
-  const refId = `atlas_nid_${crypto.randomBytes(8).toString("hex")}`;
-  const masked = maskNationalId(check.normalized);
-  state.atlasRestrictedIdentities[refId] = {
-    refId,
-    recordId: String(recordId || ""),
-    userId: String(userId || ""),
-    entitlementKey: String(entitlementKey || "ATLAS_PORTAL"),
-    nationalId: check.normalized,
-    maskedNationalId: masked,
-    capturedAt: new Date(nowMs).toISOString(),
-  };
-  return { ok: true, refId, maskedNationalId: masked, normalizedNationalId: check.normalized };
-}
-
-export function getAtlasRestrictedNationalId(state, refId) {
-  if (!refId || !state?.atlasRestrictedIdentities) return "";
-  return String(state.atlasRestrictedIdentities[refId]?.nationalId || "");
 }
 
 export function toTehranDateKey(epochMs) {
@@ -423,8 +396,7 @@ function appendAudit(state, {
 export function formatUnifiedMembershipRecord(
   record,
   userMap = null,
-  nowMs = Date.now(),
-  { includeAtlasNationalId = false, state = null } = {}
+  nowMs = Date.now()
 ) {
   if (!record) return null;
   const entry = getMembershipCatalogEntry(record.entitlementKey);
@@ -508,7 +480,6 @@ export function createUnifiedMembershipRequest(state, {
   source = "APP",
   note = "",
   targetRef = "",
-  nationalId = "",
   identityConflict = null,
   applicantProfileSnapshot = null,
   nowMs = Date.now(),
@@ -595,9 +566,6 @@ export function createUnifiedMembershipRequest(state, {
     };
   }
 
-  // National ID has been completely removed from the MOK platform.
-  const atlasStoreRes = null;
-
   const parentPrimary = cleanKind === REQUEST_KINDS.RENEWAL
     ? (activeRec || matching.find((r) => normalizeRequestKind(r.requestKind) === REQUEST_KINDS.MEMBERSHIP) || matching[0] || null)
     : null;
@@ -609,9 +577,6 @@ export function createUnifiedMembershipRequest(state, {
   const snapshotFullName = String(applicantProfileSnapshot?.fullName || `${snapshotFirst} ${snapshotLast}`.trim() || "").trim();
   const snapshotPhone = String(applicantProfileSnapshot?.phone || "").trim();
   const recordId = `um_${crypto.randomBytes(6).toString("hex")}`;
-  if (atlasStoreRes?.refId && state.atlasRestrictedIdentities[atlasStoreRes.refId]) {
-    state.atlasRestrictedIdentities[atlasStoreRes.refId].recordId = recordId;
-  }
 
   const record = {
     id: recordId,
@@ -647,7 +612,6 @@ export function createUnifiedMembershipRequest(state, {
     reviewedAt: "",
     lastRenewedBy: "",
     lastRenewedAt: "",
-    ...(atlasStoreRes ? { atlasRestrictedRef: atlasStoreRes.refId, maskedNationalId: atlasStoreRes.maskedNationalId } : {}),
     ...(identityConflict?.hasConflict ? { identityConflict } : {}),
     ...(applicantProfileSnapshot && typeof applicantProfileSnapshot === "object"
       ? { applicantProfileSnapshot }
@@ -1258,7 +1222,7 @@ export function listUnifiedMembershipsForUser(state, userId, nowMs = Date.now())
   const uid = String(userId || "").trim();
   const userRecords = state.unifiedMembershipRequests
     .filter((r) => r && r.userId === uid)
-    .map((r) => formatUnifiedMembershipRecord(r, null, nowMs, { includeAtlasNationalId: false }))
+    .map((r) => formatUnifiedMembershipRecord(r, null, nowMs))
     .sort((a, b) => Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0));
 
   const catalogWithAccess = MEMBERSHIP_ACCESS_CATALOG.map((item) => ({
@@ -1288,7 +1252,6 @@ export function listUnifiedMembershipsForAdmin(state, {
   status = "ALL",
   q = "",
   nowMs = Date.now(),
-  canViewAtlasNationalId = false,
 } = {}) {
   ensureUnifiedMembershipState(state);
   const userMap = new Map();
@@ -1297,10 +1260,7 @@ export function listUnifiedMembershipsForAdmin(state, {
   }
 
   const allRecords = state.unifiedMembershipRequests
-    .map((r) => formatUnifiedMembershipRecord(r, userMap, nowMs, {
-      includeAtlasNationalId: Boolean(canViewAtlasNationalId),
-      state,
-    }))
+    .map((r) => formatUnifiedMembershipRecord(r, userMap, nowMs))
     .filter(Boolean)
     .sort((a, b) => Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0));
 

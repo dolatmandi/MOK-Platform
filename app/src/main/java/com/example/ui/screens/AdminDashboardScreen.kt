@@ -279,6 +279,7 @@ fun AdminDashboardScreen(
     val debateParticipants by viewModel.debateParticipants.collectAsStateWithLifecycle()
     val ounBaManViewpoints by viewModel.ounBaManViewpoints.collectAsStateWithLifecycle()
     val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
+    val ounBaManSnapshot by viewModel.ounBaManSnapshot.collectAsStateWithLifecycle()
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
     val cmsConfig by viewModel.cmsConfig.collectAsStateWithLifecycle()
@@ -560,6 +561,11 @@ fun AdminDashboardScreen(
         if (key.isNullOrBlank()) null else visibleTiles.firstOrNull { it.key == key }
     }
     var eventsSubView by remember { mutableStateOf(AdminEventsSubView.ALL_EVENTS) }
+    LaunchedEffect(eventsSubView) {
+        if (eventsSubView == AdminEventsSubView.DEBATE_AND_CAMPAIGN) {
+            viewModel.refreshOunBaManCityNeeds()
+        }
+    }
     var eventsSearchQuery by remember { mutableStateOf("") }
     var eventsCategoryFilter by remember { mutableStateOf("ALL") }
     var eventsTimeFilter by remember { mutableStateOf("ALL") }
@@ -1620,6 +1626,11 @@ fun AdminDashboardScreen(
                     },
                     onToggleOunBaManViewpointApproved = { vid, approved ->
                         viewModel.updateOunBaManViewpointApproval(vid, approved)
+                    },
+                    submittedCityNeeds = ounBaManSnapshot.submittedNeeds,
+                    onRefreshCityNeeds = { viewModel.refreshOunBaManCityNeeds() },
+                    onUpdateCityNeed = { needId, statusKey, adminNotes, onResult ->
+                        viewModel.updateOunBaManCityNeedStatus(needId, statusKey, adminNotes, onResult)
                     },
                     onUpdateEventRegistrationStatus = { appId, st, note ->
                         viewModel.updateEventRegistrationStatus(appId, st, note)

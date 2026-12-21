@@ -62,17 +62,20 @@ import {
 import {
   buildOunBaManStatePayload,
   createOunBaManComment,
+  createOunBaManSubmittedNeed,
   deleteOunBaManComment,
   deleteOunBaManNeed,
   deleteOunBaManParticipation,
   deleteOunBaManVideo,
   ensureOunBaManStore,
+  listOunBaManSubmittedNeeds,
   moderateOunBaManComment,
   patchOunBaManNeed,
   patchOunBaManVideo,
   sanitizeOunBaManConfig,
   submitOunBaManParticipation,
   updateOunBaManParticipation,
+  updateOunBaManSubmittedNeed,
   upsertOunBaManNeed,
   upsertOunBaManVideo,
 } from "./ounBaManModule.mjs";
@@ -1364,6 +1367,9 @@ export class BetmoAuthService {
         unifiedMembershipRequests: Array.isArray(parsed.unifiedMembershipRequests) ? parsed.unifiedMembershipRequests : [],
         unifiedMembershipAuditLogs: Array.isArray(parsed.unifiedMembershipAuditLogs) ? parsed.unifiedMembershipAuditLogs : [],
         btmoNetwork: parsed.btmoNetwork && typeof parsed.btmoNetwork === "object" ? parsed.btmoNetwork : undefined,
+        ounBaMan: parsed.ounBaMan && typeof parsed.ounBaMan === "object" && !Array.isArray(parsed.ounBaMan)
+          ? parsed.ounBaMan
+          : undefined,
       };
       stripLegacyNationalIdFromStoreState(loaded);
       return loaded;
@@ -14733,6 +14739,48 @@ export class BetmoAuthService {
         targetType: "oun_ba_man_participation",
         targetId: String(participationId),
         summary: `حذف درخواست مشارکت اون با من: ${String(participationId)}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  submitOunBaManCityNeed({ token = "", payload = {}, clientIp = "unknown" } = {}) {
+    const actor = this._resolveOunBaManActor(token);
+    if (!this._ounBaManCityNeedRateMap) this._ounBaManCityNeedRateMap = new Map();
+    const res = createOunBaManSubmittedNeed(this.state, payload, {
+      actorUser: actor.actorUser,
+      clientIp,
+      rateMap: this._ounBaManCityNeedRateMap,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok && !res.data?.deduplicated) this._persist();
+    return res;
+  }
+  listOunBaManCityNeeds({ token = "", status = "", sort = "desc" } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const data = listOunBaManSubmittedNeeds(this.state, {
+      statusKey: status,
+      sortOrder: sort,
+      nowMs: this.nowFn(),
+    });
+    return { ok: true, status: 200, data };
+  }
+  updateOunBaManCityNeed({ token = "", needId = "", payload = {} } = {}) {
+    const auth = this._requireOunBaManAdmin(token);
+    if (!auth.ok) return auth;
+    const res = updateOunBaManSubmittedNeed(this.state, needId, payload, {
+      admin: auth.admin,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_OUN_BA_MAN_CITY_NEED",
+        targetType: "oun_ba_man_submitted_need",
+        targetId: String(needId),
+        summary: `به‌روزرسانی وضعیت نیازمندی ثبت‌شده پویش آن با من: ${res.data.need.title} (${res.data.need.statusKey})`,
       });
       this._persist();
     }

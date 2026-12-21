@@ -2291,6 +2291,35 @@ export function createBetmoHttpServer(
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
       }
+      if (req.method === "POST" && url.pathname === "/api/portal/oun-ba-man/city-needs") {
+        const body = await readJsonBody(req);
+        const result = await authService.submitOunBaManCityNeed({
+          token: extractBearer(req),
+          payload: body,
+          clientIp,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/oun-ba-man/city-needs") {
+        const result = await authService.listOunBaManCityNeeds({
+          token: extractBearer(req),
+          status: url.searchParams.get("status") || "",
+          sort: url.searchParams.get("sort") || "desc",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (url.pathname.startsWith("/api/admin/oun-ba-man/city-needs/")) {
+        const needId = decodeURIComponent(url.pathname.slice("/api/admin/oun-ba-man/city-needs/".length));
+        if (req.method === "PATCH") {
+          const body = await readJsonBody(req);
+          const result = await authService.updateOunBaManCityNeed({
+            token: extractBearer(req),
+            needId,
+            payload: body,
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
 
       if (req.method === "GET" && url.pathname === "/api/portal/config") {
         const result = await authService.getPortalConfig({ token: extractBearer(req) });

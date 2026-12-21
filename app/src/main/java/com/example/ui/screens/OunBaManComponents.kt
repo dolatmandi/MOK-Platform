@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
@@ -57,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -806,6 +809,330 @@ fun OunBaManCommentDialog(
         }
     )
 }
+
+private val OBM_FAKE_NAME_TOKENS = setOf(
+    "مهمان",
+    "مهمان mok",
+    "مهمان ام او کی",
+    "مهمان بت مو",
+    "کاربر مهمان",
+    "mok",
+    "guest",
+    "guest mok",
+    "guest user",
+    "unknown",
+    "نامشخص"
+)
+
+private fun isObmFakePlaceholderName(raw: String): Boolean {
+    val norm = raw.trim().lowercase().replace(Regex("\\s+"), " ")
+    return norm.isNotEmpty() && norm in OBM_FAKE_NAME_TOKENS
+}
+
+private fun normalizeObmIranianMobile(raw: String): String {
+    val ascii = raw.map { ch ->
+        when (ch) {
+            in '۰'..'۹' -> ('0' + (ch - '۰'))
+            in '٠'..'٩' -> ('0' + (ch - '٠'))
+            else -> ch
+        }
+    }.joinToString("")
+    var cleaned = ascii.filter { it.isDigit() || it == '+' }
+    cleaned = when {
+        cleaned.startsWith("+98") -> "0${cleaned.drop(3)}"
+        cleaned.startsWith("0098") -> "0${cleaned.drop(4)}"
+        cleaned.startsWith("98") && cleaned.length == 12 -> "0${cleaned.drop(2)}"
+        cleaned.length == 10 && cleaned.startsWith("9") -> "0$cleaned"
+        else -> cleaned
+    }
+    return cleaned.filter { it.isDigit() }
+}
+
+private fun resolveRealPrefillNames(session: PortalAuthSession): Pair<String, String> {
+    if (!session.authenticated) return "" to ""
+    val fRaw = session.firstName.trim()
+    val lRaw = session.lastName.trim()
+    if (fRaw.isNotEmpty() || lRaw.isNotEmpty()) {
+        val safeFirst = if (isObmFakePlaceholderName(fRaw)) "" else fRaw
+        val safeLast = if (isObmFakePlaceholderName(lRaw)) "" else lRaw
+        return safeFirst to safeLast
+    }
+    val display = session.displayName.trim()
+    if (display.isEmpty() || isObmFakePlaceholderName(display)) return "" to ""
+    val parts = display.split(Regex("\\s+")).filter { it.isNotBlank() }
+    val first = parts.firstOrNull().orEmpty().let { if (isObmFakePlaceholderName(it)) "" else it }
+    val last = parts.drop(1).joinToString(" ").let { if (isObmFakePlaceholderName(it)) "" else it }
+    return first to last
+}
+
+@Composable
+fun OunBaManCityNeedSubmissionDialog(
+    session: PortalAuthSession,
+    submitting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (
+        firstName: String,
+        lastName: String,
+        phone: String,
+        title: String,
+        description: String,
+        proposedSolution: String,
+        onResult: (Boolean, String) -> Unit
+    ) -> Unit
+) {
+    val (prefillFirst, prefillLast) = remember(session.authenticated, session.firstName, session.lastName, session.displayName) {
+        resolveRealPrefillNames(session)
+    }
+    val prefillPhone = remember(session.authenticated, session.phone) {
+        if (session.authenticated) session.phone.trim() else ""
+    }
+
+    var firstName by remember(prefillFirst) { mutableStateOf(prefillFirst) }
+    var lastName by remember(prefillLast) { mutableStateOf(prefillLast) }
+    var phone by remember(prefillPhone) { mutableStateOf(prefillPhone) }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var proposedSolution by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var submittedSuccessMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!submitting) onDismiss() },
+        containerColor = WarmWhite,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = "ثبت نیازمندی موسیقی شهر",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
+                )
+                Text(
+                    text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TraditionalJade
+                )
+            }
+        },
+        text = {
+            if (submittedSuccessMsg != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                        .testTag("obm_city_need_success_view"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "ثبت موفق",
+                        tint = TraditionalJade,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = submittedSuccessMsg.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (!session.authenticated) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = TraditionalJade.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.3f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "برای ثبت نیازمندی نیازی به ایجاد حساب کاربری نیست. لطفاً اطلاعات واقعی خود را وارد کنید.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    // بخش الف: اطلاعات متقاضی
+                    Text(
+                        text = "الف) اطلاعات متقاضی",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MokDeepNavy,
+                        fontWeight = FontWeight.Normal
+                    )
+                    OutlinedTextField(
+                        value = firstName,
+                        onValueChange = { firstName = it; errorMsg = null },
+                        label = { Text("نام *") },
+                        singleLine = true,
+                        enabled = !submitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("obm_city_need_first_name_input")
+                    )
+                    OutlinedTextField(
+                        value = lastName,
+                        onValueChange = { lastName = it; errorMsg = null },
+                        label = { Text("نام خانوادگی *") },
+                        singleLine = true,
+                        enabled = !submitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("obm_city_need_last_name_input")
+                    )
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it; errorMsg = null },
+                        label = { Text("شماره تماس *") },
+                        placeholder = { Text("مثلاً 09123456789") },
+                        singleLine = true,
+                        enabled = !submitting,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("obm_city_need_phone_input")
+                    )
+
+                    HorizontalDivider(color = GoldHairline)
+
+                    // بخش ب: اطلاعات نیازمندی موسیقی شهر
+                    Text(
+                        text = "ب) اطلاعات نیازمندی موسیقی شهر",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MokDeepNavy,
+                        fontWeight = FontWeight.Normal
+                    )
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; errorMsg = null },
+                        label = { Text("عنوان کاستی موسیقی شهر *") },
+                        singleLine = true,
+                        enabled = !submitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("obm_city_need_title_input")
+                    )
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it; errorMsg = null },
+                        label = { Text("شرح کاستی *") },
+                        minLines = 3,
+                        enabled = !submitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("obm_city_need_description_input")
+                    )
+                    OutlinedTextField(
+                        value = proposedSolution,
+                        onValueChange = { proposedSolution = it; errorMsg = null },
+                        label = { Text("پیشنهاد جبران، توانایی‌ها یا امکانات موردنیاز (اختیاری)") },
+                        minLines = 2,
+                        enabled = !submitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("obm_city_need_solution_input")
+                    )
+
+                    errorMsg?.let { msg ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ErrorRed.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = msg,
+                                color = ErrorRed,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (submittedSuccessMsg != null) {
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("obm_city_need_done_btn")
+                ) {
+                    Text("بستن", fontWeight = FontWeight.Normal)
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (submitting) return@Button
+                        val cleanFirst = firstName.trim()
+                        val cleanLast = lastName.trim()
+                        val normalizedMobile = normalizeObmIranianMobile(phone)
+                        val cleanTitle = title.trim()
+                        val cleanDesc = description.trim()
+                        when {
+                            cleanFirst.length < 2 || isObmFakePlaceholderName(cleanFirst) ->
+                                errorMsg = "لطفاً نام واقعی خود را وارد کنید."
+                            cleanLast.length < 2 || isObmFakePlaceholderName(cleanLast) ->
+                                errorMsg = "لطفاً نام خانوادگی واقعی خود را وارد کنید."
+                            !Regex("^09\\d{9}$").matches(normalizedMobile) ->
+                                errorMsg = "لطفاً شماره تماس معتبر (مانند 09123456789) وارد کنید."
+                            cleanTitle.length < 3 ->
+                                errorMsg = "عنوان کاستی موسیقی شهر باید حداقل ۳ کاراکتر باشد."
+                            cleanDesc.length < 5 ->
+                                errorMsg = "شرح کاستی باید حداقل ۵ کاراکتر باشد."
+                            else -> onSubmit(
+                                cleanFirst,
+                                cleanLast,
+                                normalizedMobile,
+                                cleanTitle,
+                                cleanDesc,
+                                proposedSolution.trim()
+                            ) { ok, msg ->
+                                if (ok) {
+                                    submittedSuccessMsg = msg.ifBlank {
+                                        "نیازمندی شما با موفقیت ثبت شد و برای بررسی مدیریت ارسال گردید."
+                                    }
+                                    errorMsg = null
+                                } else {
+                                    errorMsg = msg
+                                }
+                            }
+                        }
+                    },
+                    enabled = !submitting,
+                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("obm_city_need_submit_btn")
+                ) {
+                    if (submitting) {
+                        CircularProgressIndicator(color = WarmWhite, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    } else {
+                        Text("ثبت نیازمندی", fontWeight = FontWeight.Normal)
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (submittedSuccessMsg == null) {
+                TextButton(
+                    onClick = onDismiss,
+                    enabled = !submitting,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("انصراف", color = TextSecondary)
+                }
+            }
+        }
+    )
+}
+
 
 @Composable
 fun OunBaManParticipationDialog(

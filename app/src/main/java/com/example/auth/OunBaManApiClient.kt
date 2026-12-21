@@ -3,12 +3,17 @@ package com.example.auth
 import android.net.Uri
 import android.util.Log
 import com.example.data.model.OunBaManAdminReply
+import com.example.data.model.OunBaManApplicantContext
 import com.example.data.model.OunBaManCampaignStatus
+import com.example.data.model.OunBaManCityNeedHistoryItem
+import com.example.data.model.OunBaManCityNeedStatus
+import com.example.data.model.OunBaManCityNeedStatusEvent
 import com.example.data.model.OunBaManDashboardSnapshot
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.OunBaManNeedStatus
 import com.example.data.model.OunBaManParticipationRequest
 import com.example.data.model.OunBaManParticipationStatus
+import com.example.data.model.OunBaManSubmittedNeedItem
 import com.example.data.model.OunBaManVideoItem
 import com.example.data.model.OunBaManViewpoint
 import kotlinx.coroutines.Dispatchers
@@ -261,11 +266,87 @@ object OunBaManApiClient {
         ).map { Unit }
     }
 
+    suspend fun submitCityNeed(
+        token: String?,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        title: String,
+        description: String,
+        proposedSolution: String,
+        createdAtText: String,
+        idempotencyKey: String,
+        overrideBaseUrl: String? = null
+    ): Result<OunBaManSubmittedNeedItem> = withContext(Dispatchers.IO) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val payload = JSONObject().apply {
+            put("firstName", firstName.trim())
+            put("lastName", lastName.trim())
+            put("phone", phone.trim())
+            put("title", title.trim())
+            put("description", description.trim())
+            put("proposedSolution", proposedSolution.trim())
+            put("createdAtText", createdAtText.trim())
+            put("idempotencyKey", idempotencyKey.trim())
+        }
+        AdminAuthClient.requestJson(
+            method = "POST",
+            endpoint = "$baseUrl/api/portal/oun-ba-man/city-needs",
+            payload = payload,
+            token = token?.takeIf { it.isNotBlank() }
+        ).map { obj -> parseSubmittedNeed(obj.optJSONObject("need") ?: obj) }
+    }
+
+    suspend fun listAdminCityNeeds(
+        token: String,
+        status: String = "",
+        sort: String = "desc",
+        overrideBaseUrl: String? = null
+    ): Result<List<OunBaManSubmittedNeedItem>> = withContext(Dispatchers.IO) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val query = buildList {
+            if (status.isNotBlank()) add("status=${Uri.encode(status.trim())}")
+            if (sort.isNotBlank()) add("sort=${Uri.encode(sort.trim())}")
+        }.joinToString("&").let { if (it.isNotBlank()) "?$it" else "" }
+        AdminAuthClient.requestJson(
+            method = "GET",
+            endpoint = "$baseUrl/api/admin/oun-ba-man/city-needs$query",
+            payload = null,
+            token = token
+        ).map { obj -> parseListSafe(obj.optJSONArray("items"), "items", ::parseSubmittedNeed) }
+    }
+
+    suspend fun updateAdminCityNeed(
+        token: String,
+        needId: String,
+        statusKey: String,
+        adminNotes: String,
+        overrideBaseUrl: String? = null
+    ): Result<OunBaManSubmittedNeedItem> = withContext(Dispatchers.IO) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val payload = JSONObject().apply {
+            put("statusKey", statusKey.trim().uppercase())
+            put("adminNotes", adminNotes.trim())
+        }
+        AdminAuthClient.requestJson(
+            method = "PATCH",
+            endpoint = "$baseUrl/api/admin/oun-ba-man/city-needs/${Uri.encode(needId.trim())}",
+            payload = payload,
+            token = token
+        ).map { obj -> parseSubmittedNeed(obj.optJSONObject("need") ?: obj) }
+    }
+
     fun encodeSnapshot(snapshot: OunBaManDashboardSnapshot): JSONObject = JSONObject().apply {
         put("comments", JSONArray().apply { snapshot.comments.forEach { put(encodeComment(it)) } })
         put("needs", JSONArray().apply { snapshot.needs.forEach { put(encodeNeedPayload(it)) } })
         put("videos", JSONArray().apply { snapshot.videos.forEach { put(encodeVideoPayload(it)) } })
         put("participations", JSONArray().apply { snapshot.participations.forEach { put(encodeParticipation(it)) } })
+        put("submittedNeeds", JSONArray().apply { snapshot.submittedNeeds.forEach { put(encodeSubmittedNeed(it)) } })
+        put("totalSubmittedNeedsCount", snapshot.totalSubmittedNeedsCount)
+        put("newSubmittedNeedsCount", snapshot.newSubmittedNeedsCount)
         put("totalCommentsCount", snapshot.totalCommentsCount)
         put("hiddenCommentsCount", snapshot.hiddenCommentsCount)
         put("updatedAtMs", snapshot.updatedAtMs)
@@ -276,11 +357,18 @@ object OunBaManApiClient {
         val needs = parseListSafe(obj.optJSONArray("needs"), "needs", ::parseNeed)
         val videos = parseListSafe(obj.optJSONArray("videos"), "videos", ::parseVideo)
         val participations = parseListSafe(obj.optJSONArray("participations"), "participations", ::parseParticipation)
+        val submittedNeeds = parseListSafe(obj.optJSONArray("submittedNeeds"), "submittedNeeds", ::parseSubmittedNeed)
         return OunBaManDashboardSnapshot(
             comments = comments,
             needs = needs,
             videos = videos,
             participations = participations,
+            submittedNeeds = submittedNeeds,
+            totalSubmittedNeedsCount = obj.optInt("totalSubmittedNeedsCount", submittedNeeds.size),
+            newSubmittedNeedsCount = obj.optInt(
+                "newSubmittedNeedsCount",
+                submittedNeeds.count { it.parsedStatus == OunBaManCityNeedStatus.NEW }
+            ),
             totalCommentsCount = obj.optInt("totalCommentsCount", comments.size),
             hiddenCommentsCount = obj.optInt("hiddenCommentsCount", comments.count { it.isHidden }),
             updatedAtMs = obj.optLong("updatedAtMs", 0L)
@@ -511,4 +599,122 @@ object OunBaManApiClient {
         createdAtText = o.optString("createdAtText", ""),
         updatedAtMs = o.optLong("updatedAtMs", 0L)
     )
+
+    private fun encodeHistoryList(list: List<OunBaManCityNeedHistoryItem>): JSONArray = JSONArray().apply {
+        list.forEach { h ->
+            put(JSONObject().apply {
+                put("id", h.id)
+                put("type", h.type)
+                put("title", h.title)
+                put("status", h.status)
+                put("createdAt", h.createdAt)
+            })
+        }
+    }
+
+    private fun parseHistoryItem(o: JSONObject): OunBaManCityNeedHistoryItem = OunBaManCityNeedHistoryItem(
+        id = o.optString("id", ""),
+        type = o.optString("type", ""),
+        title = o.optString("title", ""),
+        status = o.optString("status", ""),
+        createdAt = o.optString("createdAt", "")
+    )
+
+    fun encodeSubmittedNeed(n: OunBaManSubmittedNeedItem): JSONObject = JSONObject().apply {
+        put("id", n.id)
+        put("firstName", n.firstName)
+        put("lastName", n.lastName)
+        put("fullName", n.fullName)
+        put("phone", n.phone)
+        put("title", n.title)
+        put("description", n.description)
+        put("proposedSolution", n.proposedSolution)
+        put("userId", n.userId)
+        put("isGuest", n.isGuest)
+        put("statusKey", n.parsedStatus.key)
+        put("adminNotes", n.adminNotes)
+        put("reviewedByAdminId", n.reviewedByAdminId)
+        put("reviewedAtMs", n.reviewedAtMs)
+        put("reviewedAtIso", n.reviewedAtIso)
+        put("createdAtMs", n.createdAtMs)
+        put("createdAtIso", n.createdAtIso)
+        put("createdAtText", n.createdAtText)
+        put("updatedAtMs", n.updatedAtMs)
+        put("statusHistory", JSONArray().apply {
+            n.statusHistory.forEach { ev ->
+                put(JSONObject().apply {
+                    put("statusKey", ev.statusKey)
+                    put("note", ev.note)
+                    put("actorName", ev.actorName)
+                    put("atMs", ev.atMs)
+                    put("atIso", ev.atIso)
+                })
+            }
+        })
+        put("applicantContext", JSONObject().apply {
+            val ctx = n.applicantContext
+            put("hasAccount", ctx.hasAccount)
+            put("userId", ctx.userId)
+            put("fullName", ctx.fullName)
+            put("phone", ctx.phone)
+            put("city", ctx.city)
+            put("primaryInstrument", ctx.primaryInstrument)
+            put("registeredAt", ctx.registeredAt)
+            put("memberships", encodeHistoryList(ctx.memberships))
+            put("participations", encodeHistoryList(ctx.participations))
+            put("previousRequests", encodeHistoryList(ctx.previousRequests))
+        })
+    }
+
+    fun parseSubmittedNeed(o: JSONObject): OunBaManSubmittedNeedItem {
+        val ctxObj = o.optJSONObject("applicantContext")
+        val applicantContext = if (ctxObj != null) {
+            OunBaManApplicantContext(
+                hasAccount = ctxObj.optBoolean("hasAccount", false),
+                userId = ctxObj.optString("userId", ""),
+                fullName = ctxObj.optString("fullName", ""),
+                phone = ctxObj.optString("phone", ""),
+                city = ctxObj.optString("city", ""),
+                primaryInstrument = ctxObj.optString("primaryInstrument", ""),
+                registeredAt = ctxObj.optString("registeredAt", ""),
+                memberships = parseListSafe(ctxObj.optJSONArray("memberships"), "memberships", ::parseHistoryItem),
+                participations = parseListSafe(ctxObj.optJSONArray("participations"), "participations", ::parseHistoryItem),
+                previousRequests = parseListSafe(ctxObj.optJSONArray("previousRequests"), "previousRequests", ::parseHistoryItem)
+            )
+        } else {
+            OunBaManApplicantContext()
+        }
+        val historyEvents = parseListSafe(o.optJSONArray("statusHistory"), "statusHistory") { ev ->
+            OunBaManCityNeedStatusEvent(
+                statusKey = OunBaManCityNeedStatus.fromKey(ev.optString("statusKey", "NEW")).key,
+                note = ev.optString("note", ""),
+                actorName = ev.optString("actorName", ""),
+                atMs = ev.optLong("atMs", 0L),
+                atIso = ev.optString("atIso", "")
+            )
+        }
+        return OunBaManSubmittedNeedItem(
+            id = o.optString("id", "").trim(),
+            firstName = o.optString("firstName", ""),
+            lastName = o.optString("lastName", ""),
+            fullName = o.optString("fullName", ""),
+            phone = o.optString("phone", ""),
+            title = o.optString("title", ""),
+            description = o.optString("description", ""),
+            proposedSolution = o.optString("proposedSolution", ""),
+            userId = o.optString("userId", ""),
+            isGuest = o.optBoolean("isGuest", o.optString("userId", "").isBlank()),
+            statusKey = OunBaManCityNeedStatus.fromKey(o.optString("statusKey", "NEW")).key,
+            adminNotes = o.optString("adminNotes", ""),
+            reviewedByAdminId = o.optString("reviewedByAdminId", ""),
+            reviewedAtMs = o.optLong("reviewedAtMs", 0L),
+            reviewedAtIso = o.optString("reviewedAtIso", ""),
+            statusHistory = historyEvents,
+            applicantContext = applicantContext,
+            createdAtMs = o.optLong("createdAtMs", 0L),
+            createdAtIso = o.optString("createdAtIso", ""),
+            createdAtText = o.optString("createdAtText", ""),
+            updatedAtMs = o.optLong("updatedAtMs", 0L)
+        )
+    }
 }

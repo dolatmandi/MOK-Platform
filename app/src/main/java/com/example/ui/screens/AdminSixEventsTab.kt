@@ -559,7 +559,10 @@ fun LazyListScope.adminDebateAndOunBaManSection(
     onSaveOunBaManNeed: (OunBaManNeedItem) -> Unit,
     onDeleteOunBaManNeed: (String) -> Unit,
     onUpdateOunBaManProgress: (needId: String, statusKey: String, adminNotes: String) -> Unit,
-    onToggleViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit
+    onToggleViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit,
+    submittedCityNeeds: List<com.example.data.model.OunBaManSubmittedNeedItem> = emptyList(),
+    onRefreshCityNeeds: () -> Unit = {},
+    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") }
 ) {
     item {
         AdminDebateControlCard(
@@ -578,7 +581,10 @@ fun LazyListScope.adminDebateAndOunBaManSection(
             onSaveNeed = onSaveOunBaManNeed,
             onDeleteNeed = onDeleteOunBaManNeed,
             onUpdateProgress = onUpdateOunBaManProgress,
-            onToggleViewpointApproved = onToggleViewpointApproved
+            onToggleViewpointApproved = onToggleViewpointApproved,
+            submittedCityNeeds = submittedCityNeeds,
+            onRefreshCityNeeds = onRefreshCityNeeds,
+            onUpdateCityNeed = onUpdateCityNeed
         )
     }
 }
@@ -693,7 +699,10 @@ private fun AdminOunBaManNeedsCard(
     onSaveNeed: (OunBaManNeedItem) -> Unit,
     onDeleteNeed: (String) -> Unit,
     onUpdateProgress: (needId: String, statusKey: String, adminNotes: String) -> Unit,
-    onToggleViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit
+    onToggleViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit,
+    submittedCityNeeds: List<com.example.data.model.OunBaManSubmittedNeedItem> = emptyList(),
+    onRefreshCityNeeds: () -> Unit = {},
+    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") }
 ) {
     var editingNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var showNeedDialog by remember { mutableStateOf(false) }
@@ -783,31 +792,12 @@ private fun AdminOunBaManNeedsCard(
                 }
             }
 
-            if (viewpoints.isNotEmpty()) {
-                HorizontalDivider(color = GoldHairline)
-                Text(
-                    text = "دیدگاه‌های ثبت‌شده در بخش اون با من",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Normal
-                )
-                viewpoints.forEach { vp ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(vp.title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text("${vp.authorName}: ${vp.statement}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                        }
-                        Switch(
-                            checked = vp.approved,
-                            onCheckedChange = { onToggleViewpointApproved(vp.id, it) }
-                        )
-                    }
-                }
-            }
+            HorizontalDivider(color = GoldHairline)
+            AdminOunBaManCityNeedsSection(
+                submittedNeeds = submittedCityNeeds,
+                onRefresh = onRefreshCityNeeds,
+                onUpdateStatus = onUpdateCityNeed
+            )
         }
     }
 

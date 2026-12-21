@@ -185,6 +185,9 @@ fun LazyListScope.adminEventsModuleSection(
     onDeleteOunBaManNeed: (String) -> Unit = {},
     onUpdateOunBaManProgress: (needId: String, statusKey: String, adminNotes: String) -> Unit = { _, _, _ -> },
     onToggleOunBaManViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit = { _, _ -> },
+    submittedCityNeeds: List<com.example.data.model.OunBaManSubmittedNeedItem> = emptyList(),
+    onRefreshCityNeeds: () -> Unit = {},
+    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") },
     onUpdateEventRegistrationStatus: (applicationId: String, statusKey: String, adminNotes: String) -> Unit = { _, _, _ -> }
 ) {
     val isOwner = portalSession.role == UserRole.OWNER
@@ -698,7 +701,10 @@ fun LazyListScope.adminEventsModuleSection(
                 onSaveOunBaManNeed = onSaveOunBaManNeed,
                 onDeleteOunBaManNeed = onDeleteOunBaManNeed,
                 onUpdateOunBaManProgress = onUpdateOunBaManProgress,
-                onToggleViewpointApproved = onToggleOunBaManViewpointApproved
+                onToggleViewpointApproved = onToggleOunBaManViewpointApproved,
+                submittedCityNeeds = submittedCityNeeds,
+                onRefreshCityNeeds = onRefreshCityNeeds,
+                onUpdateCityNeed = onUpdateCityNeed
             )
 
             AdminEventsSubView.APPLICATIONS -> adminEventApplicationsSection(

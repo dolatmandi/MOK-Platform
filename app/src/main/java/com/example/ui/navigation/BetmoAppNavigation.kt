@@ -4929,6 +4929,25 @@ private fun BetmoMainPortal(
                                             onDeleteParticipation = { participationId ->
                                                 viewModel.deleteOunBaManParticipation(participationId)
                                             },
+                                            onSubmitCityNeed = { firstName, lastName, phone, title, description, proposedSolution, onResult ->
+                                                viewModel.submitOunBaManCityNeed(
+                                                    firstName = firstName,
+                                                    lastName = lastName,
+                                                    phone = phone,
+                                                    title = title,
+                                                    description = description,
+                                                    proposedSolution = proposedSolution,
+                                                    onResult = onResult
+                                                )
+                                            },
+                                            onUpdateCityNeed = { needId, statusKey, adminNotes, onResult ->
+                                                viewModel.updateOunBaManCityNeedStatus(
+                                                    needId = needId,
+                                                    statusKey = statusKey,
+                                                    adminNotes = adminNotes,
+                                                    onResult = onResult
+                                                )
+                                            },
                                             onUploadMediaBytes = { folder, fName, bytes, mime, cb ->
                                                 viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, "") { uploadedUrl ->
                                                     if (uploadedUrl.isNotBlank()) cb(Result.success(uploadedUrl))

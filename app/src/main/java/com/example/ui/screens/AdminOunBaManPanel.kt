@@ -82,6 +82,7 @@ fun AdminOunBaManManagementDialog(
     videos: List<OunBaManVideoItem>,
     comments: List<OunBaManViewpoint>,
     participations: List<OunBaManParticipationRequest>,
+    submittedNeeds: List<com.example.data.model.OunBaManSubmittedNeedItem> = emptyList(),
     onDismiss: () -> Unit,
     onSaveNeed: (OunBaManNeedItem, onResult: (Boolean, String) -> Unit) -> Unit,
     onPatchNeed: (needId: String, statusKey: String?, totalCapacity: Int?) -> Unit,
@@ -93,13 +94,14 @@ fun AdminOunBaManManagementDialog(
     onDeleteComment: (String) -> Unit,
     onUpdateParticipation: (participationId: String, statusKey: String, adminNotes: String) -> Unit,
     onDeleteParticipation: (String) -> Unit,
+    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") },
     onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (Result<String>) -> Unit) -> Unit)? = null
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var editingNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var editingVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
     var replyingComment by remember { mutableStateOf<OunBaManViewpoint?>(null) }
-    val tabTitles = listOf("نیازها", "ویدیوها", "دیدگاه‌ها", "مشارکت‌ها")
+    val tabTitles = listOf("نیازها", "ویدیوها", "نیازمندی‌های ثبت‌شده", "مشارکت‌ها")
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -191,21 +193,10 @@ fun AdminOunBaManManagementDialog(
                             }
                         }
                         2 -> {
-                            if (comments.isEmpty()) {
-                                Text("هنوز دیدگاهی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            }
-                            comments.forEach { comment ->
-                                OunBaManCommentCard(
-                                    comment = comment,
-                                    isAdmin = true,
-                                    onToggleVisibility = {
-                                        onModerateComment(comment.id, if (comment.isHidden) "restore" else "hide", "")
-                                    },
-                                    onReply = { replyingComment = comment },
-                                    onDeleteReply = { onModerateComment(comment.id, "delete_reply", "") },
-                                    onDeletePermanent = { onDeleteComment(comment.id) }
-                                )
-                            }
+                            AdminOunBaManCityNeedsSection(
+                                submittedNeeds = submittedNeeds,
+                                onUpdateStatus = onUpdateCityNeed
+                            )
                         }
                         3 -> {
                             if (participations.isEmpty()) {

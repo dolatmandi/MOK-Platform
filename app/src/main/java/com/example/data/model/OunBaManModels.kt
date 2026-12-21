@@ -124,12 +124,98 @@ data class OunBaManParticipationRequest(
         get() = OunBaManParticipationStatus.fromKey(statusKey)
 }
 
+enum class OunBaManCityNeedStatus(
+    val key: String,
+    val labelFa: String
+) {
+    NEW("NEW", "جدید"),
+    REVIEWING("REVIEWING", "در حال بررسی"),
+    REVIEWED("REVIEWED", "بررسی‌شده"),
+    FOLLOW_UP("FOLLOW_UP", "در حال پیگیری"),
+    RESOLVED("RESOLVED", "انجام‌شده"),
+    ARCHIVED("ARCHIVED", "بایگانی");
+
+    companion object {
+        fun fromKey(raw: String?): OunBaManCityNeedStatus =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: NEW
+    }
+}
+
+@Immutable
+data class OunBaManCityNeedHistoryItem(
+    val id: String = "",
+    val type: String = "",
+    val title: String = "",
+    val status: String = "",
+    val createdAt: String = ""
+)
+
+@Immutable
+data class OunBaManApplicantContext(
+    val hasAccount: Boolean = false,
+    val userId: String = "",
+    val fullName: String = "",
+    val phone: String = "",
+    val city: String = "",
+    val primaryInstrument: String = "",
+    val registeredAt: String = "",
+    val memberships: List<OunBaManCityNeedHistoryItem> = emptyList(),
+    val participations: List<OunBaManCityNeedHistoryItem> = emptyList(),
+    val previousRequests: List<OunBaManCityNeedHistoryItem> = emptyList()
+) {
+    val hasAnyHistory: Boolean
+        get() = memberships.isNotEmpty() || participations.isNotEmpty() || previousRequests.isNotEmpty()
+}
+
+@Immutable
+data class OunBaManCityNeedStatusEvent(
+    val statusKey: String = OunBaManCityNeedStatus.NEW.key,
+    val note: String = "",
+    val actorName: String = "",
+    val atMs: Long = 0L,
+    val atIso: String = ""
+)
+
+@Immutable
+data class OunBaManSubmittedNeedItem(
+    val id: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val fullName: String = "",
+    val phone: String = "",
+    val title: String = "",
+    val description: String = "",
+    val proposedSolution: String = "",
+    val userId: String = "",
+    val isGuest: Boolean = true,
+    val statusKey: String = OunBaManCityNeedStatus.NEW.key,
+    val adminNotes: String = "",
+    val reviewedByAdminId: String = "",
+    val reviewedAtMs: Long = 0L,
+    val reviewedAtIso: String = "",
+    val statusHistory: List<OunBaManCityNeedStatusEvent> = emptyList(),
+    val applicantContext: OunBaManApplicantContext = OunBaManApplicantContext(),
+    val createdAtMs: Long = 0L,
+    val createdAtIso: String = "",
+    val createdAtText: String = "",
+    val updatedAtMs: Long = 0L
+) {
+    val parsedStatus: OunBaManCityNeedStatus
+        get() = OunBaManCityNeedStatus.fromKey(statusKey)
+
+    val displayFullName: String
+        get() = fullName.ifBlank { "$firstName $lastName".trim() }.ifBlank { "ثبت‌کننده" }
+}
+
 @Immutable
 data class OunBaManDashboardSnapshot(
     val comments: List<OunBaManViewpoint> = emptyList(),
     val needs: List<OunBaManNeedItem> = emptyList(),
     val videos: List<OunBaManVideoItem> = emptyList(),
     val participations: List<OunBaManParticipationRequest> = emptyList(),
+    val submittedNeeds: List<OunBaManSubmittedNeedItem> = emptyList(),
+    val totalSubmittedNeedsCount: Int = 0,
+    val newSubmittedNeedsCount: Int = 0,
     val totalCommentsCount: Int = 0,
     val hiddenCommentsCount: Int = 0,
     val updatedAtMs: Long = 0L

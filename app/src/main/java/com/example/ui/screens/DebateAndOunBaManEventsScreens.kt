@@ -804,16 +804,16 @@ fun OunBaManEventScreen(
     onSubmitParticipation: ((needId: String, videoId: String, applicantName: String, phone: String, city: String, skillOrPlan: String, message: String, onResult: (Boolean, String) -> Unit) -> Unit)? = null,
     onUpdateParticipation: (participationId: String, statusKey: String, adminNotes: String) -> Unit = { _, _, _ -> },
     onDeleteParticipation: (String) -> Unit = {},
+    onSubmitCityNeed: ((firstName: String, lastName: String, phone: String, title: String, description: String, proposedSolution: String, onResult: (Boolean, String) -> Unit) -> Unit)? = null,
+    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") },
     onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (Result<String>) -> Unit) -> Unit)? = null
 ) {
     val eventKey = MokEventKey.OUN_BA_MAN
     val accent = accentColorForMokEvent(eventKey)
     val listState = rememberLazyListState()
 
-    var showAddCommentDialog by remember { mutableStateOf(false) }
+    var showCityNeedDialog by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
-    var inlineReplyTarget by remember { mutableStateOf<OunBaManViewpoint?>(null) }
-    var inlineDeleteTarget by remember { mutableStateOf<OunBaManViewpoint?>(null) }
     var participationTargetNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var participationTargetVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
 
@@ -949,10 +949,9 @@ fun OunBaManEventScreen(
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            val hiddenComments = allComments.count { it.isHidden }
                             Text(
                                 text = com.example.util.JalaliCalendar.toPersianDigits(
-                                    "${visibleNeeds.size} نیاز • ${visibleVideos.size} ویدیو • ${allComments.size} دیدگاه ($hiddenComments مخفی) • ${snapshot.participations.size} مشارکت"
+                                    "${visibleNeeds.size} نیاز • ${visibleVideos.size} ویدیو • ${snapshot.submittedNeeds.size} نیازمندی ثبت‌شده • ${snapshot.participations.size} مشارکت"
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.85f)
@@ -1094,75 +1093,86 @@ fun OunBaManEventScreen(
             }
         }
 
-        // 3. Participant Comments Section («دیدگاه مشارکت‌کنندگان»)
+        // 3. City Music Need Submission Banner
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
-                border = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.45f)),
+                border = BorderStroke(1.3.dp, TraditionalJade.copy(alpha = 0.55f)),
+                shadowElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("oun_ba_man_viewpoint_section")
+                    .testTag("oun_ba_man_city_need_banner")
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                colors = listOf(
+                                    TraditionalJade.copy(alpha = 0.08f),
+                                    GoldAccent.copy(alpha = 0.06f),
+                                    WarmWhite
+                                )
+                            )
+                        )
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = TraditionalJade.copy(alpha = 0.14f),
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Default.Forum, contentDescription = null, tint = TraditionalJade)
+                            Icon(
+                                imageVector = Icons.Default.AddCircleOutline,
+                                contentDescription = "ثبت نیازمندی موسیقی شهر",
+                                tint = TraditionalJade,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = "دیدگاه مشارکت‌کنندگان",
+                                text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                        }
-                        OutlinedButton(
-                            onClick = { showAddCommentDialog = true },
-                            border = BorderStroke(1.dp, TraditionalJade),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("oun_ba_man_add_viewpoint_btn")
-                        ) {
-                            Icon(Icons.Default.AddComment, contentDescription = null, tint = TraditionalJade, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("ثبت دیدگاه", color = TraditionalJade, fontWeight = FontWeight.Normal)
+                            Text(
+                                text = "اگر کاستی یا نیازی در حوزه موسیقی شهر مشاهده می‌کنید، آن را همراه با پیشنهاد خود برای بررسی مدیریت ثبت نمایید.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
                         }
                     }
 
-                    if (allComments.isEmpty()) {
-                        Text(
-                            text = "هنوز دیدگاهی ثبت نشده. اولین دیدگاه درباره نیازمندی موسیقی کرمانشاه را بنویسید.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            modifier = Modifier.testTag("obm_comments_empty")
+                    Button(
+                        onClick = { showCityNeedDialog = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TraditionalJade,
+                            contentColor = WarmWhite
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("oun_ba_man_submit_need_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
-                    } else {
-                        allComments.forEach { comment ->
-                            OunBaManCommentCard(
-                                comment = comment,
-                                isAdmin = isAdmin,
-                                onToggleVisibility = {
-                                    onModerateComment(
-                                        comment.id,
-                                        if (comment.isHidden) "restore" else "hide",
-                                        ""
-                                    )
-                                },
-                                onReply = { inlineReplyTarget = comment },
-                                onDeleteReply = { onModerateComment(comment.id, "delete_reply", "") },
-                                onDeletePermanent = { inlineDeleteTarget = comment }
-                            )
-                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text("ثبت نیازمندی", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -1239,18 +1249,16 @@ fun OunBaManEventScreen(
         }
     }
 
-    if (showAddCommentDialog) {
-        OunBaManCommentDialog(
+    if (showCityNeedDialog) {
+        OunBaManCityNeedSubmissionDialog(
             session = session,
             submitting = isSubmitting,
-            onDismiss = { showAddCommentDialog = false },
-            onSubmit = { authorName, authorPhone, title, statement, onResult ->
-                if (onSubmitComment != null) {
-                    onSubmitComment(authorName, authorPhone, title, statement, onResult)
+            onDismiss = { showCityNeedDialog = false },
+            onSubmit = { firstName, lastName, phone, title, description, proposedSolution, onResult ->
+                if (onSubmitCityNeed != null) {
+                    onSubmitCityNeed(firstName, lastName, phone, title, description, proposedSolution, onResult)
                 } else {
-                    onSubmitViewpoint(authorName, authorPhone, title, statement) {
-                        onResult(true, "ثبت شد.")
-                    }
+                    onResult(false, "سرویس ثبت نیازمندی در حال دسترس نیست.")
                 }
             }
         )
@@ -1296,114 +1304,13 @@ fun OunBaManEventScreen(
         )
     }
 
-    inlineReplyTarget?.let { target ->
-        var replyText by remember(target.id) { mutableStateOf(target.adminReply?.text.orEmpty()) }
-        var replyErr by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { inlineReplyTarget = null },
-            containerColor = WarmWhite,
-            title = {
-                Text(
-                    text = if (target.adminReply == null) "ثبت پاسخ مدیریت" else "ویرایش پاسخ مدیریت",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Normal
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "دیدگاه «${target.authorName}»: ${target.title}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    OutlinedTextField(
-                        value = replyText,
-                        onValueChange = { replyText = it; replyErr = null },
-                        label = { Text("متن پاسخ مدیریت") },
-                        minLines = 3,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_inline_reply_input")
-                    )
-                    replyErr?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (replyText.trim().length < 2) {
-                            replyErr = "متن پاسخ را وارد کنید."
-                        } else {
-                            onModerateComment(
-                                target.id,
-                                if (target.adminReply == null) "reply" else "edit_reply",
-                                replyText.trim()
-                            )
-                            inlineReplyTarget = null
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("obm_inline_reply_submit_btn")
-                ) {
-                    Text("ذخیره پاسخ", fontWeight = FontWeight.Normal)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { inlineReplyTarget = null },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("انصراف", color = TextSecondary)
-                }
-            }
-        )
-    }
-
-    inlineDeleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { inlineDeleteTarget = null },
-            containerColor = WarmWhite,
-            title = { Text("حذف دائمی دیدگاه", color = ErrorRed, fontWeight = FontWeight.Normal) },
-            text = {
-                Text(
-                    text = "آیا از حذف دائمی دیدگاه «${target.title}» نوشته «${target.authorName}» مطمئن هستید؟ این عمل قابل بازگشت نیست.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextPrimary
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteComment(target.id)
-                        inlineDeleteTarget = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("obm_inline_delete_confirm_btn")
-                ) {
-                    Text("حذف دائم", fontWeight = FontWeight.Normal)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { inlineDeleteTarget = null },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("انصراف", color = TextSecondary)
-                }
-            }
-        )
-    }
-
     if (showAdminPanel && isAdmin) {
         AdminOunBaManManagementDialog(
             needs = visibleNeeds,
             videos = visibleVideos,
             comments = allComments,
             participations = snapshot.participations,
+            submittedNeeds = snapshot.submittedNeeds,
             onDismiss = { showAdminPanel = false },
             onSaveNeed = onSaveOpportunity,
             onPatchNeed = onPatchNeed,
@@ -1415,6 +1322,7 @@ fun OunBaManEventScreen(
             onDeleteComment = onDeleteComment,
             onUpdateParticipation = onUpdateParticipation,
             onDeleteParticipation = onDeleteParticipation,
+            onUpdateCityNeed = onUpdateCityNeed,
             onUploadMediaBytes = onUploadMediaBytes
         )
     }

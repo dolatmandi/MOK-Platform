@@ -7038,6 +7038,145 @@ class BetmoViewModel(
         }
     }
 
+    fun submitOunBaManCityNeed(
+        firstName: String,
+        lastName: String,
+        phone: String,
+        title: String,
+        description: String,
+        proposedSolution: String,
+        onResult: (ok: Boolean, message: String) -> Unit = { _, _ -> }
+    ) {
+        if (_ounBaManSubmitting.value) return
+        val cleanFirst = firstName.trim()
+        val cleanLast = lastName.trim()
+        val cleanPhone = phone.trim()
+        val cleanTitle = title.trim()
+        val cleanDesc = description.trim()
+        val cleanSolution = proposedSolution.trim()
+        if (cleanFirst.length < 2) {
+            onResult(false, "لطفاً نام خود را وارد کنید.")
+            return
+        }
+        if (cleanLast.length < 2) {
+            onResult(false, "لطفاً نام خانوادگی خود را وارد کنید.")
+            return
+        }
+        if (cleanPhone.length < 10) {
+            onResult(false, "لطفاً شماره تماس معتبر وارد کنید.")
+            return
+        }
+        if (cleanTitle.length < 3) {
+            onResult(false, "عنوان کاستی موسیقی شهر باید حداقل ۳ کاراکتر باشد.")
+            return
+        }
+        if (cleanDesc.length < 5) {
+            onResult(false, "شرح کاستی باید حداقل ۵ کاراکتر باشد.")
+            return
+        }
+        viewModelScope.launch {
+            _ounBaManSubmitting.value = true
+            _ounBaManError.value = null
+            val createdAtText = com.example.util.JalaliCalendar.formatEpochJalaliDate(System.currentTimeMillis())
+                .ifBlank { "هم‌اکنون" }
+            val idempotencyKey = "obmsn_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+            OunBaManApiClient.submitCityNeed(
+                token = _portalSession.value.token.takeIf { _portalSession.value.authenticated },
+                firstName = cleanFirst,
+                lastName = cleanLast,
+                phone = cleanPhone,
+                title = cleanTitle,
+                description = cleanDesc,
+                proposedSolution = cleanSolution,
+                createdAtText = createdAtText,
+                idempotencyKey = idempotencyKey
+            ).fold(
+                onSuccess = {
+                    val okMsg = "نیازمندی شما با موفقیت ثبت شد و برای بررسی مدیریت ارسال گردید."
+                    _toastMessage.tryEmit(okMsg)
+                    onResult(true, okMsg)
+                    if (_portalSession.value.isAdmin) {
+                        refreshOunBaManCityNeeds()
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.localizedMessage ?: "ثبت نیازمندی ناموفق بود. لطفاً دوباره تلاش کنید."
+                    _ounBaManError.value = msg
+                    _toastMessage.tryEmit(msg)
+                    onResult(false, msg)
+                }
+            )
+            _ounBaManSubmitting.value = false
+        }
+    }
+
+    fun refreshOunBaManCityNeeds() {
+        val token = _portalSession.value.token
+        if (token.isBlank() || !_portalSession.value.isAdmin) return
+        viewModelScope.launch {
+            OunBaManApiClient.listAdminCityNeeds(token = token).fold(
+                onSuccess = { items ->
+                    val current = _ounBaManSnapshot.value
+                    cacheOunBaManSnapshot(
+                        current.copy(
+                            submittedNeeds = items,
+                            totalSubmittedNeedsCount = items.size,
+                            newSubmittedNeedsCount = items.count { it.parsedStatus == com.example.data.model.OunBaManCityNeedStatus.NEW },
+                            updatedAtMs = System.currentTimeMillis()
+                        )
+                    )
+                },
+                onFailure = { err ->
+                    _ounBaManError.value = err.localizedMessage ?: "دریافت نیازمندی‌های ثبت‌شده ناموفق بود."
+                }
+            )
+        }
+    }
+
+    fun updateOunBaManCityNeedStatus(
+        needId: String,
+        statusKey: String,
+        adminNotes: String,
+        onResult: (ok: Boolean, message: String) -> Unit = { _, _ -> }
+    ) {
+        val token = _portalSession.value.token
+        if (token.isBlank()) {
+            onResult(false, "برای انجام این عملیات باید وارد پنل مدیریت شوید.")
+            return
+        }
+        viewModelScope.launch {
+            _ounBaManSubmitting.value = true
+            OunBaManApiClient.updateAdminCityNeed(
+                token = token,
+                needId = needId,
+                statusKey = statusKey,
+                adminNotes = adminNotes
+            ).fold(
+                onSuccess = { updated ->
+                    val current = _ounBaManSnapshot.value
+                    val updatedList = current.submittedNeeds.map { if (it.id == updated.id) updated else it }
+                    cacheOunBaManSnapshot(
+                        current.copy(
+                            submittedNeeds = updatedList,
+                            totalSubmittedNeedsCount = updatedList.size,
+                            newSubmittedNeedsCount = updatedList.count { it.parsedStatus == com.example.data.model.OunBaManCityNeedStatus.NEW },
+                            updatedAtMs = System.currentTimeMillis()
+                        )
+                    )
+                    val msg = "وضعیت نیازمندی با موفقیت ذخیره شد."
+                    _toastMessage.tryEmit(msg)
+                    onResult(true, msg)
+                },
+                onFailure = { err ->
+                    val msg = err.localizedMessage ?: "ذخیره وضعیت نیازمندی ناموفق بود."
+                    _toastMessage.tryEmit(msg)
+                    onResult(false, msg)
+                }
+            )
+            _ounBaManSubmitting.value = false
+        }
+    }
+
     fun submitOunBaManViewpoint(
         authorName: String,
         authorPhone: String,

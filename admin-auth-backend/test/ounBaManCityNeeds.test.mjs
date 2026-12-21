@@ -327,3 +327,43 @@ test("legacy comments remain untouched when submittedNeeds are created (zero dat
   assert.equal(reloaded.ounBaMan.submittedNeeds[0].title, "کمبود نورپردازی سالن اجرا");
   assert.equal(buildCityNeedApplicantContext(reloaded, reloaded.ounBaMan.submittedNeeds[0]).hasAccount, false);
 });
+
+test("authenticated user's previous city needs appear in applicantContext.previousRequests excluding current record", () => {
+  const state = makeBaseState();
+  const actor = state.users["09121112233"];
+  const nowMs = 1_700_100_000_000;
+
+  const first = createOunBaManSubmittedNeed(
+    state,
+    {
+      firstName: "سارا",
+      lastName: "احمدی",
+      phone: "09121112233",
+      title: "کمبود میکروفون کاندنسر",
+      description: "برای ضبط سازهای زهی به میکروفون مناسب نیاز است.",
+    },
+    { actorUser: actor, nowMs }
+  );
+  const second = createOunBaManSubmittedNeed(
+    state,
+    {
+      firstName: "سارا",
+      lastName: "احمدی",
+      phone: "09121112233",
+      title: "نیاز به کارگاه صدابرداری",
+      description: "برگزاری کارگاه تخصصی صدابرداری صحنه در کرمانشاه.",
+    },
+    { actorUser: actor, nowMs: nowMs + 10_000 }
+  );
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+
+  const storedSecond = state.ounBaMan.submittedNeeds.find((n) => n.id === second.data.need.id);
+  const ctxSecond = buildCityNeedApplicantContext(state, storedSecond);
+  assert.equal(ctxSecond.hasAccount, true);
+  const prevCityNeeds = ctxSecond.previousRequests.filter((r) => r.type === "OUN_BA_MAN_CITY_NEED");
+  assert.equal(prevCityNeeds.length, 1);
+  assert.equal(prevCityNeeds[0].id, first.data.need.id);
+  assert.equal(prevCityNeeds[0].title, "کمبود میکروفون کاندنسر");
+});
+

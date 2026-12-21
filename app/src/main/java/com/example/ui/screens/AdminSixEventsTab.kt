@@ -589,6 +589,76 @@ fun LazyListScope.adminDebateAndOunBaManSection(
     }
 }
 
+fun LazyListScope.adminOunBaManCampaignSection(
+    ounBaManNeeds: List<OunBaManNeedItem>,
+    ounBaManViewpoints: List<OunBaManViewpoint>,
+    onSaveOunBaManNeed: (OunBaManNeedItem) -> Unit,
+    onDeleteOunBaManNeed: (String) -> Unit,
+    onUpdateOunBaManProgress: (needId: String, statusKey: String, adminNotes: String) -> Unit,
+    onToggleViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit,
+    submittedCityNeeds: List<com.example.data.model.OunBaManSubmittedNeedItem> = emptyList(),
+    onRefreshCityNeeds: () -> Unit = {},
+    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") }
+) {
+    item {
+        BetmoLuxuryGlassCard(
+            shape = RoundedCornerShape(16.dp),
+            borderStroke = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_obm_campaign_breadcrumb_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "پنل مدیریت ← رویدادها ← پویش ← آن با من",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TraditionalJade,
+                    fontWeight = FontWeight.Normal
+                )
+                Text(
+                    text = "مدیریت نیازمندی‌های ثبت‌شده در پویش «آن با من»",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Normal
+                )
+            }
+        }
+    }
+
+    item {
+        BetmoLuxuryGlassCard(
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                AdminOunBaManCityNeedsSection(
+                    submittedNeeds = submittedCityNeeds,
+                    onRefresh = onRefreshCityNeeds,
+                    onUpdateStatus = onUpdateCityNeed
+                )
+            }
+        }
+    }
+
+    item {
+        AdminOunBaManNeedsCard(
+            needs = ounBaManNeeds,
+            viewpoints = ounBaManViewpoints,
+            onSaveNeed = onSaveOunBaManNeed,
+            onDeleteNeed = onDeleteOunBaManNeed,
+            onUpdateProgress = onUpdateOunBaManProgress,
+            onToggleViewpointApproved = onToggleViewpointApproved,
+            submittedCityNeeds = emptyList(),
+            onRefreshCityNeeds = onRefreshCityNeeds,
+            onUpdateCityNeed = onUpdateCityNeed,
+            showCityNeedsSection = false
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdminDebateControlCard(
@@ -702,7 +772,8 @@ private fun AdminOunBaManNeedsCard(
     onToggleViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit,
     submittedCityNeeds: List<com.example.data.model.OunBaManSubmittedNeedItem> = emptyList(),
     onRefreshCityNeeds: () -> Unit = {},
-    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") }
+    onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") },
+    showCityNeedsSection: Boolean = true
 ) {
     var editingNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var showNeedDialog by remember { mutableStateOf(false) }
@@ -723,7 +794,7 @@ private fun AdminOunBaManNeedsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "مدیریت کاستی‌ها و نیازمندی‌های «اون با من»",
+                    text = "مدیریت کاستی‌ها و نیازمندی‌های «آن با من»",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal,
@@ -792,12 +863,14 @@ private fun AdminOunBaManNeedsCard(
                 }
             }
 
-            HorizontalDivider(color = GoldHairline)
-            AdminOunBaManCityNeedsSection(
-                submittedNeeds = submittedCityNeeds,
-                onRefresh = onRefreshCityNeeds,
-                onUpdateStatus = onUpdateCityNeed
-            )
+            if (showCityNeedsSection) {
+                HorizontalDivider(color = GoldHairline)
+                AdminOunBaManCityNeedsSection(
+                    submittedNeeds = submittedCityNeeds,
+                    onRefresh = onRefreshCityNeeds,
+                    onUpdateStatus = onUpdateCityNeed
+                )
+            }
         }
     }
 

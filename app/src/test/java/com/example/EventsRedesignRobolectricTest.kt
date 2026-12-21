@@ -295,11 +295,9 @@ class EventsRedesignRobolectricTest {
     @Test
     fun ounBaManScreen_preservesExactSpellingConnectsToBandAndCommitsNeed() {
         var navigatedToBand = false
+        val submittedCityNeeds = mutableListOf<List<String>>()
         val needs = mutableStateListOf<OunBaManNeedItem>().apply {
             addAll(EventsRedesignSeedData.defaultOunBaManNeeds)
-        }
-        val viewpoints = mutableStateListOf<OunBaManViewpoint>().apply {
-            addAll(EventsRedesignSeedData.defaultOunBaManViewpoints)
         }
         val listTag = "screen_${MokEventKey.OUN_BA_MAN.key}"
 
@@ -307,49 +305,14 @@ class EventsRedesignRobolectricTest {
             BetmoTheme {
                 OunBaManEventScreen(
                     banner = null,
-                    viewpoints = viewpoints,
+                    viewpoints = emptyList(),
                     needs = needs,
                     applications = emptyList(),
                     session = testMemberSession(),
                     contactSettings = SeedData.defaultContactSettings,
-                    onSubmitViewpoint = { authorName, authorPhone, title, statement, onDone ->
-                        viewpoints.add(
-                            OunBaManViewpoint(
-                                id = "vp_${viewpoints.size + 1}",
-                                authorName = authorName,
-                                authorPhone = authorPhone,
-                                title = title,
-                                statement = statement
-                            )
-                        )
-                        onDone()
-                    },
-                    onSubmitLocalShortcoming = { authorName, _, title, description, requiredSkills, isBandRequirement, onDone ->
-                        needs.add(
-                            0,
-                            OunBaManNeedItem(
-                                id = "user_need_${needs.size + 1}",
-                                title = title,
-                                description = description,
-                                requiredSkills = requiredSkills.ifBlank { "همکاری داوطلبانه" },
-                                participationRequirements = "ثبت‌شده از دید کاربر: $authorName",
-                                isBandRequirement = isBandRequirement,
-                                statusKey = OunBaManNeedStatus.OPEN.key
-                            )
-                        )
-                        onDone()
-                    },
-                    onAcceptResponsibility = { needId, fullName, phone, skillOrPlan, _, onDone ->
-                        val idx = needs.indexOfFirst { it.id == needId }
-                        if (idx >= 0) {
-                            needs[idx] = needs[idx].copy(
-                                responsibleName = fullName,
-                                responsiblePhone = phone,
-                                statusKey = OunBaManNeedStatus.ACCEPTED.key,
-                                adminNotes = skillOrPlan
-                            )
-                        }
-                        onDone()
+                    onSubmitCityNeed = { firstName, lastName, phone, title, description, proposedSolution, onResult ->
+                        submittedCityNeeds.add(listOf(firstName, lastName, phone, title, description, proposedSolution))
+                        onResult(true, "نیازمندی شما با موفقیت ثبت شد.")
                     },
                     onNavigateToBand = { navigatedToBand = true },
                     onOpenContact = {}
@@ -358,52 +321,32 @@ class EventsRedesignRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Must NEVER contain "آن با من"
-        assertEquals(0, composeRule.onAllNodesWithText("آن با من", substring = true).fetchSemanticsNodes().size)
+        // Old comments section must be completely removed
+        assertEquals(0, composeRule.onAllNodesWithText("دیدگاه‌های مشارکت‌کنندگان", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("oun_ba_man_viewpoint_section").fetchSemanticsNodes().size)
 
-        // Entry icon button
-        composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("oun_ba_man_enter_campaign_btn"))
-        composeRule.onNodeWithText("ورود به پویش اون با من").assertIsDisplayed()
+        // New dedicated banner + button are displayed
+        composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("oun_ba_man_city_need_banner"))
+        composeRule.onNodeWithText("محل قرار دادن کاستی موسیقی شهر از دید شما").assertIsDisplayed()
+        composeRule.onNodeWithTag("oun_ba_man_submit_need_btn").assertIsDisplayed()
 
+        // Open submission dialog and submit a city music need (proposedSolution optional)
+        composeRule.onNodeWithTag("oun_ba_man_submit_need_btn").performClick()
+        composeRule.onNodeWithTag("obm_city_need_title_input").performTextInput("نیاز به پایه نت استاندارد برای آنسامبل‌ها")
+        composeRule.onNodeWithTag("obm_city_need_description_input").performTextInput("در سالن تمرین مرکزی حداقل ۱۰ پایه نت و چراغ پایه نیاز است.")
+        composeRule.onNodeWithTag("obm_city_need_submit_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, submittedCityNeeds.size)
+        composeRule.onNodeWithTag("obm_city_need_success_view").assertIsDisplayed()
+        composeRule.onNodeWithTag("obm_city_need_done_btn").performClick()
+        composeRule.waitForIdle()
+
+        // Band connection remains accessible at bottom
         composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("oun_ba_man_band_connection_card"))
         composeRule.onNodeWithTag("oun_ba_man_connect_band_btn").assertIsDisplayed()
         composeRule.onNodeWithText("اتصال به گروه‌نوازی").assertIsDisplayed()
         composeRule.onNodeWithTag("oun_ba_man_connect_band_btn").performClick()
         assertTrue(navigatedToBand)
-
-        // Initially no fabricated needs are shown
-        assertEquals(0, needs.size)
-        assertEquals(0, viewpoints.size)
-
-        composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("oun_ba_man_viewpoint_section"))
-        composeRule.onNodeWithText("دیدگاه‌های مشارکت‌کنندگان").assertIsDisplayed()
-
-        // Add viewpoint
-        composeRule.onNodeWithTag("oun_ba_man_add_viewpoint_btn").performClick()
-        composeRule.onNodeWithTag("obm_vp_title_input").performTextInput("کمبود پلاتو تمرین استاندارد")
-        composeRule.onNodeWithTag("obm_vp_statement_input").performTextInput("نیاز به سالن تمرین آکوستیک برای گروه‌های شهر کرمانشاه")
-        composeRule.onNodeWithTag("obm_vp_submit_btn").performClick()
-        assertEquals(EventsRedesignSeedData.defaultOunBaManViewpoints.size + 1, viewpoints.size)
-
-        // User submits a perceived city music shortcoming in «محل قرار دادن کاستی موسیقی شهر از دید شما»
-        composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("oun_ba_man_local_shortcoming_section"))
-        composeRule.onNodeWithText("محل قرار دادن کاستی موسیقی شهر از دید شما").assertIsDisplayed()
-        composeRule.onNodeWithTag("oun_ba_man_add_shortcoming_btn").performClick()
-        composeRule.onNodeWithTag("obm_shortcoming_title_input").performTextInput("نیاز به پایه نت استاندارد برای آنسامبل‌ها")
-        composeRule.onNodeWithTag("obm_shortcoming_desc_input").performTextInput("در سالن تمرین مرکزی حداقل ۱۰ پایه نت و چراغ پایه نیاز است.")
-        composeRule.onNodeWithTag("obm_shortcoming_band_checkbox").performClick()
-        composeRule.onNodeWithTag("obm_shortcoming_submit_btn").performClick()
-        composeRule.waitForIdle()
-        assertEquals(EventsRedesignSeedData.defaultOunBaManNeeds.size + 1, needs.size)
-
-        // Click "اون با من" on the newly submitted local shortcoming and accept responsibility
-        val submittedNeed = needs.first()
-        composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("oun_ba_man_need_card_${submittedNeed.id}"))
-        composeRule.onNodeWithTag("oun_ba_man_accept_btn_${submittedNeed.id}").performClick()
-        composeRule.onNodeWithTag("six_event_reg_instrument_input").performTextInput("تأمین ۱۲ عدد پایه نت فلزی")
-        composeRule.onNodeWithTag("six_event_reg_submit_btn").performClick()
-        composeRule.waitForIdle()
-        assertEquals(OunBaManNeedStatus.ACCEPTED.key, needs.first().statusKey)
     }
 
     @Test

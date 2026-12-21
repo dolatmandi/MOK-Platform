@@ -636,6 +636,19 @@ export function buildCityNeedApplicantContext(state, need) {
       createdAt: cleanText(r.createdAt || "", 80),
     });
   }
+  const currentNeedId = cleanText(need?.id || "", 120);
+  const allSubmittedNeeds = Array.isArray(state?.ounBaMan?.submittedNeeds) ? state.ounBaMan.submittedNeeds : [];
+  for (const prevNeed of allSubmittedNeeds) {
+    if (!prevNeed || prevNeed.isGuest || cleanText(prevNeed.userId, 120) !== uid) continue;
+    if (currentNeedId && cleanText(prevNeed.id, 120) === currentNeedId) continue;
+    previousRequests.push({
+      id: cleanText(prevNeed.id, 120),
+      type: "OUN_BA_MAN_CITY_NEED",
+      title: cleanText(prevNeed.title || "نیازمندی موسیقی شهر", 160),
+      status: normalizeCityNeedStatus(prevNeed.statusKey, "NEW"),
+      createdAt: cleanText(prevNeed.createdAtText || prevNeed.createdAtIso || "", 80),
+    });
+  }
 
   const fullName = cleanText(
     matchedUser.fullName ||

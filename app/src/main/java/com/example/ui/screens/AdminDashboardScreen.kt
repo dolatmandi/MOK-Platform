@@ -561,8 +561,11 @@ fun AdminDashboardScreen(
         if (key.isNullOrBlank()) null else visibleTiles.firstOrNull { it.key == key }
     }
     var eventsSubView by remember { mutableStateOf(AdminEventsSubView.ALL_EVENTS) }
-    LaunchedEffect(eventsSubView) {
-        if (eventsSubView == AdminEventsSubView.DEBATE_AND_CAMPAIGN) {
+    LaunchedEffect(eventsSubView, portalSession.token) {
+        if (portalSession.canManageOunBaMan &&
+            (eventsSubView == AdminEventsSubView.CAMPAIGN_OUN_BA_MAN ||
+                eventsSubView == AdminEventsSubView.DEBATE_AND_CAMPAIGN)
+        ) {
             viewModel.refreshOunBaManCityNeeds()
         }
     }

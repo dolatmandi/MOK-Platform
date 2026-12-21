@@ -186,7 +186,7 @@ object MokAppCmsRegistry {
         t("event.OUN_BA_MAN.headline", "event_oun_ba_man", "events_programs", TITLE, "عنوان بنر پویش اون با من", "پویش اون با من"),
         t("event.OUN_BA_MAN.subtitle", "event_oun_ba_man", "events_programs", SUBTITLE, "زیرعنوان پویش اون با من", "هم‌افزایی و مشارکت جامعه موسیقی"),
         t("event.OUN_BA_MAN.accordion_title", "event_oun_ba_man", "events_programs", BUTTON_LABEL, "عنوان کادر جمع‌شونده پویش اون با من", "درباره این رویداد • توضیحات بیشتر"),
-        t("event.OUN_BA_MAN.description", "event_oun_ba_man", "events_programs", DESCRIPTION, "توضیحات کامل پویش اون با من", "ثبت دیدگاه‌ها، کمبودهای محلی و پذیرش مسئولیت مشترک در جهت رشد موسیقی استان.", multiline = true),
+        t("event.OUN_BA_MAN.description", "event_oun_ba_man", "events_programs", DESCRIPTION, "توضیحات کامل پویش آن با من", "ثبت نیازمندی‌ها و کاستی‌های موسیقی شهر و هم‌افزایی جامعه موسیقی کرمانشاه.", multiline = true),
 
         t("event.NO_WINNER_CONTEST.headline", "event_no_winner_contest", "events_programs", TITLE, "عنوان بنر مسابقه بی‌برنده", "مسابقه بی‌برنده"),
         t("event.NO_WINNER_CONTEST.subtitle", "event_no_winner_contest", "events_programs", SUBTITLE, "زیرعنوان مسابقه بی‌برنده", "رقابت سازنده برای رشد هنری"),

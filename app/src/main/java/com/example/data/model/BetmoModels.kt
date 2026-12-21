@@ -392,6 +392,16 @@ data class PortalAuthSession(
     val isAdminOrOwner: Boolean
         get() = isOwner || isAdmin
 
+    val canManageOunBaMan: Boolean
+        get() = isAdminSession && !mustChangePassword && (
+            role == UserRole.OWNER ||
+                role == UserRole.ADMIN ||
+                hasPermission("PAGES") ||
+                hasPermission("EVENTS") ||
+                hasPermission("MEDIA") ||
+                hasPermission("MODERATION")
+            )
+
     val canManageAdminsAndRoles: Boolean
         get() = isOwner && !mustChangePassword
 

@@ -805,6 +805,7 @@ fun OunBaManEventScreen(
     onUpdateParticipation: (participationId: String, statusKey: String, adminNotes: String) -> Unit = { _, _, _ -> },
     onDeleteParticipation: (String) -> Unit = {},
     onSubmitCityNeed: ((firstName: String, lastName: String, phone: String, title: String, description: String, proposedSolution: String, onResult: (Boolean, String) -> Unit) -> Unit)? = null,
+    onRefreshCityNeeds: () -> Unit = {},
     onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") },
     onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (Result<String>) -> Unit) -> Unit)? = null
 ) {
@@ -1322,6 +1323,7 @@ fun OunBaManEventScreen(
             onDeleteComment = onDeleteComment,
             onUpdateParticipation = onUpdateParticipation,
             onDeleteParticipation = onDeleteParticipation,
+            onRefreshCityNeeds = onRefreshCityNeeds,
             onUpdateCityNeed = onUpdateCityNeed,
             onUploadMediaBytes = onUploadMediaBytes
         )

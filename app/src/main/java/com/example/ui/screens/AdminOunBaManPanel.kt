@@ -40,6 +40,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,7 @@ fun AdminOunBaManManagementDialog(
     onDeleteComment: (String) -> Unit,
     onUpdateParticipation: (participationId: String, statusKey: String, adminNotes: String) -> Unit,
     onDeleteParticipation: (String) -> Unit,
+    onRefreshCityNeeds: () -> Unit = {},
     onUpdateCityNeed: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") },
     onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (Result<String>) -> Unit) -> Unit)? = null
 ) {
@@ -102,6 +104,12 @@ fun AdminOunBaManManagementDialog(
     var editingVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
     var replyingComment by remember { mutableStateOf<OunBaManViewpoint?>(null) }
     val tabTitles = listOf("نیازها", "ویدیوها", "نیازمندی‌های ثبت‌شده", "مشارکت‌ها")
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 2) {
+            onRefreshCityNeeds()
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -195,6 +203,7 @@ fun AdminOunBaManManagementDialog(
                         2 -> {
                             AdminOunBaManCityNeedsSection(
                                 submittedNeeds = submittedNeeds,
+                                onRefresh = onRefreshCityNeeds,
                                 onUpdateStatus = onUpdateCityNeed
                             )
                         }

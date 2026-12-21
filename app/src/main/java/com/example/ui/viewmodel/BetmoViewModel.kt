@@ -1927,6 +1927,12 @@ class BetmoViewModel(
         _recoveryAuditLogs.value = emptyList()
         _backendAdmins.value = emptyList()
         _remoteAdminStats.value = null
+        _ounBaManSnapshot.value = _ounBaManSnapshot.value.copy(
+            submittedNeeds = emptyList(),
+            totalSubmittedNeedsCount = 0,
+            newSubmittedNeedsCount = 0,
+            participations = emptyList()
+        )
     }
 
     private fun hydrateAuthenticatedSessionState(sanitized: PortalAuthSession) {
@@ -7005,15 +7011,27 @@ class BetmoViewModel(
         runCatching {
             val raw = preferencesRepository?.getOunBaManSnapshotJson().orEmpty()
             if (raw.isNotBlank()) {
-                _ounBaManSnapshot.value = OunBaManApiClient.parseSnapshot(JSONObject(raw))
+                val parsed = OunBaManApiClient.parseSnapshot(JSONObject(raw))
+                _ounBaManSnapshot.value = parsed.copy(
+                    submittedNeeds = emptyList(),
+                    totalSubmittedNeedsCount = 0,
+                    newSubmittedNeedsCount = 0,
+                    participations = emptyList()
+                )
             }
         }
     }
 
     private suspend fun cacheOunBaManSnapshot(snapshot: OunBaManDashboardSnapshot) {
         _ounBaManSnapshot.value = snapshot
+        val publicOnly = snapshot.copy(
+            submittedNeeds = emptyList(),
+            totalSubmittedNeedsCount = 0,
+            newSubmittedNeedsCount = 0,
+            participations = emptyList()
+        )
         runCatching {
-            preferencesRepository?.saveOunBaManSnapshotJson(OunBaManApiClient.encodeSnapshot(snapshot).toString())
+            preferencesRepository?.saveOunBaManSnapshotJson(OunBaManApiClient.encodeSnapshot(publicOnly).toString())
         }
     }
 
@@ -7048,22 +7066,57 @@ class BetmoViewModel(
         onResult: (ok: Boolean, message: String) -> Unit = { _, _ -> }
     ) {
         if (_ounBaManSubmitting.value) return
+        val fakeNames = setOf(
+            "مهمان",
+            "مهمان mok",
+            "مهمان ام او کی",
+            "مهمان بت مو",
+            "کاربر مهمان",
+            "mok",
+            "guest",
+            "guest mok",
+            "guest user",
+            "unknown",
+            "نامشخص"
+        )
+        fun isFakeName(value: String): Boolean {
+            val norm = value.trim().lowercase().replace(Regex("\\s+"), " ")
+            return norm.isNotEmpty() && norm in fakeNames
+        }
+        fun normalizeIranianMobile(raw: String): String {
+            val ascii = raw.map { ch ->
+                when (ch) {
+                    in '۰'..'۹' -> ('0' + (ch - '۰'))
+                    in '٠'..'٩' -> ('0' + (ch - '٠'))
+                    else -> ch
+                }
+            }.joinToString("")
+            var cleaned = ascii.filter { it.isDigit() || it == '+' }
+            cleaned = when {
+                cleaned.startsWith("+98") -> "0${cleaned.drop(3)}"
+                cleaned.startsWith("0098") -> "0${cleaned.drop(4)}"
+                cleaned.startsWith("98") && cleaned.length == 12 -> "0${cleaned.drop(2)}"
+                cleaned.length == 10 && cleaned.startsWith("9") -> "0$cleaned"
+                else -> cleaned
+            }
+            return cleaned.filter { it.isDigit() }
+        }
         val cleanFirst = firstName.trim()
         val cleanLast = lastName.trim()
-        val cleanPhone = phone.trim()
+        val cleanPhone = normalizeIranianMobile(phone)
         val cleanTitle = title.trim()
         val cleanDesc = description.trim()
         val cleanSolution = proposedSolution.trim()
-        if (cleanFirst.length < 2) {
-            onResult(false, "لطفاً نام خود را وارد کنید.")
+        if (cleanFirst.length < 2 || isFakeName(cleanFirst)) {
+            onResult(false, "لطفاً نام واقعی خود را وارد کنید.")
             return
         }
-        if (cleanLast.length < 2) {
-            onResult(false, "لطفاً نام خانوادگی خود را وارد کنید.")
+        if (cleanLast.length < 2 || isFakeName(cleanLast)) {
+            onResult(false, "لطفاً نام خانوادگی واقعی خود را وارد کنید.")
             return
         }
-        if (cleanPhone.length < 10) {
-            onResult(false, "لطفاً شماره تماس معتبر وارد کنید.")
+        if (!Regex("^09\\d{9}$").matches(cleanPhone)) {
+            onResult(false, "لطفاً شماره تماس معتبر (مانند 09123456789) وارد کنید.")
             return
         }
         if (cleanTitle.length < 3) {
@@ -7077,7 +7130,10 @@ class BetmoViewModel(
         viewModelScope.launch {
             _ounBaManSubmitting.value = true
             _ounBaManError.value = null
-            val createdAtText = com.example.util.JalaliCalendar.formatEpochJalaliDate(System.currentTimeMillis())
+            val nowMs = System.currentTimeMillis()
+            val datePart = com.example.util.JalaliCalendar.formatEpochJalaliDate(nowMs)
+            val timePart = com.example.util.JalaliCalendar.formatEpochJalaliTime(nowMs)
+            val createdAtText = listOf(datePart, timePart).filter { it.isNotBlank() }.joinToString(" - ")
                 .ifBlank { "هم‌اکنون" }
             val idempotencyKey = "obmsn_${UUID.randomUUID().toString().replace("-", "").take(20)}"
             OunBaManApiClient.submitCityNeed(
@@ -7095,7 +7151,7 @@ class BetmoViewModel(
                     val okMsg = "نیازمندی شما با موفقیت ثبت شد و برای بررسی مدیریت ارسال گردید."
                     _toastMessage.tryEmit(okMsg)
                     onResult(true, okMsg)
-                    if (_portalSession.value.isAdmin) {
+                    if (_portalSession.value.canManageOunBaMan) {
                         refreshOunBaManCityNeeds()
                     }
                 },
@@ -7112,7 +7168,16 @@ class BetmoViewModel(
 
     fun refreshOunBaManCityNeeds() {
         val token = _portalSession.value.token
-        if (token.isBlank() || !_portalSession.value.isAdmin) return
+        if (token.isBlank() || !_portalSession.value.canManageOunBaMan) {
+            if (_ounBaManSnapshot.value.submittedNeeds.isNotEmpty()) {
+                _ounBaManSnapshot.value = _ounBaManSnapshot.value.copy(
+                    submittedNeeds = emptyList(),
+                    totalSubmittedNeedsCount = 0,
+                    newSubmittedNeedsCount = 0
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             OunBaManApiClient.listAdminCityNeeds(token = token).fold(
                 onSuccess = { items ->

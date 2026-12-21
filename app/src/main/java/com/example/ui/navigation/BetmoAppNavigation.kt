@@ -4845,17 +4845,7 @@ private fun BetmoMainPortal(
                                          )
                                      }
                                     MokEventKey.OUN_BA_MAN -> {
-                                        val isOunBaManAdmin = portalSession.isAdminSession &&
-                                            !portalSession.isRevoked &&
-                                            !portalSession.mustChangePassword &&
-                                            (
-                                                portalSession.role.name.equals("OWNER", true) ||
-                                                    portalSession.role.name.equals("ADMIN", true) ||
-                                                    portalSession.hasPermission("PAGES") ||
-                                                    portalSession.hasPermission("EVENTS") ||
-                                                    portalSession.hasPermission("MEDIA") ||
-                                                    portalSession.hasPermission("MODERATION")
-                                                )
+                                        val isOunBaManAdmin = portalSession.canManageOunBaMan
                                         OunBaManEventScreen(
                                             banner = eventBanner,
                                             viewpoints = ounBaManViewpoints,
@@ -4939,6 +4929,9 @@ private fun BetmoMainPortal(
                                                     proposedSolution = proposedSolution,
                                                     onResult = onResult
                                                 )
+                                            },
+                                            onRefreshCityNeeds = {
+                                                viewModel.refreshOunBaManCityNeeds()
                                             },
                                             onUpdateCityNeed = { needId, statusKey, adminNotes, onResult ->
                                                 viewModel.updateOunBaManCityNeedStatus(

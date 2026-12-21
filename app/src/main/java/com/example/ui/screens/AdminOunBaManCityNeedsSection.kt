@@ -78,8 +78,10 @@ private fun cityNeedStatusColor(status: OunBaManCityNeedStatus): Color = when (s
 
 private fun formatCityNeedDate(item: OunBaManSubmittedNeedItem): String {
     if (item.createdAtMs > 0L) {
-        val jalali = JalaliCalendar.formatEpochJalaliDate(item.createdAtMs)
-        if (jalali.isNotBlank()) return JalaliCalendar.toPersianDigits(jalali)
+        val jalaliDate = JalaliCalendar.formatEpochJalaliDate(item.createdAtMs)
+        val jalaliTime = JalaliCalendar.formatEpochJalaliTime(item.createdAtMs)
+        val combined = listOf(jalaliDate, jalaliTime).filter { it.isNotBlank() }.joinToString(" ساعت ")
+        if (combined.isNotBlank()) return JalaliCalendar.toPersianDigits(combined)
     }
     return JalaliCalendar.toPersianDigits(item.createdAtText.ifBlank { "ثبت‌شده" })
 }
@@ -390,6 +392,22 @@ private fun AdminSubmittedCityNeedCard(
                     // 2. Full Need Details
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
+                            text = "عنوان کاستی موسیقی شهر",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MokDeepNavy,
+                            fontWeight = FontWeight.Normal
+                        )
+                        Text(
+                            text = item.title.ifBlank { "—" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "تاریخ و ساعت ثبت: ${formatCityNeedDate(item)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Text(
                             text = "شرح کامل کاستی موسیقی شهر",
                             style = MaterialTheme.typography.labelLarge,
                             color = MokDeepNavy,
@@ -561,7 +579,11 @@ private fun AdminSubmittedCityNeedCard(
                         )
                         item.statusHistory.takeLast(6).reversed().forEach { ev ->
                             val stLabel = OunBaManCityNeedStatus.fromKey(ev.statusKey).labelFa
-                            val evDate = if (ev.atMs > 0L) JalaliCalendar.toPersianDigits(JalaliCalendar.formatEpochJalaliDate(ev.atMs)) else ""
+                            val evDate = if (ev.atMs > 0L) {
+                                val d = JalaliCalendar.formatEpochJalaliDate(ev.atMs)
+                                val t = JalaliCalendar.formatEpochJalaliTime(ev.atMs)
+                                JalaliCalendar.toPersianDigits(listOf(d, t).filter { it.isNotBlank() }.joinToString(" ساعت "))
+                            } else ""
                             Text(
                                 text = "• $stLabel ${if (evDate.isNotBlank()) "($evDate)" else ""}${if (ev.actorName.isNotBlank()) " — ${ev.actorName}" else ""}${if (ev.note.isNotBlank()) ": ${ev.note}" else ""}",
                                 style = MaterialTheme.typography.labelSmall,

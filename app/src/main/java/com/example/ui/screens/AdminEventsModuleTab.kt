@@ -114,7 +114,8 @@ enum class AdminEventsSubView(val key: String, val titleFa: String) {
     ALL_EVENTS("ALL_EVENTS", "فهرست تمام رویدادها"),
     SIX_EVENTS("SIX_EVENTS", "شش رویداد و بنرها"),
     CALENDAR("CALENDAR", "تقویم شمسی رویدادها"),
-    DEBATE_AND_CAMPAIGN("DEBATE_AND_CAMPAIGN", "کرسی مناظره و اون با من"),
+    CAMPAIGN_OUN_BA_MAN("CAMPAIGN_OUN_BA_MAN", "پویش آن با من"),
+    DEBATE_AND_CAMPAIGN("DEBATE_AND_CAMPAIGN", "کرسی مناظره و آن با من"),
     APPLICATIONS("APPLICATIONS", "درخواست‌های شش رویداد"),
     COUNTDOWNS("COUNTDOWNS", "مدیریت شمارش معکوس"),
     POSTERS("POSTERS", "پوستر و تصاویر"),
@@ -688,6 +689,18 @@ fun LazyListScope.adminEventsModuleSection(
                 calendarEntries = eventCalendarEntries,
                 onSaveEntry = onSaveCalendarEntry,
                 onDeleteEntry = onDeleteCalendarEntry
+            )
+
+            AdminEventsSubView.CAMPAIGN_OUN_BA_MAN -> adminOunBaManCampaignSection(
+                ounBaManNeeds = ounBaManNeeds,
+                ounBaManViewpoints = ounBaManViewpoints,
+                onSaveOunBaManNeed = onSaveOunBaManNeed,
+                onDeleteOunBaManNeed = onDeleteOunBaManNeed,
+                onUpdateOunBaManProgress = onUpdateOunBaManProgress,
+                onToggleViewpointApproved = onToggleOunBaManViewpointApproved,
+                submittedCityNeeds = submittedCityNeeds,
+                onRefreshCityNeeds = onRefreshCityNeeds,
+                onUpdateCityNeed = onUpdateCityNeed
             )
 
             AdminEventsSubView.DEBATE_AND_CAMPAIGN -> adminDebateAndOunBaManSection(

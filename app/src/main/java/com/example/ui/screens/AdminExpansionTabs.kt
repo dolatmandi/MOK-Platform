@@ -615,7 +615,7 @@ private fun InternalBannersAdminCard(
         "POSITIONS" to "جایگاه‌ها",
         "OUN_BA_MAN" to "پویش اون با من",
         "ATLAS_PORTAL" to "اطلس",
-        "GOLDEN_ANGELS_PORTAL" to "گلدن انجلس"
+        "GOLDEN_ANGELS_PORTAL" to "Golden Angels"
     )
 
     BetmoLuxuryGlassCard(

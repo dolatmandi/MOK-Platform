@@ -75,7 +75,8 @@ internal fun ConnectedSocialSpaceHost(
     onOpenWorkshop: (workshopId: String) -> Unit,
     onOpenSupport: () -> Unit,
     extraAboutContent: (@Composable () -> Unit)? = null,
-    extraExclusiveContent: (@Composable () -> Unit)? = null
+    extraExclusiveContent: (@Composable () -> Unit)? = null,
+    onOpenBtmoMembership: ((returnRoute: String, returnLabel: String) -> Unit)? = null
 ) {
     val normalizedType = remember(sectionType) { SocialSpaceIdUtils.normalizeSectionType(sectionType) }
     val canonicalId = remember(normalizedType, sectionId) { SocialSpaceIdUtils.canonicalSectionId(normalizedType, sectionId) }
@@ -104,9 +105,14 @@ internal fun ConnectedSocialSpaceHost(
     val allEventTimers by viewModel.eventTimers.collectAsStateWithLifecycle()
     val socialEventDetailsById by viewModel.socialEventDetailsById.collectAsStateWithLifecycle()
     val socialEventsBusy by viewModel.socialEventsBusy.collectAsStateWithLifecycle()
+    val btmoMembershipGate by viewModel.btmoMembershipGate.collectAsStateWithLifecycle()
 
-    androidx.compose.runtime.LaunchedEffect(normalizedType, canonicalId) {
+    androidx.compose.runtime.LaunchedEffect(normalizedType, canonicalId, portalSession.userId, portalSession.authenticated) {
         viewModel.refreshSocialEvents(sectionType = normalizedType, sectionId = canonicalId)
+        if (normalizedType == "CLUB" || normalizedType == "HOUSE") {
+            viewModel.refreshBtmoMembershipGate()
+            viewModel.loadSocialSpace(normalizedType, sectionId, forceRefresh = true)
+        }
     }
 
     val publicRoomId = uiState.overview?.publicRoomId?.ifBlank {
@@ -343,6 +349,18 @@ internal fun ConnectedSocialSpaceHost(
                 requireAuthOr(currentRouteForAuth) {
                     viewModel.rsvpToSocialEvent(ev.id, status)
                 }
+            },
+            onOpenBtmoMembership = {
+                val label = uiState.overview?.name?.ifBlank { fallbackTitle } ?: fallbackTitle
+                if (onOpenBtmoMembership != null) {
+                    onOpenBtmoMembership(currentRouteForAuth, label)
+                } else {
+                    viewModel.setPendingBtmoReturnRoute(currentRouteForAuth, label)
+                }
+            },
+            onRefreshBtmoGate = {
+                viewModel.refreshBtmoMembershipGate()
+                viewModel.loadSocialSpace(normalizedType, sectionId, forceRefresh = true)
             }
         )
     }
@@ -365,6 +383,7 @@ internal fun ConnectedSocialSpaceHost(
         publicChatState = publicChatState,
         managerChatState = managerChatState,
         chatCallbacks = chatCallbacks,
+        btmoMembershipGate = btmoMembershipGate,
         callbacks = callbacks,
         initialTab = initialTab,
         extraAboutContent = extraAboutContent,

@@ -80,6 +80,23 @@ import {
   upsertOunBaManVideo,
 } from "./ounBaManModule.mjs";
 import {
+  buildBtmoLockedErrorForEvent,
+  listAdminPerformerApplications as listAdminPerformerApplicationsPure,
+  listBtmoSyncLogs as listBtmoSyncLogsPure,
+  listMyPerformerApplications as listMyPerformerApplicationsPure,
+  normalizeGatedEventKey,
+  resolveUserBtmoMembershipGate,
+  retryBtmoMembershipSyncLog as retryBtmoMembershipSyncLogPure,
+  reviewEventPerformerApplication as reviewEventPerformerApplicationPure,
+  submitEventPerformerApplication as submitEventPerformerApplicationPure,
+} from "./btmoEventGateModule.mjs";
+import {
+  buildAdminMemberDossier as buildAdminMemberDossierPure,
+  buildAdminMembersDirectory as buildAdminMembersDirectoryPure,
+  evaluateSpaceBtmoAccess,
+  isBtmoGatedCommunitySpace,
+} from "./btmoCommunityGateModule.mjs";
+import {
   applyAdminMembershipAction,
   APPROVAL_REQUIRED_EVENT_ROLE_KEYS,
   CHAIR_EXPERT_ROLE_KEYS,
@@ -6165,6 +6182,23 @@ export class BetmoAuthService {
     }
 
     const isGuest = !auth.ok;
+    const gatedPerformerEventKey = normalizeGatedEventKey(upperReqType) || normalizeGatedEventKey(participantRole);
+    if (gatedPerformerEventKey) {
+      if (isGuest || !auth.ok) {
+        return {
+          ok: false,
+          status: 401,
+          code: "UNAUTHORIZED",
+          message: "برای ثبت درخواست اجراکنندگی، ابتدا وارد حساب کاربری خود شوید.",
+        };
+      }
+      if (auth.audience === "user" && auth.user?.userId) {
+        const btmoGate = resolveUserBtmoMembershipGate(this.state, auth.user.userId, nowMs);
+        if (!btmoGate.isApproved) {
+          return buildBtmoLockedErrorForEvent(gatedPerformerEventKey, btmoGate);
+        }
+      }
+    }
     const attachmentCheck = sanitizeRequestAttachments(attachments);
     if (!attachmentCheck.ok) return attachmentCheck;
 
@@ -6801,6 +6835,23 @@ export class BetmoAuthService {
     }
     const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
     if (sectionReq && auth.audience !== "admin") {
+      if (isBtmoGatedCommunitySpace(sectionReq.sectionType)) {
+        const isMgmtUser = ["Owner", "Admin"].includes(auth.user?.role) && Boolean(auth.user?.phoneVerified);
+        const btmoCheck = evaluateSpaceBtmoAccess(this.state, auth.user, sectionReq.sectionType, sectionReq.scopeKey, {
+          nowMs: this.nowFn(),
+          context: "CHAT",
+          isAdminActor: isMgmtUser,
+        });
+        if (!btmoCheck.ok) {
+          return {
+            ok: false,
+            status: btmoCheck.status || 403,
+            code: btmoCheck.code || "BTMO_MEMBERSHIP_REQUIRED",
+            gateStatus: btmoCheck.gateStatus || "NOT_REGISTERED",
+            message: btmoCheck.message,
+          };
+        }
+      }
       const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canPostPublicChat);
       if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
         return {
@@ -11063,6 +11114,18 @@ export class BetmoAuthService {
     this._expireTimedOutMemberships();
     const nowMs = this.nowFn();
 
+    // Server-side BTMO gate for all Clubs and Music Houses (revokes access immediately if suspended/unapproved while preserving records)
+    if (isBtmoGatedCommunitySpace(sectionReq.sectionType)) {
+      const btmoCheck = evaluateSpaceBtmoAccess(this.state, user, sectionReq.sectionType, sectionReq.scopeKey, {
+        nowMs,
+        context: "CHAT",
+        isAdminActor: false,
+      });
+      if (!btmoCheck.ok) {
+        return false;
+      }
+    }
+
     const memberships = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
       ? this.state.portalConfig.mok_space_memberships.items
       : [];
@@ -11174,21 +11237,40 @@ export class BetmoAuthService {
       sectionReq.sectionType === "CLUB" &&
       String(sectionReq.scopeKey || "").trim().toLowerCase() === "club_public"
     );
-    if (sectionReq && !isPublicClubRoom && auth.audience !== "admin") {
-      const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canReadPublicChat);
-      if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
-        return {
-          ok: false,
-          status: 403,
-          code: "MEMBERSHIP_REQUIRED",
-          message: sectionReq.sectionType === "HOUSE"
-            ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
-            : sectionReq.sectionType === "ORGANIZATION"
-              ? "ورود به گفتگوی این مجموعه نیازمند تأیید درخواست عضویت است."
-              : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
-        };
+    if (sectionReq && auth.audience !== "admin") {
+      const isMgmtUser = ["Owner", "Admin"].includes(auth.user?.role) && Boolean(auth.user?.phoneVerified);
+      if (isBtmoGatedCommunitySpace(sectionReq.sectionType)) {
+        const btmoCheck = evaluateSpaceBtmoAccess(this.state, auth.user, sectionReq.sectionType, sectionReq.scopeKey, {
+          nowMs: this.nowFn(),
+          context: "CHAT",
+          isAdminActor: isMgmtUser,
+        });
+        if (!btmoCheck.ok) {
+          return {
+            ok: false,
+            status: btmoCheck.status || 403,
+            code: btmoCheck.code || "BTMO_MEMBERSHIP_REQUIRED",
+            gateStatus: btmoCheck.gateStatus || "NOT_REGISTERED",
+            message: btmoCheck.message,
+          };
+        }
       }
-      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+      if (!isPublicClubRoom) {
+        const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canReadPublicChat);
+        if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
+          return {
+            ok: false,
+            status: 403,
+            code: "MEMBERSHIP_REQUIRED",
+            message: sectionReq.sectionType === "HOUSE"
+              ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
+              : sectionReq.sectionType === "ORGANIZATION"
+                ? "ورود به گفتگوی این مجموعه نیازمند تأیید درخواست عضویت است."
+                : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
+          };
+        }
+        return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+      }
     }
     return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: Boolean(sectionReq), actorId } };
   }
@@ -11239,6 +11321,23 @@ export class BetmoAuthService {
     }
     const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
     if (sectionReq && auth.audience !== "admin") {
+      const isMgmtUser = ["Owner", "Admin"].includes(auth.user?.role) && Boolean(auth.user?.phoneVerified);
+      if (isBtmoGatedCommunitySpace(sectionReq.sectionType)) {
+        const btmoCheck = evaluateSpaceBtmoAccess(this.state, auth.user, sectionReq.sectionType, sectionReq.scopeKey, {
+          nowMs: this.nowFn(),
+          context: "CHAT",
+          isAdminActor: isMgmtUser,
+        });
+        if (!btmoCheck.ok) {
+          return {
+            ok: false,
+            status: btmoCheck.status || 403,
+            code: btmoCheck.code || "BTMO_MEMBERSHIP_REQUIRED",
+            gateStatus: btmoCheck.gateStatus || "NOT_REGISTERED",
+            message: btmoCheck.message,
+          };
+        }
+      }
       const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canReadPublicChat);
       if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
         return {
@@ -11743,6 +11842,24 @@ export class BetmoAuthService {
     const nowMs = this.nowFn();
     const nowIso = new Date(nowMs).toISOString();
     const cleanTitle = String(sectionTitle || cleanId).trim().slice(0, 200);
+    // Server-side BTMO gate prevents direct API bypass of socialSpaceHandlers.mjs for Clubs and Music Houses
+    if (isBtmoGatedCommunitySpace(cleanType)) {
+      const btmoCheck = evaluateSpaceBtmoAccess(this.state, auth.user, cleanType, cleanId, {
+        nowMs,
+        spaceTitle: cleanTitle,
+        context: "MEMBERSHIP",
+        isAdminActor: false,
+      });
+      if (!btmoCheck.ok) {
+        return {
+          ok: false,
+          status: btmoCheck.status || 403,
+          code: btmoCheck.code || "BTMO_MEMBERSHIP_REQUIRED",
+          gateStatus: btmoCheck.gateStatus || "NOT_REGISTERED",
+          message: btmoCheck.message,
+        };
+      }
+    }
     const cleanNote = String(requestNote || "").trim().slice(0, 1000);
     const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
@@ -15233,6 +15350,108 @@ export class BetmoAuthService {
     });
     if (res.ok) this._persist();
     return res;
+  }
+
+  getMyBtmoMembershipStatus({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships({ persist: false });
+    const nowMs = this.nowFn();
+    if (auth.audience !== "user" || !auth.user?.userId) {
+      return {
+        ok: true,
+        status: 200,
+        data: resolveUserBtmoMembershipGate(this.state, "", nowMs),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: resolveUserBtmoMembershipGate(this.state, auth.user.userId, nowMs),
+    };
+  }
+
+  submitEventPerformerApplication({ token, eventKey, formData = {} }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user" || !auth.user?.userId) {
+      return { ok: false, status: 403, code: "USER_SESSION_REQUIRED", message: "این فرم فقط برای حساب کاربری متقاضی در دسترس است." };
+    }
+    this._expireTimedOutMemberships({ persist: false });
+    const res = submitEventPerformerApplicationPure(this.state, {
+      user: auth.user,
+      eventKey,
+      formData,
+      nowMs: this.nowFn(),
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  listMyPerformerApplications({ token, eventKey = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user" || !auth.user?.userId) {
+      return { ok: true, status: 200, data: { applications: [], serverNowMs: this.nowFn() } };
+    }
+    return listMyPerformerApplicationsPure(this.state, { user: auth.user, eventKey });
+  }
+
+  listAdminPerformerApplications({ token, eventKey = "", status = "" }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    return listAdminPerformerApplicationsPure(this.state, { admin: auth.admin, eventKey, status });
+  }
+
+  reviewEventPerformerApplication({ token, applicationId, status, reviewerNotes = "", rejectionReason = "" }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = reviewEventPerformerApplicationPure(this.state, {
+      admin: auth.admin,
+      applicationId,
+      status,
+      reviewerNotes,
+      rejectionReason,
+      nowMs: this.nowFn(),
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  listBtmoSyncLogs({ token, userId = "", status = "", limit = 100 }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    return listBtmoSyncLogsPure(this.state, { admin: auth.admin, userId, status, limit });
+  }
+
+  retryBtmoMembershipSyncLog({ token, syncLogId }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = retryBtmoMembershipSyncLogPure(this.state, {
+      admin: auth.admin,
+      syncLogId,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  getAdminMembersDirectory({ token }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    return buildAdminMembersDirectoryPure(this.state, { admin: auth.admin, nowMs: this.nowFn() });
+  }
+
+  getAdminMemberDossier({ token, userId }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    return buildAdminMemberDossierPure(this.state, { admin: auth.admin, userId, nowMs: this.nowFn() });
   }
 }
 

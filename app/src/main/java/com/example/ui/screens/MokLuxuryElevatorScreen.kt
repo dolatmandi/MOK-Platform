@@ -276,7 +276,7 @@ fun GoldenElevatorModal(
                 ),
                 corridors = listOf(
                     ArchitecturalCorridor("BARG_RIZAN", "آثار برگزیده برگ\u200Cریزان", "BARG_RIZAN"),
-                    ArchitecturalCorridor("POSITIONS", "۴ دسته‌بندی و انجلس", "POSITIONS"),
+                    ArchitecturalCorridor("POSITIONS", "۴ دسته‌بندی و Angels", "POSITIONS"),
                     ArchitecturalCorridor("ARC_MUSIC", "ARC MUSIC", "ARC_MUSIC")
                 )
             )

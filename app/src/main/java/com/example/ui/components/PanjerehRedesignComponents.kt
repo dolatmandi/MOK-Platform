@@ -114,27 +114,42 @@ data class PanjerehPerformerSubmission(
 fun PanjerehPerformerApplicationDialog(
     session: PortalAuthSession,
     selectedDateLabel: String,
+    verifiedBtmoProfile: com.example.data.model.BtmoVerifiedProfileSummary? = null,
     onDismiss: () -> Unit,
     onSubmit: (PanjerehPerformerSubmission) -> Unit
 ) {
-    var firstName by remember(session.userId) {
+    val hasVerified = verifiedBtmoProfile != null &&
+        (verifiedBtmoProfile.fullName.isNotBlank() || verifiedBtmoProfile.phone.isNotBlank())
+    var firstName by remember(session.userId, verifiedBtmoProfile) {
         mutableStateOf(
-            session.firstName.ifBlank {
-                session.displayName.trim().substringBefore(" ").trim()
-            }
+            verifiedBtmoProfile?.firstName?.takeIf { it.isNotBlank() }
+                ?: verifiedBtmoProfile?.fullName?.trim()?.substringBefore(" ")?.takeIf { it.isNotBlank() }
+                ?: session.firstName.ifBlank {
+                    session.displayName.trim().substringBefore(" ").trim()
+                }
         )
     }
-    var lastName by remember(session.userId) {
+    var lastName by remember(session.userId, verifiedBtmoProfile) {
         mutableStateOf(
-            session.lastName.ifBlank {
-                session.displayName.trim().substringAfter(" ", "").trim()
-            }
+            verifiedBtmoProfile?.lastName?.takeIf { it.isNotBlank() }
+                ?: verifiedBtmoProfile?.fullName?.trim()?.substringAfter(" ", "")?.takeIf { it.isNotBlank() }
+                ?: session.lastName.ifBlank {
+                    session.displayName.trim().substringAfter(" ", "").trim()
+                }
         )
     }
-    var phone by remember(session.authenticated, session.userId, session.phone) {
-        mutableStateOf(if (session.authenticated) session.phone else "")
+    var phone by remember(session.authenticated, session.userId, session.phone, verifiedBtmoProfile) {
+        mutableStateOf(
+            verifiedBtmoProfile?.phone?.takeIf { it.isNotBlank() }
+                ?: if (session.authenticated) session.phone else ""
+        )
     }
-    var city by remember(session.userId) { mutableStateOf(session.resolvedCity.ifBlank { "کرمانشاه" }) }
+    var city by remember(session.userId, verifiedBtmoProfile) {
+        mutableStateOf(
+            verifiedBtmoProfile?.city?.takeIf { it.isNotBlank() }
+                ?: session.resolvedCity.ifBlank { "کرمانشاه" }
+        )
+    }
     var experience by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -199,10 +214,28 @@ fun PanjerehPerformerApplicationDialog(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        if (hasVerified) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = com.example.ui.theme.TraditionalJade.copy(alpha = 0.1f),
+                                border = BorderStroke(1.dp, com.example.ui.theme.TraditionalJade.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("panjereh_btmo_verified_banner")
+                            ) {
+                                Text(
+                                    text = "اطلاعات هویتی شما به‌صورت خودکار از عضویت تأییدشده BTMO تکمیل شده است.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = com.example.ui.theme.TraditionalJade,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
                         OutlinedTextField(
                             value = firstName,
-                            onValueChange = { firstName = it; errorMsg = null },
-                            label = { Text("نام") },
+                            onValueChange = { if (!(hasVerified && verifiedBtmoProfile?.firstName?.isNotBlank() == true)) { firstName = it; errorMsg = null } },
+                            readOnly = hasVerified && verifiedBtmoProfile?.firstName?.isNotBlank() == true,
+                            label = { Text(if (hasVerified && verifiedBtmoProfile?.firstName?.isNotBlank() == true) "نام (تأییدشده در BTMO)" else "نام") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -210,8 +243,9 @@ fun PanjerehPerformerApplicationDialog(
                         )
                         OutlinedTextField(
                             value = lastName,
-                            onValueChange = { lastName = it; errorMsg = null },
-                            label = { Text("نام خانوادگی") },
+                            onValueChange = { if (!(hasVerified && verifiedBtmoProfile?.lastName?.isNotBlank() == true)) { lastName = it; errorMsg = null } },
+                            readOnly = hasVerified && verifiedBtmoProfile?.lastName?.isNotBlank() == true,
+                            label = { Text(if (hasVerified && verifiedBtmoProfile?.lastName?.isNotBlank() == true) "نام خانوادگی (تأییدشده در BTMO)" else "نام خانوادگی") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -219,8 +253,9 @@ fun PanjerehPerformerApplicationDialog(
                         )
                         OutlinedTextField(
                             value = phone,
-                            onValueChange = { phone = it; errorMsg = null },
-                            label = { Text("شماره تماس") },
+                            onValueChange = { if (!(hasVerified && verifiedBtmoProfile?.phone?.isNotBlank() == true)) { phone = it; errorMsg = null } },
+                            readOnly = hasVerified && verifiedBtmoProfile?.phone?.isNotBlank() == true,
+                            label = { Text(if (hasVerified && verifiedBtmoProfile?.phone?.isNotBlank() == true) "شماره تماس (تأییدشده در BTMO)" else "شماره تماس") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier

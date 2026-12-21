@@ -4339,6 +4339,95 @@ export function createBetmoHttpServer(
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
 
+      // --- BTMO <-> MOK MEMBERSHIP GATE & PERFORMER APPLICATIONS ---
+      if (req.method === "GET" && url.pathname === "/api/portal/btmo/membership-status") {
+        const result = authService.getMyBtmoMembershipStatus({
+          token: extractBearer(req),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/portal/events/performer-applications/my") {
+        const result = authService.listMyPerformerApplications({
+          token: extractBearer(req),
+          eventKey: url.searchParams.get("eventKey") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/portal/events/performer-applications") {
+        const body = await readJsonBody(req);
+        const result = authService.submitEventPerformerApplication({
+          token: extractBearer(req),
+          eventKey: body?.eventKey || "",
+          formData: body?.formData && typeof body.formData === "object" ? body.formData : body,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok
+            ? result.data
+            : {
+                error: result.code,
+                gateStatus: result.gateStatus || "",
+                rejectionReason: result.rejectionReason || "",
+                existingApplicationId: result.existingApplicationId || "",
+                message: result.message,
+              },
+          nowMs()
+        );
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/events/performer-applications") {
+        const result = authService.listAdminPerformerApplications({
+          token: extractBearer(req),
+          eventKey: url.searchParams.get("eventKey") || "",
+          status: url.searchParams.get("status") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "POST" || req.method === "PATCH") && url.pathname.startsWith("/api/admin/events/performer-applications/")) {
+        const applicationId = decodeURIComponent(
+          url.pathname.replace("/api/admin/events/performer-applications/", "").replace(/\/review$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = authService.reviewEventPerformerApplication({
+          token: extractBearer(req),
+          applicationId,
+          status: body?.status || "",
+          reviewerNotes: body?.reviewerNotes || body?.notes || "",
+          rejectionReason: body?.rejectionReason || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/btmo/sync-logs") {
+        const result = authService.listBtmoSyncLogs({
+          token: extractBearer(req),
+          userId: url.searchParams.get("userId") || "",
+          status: url.searchParams.get("status") || "",
+          limit: Number(url.searchParams.get("limit") || 100),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/btmo/sync-logs/") && url.pathname.endsWith("/retry")) {
+        const syncLogId = decodeURIComponent(
+          url.pathname.replace("/api/admin/btmo/sync-logs/", "").replace(/\/retry$/, "")
+        );
+        const result = authService.retryBtmoMembershipSyncLog({
+          token: extractBearer(req),
+          syncLogId,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/btmo/members-directory") {
+        const result = authService.getAdminMembersDirectory({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/btmo/members-directory/")) {
+        const userId = decodeURIComponent(
+          url.pathname.replace("/api/admin/btmo/members-directory/", "").trim()
+        );
+        const result = authService.getAdminMemberDossier({ token: extractBearer(req), userId });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
       return sendJson(res, 404, { error: "NOT_FOUND" });
     } catch (err) {
       return sendJson(res, 400, { error: "BAD_REQUEST", message: err.message });

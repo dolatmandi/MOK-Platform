@@ -383,7 +383,7 @@ fun ProfileUnifiedMembershipCard(
                     "ENSEMBLE_SUBSCRIPTION" to "گروه‌نوازی (۳۰ روزه)",
                     "HOUSE_MEMBER" to "خانه نوازنده‌ها (۳۰ روزه)",
                     "AMBASSADOR_PORTAL" to "پورتال سفیران (۳۰ روزه)",
-                    "GOLDEN_ANGELS_PORTAL" to "سفیران گلدن آنجلز (۳۰ روزه)",
+                    "GOLDEN_ANGELS_PORTAL" to "Golden Angels (۳۰ روزه)",
                     "ATLAS_PORTAL" to "پورتال آتلس‌ها (۳۰ روزه)"
                 ).filterNot { it.first in requestedKeys }
             }
@@ -1152,14 +1152,26 @@ fun UnifiedMembershipIdentityDialog(
         confirmOverwrite: Boolean
     ) -> Unit
 ) {
-    val fallbackSplit = remember(portalSession.displayName) {
-        val parts = portalSession.displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val sanitizedDisplayName = remember(portalSession.authenticated, portalSession.displayName) {
+        val raw = portalSession.displayName.trim()
+        val lower = raw.lowercase()
+        val isGuestPlaceholder = !portalSession.authenticated ||
+            raw.isBlank() ||
+            lower == "مهمان mok" ||
+            lower == "مهمان" ||
+            lower == "بازدیدکننده مهمان" ||
+            lower == "بازدیدکننده مهمان mok" ||
+            lower == "guest"
+        if (isGuestPlaceholder) "" else raw
+    }
+    val fallbackSplit = remember(sanitizedDisplayName) {
+        val parts = sanitizedDisplayName.split(Regex("\\s+")).filter { it.isNotBlank() }
         if (parts.size >= 2) parts.first() to parts.drop(1).joinToString(" ")
         else (parts.firstOrNull().orEmpty()) to ""
     }
-    val baselineFirst = portalSession.firstName.ifBlank { fallbackSplit.first }.trim()
-    val baselineLast = portalSession.lastName.ifBlank { fallbackSplit.second }.trim()
-    val baselinePhone = portalSession.phone.trim()
+    val baselineFirst = if (portalSession.authenticated) portalSession.firstName.ifBlank { fallbackSplit.first }.trim() else ""
+    val baselineLast = if (portalSession.authenticated) portalSession.lastName.ifBlank { fallbackSplit.second }.trim() else ""
+    val baselinePhone = if (portalSession.authenticated) portalSession.phone.trim() else ""
 
     var firstName by remember(portalSession.userId, requestKind) { mutableStateOf(baselineFirst) }
     var lastName by remember(portalSession.userId, requestKind) { mutableStateOf(baselineLast) }

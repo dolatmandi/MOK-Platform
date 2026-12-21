@@ -87,7 +87,7 @@ enum class UserPosition(val key: String, val titleFa: String) {
     PUBLIC("PUBLIC", "جامعه عمومی"),
     SPECIALIZED("SPECIALIZED", "جامعه اختصاصی"),
     ATLAS("ATLAS", "اطلس هنرمندان"),
-    ANGELS("ANGELS", "انجلسها (Angels)");
+    ANGELS("ANGELS", "Angels");
 
     val isSpecializedTrack: Boolean
         get() = this == SPECIALIZED || this == ATLAS || this == ANGELS
@@ -112,7 +112,7 @@ enum class AngelsStatus(val key: String, val titleFa: String) {
 
 enum class AngelsColorGroup(val key: String, val titleFa: String, val hexColor: Long) {
     NONE("NONE", "تعیین‌نشده", 0xFF8C7A6B),
-    GOLD("GOLD", "انجلس طلایی (Golden Angels)", 0xFFD4AF37),
+    GOLD("GOLD", "Golden Angels", 0xFFD4AF37),
     RED("RED", "انجلس قرمز (Red)", 0xFFB71C1C),
     BLUE("BLUE", "انجلس آبی (Blue)", 0xFF1565C0),
     GREEN("GREEN", "انجلس سبز (Green)", 0xFF2E7D32),
@@ -2050,7 +2050,7 @@ enum class NotableMemberSector(
     val badgeLabel: String,
     val accentHex: Long
 ) {
-    GOLDEN_ANGELS("GOLDEN_ANGELS", "Golden Angels", "گلدن انجلسها", 0xFFD9A83E),
+    GOLDEN_ANGELS("GOLDEN_ANGELS", "Golden Angels", "Golden Angels", 0xFFD9A83E),
     CLUB("CLUB", "Club", "کلوب‌های موسیقی", 0xFF125A6B),
     HALL("HALL", "گروه‌نوازی و اجرا", "گروه‌نوازی و اجراها", 0xFF0C2B54),
     ATLAS("ATLAS", "Atlas", "اطلس هنرمندان", 0xFF5E1B24);

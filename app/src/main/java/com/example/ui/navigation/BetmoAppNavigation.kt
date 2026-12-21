@@ -752,6 +752,10 @@ private fun BetmoMainPortal(
     val btmoPublicOverview by viewModel.btmoPublicOverview.collectAsStateWithLifecycle()
     val btmoUserStatus by viewModel.btmoUserStatus.collectAsStateWithLifecycle()
     val btmoSubmitting by viewModel.btmoSubmitting.collectAsStateWithLifecycle()
+    val btmoMembershipGate by viewModel.btmoMembershipGate.collectAsStateWithLifecycle()
+    val myPerformerApplications by viewModel.myPerformerApplications.collectAsStateWithLifecycle()
+    val pendingBtmoReturnRoute by viewModel.pendingBtmoReturnRoute.collectAsStateWithLifecycle()
+    val pendingBtmoReturnLabel by viewModel.pendingBtmoReturnLabel.collectAsStateWithLifecycle()
     var inlineCmsEditMode by rememberSaveable { mutableStateOf(false) }
     var activeCmsEditTarget by remember { mutableStateOf<MokCmsEditableTarget?>(null) }
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -1519,7 +1523,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("۴ دسته‌بندی و بخش انجلس") },
+                        label = { Text("۴ دسته‌بندی و بخش Angels") },
                         selected = currentRoute == BetmoRoutes.POSITIONS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -2481,6 +2485,18 @@ private fun BetmoMainPortal(
                                      },
                                      onOpenNews = {
                                          navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
+                                     },
+                                     returnEventTitle = pendingBtmoReturnLabel?.takeIf { it.isNotBlank() } ?: when (pendingBtmoReturnRoute) {
+                                         BetmoRoutes.eventHub(MokEventKey.NO_WINNER_CONTEST.key) -> MokEventKey.NO_WINNER_CONTEST.titleFa
+                                         BetmoRoutes.eventHub(MokEventKey.PANJEREH.key) -> MokEventKey.PANJEREH.titleFa
+                                         else -> null
+                                     },
+                                     onReturnToEvent = pendingBtmoReturnRoute?.let { returnRoute ->
+                                         {
+                                             viewModel.consumePendingBtmoReturnRoute()
+                                             viewModel.refreshBtmoMembershipGate()
+                                             navController.navigate(returnRoute) { launchSingleTop = true }
+                                         }
                                      }
                                  )
                              }
@@ -4451,6 +4467,10 @@ private fun BetmoMainPortal(
                                     onOpenSupport = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
+                                    onOpenBtmoMembership = { retRoute, retLabel ->
+                                        viewModel.setPendingBtmoReturnRoute(retRoute, retLabel)
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
                                     extraExclusiveContent = {
                                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             if (!isClub && venue != null) {
@@ -4994,6 +5014,28 @@ private fun BetmoMainPortal(
                                                 if (uploadedUrl.isNotBlank()) cb(Result.success(uploadedUrl))
                                                 else cb(Result.failure(IllegalStateException("بارگذاری فایل انجام نشد.")))
                                             }
+                                        },
+                                        btmoMembershipGate = btmoMembershipGate,
+                                        myPerformerApplications = myPerformerApplications,
+                                        onRefreshBtmoGate = {
+                                            viewModel.refreshBtmoMembershipGate()
+                                            viewModel.refreshMyPerformerApplications(eventKey = MokEventKey.NO_WINNER_CONTEST.key)
+                                        },
+                                        onOpenBtmoMembership = {
+                                            viewModel.setPendingBtmoReturnRoute(BetmoRoutes.eventHub(MokEventKey.NO_WINNER_CONTEST.key))
+                                            navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                        },
+                                        onSubmitGatedPerformerApplication = { app, onDone ->
+                                            viewModel.submitGatedPerformerApplication(
+                                                eventKey = MokEventKey.NO_WINNER_CONTEST.key,
+                                                performanceTitle = "اجرا در مسابقه بی‌برنده",
+                                                instrumentOrSkill = app.instrumentOrSkill,
+                                                notes = app.notes,
+                                                preferredSlot = app.selectedDateLabel,
+                                                city = app.city
+                                            ) { res ->
+                                                if (res.isSuccess) onDone()
+                                            }
                                         }
                                     )
                                     MokEventKey.PANJEREH -> PanjerehEventScreen(
@@ -5028,32 +5070,27 @@ private fun BetmoMainPortal(
                                                 else cb(Result.failure(IllegalStateException("بارگذاری فایل انجام نشد.")))
                                             }
                                         },
+                                        btmoMembershipGate = btmoMembershipGate,
+                                        myPerformerApplications = myPerformerApplications,
+                                        onRefreshBtmoGate = {
+                                            viewModel.refreshBtmoMembershipGate()
+                                            viewModel.refreshMyPerformerApplications(eventKey = MokEventKey.PANJEREH.key)
+                                        },
+                                        onOpenBtmoMembership = {
+                                            viewModel.setPendingBtmoReturnRoute(BetmoRoutes.eventHub(MokEventKey.PANJEREH.key))
+                                            navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                        },
                                         onSubmitPerformerRequest = { submission, dateLabel, onDone ->
-                                            val app = com.example.data.model.EventRegistrationApplication(
-                                                id = "panj_${System.currentTimeMillis()}",
+                                            viewModel.submitGatedPerformerApplication(
                                                 eventKey = MokEventKey.PANJEREH.key,
-                                                eventTitle = MokEventKey.PANJEREH.titleFa,
-                                                participationRoleKey = com.example.data.model.EventParticipationRole.PERFORMER.key,
-                                                participationRoleLabel = "اجراکننده رویداد پنجره",
-                                                applicantUserId = portalSession.userId,
-                                                applicantName = submission.fullName,
-                                                phone = submission.phone,
-                                                city = submission.city,
-                                                selectedDateLabel = dateLabel,
+                                                performanceTitle = "اجرا در رویداد پنجره",
+                                                experience = submission.experience,
                                                 notes = submission.experience,
-                                                createdAtEpochMs = System.currentTimeMillis()
-                                            )
-                                            viewModel.submitSixEventRegistration(app, onDone)
-                                            viewModel.submitRequest(
-                                                userName = submission.fullName,
-                                                phone = submission.phone,
-                                                requestType = "PANJEREH_PERFORMER",
-                                                targetTitle = "رویداد پنجره — اجراکننده${if (dateLabel.isNotBlank()) " ($dateLabel)" else ""}",
-                                                description = "شهر: ${submission.city}\n${submission.experience}",
-                                                participantRole = "PANJEREH_PERFORMER",
-                                                firstName = submission.firstName,
-                                                lastName = submission.lastName
-                                            )
+                                                preferredSlot = dateLabel,
+                                                city = submission.city
+                                            ) { res ->
+                                                if (res.isSuccess) onDone()
+                                            }
                                         }
                                     )
                                     MokEventKey.MUSIC_NIGHTS -> {
@@ -5501,6 +5538,10 @@ private fun BetmoMainPortal(
                                     onOpenSupport = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
+                                    onOpenBtmoMembership = { retRoute, retLabel ->
+                                        viewModel.setPendingBtmoReturnRoute(retRoute, retLabel)
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
                                     extraExclusiveContent = {
                                         LiveAudioRoomsSection(
                                             sectionType = SectionType.HOUSE,
@@ -5686,6 +5727,10 @@ private fun BetmoMainPortal(
                                     onOpenBannerRoute = navigateToElevatorFloorKey,
                                     onOpenChatHub = { rId ->
                                         navController.navigate(BetmoRoutes.chatHub(rId)) { launchSingleTop = true }
+                                    },
+                                    onOpenBtmoMembership = { retRoute, retLabel ->
+                                        viewModel.setPendingBtmoReturnRoute(retRoute, retLabel)
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
                                     },
                                     onOpenEvent = { eid ->
                                         navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
@@ -6525,7 +6570,7 @@ private fun BetmoMainPortal(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
                 ) {
-                    Text("مشاهده پورتال گلدن انجلسها")
+                    Text("مشاهده پورتال Golden Angels")
                 }
             },
             dismissButton = {
@@ -6837,9 +6882,9 @@ private fun resolveScreenTitle(
         BetmoRoutes.TALENT_PLAN -> "ارک موسیقی"
         BetmoRoutes.SUPPORT_TICKETS -> "تیکت‌ها و پیگیری پشتیبانی"
         BetmoRoutes.NOTIFICATIONS -> "اعلان‌ها و اطلاعیه‌ها"
-        BetmoRoutes.POSITIONS -> "۴ دسته‌بندی و انجلس"
+        BetmoRoutes.POSITIONS -> "۴ دسته‌بندی و Angels"
         BetmoRoutes.ABOUT_BTMO -> "آموزش موسیقی BTMO"
-        BetmoRoutes.ANGELS_SKILL_CENTER -> "مرکز مهارت‌آموزی انجلس"
+        BetmoRoutes.ANGELS_SKILL_CENTER -> "مرکز مهارت‌آموزی Angels"
         BetmoRoutes.SARAYE_NAVAZANDEGAN -> "سرای نوازندگان"
         BetmoRoutes.CLUBS -> "کلوب‌ها و باشگاه‌های موسیقی"
         BetmoRoutes.CHAT_HUB -> "فضای گفتگو و تولید اثر"

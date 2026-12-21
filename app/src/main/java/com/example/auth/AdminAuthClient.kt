@@ -5530,4 +5530,156 @@ object AdminAuthClient {
             BtmoNetworkJsonMapper.parseDisplayConfig(json)
         }
     }
+
+    // --- BTMO <-> MOK MEMBERSHIP GATE & PERFORMER APPLICATIONS ---
+
+    suspend fun fetchMyBtmoMembershipStatus(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.BtmoMembershipGateState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/portal/btmo/membership-status", payload = null, token = token).map { json ->
+            com.example.data.model.BtmoEventGateJsonMapper.parseGateState(json)
+        }
+    }
+
+    suspend fun fetchMyPerformerApplications(
+        token: String,
+        eventKey: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<List<com.example.data.model.EventPerformerApplicationRecord>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val query = if (eventKey.isNotBlank()) "?eventKey=${encodePathSegment(eventKey)}" else ""
+        requestJson("GET", "$baseUrl/api/portal/events/performer-applications/my$query", payload = null, token = token).map { json ->
+            com.example.data.model.BtmoEventGateJsonMapper.parsePerformerApplicationList(json.optJSONArray("applications"))
+        }
+    }
+
+    suspend fun submitEventPerformerApplication(
+        token: String,
+        eventKey: String,
+        performanceTitle: String = "",
+        genreOrStyle: String = "",
+        instrumentOrSkill: String = "",
+        experience: String = "",
+        notes: String = "",
+        preferredSlot: String = "",
+        durationMinutes: Int = 0,
+        groupSize: Int = 1,
+        portfolioUrl: String = "",
+        city: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.EventPerformerApplicationRecord?> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val form = JSONObject().apply {
+            if (performanceTitle.isNotBlank()) put("performanceTitle", performanceTitle.trim())
+            if (genreOrStyle.isNotBlank()) put("genreOrStyle", genreOrStyle.trim())
+            if (instrumentOrSkill.isNotBlank()) put("instrumentOrSkill", instrumentOrSkill.trim())
+            if (experience.isNotBlank()) put("experience", experience.trim())
+            if (notes.isNotBlank()) put("notes", notes.trim())
+            if (preferredSlot.isNotBlank()) put("preferredSlot", preferredSlot.trim())
+            if (durationMinutes > 0) put("durationMinutes", durationMinutes)
+            if (groupSize > 0) put("groupSize", groupSize)
+            if (portfolioUrl.isNotBlank()) put("portfolioUrl", portfolioUrl.trim())
+            if (city.isNotBlank()) put("city", city.trim())
+        }
+        val body = JSONObject().apply {
+            put("eventKey", eventKey.trim().uppercase())
+            put("formData", form)
+        }
+        requestJson("POST", "$baseUrl/api/portal/events/performer-applications", body, token = token).map { json ->
+            com.example.data.model.BtmoEventGateJsonMapper.parsePerformerApplication(json.optJSONObject("application"))
+        }
+    }
+
+    suspend fun fetchAdminPerformerApplications(
+        token: String,
+        eventKey: String = "",
+        status: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<List<com.example.data.model.EventPerformerApplicationRecord>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val params = mutableListOf<String>()
+        if (eventKey.isNotBlank() && eventKey != "ALL") params.add("eventKey=${encodePathSegment(eventKey)}")
+        if (status.isNotBlank() && status != "ALL") params.add("status=${encodePathSegment(status)}")
+        val query = if (params.isNotEmpty()) "?${params.joinToString("&")}" else ""
+        requestJson("GET", "$baseUrl/api/admin/events/performer-applications$query", payload = null, token = token).map { json ->
+            com.example.data.model.BtmoEventGateJsonMapper.parsePerformerApplicationList(json.optJSONArray("applications"))
+        }
+    }
+
+    suspend fun reviewEventPerformerApplication(
+        token: String,
+        applicationId: String,
+        status: String,
+        reviewerNotes: String = "",
+        rejectionReason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.EventPerformerApplicationRecord?> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(applicationId)
+        val body = JSONObject().apply {
+            put("status", status.trim().uppercase())
+            if (reviewerNotes.isNotBlank()) put("reviewerNotes", reviewerNotes.trim())
+            if (rejectionReason.isNotBlank()) put("rejectionReason", rejectionReason.trim())
+        }
+        requestJson("POST", "$baseUrl/api/admin/events/performer-applications/$encoded/review", body, token = token).map { json ->
+            com.example.data.model.BtmoEventGateJsonMapper.parsePerformerApplication(json.optJSONObject("application"))
+        }
+    }
+
+    suspend fun fetchBtmoSyncLogs(
+        token: String,
+        status: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<List<com.example.data.model.BtmoSyncLogRecord>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val query = if (status.isNotBlank() && status != "ALL") "?status=${encodePathSegment(status)}" else ""
+        requestJson("GET", "$baseUrl/api/admin/btmo/sync-logs$query", payload = null, token = token).map { json ->
+            com.example.data.model.BtmoEventGateJsonMapper.parseSyncLogList(json.optJSONArray("logs"))
+        }
+    }
+
+    suspend fun retryBtmoSyncLog(
+        token: String,
+        syncLogId: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.BtmoSyncLogRecord?> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(syncLogId)
+        requestJson("POST", "$baseUrl/api/admin/btmo/sync-logs/$encoded/retry", JSONObject(), token = token).map { json ->
+            com.example.data.model.BtmoEventGateJsonMapper.parseSyncLog(json.optJSONObject("syncLog"))
+        }
+    }
+
+    suspend fun fetchAdminMembersDirectory(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminMembersDirectoryState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/btmo/members-directory", payload = null, token = token).map { json ->
+            com.example.data.model.AdminMembersDirectoryJsonMapper.parseDirectory(json)
+        }
+    }
+
+    suspend fun fetchAdminMemberDossier(
+        token: String,
+        userId: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminMemberDossier> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(userId)
+        requestJson("GET", "$baseUrl/api/admin/btmo/members-directory/$encoded", payload = null, token = token).map { json ->
+            com.example.data.model.AdminMembersDirectoryJsonMapper.parseDossier(json)
+        }
+    }
 }

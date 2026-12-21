@@ -201,7 +201,7 @@ internal fun trackTitleFa(trackKey: String): String = when (trackKey.uppercase()
     "PUBLIC" -> "عضو عمومی"
     "SPECIALIZED" -> "عضو تخصصی"
     "ATLAS" -> "اطلس موسیقی"
-    "ANGELS" -> "انجلز (Angels)"
+    "ANGELS" -> "Angels"
     else -> trackKey
 }
 

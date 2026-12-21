@@ -167,6 +167,10 @@ fun SocialSpaceConversationPane(
     palette: SocialSpacePalette,
     onOpenAuth: () -> Unit,
     onJoinOrRequest: () -> Unit,
+    sectionType: String = "",
+    spaceTitle: String = "",
+    btmoMembershipGate: com.example.data.model.BtmoMembershipGateState? = null,
+    onOpenBtmoMembership: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -195,7 +199,12 @@ fun SocialSpaceConversationPane(
         return
     }
 
-    if (!canRead || roomId.isBlank()) {
+    val normSectionType = sectionType.uppercase()
+    val isBtmoGatedSpace = normSectionType == "CLUB" || normSectionType == "HOUSE"
+    val isBtmoApproved = btmoMembershipGate?.canApplyForPerformance == true
+    val isBtmoChatLocked = !isManagerChat && isBtmoGatedSpace && !isPrivilegedAdmin && !isBtmoApproved
+
+    if (!canRead || roomId.isBlank() || isBtmoChatLocked) {
         val (icon, title, subtitle, cta, action) = when {
             isBlocked -> LockedCardSpec(
                 Icons.Default.Block,
@@ -203,6 +212,51 @@ fun SocialSpaceConversationPane(
                 myMembership.blockReason.ifBlank { "امکان مشاهده یا ارسال پیام در گفتگوی این مجموعه برای شما محدود شده است." },
                 null
             ) {}
+            isBtmoChatLocked -> {
+                val gateStatus = btmoMembershipGate?.status ?: com.example.data.model.BtmoGateMembershipStatus.NOT_REGISTERED
+                val isHouse = normSectionType == "HOUSE"
+                val baseMsg = if (isHouse) {
+                    val label = spaceTitle.ifBlank { "این خانه موسیقی" }
+                    "برای ورود به گفتگوی $label و مشاهده و مشارکت در بحث‌های عمومی، باید عضویت تأییدشده در BTMO داشته باشید."
+                } else {
+                    "برای ورود به گفتگوی این کلوب و مشارکت در بحث‌های عمومی، باید عضویت تأییدشده در BTMO داشته باشید."
+                }
+                when (gateStatus) {
+                    com.example.data.model.BtmoGateMembershipStatus.PENDING -> LockedCardSpec(
+                        Icons.Default.Lock,
+                        "عضویت BTMO در انتظار بررسی",
+                        "درخواست عضویت شما در BTMO ثبت شده و در انتظار بررسی کارشناس است. پس از تأیید، گفتگوی عمومی باز می‌شود.",
+                        "پیگیری در BTMO",
+                        onOpenBtmoMembership
+                    )
+                    com.example.data.model.BtmoGateMembershipStatus.REJECTED -> LockedCardSpec(
+                        Icons.Default.Lock,
+                        "عضویت BTMO تأیید نشده است",
+                        btmoMembershipGate?.rejectionReason.orEmpty().let { r ->
+                            if (r.isNotBlank()) "درخواست عضویت شما در BTMO تأیید نشده است. دلیل: $r"
+                            else "درخواست عضویت شما در BTMO تأیید نشده است."
+                        },
+                        "اصلاح در BTMO",
+                        onOpenBtmoMembership
+                    )
+                    com.example.data.model.BtmoGateMembershipStatus.SUSPENDED -> LockedCardSpec(
+                        Icons.Default.Lock,
+                        "عضویت BTMO غیرفعال یا منقضی است",
+                        btmoMembershipGate?.deactivationReason.orEmpty().ifBlank {
+                            "عضویت BTMO شما در حال حاضر غیرفعال یا منقضی شده است."
+                        },
+                        "بررسی در BTMO",
+                        onOpenBtmoMembership
+                    )
+                    else -> LockedCardSpec(
+                        Icons.Default.Lock,
+                        "گفتگوی عمومی قفل است",
+                        baseMsg,
+                        "عضویت در BTMO",
+                        onOpenBtmoMembership
+                    )
+                }
+            }
             !portalSession.authenticated -> LockedCardSpec(
                 Icons.Default.Forum,
                 "برای ورود به گفتگو وارد شوید",

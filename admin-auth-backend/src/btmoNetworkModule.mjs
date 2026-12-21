@@ -5,6 +5,10 @@ import {
   THIRTY_DAYS_MS,
   toTehranDateKey,
 } from "./unifiedMembershipModule.mjs";
+import {
+  resolveUserBtmoMembershipGate,
+  syncBtmoMembershipToMokUser,
+} from "./btmoEventGateModule.mjs";
 
 export const BTMO_TRACK_TYPES = Object.freeze(["ACADEMY", "INDIVIDUAL"]);
 export const BTMO_SERVICE_TYPES = Object.freeze(["JOIN", "RENEW", "CONSULTATION"]);
@@ -403,6 +407,24 @@ export function runBtmoLifecycleSweep(state, { nowMs = Date.now(), pushNotificat
         nowMs,
         pushNotification,
       });
+      if (sub.userId) {
+        const expGate = resolveUserBtmoMembershipGate(state, sub.userId, nowMs);
+        syncBtmoMembershipToMokUser(state, {
+          userId: sub.userId,
+          applicationId: expGate.applicationId || sub.lastRequestId || "",
+          membershipId: expGate.membershipId || sub.entityId || sub.id,
+          trackType: sub.trackType,
+          membershipStatus: expGate.status,
+          membershipRole: expGate.membershipRole,
+          approvedAtMs: expGate.approvedAtMs,
+          expiresAtMs: endAtMs,
+          deactivationReason: expGate.deactivationReason || "اعتبار عضویت ۳۰ روزه BTMO به پایان رسیده است.",
+          verifiedProfile: expGate.verifiedProfile,
+          operation: "SUBSCRIPTION_AUTO_EXPIRED",
+          idempotencyKey: `btmo_sync_expired:${sub.id}:${endAtMs}`,
+          nowMs,
+        });
+      }
       newlyExpired.push(sub.id);
     } else if ((endAtMs - nowMs) <= FIVE_DAYS_MS) {
       const daysLeft = Math.max(1, Math.ceil((endAtMs - nowMs) / DAY_MS));
@@ -1300,12 +1322,39 @@ export function reviewBtmoRequest(state, {
     timestampMs: nowMs,
   });
 
+  let syncResult = null;
+  let membershipGate = null;
+  if (req.userId && (
+    (cleanStatus === "APPROVED" && (req.serviceType === "JOIN" || req.serviceType === "RENEW")) ||
+    (cleanStatus === "REJECTED" && req.serviceType === "JOIN")
+  )) {
+    membershipGate = resolveUserBtmoMembershipGate(state, req.userId, nowMs);
+    syncResult = syncBtmoMembershipToMokUser(state, {
+      userId: req.userId,
+      applicationId: req.id,
+      membershipId: membershipGate.membershipId || updatedSub?.entityId || updatedSub?.id || "",
+      trackType: req.trackType,
+      membershipStatus: membershipGate.status,
+      membershipRole: membershipGate.membershipRole || req.roleTitle || "",
+      approvedAtMs: membershipGate.approvedAtMs || (cleanStatus === "APPROVED" ? nowMs : 0),
+      expiresAtMs: membershipGate.expiresAtMs || updatedSub?.endAtMs || 0,
+      rejectionReason: cleanStatus === "REJECTED" ? cleanNote : "",
+      deactivationReason: membershipGate.deactivationReason || "",
+      verifiedProfile: membershipGate.verifiedProfile,
+      operation: `REQUEST_${cleanStatus}_${req.serviceType}`,
+      idempotencyKey: `btmo_sync_req:${req.id}:${cleanStatus}:${nowMs}`,
+      nowMs,
+    });
+  }
+
   return {
     ok: true,
     status: 200,
     data: {
       request: req,
       subscription: updatedSub,
+      membershipGate,
+      syncLog: syncResult?.syncLog || null,
       serverNowMs: nowMs,
     },
   };
@@ -1459,12 +1508,35 @@ export function manageBtmoSubscription(state, {
     timestampMs: nowMs,
   });
 
+  let membershipGate = null;
+  let syncResult = null;
+  if (sub.userId) {
+    membershipGate = resolveUserBtmoMembershipGate(state, sub.userId, nowMs);
+    syncResult = syncBtmoMembershipToMokUser(state, {
+      userId: sub.userId,
+      applicationId: membershipGate.applicationId || sub.lastRequestId || "",
+      membershipId: membershipGate.membershipId || sub.entityId || sub.id,
+      trackType: sub.trackType,
+      membershipStatus: membershipGate.status,
+      membershipRole: membershipGate.membershipRole,
+      approvedAtMs: membershipGate.approvedAtMs,
+      expiresAtMs: sub.endAtMs || 0,
+      deactivationReason: cleanAction === "DEACTIVATE" ? cleanReason : (membershipGate.deactivationReason || ""),
+      verifiedProfile: membershipGate.verifiedProfile,
+      operation: `SUBSCRIPTION_${cleanAction}`,
+      idempotencyKey: `btmo_sync_sub:${sub.id}:${cleanAction}:${nowMs}`,
+      nowMs,
+    });
+  }
+
   return {
     ok: true,
     status: 200,
     data: {
       subscription: computeBtmoSubscriptionView(sub, nowMs),
       historyEntry: histEntry,
+      membershipGate,
+      syncLog: syncResult?.syncLog || null,
       serverNowMs: nowMs,
     },
   };

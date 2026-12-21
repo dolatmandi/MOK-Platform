@@ -906,9 +906,17 @@ class BetmoRepository(
         val cleanOrgName = orgName.trim()
         val cleanOrgType = orgType.trim()
         val cleanSchoolOrOrg = schoolOrOrgName.trim()
-        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("نام و نام خانوادگی سفیر الزامی است."))
+        val normalizedName = cleanName.lowercase().replace(Regex("\\s+"), " ")
+        val isFakeGuestName = normalizedName == "مهمان mok" ||
+            normalizedName == "مهمان" ||
+            normalizedName == "بازدیدکننده مهمان" ||
+            normalizedName == "بازدیدکننده مهمان mok" ||
+            normalizedName == "guest"
+        if (cleanName.length < 2 || isFakeGuestName) {
+            return Result.failure(IllegalArgumentException("نام و نام خانوادگی واقعی متقاضی الزامی است."))
+        }
         if (cleanOrgName.isEmpty()) return Result.failure(IllegalArgumentException("نام تشکل الزامی است."))
-        if (cleanSchoolOrOrg.isEmpty()) return Result.failure(IllegalArgumentException("نام مدرسه یا سازمان الزامی است."))
+        if (cleanSchoolOrOrg.isEmpty()) return Result.failure(IllegalArgumentException("نام مدرسه، سازمان یا دانشگاه الزامی است."))
         val validLiaisons = liaisons.filter { it.fullName.isNotBlank() }
         val liaisonsBlock = if (validLiaisons.isEmpty()) {
             "رابطی ثبت نشده است"

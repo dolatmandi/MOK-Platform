@@ -99,9 +99,9 @@ enum class SmartAccessSection(
     ),
     GOLDEN_ANGELS_PORTAL(
         key = "GOLDEN_ANGELS_PORTAL",
-        titleFa = "پورتال گلدن انجلز",
-        shortDescriptionFa = "مشارکت در برنامه‌ریزی، اجرا و حمایت غیرنوازندگی در شبکه گلدن انجلز.",
-        destinationPathFa = "پورتال گلدن انجلز"
+        titleFa = "پورتال Golden Angels",
+        shortDescriptionFa = "مشارکت در برنامه‌ریزی، اجرا و حمایت غیرنوازندگی در شبکه Golden Angels.",
+        destinationPathFa = "پورتال Golden Angels"
     ),
     SUGGESTIONS(
         key = "SUGGESTIONS",

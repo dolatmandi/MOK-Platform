@@ -311,12 +311,20 @@ fun NoWinnerContestScreen(
     mediaItems: List<com.example.data.model.MediaItem> = emptyList(),
     onOpenVideo: (String) -> Unit = {},
     onSaveMedia: ((com.example.data.model.MediaItem) -> Unit)? = null,
-    onUploadMedia: com.example.ui.components.MediaUploadHandler? = null
+    onUploadMedia: com.example.ui.components.MediaUploadHandler? = null,
+    btmoMembershipGate: com.example.data.model.BtmoMembershipGateState = com.example.data.model.BtmoMembershipGateState(),
+    myPerformerApplications: List<com.example.data.model.EventPerformerApplicationRecord> = emptyList(),
+    onRefreshBtmoGate: () -> Unit = {},
+    onOpenBtmoMembership: () -> Unit = {},
+    onSubmitGatedPerformerApplication: ((EventRegistrationApplication, () -> Unit) -> Unit)? = null
 ) {
     val eventKey = MokEventKey.NO_WINNER_CONTEST
     val accent = accentColorForMokEvent(eventKey)
     val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    val myContestPerformerApp = remember(myPerformerApplications) {
+        myPerformerApplications.firstOrNull { it.eventKey.equals(eventKey.key, ignoreCase = true) && it.isActive }
+    }
     val contestVideos = remember(mediaItems) {
         mediaItems.filter {
             it.active && (
@@ -327,8 +335,9 @@ fun NoWinnerContestScreen(
     }
     var selectedDateLabel by remember { mutableStateOf("") }
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
-    val performerAccess = remember(session, unifiedMembershipOverview) {
-        EventRoleAccessRules.resolve("BIBARANDEH_PERFORMER", session, unifiedMembershipOverview)
+
+    androidx.compose.runtime.LaunchedEffect(session.authenticated, session.userId) {
+        onRefreshBtmoGate()
     }
 
     LazyColumn(
@@ -390,37 +399,22 @@ fun NoWinnerContestScreen(
         }
 
         item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.dp, GoldHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "درخواست حضور در مسابقه بی‌برنده",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
-                    )
-                    EventRoleAccessCard(
-                        roleState = performerAccess,
-                        accentColor = accent,
-                        requestButtonLabel = "درخواست نقش اجراکننده مسابقه بی‌برنده",
-                        approvedButtonLabel = "ورود و تکمیل اجرا در مسابقه بی‌برنده",
-                        onActionClick = {
-                            when {
-                                !session.authenticated -> onRequireAuth()
-                                performerAccess.allowed -> activeRole = EventParticipationRole.PERFORMER
-                                else -> onSubmitRoleApprovalRequest("BIBARANDEH_PERFORMER", "درخواست نقش اجراکننده مسابقه بی‌برنده")
-                            }
-                        }
-                    )
-                }
-            }
+            com.example.ui.components.BtmoMembershipGateCard(
+                eventKey = eventKey.key,
+                eventTitleFa = eventKey.titleFa,
+                lockedMessage = "برای ارسال درخواست اجراکنندگی مسابقه بی‌برنده، باید در BTMO عضو شوید.",
+                lockedButtonLabel = "ورود به BTMO",
+                isAuthenticated = session.authenticated,
+                gateState = btmoMembershipGate,
+                existingApplication = myContestPerformerApp,
+                unlockedActionLabel = "ثبت درخواست اجراکننده مسابقه بی‌برنده",
+                onOpenBtmo = {
+                    if (!session.authenticated) onRequireAuth()
+                    else onOpenBtmoMembership()
+                },
+                onRetryCheck = onRefreshBtmoGate,
+                onOpenPerformerForm = { activeRole = EventParticipationRole.PERFORMER }
+            )
         }
 
         item {
@@ -449,9 +443,15 @@ fun NoWinnerContestScreen(
             role = role,
             session = session,
             selectedDateLabel = selectedDateLabel,
+            verifiedBtmoProfile = btmoMembershipGate.verifiedProfile.takeIf { btmoMembershipGate.canApplyForPerformance },
             onDismiss = { activeRole = null },
             onSubmit = { app ->
-                onSubmitApplication(app) { activeRole = null }
+                val done: () -> Unit = { activeRole = null }
+                if (onSubmitGatedPerformerApplication != null) {
+                    onSubmitGatedPerformerApplication(app, done)
+                } else {
+                    onSubmitApplication(app, done)
+                }
             }
         )
     }
@@ -473,12 +473,19 @@ fun PanjerehEventScreen(
     onOpenVideo: (String) -> Unit = {},
     onSaveMedia: ((com.example.data.model.MediaItem) -> Unit)? = null,
     onUploadMedia: com.example.ui.components.MediaUploadHandler? = null,
-    onSubmitPerformerRequest: ((com.example.ui.components.PanjerehPerformerSubmission, String, () -> Unit) -> Unit)? = null
+    onSubmitPerformerRequest: ((com.example.ui.components.PanjerehPerformerSubmission, String, () -> Unit) -> Unit)? = null,
+    btmoMembershipGate: com.example.data.model.BtmoMembershipGateState = com.example.data.model.BtmoMembershipGateState(),
+    myPerformerApplications: List<com.example.data.model.EventPerformerApplicationRecord> = emptyList(),
+    onRefreshBtmoGate: () -> Unit = {},
+    onOpenBtmoMembership: () -> Unit = {}
 ) {
     val eventKey = MokEventKey.PANJEREH
     val accent = accentColorForMokEvent(eventKey)
     val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
     val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    val myPanjerehPerformerApp = remember(myPerformerApplications) {
+        myPerformerApplications.firstOrNull { it.eventKey.equals(eventKey.key, ignoreCase = true) && it.isActive }
+    }
     val panjerehVideos = remember(mediaItems) {
         mediaItems.filter {
             it.active && (
@@ -490,6 +497,10 @@ fun PanjerehEventScreen(
     var selectedDateLabel by remember { mutableStateOf("") }
     var showPerformerForm by remember { mutableStateOf(false) }
     val canUploadVideo = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null
+
+    androidx.compose.runtime.LaunchedEffect(session.authenticated, session.userId) {
+        onRefreshBtmoGate()
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -530,43 +541,25 @@ fun PanjerehEventScreen(
             }
         }
 
-        // Performer participation (spectator registration box removed)
+        // Performer participation gated by verified BTMO membership
         item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.dp, GoldHairline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("panjereh_participation_card")
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "مشارکت در رویداد پنجره",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Button(
-                        onClick = { showPerformerForm = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MokDeepNavy,
-                            contentColor = WarmWhite
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("panjereh_open_performer_form_btn")
-                    ) {
-                        Icon(Icons.Default.MusicNote, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("ثبت درخواست اجراکننده رویداد پنجره")
-                    }
-                }
-            }
+            com.example.ui.components.BtmoMembershipGateCard(
+                eventKey = eventKey.key,
+                eventTitleFa = eventKey.titleFa,
+                lockedMessage = "برای ثبت درخواست اجراکنندگی رویداد پنجره باید در BTMO عضو شوید.",
+                lockedButtonLabel = "عضویت در BTMO",
+                isAuthenticated = session.authenticated,
+                gateState = btmoMembershipGate,
+                existingApplication = myPanjerehPerformerApp,
+                unlockedActionLabel = "ثبت درخواست اجراکننده رویداد پنجره",
+                onOpenBtmo = {
+                    if (!session.authenticated) onRequireAuth()
+                    else onOpenBtmoMembership()
+                },
+                onRetryCheck = onRefreshBtmoGate,
+                onOpenPerformerForm = { showPerformerForm = true },
+                modifier = Modifier.testTag("panjereh_participation_card")
+            )
         }
 
         // Compact Barg-Rizan-style video search, publish-type & style filters (upload strictly admin/MEDIA)
@@ -592,10 +585,11 @@ fun PanjerehEventScreen(
         }
     }
 
-    if (showPerformerForm) {
+    if (showPerformerForm && btmoMembershipGate.canApplyForPerformance) {
         com.example.ui.components.PanjerehPerformerApplicationDialog(
             session = session,
             selectedDateLabel = selectedDateLabel,
+            verifiedBtmoProfile = btmoMembershipGate.verifiedProfile,
             onDismiss = { showPerformerForm = false },
             onSubmit = { submission ->
                 val done: () -> Unit = { showPerformerForm = false }

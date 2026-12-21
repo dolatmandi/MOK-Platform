@@ -108,7 +108,13 @@ fun LazyListScope.adminBtmoManagementSection(
         bytes: ByteArray,
         mimeType: String,
         onUploaded: (String) -> Unit
-    ) -> Unit
+    ) -> Unit,
+    performerApplications: List<com.example.data.model.EventPerformerApplicationRecord> = emptyList(),
+    syncLogs: List<com.example.data.model.BtmoSyncLogRecord> = emptyList(),
+    onRefreshPerformerApplications: () -> Unit = {},
+    onReviewPerformerApplication: (applicationId: String, status: String, reviewerNotes: String, rejectionReason: String) -> Unit = { _, _, _, _ -> },
+    onRefreshSyncLogs: () -> Unit = {},
+    onRetrySyncLog: (String) -> Unit = {}
 ) {
     item {
         AdminBtmoManagementContent(
@@ -129,7 +135,13 @@ fun LazyListScope.adminBtmoManagementSection(
             onManageSubscription = onManageSubscription,
             onSaveDisplayItems = onSaveDisplayItems,
             onDeleteDisplayItem = onDeleteDisplayItem,
-            onUploadMediaFile = onUploadMediaFile
+            onUploadMediaFile = onUploadMediaFile,
+            performerApplications = performerApplications,
+            syncLogs = syncLogs,
+            onRefreshPerformerApplications = onRefreshPerformerApplications,
+            onReviewPerformerApplication = onReviewPerformerApplication,
+            onRefreshSyncLogs = onRefreshSyncLogs,
+            onRetrySyncLog = onRetrySyncLog
         )
     }
 }
@@ -159,12 +171,20 @@ private fun AdminBtmoManagementContent(
         bytes: ByteArray,
         mimeType: String,
         onUploaded: (String) -> Unit
-    ) -> Unit
+    ) -> Unit,
+    performerApplications: List<com.example.data.model.EventPerformerApplicationRecord> = emptyList(),
+    syncLogs: List<com.example.data.model.BtmoSyncLogRecord> = emptyList(),
+    onRefreshPerformerApplications: () -> Unit = {},
+    onReviewPerformerApplication: (applicationId: String, status: String, reviewerNotes: String, rejectionReason: String) -> Unit = { _, _, _, _ -> },
+    onRefreshSyncLogs: () -> Unit = {},
+    onRetrySyncLog: (String) -> Unit = {}
 ) {
     var activeTab by rememberSaveable { mutableStateOf("CENTERS") }
 
     LaunchedEffect(Unit) {
         onRefreshWorkspace()
+        onRefreshPerformerApplications()
+        onRefreshSyncLogs()
     }
 
     val pendingReqCount = remember(workspace.requests) {
@@ -247,7 +267,9 @@ private fun AdminBtmoManagementContent(
                 "INDIVIDUALS" to "۲. هنرجویان و متقاضیان",
                 "REQUESTS" to "۳. درخواست‌ها ($pendingReqCount)",
                 "SUBSCRIPTIONS" to "۴. اشتراک‌های ۳۰ روزه",
-                "DISPLAY_ICONS" to "۵. آیکون‌ها و بخش‌ها"
+                "DISPLAY_ICONS" to "۵. آیکون‌ها و بخش‌ها",
+                "PERFORMERS" to "۶. اجراکنندگان رویداد (${performerApplications.size})",
+                "SYNC_LOGS" to "۷. لاگ همگام‌سازی (${syncLogs.count { it.status.equals("FAILED", ignoreCase = true) }})"
             ).forEach { (key, title) ->
                 FilterChip(
                     selected = activeTab == key,
@@ -298,6 +320,19 @@ private fun AdminBtmoManagementContent(
                 onUploadMediaFile = onUploadMediaFile,
                 onSaveDisplayItems = onSaveDisplayItems,
                 onDeleteDisplayItem = onDeleteDisplayItem
+            )
+            "PERFORMERS" -> AdminBtmoPerformerApplicationsTab(
+                applications = performerApplications,
+                canReview = canReviewRequests,
+                isSubmitting = isSubmitting,
+                onRefresh = onRefreshPerformerApplications,
+                onReviewApplication = onReviewPerformerApplication
+            )
+            "SYNC_LOGS" -> AdminBtmoSyncLogsTab(
+                logs = syncLogs,
+                canRetry = canReviewRequests || canCorrectSubscriptions,
+                onRefresh = onRefreshSyncLogs,
+                onRetryLog = onRetrySyncLog
             )
         }
     }

@@ -165,7 +165,9 @@ fun AboutBtmoScreen(
         details: String
     ) -> Unit)? = null,
     onRequestBtmoIndividualDelete: (individualId: String, reason: String) -> Unit = { _, _ -> },
-    onOpenNews: () -> Unit = onOpenContact
+    onOpenNews: () -> Unit = onOpenContact,
+    returnEventTitle: String? = null,
+    onReturnToEvent: (() -> Unit)? = null
 ) {
     var activeVideoPlayer by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showJoinBtmoDialog by remember { mutableStateOf(false) }
@@ -226,6 +228,43 @@ fun AboutBtmoScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+            // Return-to-event banner when navigated from a BTMO-gated event
+            if (!returnEventTitle.isNullOrBlank() && onReturnToEvent != null) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = ClassicalNavy.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btmo_return_to_event_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "پس از تکمیل عضویت BTMO می‌توانید به «$returnEventTitle» بازگردید.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = onReturnToEvent,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("btmo_return_to_event_btn")
+                            ) {
+                                Text("بازگشت")
+                            }
+                        }
+                    }
+                }
+            }
             // Preserved Hero Banner
             item {
                 BetmoSectionHeroCard(

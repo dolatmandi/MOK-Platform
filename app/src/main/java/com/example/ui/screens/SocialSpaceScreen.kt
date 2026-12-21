@@ -111,7 +111,9 @@ data class SocialSpaceCallbacks(
     val onOpenSupport: () -> Unit = {},
     val onOpenFullChat: (roomId: String) -> Unit = {},
     val onCreateSocialEvent: (com.example.data.model.SocialEventUpsertRequest) -> Unit = {},
-    val onRsvpSocialEvent: (MusicEvent, com.example.data.model.SocialEventRsvpStatus) -> Unit = { _, _ -> }
+    val onRsvpSocialEvent: (MusicEvent, com.example.data.model.SocialEventRsvpStatus) -> Unit = { _, _ -> },
+    val onOpenBtmoMembership: () -> Unit = {},
+    val onRefreshBtmoGate: () -> Unit = {}
 )
 
 @Composable
@@ -133,6 +135,7 @@ fun SocialSpaceScreen(
     publicChatState: SocialSpaceChatState = SocialSpaceChatState(),
     managerChatState: SocialSpaceChatState = SocialSpaceChatState(),
     chatCallbacks: SocialSpaceChatCallbacks = SocialSpaceChatCallbacks(),
+    btmoMembershipGate: com.example.data.model.BtmoMembershipGateState? = null,
     callbacks: SocialSpaceCallbacks = SocialSpaceCallbacks(),
     initialTab: SocialSpaceTab = SocialSpaceTab.PUBLIC_CHAT,
     extraAboutContent: (@Composable () -> Unit)? = null,
@@ -355,7 +358,11 @@ fun SocialSpaceScreen(
                             if (id.isNotBlank()) {
                                 callbacks.onOpenMemberProfile(id, staff.displayName, staff.publicUsername, staff.avatarUrl, staff.roleLabelFa)
                             }
-                        }
+                        },
+                        btmoMembershipGate = btmoMembershipGate,
+                        isAdminSession = portalSession.authenticated && portalSession.isAdminSession && !portalSession.isRevoked,
+                        onOpenBtmoMembership = callbacks.onOpenBtmoMembership,
+                        onRefreshBtmoGate = callbacks.onRefreshBtmoGate
                     )
 
                     if (activeBanners.isNotEmpty()) {
@@ -386,6 +393,10 @@ fun SocialSpaceScreen(
                                     palette = palette,
                                     onOpenAuth = callbacks.onOpenAuth,
                                     onJoinOrRequest = { callbacks.onJoinOrRequest("") },
+                                    sectionType = overview.sectionType,
+                                    spaceTitle = overview.name,
+                                    btmoMembershipGate = btmoMembershipGate,
+                                    onOpenBtmoMembership = callbacks.onOpenBtmoMembership,
                                     modifier = Modifier.height(chatPaneHeight)
                                 )
                             }

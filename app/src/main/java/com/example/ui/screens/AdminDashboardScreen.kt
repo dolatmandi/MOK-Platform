@@ -253,6 +253,9 @@ fun AdminDashboardScreen(
     val ticketMessages by viewModel.ticketMessages.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val newsPosts by viewModel.newsPosts.collectAsStateWithLifecycle()
+    val adminMembersDirectory by viewModel.adminMembersDirectory.collectAsStateWithLifecycle()
+    val selectedMemberDossier by viewModel.selectedMemberDossier.collectAsStateWithLifecycle()
+    val memberDossierLoading by viewModel.memberDossierLoading.collectAsStateWithLifecycle()
     val internalBanners by viewModel.internalBanners.collectAsStateWithLifecycle()
     val bargRizanEntries by viewModel.bargRizanEntries.collectAsStateWithLifecycle()
     val notableMembers by viewModel.notableMembers.collectAsStateWithLifecycle()
@@ -293,6 +296,8 @@ fun AdminDashboardScreen(
     val btmoAdminWorkspace by viewModel.btmoAdminWorkspace.collectAsStateWithLifecycle()
     val btmoLoading by viewModel.btmoLoading.collectAsStateWithLifecycle()
     val btmoSubmitting by viewModel.btmoSubmitting.collectAsStateWithLifecycle()
+    val adminPerformerApplications by viewModel.adminPerformerApplications.collectAsStateWithLifecycle()
+    val btmoSyncLogs by viewModel.btmoSyncLogs.collectAsStateWithLifecycle()
     val chatRooms by viewModel.chatRooms.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -463,6 +468,15 @@ fun AdminDashboardScreen(
                     badgeCount = sectionMembershipCounts.pending
                 )
             )
+            add(
+                AdminGridTileSpec(
+                    key = "MEMBERS_PARTICIPANTS",
+                    title = "مدیریت اعضا و مشارکت‌کنندگان",
+                    icon = Icons.Default.Groups,
+                    accentColor = com.example.ui.theme.MokDeepNavy,
+                    badgeCount = adminMembersDirectory.summary.btmoPending
+                )
+            )
         }
         if (isOwnerOrAdmin || hasPerm("PAGES")) {
             add(
@@ -530,6 +544,9 @@ fun AdminDashboardScreen(
                 viewModel.refreshSectionMembershipAuditLogs()
                 viewModel.refreshUnifiedAdminCenter()
                 viewModel.refreshCrmMembers()
+            }
+            "MEMBERS_PARTICIPANTS" -> {
+                viewModel.refreshAdminMembersDirectory()
             }
             "CHAT_OVERSIGHT" -> {
                 viewModel.refreshTeamForumAccess()
@@ -1373,7 +1390,15 @@ fun AdminDashboardScreen(
                     onDeleteDisplayItem = { id -> viewModel.deleteAdminBtmoDisplayItem(id) },
                     onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
                         viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
-                    }
+                    },
+                    performerApplications = adminPerformerApplications,
+                    syncLogs = btmoSyncLogs,
+                    onRefreshPerformerApplications = { viewModel.refreshAdminPerformerApplications() },
+                    onReviewPerformerApplication = { appId, st, notes, reason ->
+                        viewModel.reviewAdminPerformerApplication(appId, st, notes, reason)
+                    },
+                    onRefreshSyncLogs = { viewModel.refreshBtmoSyncLogs() },
+                    onRetrySyncLog = { logId -> viewModel.retryBtmoSyncLog(logId) }
                 )
                 "BTMO_STRUCTURE" -> adminOrganizationsFloorsPositionsSocialSection(
                     organizations = scopedOrganizations,
@@ -1764,6 +1789,18 @@ fun AdminDashboardScreen(
                     onOpenRequestDetail = { reviewingRequest = it },
                     onOpenOrgMembershipDetail = { reviewingOrgMembership = it }
                 )
+                "MEMBERS_PARTICIPANTS" -> if (isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("PAGES") || hasPerm("USERS")) {
+                    item(key = "admin_members_participants_item") {
+                        AdminMembersParticipantsSection(
+                            directory = adminMembersDirectory,
+                            selectedDossier = selectedMemberDossier,
+                            dossierLoading = memberDossierLoading,
+                            onRefresh = { viewModel.refreshAdminMembersDirectory() },
+                            onOpenMemberDossier = { uid -> viewModel.loadAdminMemberDossier(uid) },
+                            onDismissDossier = { viewModel.clearSelectedMemberDossier() }
+                        )
+                    }
+                }
                 "SECTION_MEMBERSHIPS" -> if (isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("PAGES")) {
                     sectionMembershipManagementSection(
                         memberships = sectionMemberships,

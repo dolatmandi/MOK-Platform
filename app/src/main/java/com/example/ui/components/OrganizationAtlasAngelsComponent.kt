@@ -275,7 +275,7 @@ fun OrganizationAtlasAngelsSection(
                 FilterChip(
                     selected = selectedTrack == "ANGELS",
                     onClick = { selectedTrack = "ANGELS" },
-                    label = { Text("انجلس (Angels)") },
+                    label = { Text("Angels") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = StageBurgundy,
                         selectedLabelColor = GoldLight

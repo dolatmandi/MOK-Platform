@@ -911,6 +911,33 @@ class BetmoViewModel(
     private val _btmoSubmitting = MutableStateFlow(false)
     val btmoSubmitting: StateFlow<Boolean> = _btmoSubmitting.asStateFlow()
 
+    private val _btmoMembershipGate = MutableStateFlow(com.example.data.model.BtmoMembershipGateState())
+    val btmoMembershipGate: StateFlow<com.example.data.model.BtmoMembershipGateState> = _btmoMembershipGate.asStateFlow()
+
+    private val _myPerformerApplications = MutableStateFlow<List<com.example.data.model.EventPerformerApplicationRecord>>(emptyList())
+    val myPerformerApplications: StateFlow<List<com.example.data.model.EventPerformerApplicationRecord>> = _myPerformerApplications.asStateFlow()
+
+    private val _adminPerformerApplications = MutableStateFlow<List<com.example.data.model.EventPerformerApplicationRecord>>(emptyList())
+    val adminPerformerApplications: StateFlow<List<com.example.data.model.EventPerformerApplicationRecord>> = _adminPerformerApplications.asStateFlow()
+
+    private val _btmoSyncLogs = MutableStateFlow<List<com.example.data.model.BtmoSyncLogRecord>>(emptyList())
+    val btmoSyncLogs: StateFlow<List<com.example.data.model.BtmoSyncLogRecord>> = _btmoSyncLogs.asStateFlow()
+
+    private val _pendingBtmoReturnRoute = MutableStateFlow<String?>(null)
+    val pendingBtmoReturnRoute: StateFlow<String?> = _pendingBtmoReturnRoute.asStateFlow()
+
+    private val _pendingBtmoReturnLabel = MutableStateFlow<String?>(null)
+    val pendingBtmoReturnLabel: StateFlow<String?> = _pendingBtmoReturnLabel.asStateFlow()
+
+    private val _adminMembersDirectory = MutableStateFlow(com.example.data.model.AdminMembersDirectoryState())
+    val adminMembersDirectory: StateFlow<com.example.data.model.AdminMembersDirectoryState> = _adminMembersDirectory.asStateFlow()
+
+    private val _selectedMemberDossier = MutableStateFlow<com.example.data.model.AdminMemberDossier?>(null)
+    val selectedMemberDossier: StateFlow<com.example.data.model.AdminMemberDossier?> = _selectedMemberDossier.asStateFlow()
+
+    private val _memberDossierLoading = MutableStateFlow(false)
+    val memberDossierLoading: StateFlow<Boolean> = _memberDossierLoading.asStateFlow()
+
     val bargRizanVideos: StateFlow<List<BargRizanArchiveVideo>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeBargRizanArchiveVideos(editor)
     }.safeState(SeedData.defaultBargRizanVideos, "ویدئوهای برگ‌ریزان")
@@ -1922,6 +1949,15 @@ class BetmoViewModel(
         _adminUnifiedMemberships.value = UnifiedMembershipAdminOverview()
         _btmoUserStatus.value = BtmoUserStatusBundle()
         _btmoAdminWorkspace.value = BtmoAdminWorkspaceBundle()
+        _btmoMembershipGate.value = com.example.data.model.BtmoMembershipGateState()
+        _myPerformerApplications.value = emptyList()
+        _adminPerformerApplications.value = emptyList()
+        _btmoSyncLogs.value = emptyList()
+        _pendingBtmoReturnRoute.value = null
+        _pendingBtmoReturnLabel.value = null
+        _adminMembersDirectory.value = com.example.data.model.AdminMembersDirectoryState()
+        _selectedMemberDossier.value = null
+        _memberDossierLoading.value = false
         _sectionMembershipAuditLogs.value = emptyList()
         _identityChangeRequests.value = emptyList()
         _recoveryAuditLogs.value = emptyList()
@@ -1940,6 +1976,8 @@ class BetmoViewModel(
         refreshProfilePhotos()
         refreshSectionMemberships()
         if (sanitized.isAdminSession) refreshAdminUnifiedMemberships() else refreshMyUnifiedMemberships()
+        refreshBtmoMembershipGate()
+        refreshMyPerformerApplications()
         refreshAudioRooms()
         if (sanitized.isAdminSession && !sanitized.mustChangePassword) {
             if (sanitized.canAccessAdminManagement) {
@@ -10067,6 +10105,8 @@ class BetmoViewModel(
                         AdminAuthClient.fetchMyBtmoStatus(session.token, overrideBaseUrl).onSuccess { st ->
                             _btmoUserStatus.value = st
                         }
+                        refreshBtmoMembershipGate(overrideBaseUrl)
+                        refreshMyPerformerApplications(overrideBaseUrl = overrideBaseUrl)
                     }
                 }
             } finally {
@@ -10592,6 +10632,261 @@ class BetmoViewModel(
                 _adminAppStructureBusy.value = false
             }
         }
+    }
+
+    // --- BTMO <-> MOK MEMBERSHIP GATE & PERFORMER APPLICATIONS ---
+
+    private fun isSafeInternalBtmoReturnRoute(route: String): Boolean {
+        val clean = route.trim()
+        if (clean.isEmpty() || clean.length > 220) return false
+        if (clean.contains("://") || clean.startsWith("//") || clean.startsWith("javascript:", ignoreCase = true)) {
+            return false
+        }
+        return clean.startsWith("event_hub/") ||
+            clean.startsWith("venue/") ||
+            clean.startsWith("house/") ||
+            clean.startsWith("social_space/")
+    }
+
+    fun setPendingBtmoReturnRoute(route: String?, label: String? = null) {
+        val safe = route?.trim()?.takeIf { isSafeInternalBtmoReturnRoute(it) }
+        _pendingBtmoReturnRoute.value = safe
+        _pendingBtmoReturnLabel.value = if (safe != null) label?.trim()?.takeIf { it.isNotBlank() } else null
+    }
+
+    fun consumePendingBtmoReturnRoute(): String? {
+        val current = _pendingBtmoReturnRoute.value
+        _pendingBtmoReturnRoute.value = null
+        _pendingBtmoReturnLabel.value = null
+        return current?.takeIf { isSafeInternalBtmoReturnRoute(it) }
+    }
+
+    fun refreshBtmoMembershipGate(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            _btmoMembershipGate.value = com.example.data.model.BtmoMembershipGateState(
+                status = com.example.data.model.BtmoGateMembershipStatus.NOT_REGISTERED,
+                isApproved = false,
+                isLoading = false,
+                errorMessage = "",
+                serverChecked = true
+            )
+            return
+        }
+        viewModelScope.launch {
+            _btmoMembershipGate.value = _btmoMembershipGate.value.copy(
+                isLoading = true,
+                errorMessage = ""
+            )
+            if (!AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                _btmoMembershipGate.value = com.example.data.model.BtmoMembershipGateState(
+                    status = com.example.data.model.BtmoGateMembershipStatus.NOT_REGISTERED,
+                    isApproved = false,
+                    isLoading = false,
+                    errorMessage = "ارتباط با سرور BTMO برقرار نیست؛ لطفاً تنظیمات شبکه را بررسی کنید.",
+                    serverChecked = false
+                )
+                return@launch
+            }
+            AdminAuthClient.fetchMyBtmoMembershipStatus(session.token, overrideBaseUrl)
+                .onSuccess { gate ->
+                    _btmoMembershipGate.value = gate
+                }
+                .onFailure { err ->
+                    // Fail closed: never assume approved on network/server failure!
+                    _btmoMembershipGate.value = com.example.data.model.BtmoMembershipGateState(
+                        status = com.example.data.model.BtmoGateMembershipStatus.NOT_REGISTERED,
+                        isApproved = false,
+                        isLoading = false,
+                        errorMessage = err.message ?: "خطا در استعلام وضعیت عضویت BTMO. لطفاً مجدداً تلاش کنید.",
+                        serverChecked = false
+                    )
+                }
+        }
+    }
+
+    fun refreshMyPerformerApplications(eventKey: String = "", overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) {
+            if (!session.authenticated) _myPerformerApplications.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.fetchMyPerformerApplications(session.token, eventKey, overrideBaseUrl)
+                .onSuccess { list ->
+                    _myPerformerApplications.value = if (eventKey.isBlank()) {
+                        list
+                    } else {
+                        val retained = _myPerformerApplications.value.filterNot {
+                            it.eventKey.equals(eventKey, ignoreCase = true)
+                        }
+                        list + retained
+                    }
+                }
+        }
+    }
+
+    fun submitGatedPerformerApplication(
+        eventKey: String,
+        performanceTitle: String = "",
+        genreOrStyle: String = "",
+        instrumentOrSkill: String = "",
+        experience: String = "",
+        notes: String = "",
+        preferredSlot: String = "",
+        durationMinutes: Int = 0,
+        groupSize: Int = 1,
+        portfolioUrl: String = "",
+        city: String = "",
+        overrideBaseUrl: String? = null,
+        onResult: (Result<com.example.data.model.EventPerformerApplicationRecord?>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            val err = IllegalStateException("برای ثبت درخواست اجراکنندگی، ابتدا وارد حساب کاربری خود شوید.")
+            _toastMessage.tryEmit(err.message ?: "")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            val res = AdminAuthClient.submitEventPerformerApplication(
+                token = session.token,
+                eventKey = eventKey,
+                performanceTitle = performanceTitle,
+                genreOrStyle = genreOrStyle,
+                instrumentOrSkill = instrumentOrSkill,
+                experience = experience,
+                notes = notes,
+                preferredSlot = preferredSlot,
+                durationMinutes = durationMinutes,
+                groupSize = groupSize,
+                portfolioUrl = portfolioUrl,
+                city = city,
+                overrideBaseUrl = overrideBaseUrl
+            )
+            res.onSuccess { created ->
+                if (created != null) {
+                    _myPerformerApplications.value = listOf(created) +
+                        _myPerformerApplications.value.filterNot { it.id == created.id }
+                }
+                _toastMessage.tryEmit("درخواست اجراکنندگی شما با موفقیت ثبت شد و پس از بررسی کارشناس اطلاع‌رسانی می‌شود.")
+                refreshMyPerformerApplications(eventKey = eventKey, overrideBaseUrl = overrideBaseUrl)
+            }.onFailure { err ->
+                _toastMessage.tryEmit(err.message ?: "ثبت درخواست اجراکنندگی انجام نشد.")
+                // Refresh server gate state so revoked/suspended membership updates UI immediately
+                refreshBtmoMembershipGate(overrideBaseUrl)
+            }
+            onResult(res)
+        }
+    }
+
+    fun refreshAdminPerformerApplications(
+        eventKey: String = "",
+        status: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.fetchAdminPerformerApplications(session.token, eventKey, status, overrideBaseUrl)
+                .onSuccess { list -> _adminPerformerApplications.value = list }
+        }
+    }
+
+    fun reviewAdminPerformerApplication(
+        applicationId: String,
+        status: String,
+        reviewerNotes: String = "",
+        rejectionReason: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.reviewEventPerformerApplication(
+                token = session.token,
+                applicationId = applicationId,
+                status = status,
+                reviewerNotes = reviewerNotes,
+                rejectionReason = rejectionReason,
+                overrideBaseUrl = overrideBaseUrl
+            ).onSuccess { updated ->
+                if (updated != null) {
+                    _adminPerformerApplications.value = _adminPerformerApplications.value.map {
+                        if (it.id == updated.id) updated else it
+                    }
+                }
+                _toastMessage.tryEmit("وضعیت درخواست اجراکنندگی به‌روزرسانی شد.")
+                onDone(true)
+            }.onFailure { err ->
+                _toastMessage.tryEmit(err.message ?: "به‌روزرسانی درخواست انجام نشد.")
+                onDone(false)
+            }
+        }
+    }
+
+    fun refreshBtmoSyncLogs(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.fetchBtmoSyncLogs(session.token, overrideBaseUrl = overrideBaseUrl)
+                .onSuccess { logs -> _btmoSyncLogs.value = logs }
+        }
+    }
+
+    fun retryBtmoSyncLog(syncLogId: String, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.retryBtmoSyncLog(session.token, syncLogId, overrideBaseUrl)
+                .onSuccess {
+                    _toastMessage.tryEmit("همگام‌سازی مجدد پروفایل BTMO با موفقیت انجام شد.")
+                    refreshBtmoSyncLogs(overrideBaseUrl)
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "تلاش مجدد همگام‌سازی ناموفق بود.")
+                }
+        }
+    }
+
+    fun refreshAdminMembersDirectory(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            _adminMembersDirectory.value = _adminMembersDirectory.value.copy(isLoading = true, errorMessage = "")
+            AdminAuthClient.fetchAdminMembersDirectory(session.token, overrideBaseUrl)
+                .onSuccess { state -> _adminMembersDirectory.value = state }
+                .onFailure { err ->
+                    _adminMembersDirectory.value = _adminMembersDirectory.value.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: "خطا در دریافت فهرست اعضا و مشارکت‌کنندگان"
+                    )
+                }
+        }
+    }
+
+    fun loadAdminMemberDossier(userId: String, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank() || userId.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            _memberDossierLoading.value = true
+            _selectedMemberDossier.value = null
+            AdminAuthClient.fetchAdminMemberDossier(session.token, userId, overrideBaseUrl)
+                .onSuccess { dossier -> _selectedMemberDossier.value = dossier }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "دریافت پرونده عضو انجام نشد.")
+                }
+            _memberDossierLoading.value = false
+        }
+    }
+
+    fun clearSelectedMemberDossier() {
+        _selectedMemberDossier.value = null
+        _memberDossierLoading.value = false
     }
 
     override fun onCleared() {

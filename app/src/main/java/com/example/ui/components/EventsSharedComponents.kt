@@ -1038,19 +1038,32 @@ fun SharedEventRegistrationDialog(
     selectedDateLabel: String = "",
     relatedNeedId: String = "",
     relatedNeedTitle: String = "",
+    verifiedBtmoProfile: com.example.data.model.BtmoVerifiedProfileSummary? = null,
     onDismiss: () -> Unit,
     onSubmit: (EventRegistrationApplication) -> Unit
 ) {
-    var fullName by remember(session.authenticated, session.displayName) {
+    val hasVerifiedBtmo = verifiedBtmoProfile != null &&
+        (verifiedBtmoProfile.fullName.isNotBlank() || verifiedBtmoProfile.phone.isNotBlank())
+    var fullName by remember(session.authenticated, session.displayName, verifiedBtmoProfile) {
         mutableStateOf(
-            if (session.authenticated) session.displayName.takeIf { it.isNotBlank() && it != "مهمان MOK" }.orEmpty() else ""
+            verifiedBtmoProfile?.fullName?.takeIf { it.isNotBlank() }
+                ?: if (session.authenticated) session.displayName.takeIf { it.isNotBlank() && it != "مهمان MOK" }.orEmpty() else ""
         )
     }
-    var phone by remember(session.authenticated, session.phone) {
-        mutableStateOf(if (session.authenticated) session.phone else "")
+    var phone by remember(session.authenticated, session.phone, verifiedBtmoProfile) {
+        mutableStateOf(
+            verifiedBtmoProfile?.phone?.takeIf { it.isNotBlank() }
+                ?: if (session.authenticated) session.phone else ""
+        )
     }
-    var city by remember { mutableStateOf("کرمانشاه") }
-    var instrumentOrSkill by remember(session) { mutableStateOf(session.primaryInstrument) }
+    var city by remember(verifiedBtmoProfile) {
+        mutableStateOf(verifiedBtmoProfile?.city?.takeIf { it.isNotBlank() } ?: "کرمانشاه")
+    }
+    var instrumentOrSkill by remember(session, verifiedBtmoProfile) {
+        mutableStateOf(
+            verifiedBtmoProfile?.instrumentOrField?.takeIf { it.isNotBlank() } ?: session.primaryInstrument
+        )
+    }
     var ensembleName by remember { mutableStateOf("") }
     var ensembleCount by remember { mutableStateOf("") }
     var debaterSubRole by remember { mutableStateOf("سخنران") }
@@ -1143,11 +1156,36 @@ fun SharedEventRegistrationDialog(
                         }
                     }
                 }
+                if (hasVerifiedBtmo) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = TraditionalJade.copy(alpha = 0.12f),
+                        modifier = Modifier.testTag("six_event_btmo_verified_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CheckCircle, null, tint = TraditionalJade, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "مشخصات هویتی شما از عضویت تأییدشده BTMO تکمیل شده است.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TraditionalJade
+                            )
+                        }
+                    }
+                }
 
+                val nameReadOnly = hasVerifiedBtmo && verifiedBtmoProfile?.fullName?.isNotBlank() == true
+                val phoneReadOnly = hasVerifiedBtmo && verifiedBtmoProfile?.phone?.isNotBlank() == true
                 OutlinedTextField(
                     value = fullName,
-                    onValueChange = { fullName = it; localError = null },
-                    label = { Text("نام و نام خانوادگی") },
+                    onValueChange = { if (!nameReadOnly) { fullName = it; localError = null } },
+                    readOnly = nameReadOnly,
+                    label = { Text(if (nameReadOnly) "نام و نام خانوادگی (تأییدشده در BTMO)" else "نام و نام خانوادگی") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1155,8 +1193,9 @@ fun SharedEventRegistrationDialog(
                 )
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = it; localError = null },
-                    label = { Text("شماره تماس (موبایل)") },
+                    onValueChange = { if (!phoneReadOnly) { phone = it; localError = null } },
+                    readOnly = phoneReadOnly,
+                    label = { Text(if (phoneReadOnly) "شماره تماس (تأییدشده در BTMO)" else "شماره تماس (موبایل)") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()

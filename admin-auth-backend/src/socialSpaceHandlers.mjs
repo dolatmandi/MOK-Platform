@@ -39,6 +39,11 @@ import {
   socialSpaceCategoryLabelFa,
 } from "./socialSpaceModule.mjs";
 import { computeRsvpSummary, effectiveEventStatus } from "./socialEventModule.mjs";
+import {
+  buildBtmoLockedSpaceMessages,
+  evaluateSpaceBtmoAccess,
+  isBtmoGatedCommunitySpace,
+} from "./btmoCommunityGateModule.mjs";
 
 const ASSIGNABLE_ROLES = new Set([
   COMMUNITY_ROLES.COMMUNITY_MANAGER,
@@ -123,11 +128,28 @@ function buildActorContext(svc, auth, ident, nowMs) {
     isBlocked: Boolean(blockInfo),
     isAuthenticated: Boolean(auth?.ok),
   });
+  const isAdminActor =
+    auth?.ok &&
+    (auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && Boolean(auth.user?.phoneVerified)));
+  const btmoAccess = isBtmoGatedCommunitySpace(ident.sectionType)
+    ? evaluateSpaceBtmoAccess(svc.state, auth?.ok ? auth.user : null, ident.sectionType, ident.sectionId, {
+        nowMs,
+        context: "CHAT",
+        isAdminActor: Boolean(isAdminActor),
+      })
+    : { ok: true, required: false, isApproved: true, gate: null };
   if ((ident.sectionType === "HALL" || (ident.sectionType === "CLUB" && ident.sectionId === "club_public")) && auth?.ok && !blockInfo) {
-    permissions.canReadPublicChat = true;
-    permissions.canPostPublicChat = true;
+    if (ident.sectionType === "HALL" || btmoAccess.ok) {
+      permissions.canReadPublicChat = true;
+      permissions.canPostPublicChat = true;
+    }
   }
-  return { spaceRecord, publicRoomId, managerRoomId, actorId, blockInfo, membership, role, permissions };
+  if (isBtmoGatedCommunitySpace(ident.sectionType) && !isAdminActor && !btmoAccess.ok) {
+    permissions.canReadPublicChat = false;
+    permissions.canPostPublicChat = false;
+    permissions.canViewExclusiveContent = false;
+  }
+  return { spaceRecord, publicRoomId, managerRoomId, actorId, blockInfo, membership, role, permissions, btmoAccess };
 }
 
 function resolveBaseMetadata(svc, ident, nowMs) {
@@ -435,6 +457,29 @@ export function getSocialSpaceOverview(svc, { token = "", sectionType, sectionId
         allowResubmit: Boolean(ctx.membership.allowResubmit),
       },
       permissions: ctx.permissions,
+      btmoGate: isBtmoGatedCommunitySpace(ident.sectionType)
+        ? (() => {
+            const copy = buildBtmoLockedSpaceMessages({
+              sectionType: ident.sectionType,
+              sectionId: ident.sectionId,
+              spaceTitle: String(ov.name || base.name),
+            });
+            const g = ctx.btmoAccess?.gate;
+            return {
+              required: true,
+              isApproved: Boolean(ctx.btmoAccess?.ok),
+              status: ctx.btmoAccess?.adminBypass ? "APPROVED" : (g?.status || "NOT_REGISTERED"),
+              membershipId: g?.membershipId || "",
+              approvedAtMs: Number(g?.approvedAtMs || 0),
+              rejectionReason: g?.rejectionReason || "",
+              deactivationReason: g?.deactivationReason || "",
+              lockedMembershipMessageFa: copy.membershipMessageFa,
+              lockedMembershipButtonFa: copy.membershipButtonFa,
+              lockedChatMessageFa: copy.chatMessageFa,
+              lockedChatButtonFa: copy.chatButtonFa,
+            };
+          })()
+        : null,
     },
   };
 }
@@ -506,6 +551,23 @@ export function joinOrRequestSocialSpace(svc, { token, sectionType, sectionId, n
     return { ok: false, status: 403, code: "USER_BLOCKED", message: blockInfo.reason || "دسترسی شما به این مجموعه مسدود شده است." };
   }
   const base = resolveBaseMetadata(svc, ident, svc.nowFn());
+  if (isBtmoGatedCommunitySpace(ident.sectionType)) {
+    const btmoCheck = evaluateSpaceBtmoAccess(svc.state, auth.user, ident.sectionType, ident.sectionId, {
+      nowMs: svc.nowFn(),
+      spaceTitle: String(sectionTitle || base.name || ident.sectionId),
+      context: "MEMBERSHIP",
+      isAdminActor: false,
+    });
+    if (!btmoCheck.ok) {
+      return {
+        ok: false,
+        status: btmoCheck.status || 403,
+        code: btmoCheck.code || "BTMO_MEMBERSHIP_REQUIRED",
+        gateStatus: btmoCheck.gateStatus || "NOT_REGISTERED",
+        message: btmoCheck.message,
+      };
+    }
+  }
   return svc.requestSectionMembership({
     token,
     sectionType: ident.membershipSectionType,

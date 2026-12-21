@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
@@ -68,6 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.model.BtmoGateMembershipStatus
+import com.example.data.model.BtmoMembershipGateState
 import com.example.data.model.SocialSpaceOverview
 import com.example.data.model.SocialSpaceStaffSummary
 import com.example.ui.screens.ProfileAvatarImage
@@ -90,6 +93,10 @@ fun SocialSpaceHeader(
     onOpenRulesClick: () -> Unit,
     onOpenSupportClick: () -> Unit,
     onStaffClick: (SocialSpaceStaffSummary) -> Unit,
+    btmoMembershipGate: BtmoMembershipGateState? = null,
+    isAdminSession: Boolean = false,
+    onOpenBtmoMembership: () -> Unit = {},
+    onRefreshBtmoGate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var descriptionExpanded by remember(overview.spaceKey) { mutableStateOf(false) }
@@ -101,6 +108,10 @@ fun SocialSpaceHeader(
     val isActiveMember = overview.myMembership.isActive && !isBlocked
     val canResubmit = (memStatus == "REVOKED" || memStatus == "REJECTED" || memStatus == "EXPIRED") &&
         (overview.myMembership.allowResubmit || memStatus == "EXPIRED")
+    val normType = overview.sectionType.uppercase()
+    val isBtmoGatedSpace = normType == "CLUB" || normType == "HOUSE"
+    val isBtmoApproved = btmoMembershipGate?.canApplyForPerformance == true
+    val isBtmoLocked = isBtmoGatedSpace && !isAdminSession && !isBtmoApproved
 
     Surface(
         modifier = modifier
@@ -425,7 +436,115 @@ fun SocialSpaceHeader(
                     }
                 }
 
-                // Primary Membership CTA
+                // Primary Membership CTA (or locked BTMO card for Clubs & Music Houses)
+                if (isBtmoLocked) {
+                    val gateStatus = btmoMembershipGate?.status ?: BtmoGateMembershipStatus.NOT_REGISTERED
+                    val isHouse = normType == "HOUSE"
+                    val baseLockedText = if (isHouse) {
+                        "برای پیوستن به ${overview.name}، ابتدا باید در BTMO عضو شوید."
+                    } else {
+                        "برای پیوستن به این کلوب، ابتدا باید در BTMO عضو شوید."
+                    }
+                    val lockedDetailText = when {
+                        btmoMembershipGate?.isLoading == true -> "در حال بررسی وضعیت عضویت شما در BTMO..."
+                        gateStatus == BtmoGateMembershipStatus.PENDING ->
+                            "درخواست عضویت شما در BTMO ثبت شده و در انتظار بررسی کارشناس است."
+                        gateStatus == BtmoGateMembershipStatus.REJECTED -> {
+                            val r = btmoMembershipGate?.rejectionReason.orEmpty()
+                            if (r.isNotBlank()) "درخواست عضویت شما در BTMO تأیید نشده است. دلیل: $r"
+                            else "درخواست عضویت شما در BTMO تأیید نشده است."
+                        }
+                        gateStatus == BtmoGateMembershipStatus.SUSPENDED ->
+                            btmoMembershipGate?.deactivationReason.orEmpty().ifBlank {
+                                "عضویت BTMO شما در حال حاضر تعلیق یا منقضی شده است."
+                            }
+                        else -> baseLockedText
+                    }
+                    val lockedBtnLabel = when (gateStatus) {
+                        BtmoGateMembershipStatus.PENDING -> "پیگیری در BTMO"
+                        BtmoGateMembershipStatus.REJECTED -> "اصلاح در BTMO"
+                        BtmoGateMembershipStatus.SUSPENDED -> "بررسی در BTMO"
+                        else -> "ورود به BTMO"
+                    }
+                    val lockedAccent = when (gateStatus) {
+                        BtmoGateMembershipStatus.PENDING -> palette.warning
+                        BtmoGateMembershipStatus.REJECTED, BtmoGateMembershipStatus.SUSPENDED -> palette.danger
+                        else -> palette.activeBlue
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("social_space_btmo_locked_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.cardBackground,
+                        border = BorderStroke(1.dp, lockedAccent.copy(alpha = 0.4f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = "قفل عضویت BTMO",
+                                    tint = lockedAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "ورود و عضویت (قفل‌شده)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+                            Text(
+                                text = lockedDetailText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onOpenBtmoMembership,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("social_space_btmo_membership_btn"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = lockedAccent,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(lockedBtnLabel, fontWeight = FontWeight.Normal)
+                                }
+                                OutlinedButton(
+                                    onClick = onRefreshBtmoGate,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("social_space_btmo_refresh_btn"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, palette.cardBorder),
+                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = "بررسی مجدد وضعیت BTMO",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -559,6 +678,7 @@ fun SocialSpaceHeader(
                             Icon(Icons.Default.Edit, contentDescription = "ویرایش اطلاعات مجموعه", tint = palette.activeBlue, modifier = Modifier.size(18.dp))
                         }
                     }
+                }
                 }
 
                 // Managers & Responsible Staff strip

@@ -59,6 +59,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.BandAgeGroup
+import com.example.data.model.BandCatalog
+import com.example.data.model.BandPillarId
+import com.example.data.model.UnifiedEnsembleHierarchyCounts
 import com.example.data.model.UnifiedMembershipAdminOverview
 import com.example.data.model.UnifiedMembershipCountdown
 import com.example.data.model.UnifiedMembershipRecord
@@ -68,6 +72,7 @@ import com.example.util.JalaliCalendar
 
 private val AdminCategoryFilters = listOf(
     "ALL" to "همه",
+    "ENSEMBLES" to "گروه‌نوازی",
     "PENDING" to "در انتظار بررسی",
     "RENEWAL_PENDING" to "تمدید در انتظار",
     "RENEWAL" to "تمدیدها",
@@ -83,6 +88,41 @@ private val AdminCategoryFilters = listOf(
     "EXPIRED" to "منقضی‌شده"
 )
 
+data class AdminEnsembleFilterState(
+    val pillarId: String = "",
+    val categoryId: String = "",
+    val ageGroupKey: String = "",
+    val subCategoryId: String = "",
+    val requestKind: String = "",
+    val status: String = "ALL",
+    val sortBy: String = "newest"
+) {
+    val hasActiveFilter: Boolean
+        get() = pillarId.isNotBlank() || categoryId.isNotBlank() || ageGroupKey.isNotBlank() ||
+            subCategoryId.isNotBlank() || requestKind.isNotBlank() ||
+            (status.isNotBlank() && status != "ALL") || sortBy != "newest"
+}
+
+private val EnsembleCategoryLabels = listOf(
+    "traditional" to "سنتی",
+    "pop" to "پاپ",
+    "rock" to "راک",
+    "folk" to "محلی",
+    "classic" to "کلاسیک",
+    "fusion" to "تلفیقی"
+)
+
+private val EnsembleSubCategoryOptions: List<Triple<String, String, String>> by lazy {
+    val firstPillar = BandCatalog.pillars.firstOrNull()
+    val result = mutableListOf<Triple<String, String, String>>()
+    firstPillar?.categories?.forEach { cat ->
+        cat.subCategories.forEach { sub ->
+            result.add(Triple(cat.id, sub.id, sub.title))
+        }
+    }
+    result
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminPhoneSubscriptionPanel(
@@ -96,6 +136,8 @@ fun AdminPhoneSubscriptionPanel(
     onRefresh: () -> Unit,
     onRunExpirySweep: () -> Unit,
     onPerformAction: (recordId: String, action: String, note: String) -> Unit,
+    ensembleFilters: AdminEnsembleFilterState = AdminEnsembleFilterState(),
+    onEnsembleFiltersChange: (AdminEnsembleFilterState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var panelExpanded by remember { mutableStateOf(false) }
@@ -143,7 +185,9 @@ fun AdminPhoneSubscriptionPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             MokAdminKpiTile("کل", overview.counts.total, MokAdminPalette.Navy800)
+            MokAdminKpiTile("گروه‌نوازی", overview.counts.ensemblesTotal, MokAdminPalette.Info)
             MokAdminKpiTile("در انتظار", overview.counts.pending, MokAdminPalette.Warning)
+            MokAdminKpiTile("گروه‌نوازی در انتظار", overview.counts.ensemblesPending, MokAdminPalette.Warning)
             MokAdminKpiTile("تمدید در انتظار", overview.counts.renewalPending, MokAdminPalette.Warning)
             MokAdminKpiTile("آتلس", overview.counts.atlasPending, MokAdminPalette.Info)
             MokAdminKpiTile("نقش رویداد", overview.counts.eventRolesPending, MokAdminPalette.Warning)
@@ -168,7 +212,7 @@ fun AdminPhoneSubscriptionPanel(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("جست‌وجو با شماره، نام کاربر یا نوع عضویت...", style = MokTypography.bodySecondary) },
+            placeholder = { Text("جست‌وجو با شماره، نام، سبک یا مسیر گروه‌نوازی...", style = MokTypography.bodySecondary) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MokAdminPalette.Navy700, modifier = Modifier.size(18.dp)) },
             singleLine = true,
             shape = RoundedCornerShape(8.dp),
@@ -200,6 +244,15 @@ fun AdminPhoneSubscriptionPanel(
                     )
                 }
             }
+        }
+
+        // 4-level hierarchical drill-down filter for Ensemble requests
+        if (activeCategory == "ENSEMBLES" || ensembleFilters.hasActiveFilter) {
+            AdminEnsembleHierarchyFilterCard(
+                counts = overview.ensembleCounts,
+                filters = ensembleFilters,
+                onChange = onEnsembleFiltersChange
+            )
         }
 
         // Compact Excel-like Subscriptions Table
@@ -235,6 +288,8 @@ fun AdminPhoneSubscriptionPanel(
                         SubVerticalLine(MokAdminPalette.Navy700)
                         SubHeaderCell("نوع عضویت / بخش", 156.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
+                        SubHeaderCell("مسیر گروه‌نوازی (۴ سطح)", 210.dp)
+                        SubVerticalLine(MokAdminPalette.Navy700)
                         SubHeaderCell("نوع درخواست", 114.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
                         SubHeaderCell("شروع", 96.dp)
@@ -267,7 +322,19 @@ fun AdminPhoneSubscriptionPanel(
                                 .testTag("admin_membership_card_${rec.id}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SubTextCell(displayName, 136.dp, MokAdminPalette.TextPrimary, bold = false)
+                            Box(modifier = Modifier.width(136.dp).padding(horizontal = 6.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(displayName, style = MokTypography.tableCell, color = MokAdminPalette.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (rec.isDuplicate) {
+                                        Text(
+                                            text = "تکراری ×${JalaliCalendar.toPersianDigits(rec.duplicateCount.coerceAtLeast(2).toString())}",
+                                            style = MokTypography.bodySupporting,
+                                            color = MokAdminPalette.Danger,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                             SubVerticalLine()
                             Box(modifier = Modifier.width(118.dp).padding(horizontal = 6.dp)) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -276,6 +343,16 @@ fun AdminPhoneSubscriptionPanel(
                             }
                             SubVerticalLine()
                             SubTextCell(rec.entitlementTitleFa.ifBlank { rec.tier.labelFa }, 156.dp, MokAdminPalette.Navy700)
+                            SubVerticalLine()
+                            SubTextCell(
+                                rec.pathBreadcrumbFa.ifBlank {
+                                    listOf(rec.pillarTitle, rec.categoryTitle, rec.subCategoryTitle, rec.ageGroupTitleFa)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" ← ")
+                                },
+                                210.dp,
+                                MokAdminPalette.TextPrimary
+                            )
                             SubVerticalLine()
                             SubTextCell(
                                 rec.requestKindLabelFa.ifBlank { UnifiedMembershipCountdown.requestKindLabelFa(rec.requestKind) },
@@ -438,6 +515,30 @@ private fun SubscriptionActionDialog(
                             record.requestKindLabelFa.ifBlank { UnifiedMembershipCountdown.requestKindLabelFa(record.requestKind) }
                         )
                         MokAdminInfoRow("بخش و نوع دسترسی", "${record.entitlementTitleFa} • ${record.tier.labelFa}${if (record.isClinicRequest) " • کلینیک موسیقی" else ""}")
+                        if (record.pillarTitle.isNotBlank() || record.categoryTitle.isNotBlank() || record.pathBreadcrumbFa.isNotBlank()) {
+                            HorizontalDivider(color = MokAdminPalette.Border, thickness = 0.7.dp)
+                            if (record.pillarTitle.isNotBlank()) MokAdminInfoRow("شاخه اصلی (سطح ۱)", record.pillarTitle)
+                            if (record.categoryTitle.isNotBlank()) MokAdminInfoRow("دسته‌بندی / سبک (سطح ۲)", record.categoryTitle)
+                            if (record.ageGroupTitleFa.isNotBlank()) MokAdminInfoRow("گروه سنی (سطح ۳)", record.ageGroupTitleFa)
+                            if (record.subCategoryTitle.isNotBlank()) MokAdminInfoRow("نوع فعالیت / زیرشاخه (سطح ۴)", record.subCategoryTitle)
+                            if (record.pathBreadcrumbFa.isNotBlank()) MokAdminInfoRow("مسیر کامل", record.pathBreadcrumbFa)
+                            if (record.ensemblePathId.isNotBlank()) MokAdminInfoRow("کد دقیق مسیر", record.ensemblePathId)
+                        }
+                        if (record.isDuplicate) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MokAdminPalette.Danger.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, MokAdminPalette.Danger),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "هشدار درخواست تکراری: برای این شماره و همین مسیر ${JalaliCalendar.toPersianDigits(record.duplicateCount.coerceAtLeast(2).toString())} درخواست مشابه ثبت شده است.",
+                                    style = MokTypography.bodySupporting,
+                                    color = MokAdminPalette.Danger,
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
+                        }
                         if (record.createdAt.isNotBlank()) {
                             MokAdminInfoRow("تاریخ ثبت درخواست", JalaliCalendar.formatIsoDateTimeJalali(record.createdAt, record.createdAt))
                         }
@@ -549,6 +650,197 @@ private fun SubscriptionActionDialog(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminEnsembleHierarchyFilterCard(
+    counts: UnifiedEnsembleHierarchyCounts,
+    filters: AdminEnsembleFilterState,
+    onChange: (AdminEnsembleFilterState) -> Unit
+) {
+    val subCategories = remember(filters.categoryId) {
+        if (filters.categoryId.isBlank()) EnsembleSubCategoryOptions
+        else EnsembleSubCategoryOptions.filter { it.first.equals(filters.categoryId, ignoreCase = true) }
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MokAdminPalette.SurfaceAlt,
+        border = BorderStroke(0.9.dp, MokAdminPalette.Navy700.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_ensemble_hierarchy_filter_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "دسته‌بندی درختی گروه‌نوازی (۴ سطح)",
+                    style = MokTypography.adminLabel,
+                    color = MokAdminPalette.Navy900,
+                    fontWeight = FontWeight.Normal
+                )
+                if (filters.hasActiveFilter) {
+                    OutlinedButton(
+                        onClick = { onChange(AdminEnsembleFilterState()) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_ensemble_clear_filters_btn")
+                    ) {
+                        Text("پاک‌کردن فیلترها", style = MokTypography.chipLabel, color = MokAdminPalette.Danger)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MokAdminKpiTile("کل", counts.total, MokAdminPalette.Navy800)
+                MokAdminKpiTile("در انتظار", counts.pending, MokAdminPalette.Warning)
+                MokAdminKpiTile("تمدید در انتظار", counts.renewalPending, MokAdminPalette.Warning)
+                MokAdminKpiTile("عضویت", counts.membershipRequests, MokAdminPalette.Info)
+                MokAdminKpiTile("تمدید", counts.renewalRequests, MokAdminPalette.Success)
+                MokAdminKpiTile("تکراری", counts.duplicates, MokAdminPalette.Danger)
+            }
+
+            Text("سطح ۱ — شاخه اصلی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(
+                    selected = filters.pillarId.isBlank(),
+                    onClick = { onChange(filters.copy(pillarId = "")) },
+                    label = { Text("همه شاخه‌ها", style = MokTypography.chipLabel) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_pillar_all")
+                )
+                BandPillarId.entries.forEach { pillar ->
+                    val c = counts.byPillar[pillar.key] ?: counts.byPillar[pillar.key.lowercase()] ?: 0
+                    val label = if (c > 0) "${pillar.title} (${JalaliCalendar.toPersianDigits(c.toString())})" else pillar.title
+                    FilterChip(
+                        selected = filters.pillarId.equals(pillar.key, ignoreCase = true),
+                        onClick = {
+                            val next = if (filters.pillarId.equals(pillar.key, ignoreCase = true)) "" else pillar.key
+                            onChange(filters.copy(pillarId = next))
+                        },
+                        label = { Text(label, style = MokTypography.chipLabel) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_pillar_${pillar.key}")
+                    )
+                }
+            }
+
+            Text("سطح ۲ — سبک / دسته‌بندی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(
+                    selected = filters.categoryId.isBlank(),
+                    onClick = { onChange(filters.copy(categoryId = "", subCategoryId = "")) },
+                    label = { Text("همه سبک‌ها", style = MokTypography.chipLabel) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_cat_all")
+                )
+                EnsembleCategoryLabels.forEach { (catId, titleFa) ->
+                    val c = counts.byCategory[catId] ?: 0
+                    val label = if (c > 0) "$titleFa (${JalaliCalendar.toPersianDigits(c.toString())})" else titleFa
+                    FilterChip(
+                        selected = filters.categoryId.equals(catId, ignoreCase = true),
+                        onClick = {
+                            val next = if (filters.categoryId.equals(catId, ignoreCase = true)) "" else catId
+                            onChange(filters.copy(categoryId = next, subCategoryId = ""))
+                        },
+                        label = { Text(label, style = MokTypography.chipLabel) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_cat_$catId")
+                    )
+                }
+            }
+
+            Text("سطح ۳ — گروه سنی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(
+                    selected = filters.ageGroupKey.isBlank(),
+                    onClick = { onChange(filters.copy(ageGroupKey = "")) },
+                    label = { Text("همه سنین", style = MokTypography.chipLabel) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_age_all")
+                )
+                BandAgeGroup.entries.forEach { age ->
+                    val c = counts.byAgeGroup[age.key] ?: counts.byAgeGroup[age.key.lowercase()] ?: 0
+                    val label = if (c > 0) "${age.titleFa} (${JalaliCalendar.toPersianDigits(c.toString())})" else age.titleFa
+                    FilterChip(
+                        selected = filters.ageGroupKey.equals(age.key, ignoreCase = true),
+                        onClick = {
+                            val next = if (filters.ageGroupKey.equals(age.key, ignoreCase = true)) "" else age.key
+                            onChange(filters.copy(ageGroupKey = next))
+                        },
+                        label = { Text(label, style = MokTypography.chipLabel) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_age_${age.key}")
+                    )
+                }
+            }
+
+            if (subCategories.isNotEmpty()) {
+                Text("سطح ۴ — نوع فعالیت / زیرشاخه:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(
+                        selected = filters.subCategoryId.isBlank(),
+                        onClick = { onChange(filters.copy(subCategoryId = "")) },
+                        label = { Text("همه فعالیت‌ها", style = MokTypography.chipLabel) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_sub_all")
+                    )
+                    subCategories.forEach { (_, subId, titleFa) ->
+                        val c = counts.bySubCategory[subId] ?: 0
+                        val label = if (c > 0) "$titleFa (${JalaliCalendar.toPersianDigits(c.toString())})" else titleFa
+                        FilterChip(
+                            selected = filters.subCategoryId.equals(subId, ignoreCase = true),
+                            onClick = {
+                                val next = if (filters.subCategoryId.equals(subId, ignoreCase = true)) "" else subId
+                                onChange(filters.copy(subCategoryId = next))
+                            },
+                            label = { Text(label, style = MokTypography.chipLabel) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_sub_$subId")
+                        )
+                    }
+                }
+            }
+
+            Text("نوع درخواست:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("" to "همه", "MEMBERSHIP" to "درخواست عضویت", "RENEWAL" to "تمدید عضویت").forEach { (kindKey, label) ->
+                    FilterChip(
+                        selected = filters.requestKind.equals(kindKey, ignoreCase = true),
+                        onClick = { onChange(filters.copy(requestKind = kindKey)) },
+                        label = { Text(label, style = MokTypography.chipLabel) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_kind_${kindKey.ifBlank { "all" }}")
+                    )
+                }
+            }
+
+            Text("وضعیت و مرتب‌سازی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("ALL" to "همه وضعیت‌ها", "PENDING" to "در انتظار", "ACTIVE" to "فعال", "REJECTED" to "ردشده", "EXPIRED" to "منقضی").forEach { (stKey, label) ->
+                    FilterChip(
+                        selected = filters.status.equals(stKey, ignoreCase = true),
+                        onClick = { onChange(filters.copy(status = stKey)) },
+                        label = { Text(label, style = MokTypography.chipLabel) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_status_$stKey")
+                    )
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("newest" to "جدیدترین", "oldest" to "قدیمی‌ترین", "type" to "نوع درخواست", "status" to "وضعیت").forEach { (sortKey, label) ->
+                    FilterChip(
+                        selected = filters.sortBy == sortKey,
+                        onClick = { onChange(filters.copy(sortBy = sortKey)) },
+                        label = { Text(label, style = MokTypography.chipLabel) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_sort_$sortKey")
+                    )
                 }
             }
         }

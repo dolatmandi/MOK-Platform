@@ -69,6 +69,18 @@ data class UnifiedMembershipRecord(
     val source: String = "APP",
     val isClinicRequest: Boolean = false,
     val targetRef: String = "",
+    val ensemblePathId: String = "",
+    val pillarId: String = "",
+    val pillarTitle: String = "",
+    val categoryId: String = "",
+    val categoryTitle: String = "",
+    val subCategoryId: String = "",
+    val subCategoryTitle: String = "",
+    val ageGroupKey: String = "",
+    val ageGroupTitleFa: String = "",
+    val pathBreadcrumbFa: String = "",
+    val isDuplicate: Boolean = false,
+    val duplicateCount: Int = 1,
     val requestNote: String = "",
     val adminNote: String = "",
     val rejectionReason: String = "",
@@ -128,6 +140,20 @@ data class UnifiedMembershipAuditEntry(
 )
 
 @Immutable
+data class UnifiedEnsembleHierarchyCounts(
+    val total: Int = 0,
+    val pending: Int = 0,
+    val renewalPending: Int = 0,
+    val membershipRequests: Int = 0,
+    val renewalRequests: Int = 0,
+    val duplicates: Int = 0,
+    val byPillar: Map<String, Int> = emptyMap(),
+    val byCategory: Map<String, Int> = emptyMap(),
+    val byAgeGroup: Map<String, Int> = emptyMap(),
+    val bySubCategory: Map<String, Int> = emptyMap()
+)
+
+@Immutable
 data class UnifiedMembershipAdminCounts(
     val total: Int = 0,
     val pending: Int = 0,
@@ -138,6 +164,8 @@ data class UnifiedMembershipAdminCounts(
     val activeSubscription: Int = 0,
     val eventRolesPending: Int = 0,
     val atlasPending: Int = 0,
+    val ensemblesTotal: Int = 0,
+    val ensemblesPending: Int = 0,
     val expiringSoon: Int = 0,
     val expired: Int = 0,
     val rejected: Int = 0,
@@ -159,6 +187,7 @@ data class UnifiedMembershipUserOverview(
 data class UnifiedMembershipAdminOverview(
     val records: List<UnifiedMembershipRecord> = emptyList(),
     val counts: UnifiedMembershipAdminCounts = UnifiedMembershipAdminCounts(),
+    val ensembleCounts: UnifiedEnsembleHierarchyCounts = UnifiedEnsembleHierarchyCounts(),
     val byUserCountdown: Map<String, UnifiedUserSubscriptionCountdown> = emptyMap(),
     val auditLogs: List<UnifiedMembershipAuditEntry> = emptyList(),
     val serverTimeMs: Long = 0L

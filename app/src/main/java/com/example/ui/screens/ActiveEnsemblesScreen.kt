@@ -85,7 +85,6 @@ import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.LocalPortalSession
 import com.example.ui.components.MetallicGoldBrush
-import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.components.bandAgeGroupColor
 import com.example.ui.components.bandPaletteFor
 import com.example.ui.theme.BandInkDark
@@ -326,21 +325,6 @@ fun ActiveEnsemblesScreen(
                             }
                         }
                     }
-                }
-
-                // Dedicated standalone 30-day Ensemble Membership & Renewal card (moved out of Home overlap)
-                item(key = "active_ensembles_30_day_membership_card") {
-                    UnifiedTwoIconMembershipCard(
-                        entitlementKey = "ENSEMBLE_SUBSCRIPTION",
-                        sectionTitleFa = "عضویت و تمدید گروه‌نوازی ۳۰ روزه",
-                        sectionSubtitleFa = "ثبت درخواست عضویت جدید یا تمدید ۳۰ روزه گروه‌نوازی و ارکسترهای فعال MOK (با پر شدن خودکار مشخصات پروفایل)",
-                        overview = unifiedMembershipOverview,
-                        portalSession = portalSession,
-                        isBusy = isMembershipBusy,
-                        onRequireAuth = onRequireAuthForMembership,
-                        onSubmitRequest = onSubmitEnsembleMembership,
-                        tagPrefix = "active_ensembles_30d"
-                    )
                 }
 
                 if (visibleItems.isEmpty()) {

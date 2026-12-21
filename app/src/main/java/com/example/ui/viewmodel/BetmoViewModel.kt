@@ -15,8 +15,13 @@ import com.example.auth.AdminAuthClient
 import com.example.auth.BackendHttpException
 import com.example.auth.BargRizanVideoApiClient
 import com.example.auth.SocialSpaceApiClient
+import com.example.auth.FullAdminControlApiClient
 import com.example.auth.UnifiedMembershipApiClient
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.CentralRequestAuditEntry
+import com.example.data.model.CentralRequestsPayload
+import com.example.data.model.FullAdminOverviewPayload
+import com.example.data.model.PageCmsConfig
 import com.example.data.model.ActiveAccountMode
 import com.example.data.model.ActiveEnsembleItem
 import com.example.data.model.ActiveEnsemblesConfig
@@ -315,6 +320,21 @@ class BetmoViewModel(
 
     private val _unifiedMembershipSubmitting = MutableStateFlow(false)
     val unifiedMembershipSubmitting: StateFlow<Boolean> = _unifiedMembershipSubmitting.asStateFlow()
+
+    private val _fullAdminOverview = MutableStateFlow(FullAdminOverviewPayload())
+    val fullAdminOverview: StateFlow<FullAdminOverviewPayload> = _fullAdminOverview.asStateFlow()
+
+    private val _fullAdminRequests = MutableStateFlow(CentralRequestsPayload())
+    val fullAdminRequests: StateFlow<CentralRequestsPayload> = _fullAdminRequests.asStateFlow()
+
+    private val _fullAdminLoading = MutableStateFlow(false)
+    val fullAdminLoading: StateFlow<Boolean> = _fullAdminLoading.asStateFlow()
+
+    private val _fullAdminBusy = MutableStateFlow(false)
+    val fullAdminBusy: StateFlow<Boolean> = _fullAdminBusy.asStateFlow()
+
+    private val _fullAdminError = MutableStateFlow<String?>(null)
+    val fullAdminError: StateFlow<String?> = _fullAdminError.asStateFlow()
 
     private val syncMutex = Mutex()
     private val sessionRestoreDeferred = CompletableDeferred<Unit>()
@@ -9865,9 +9885,14 @@ class BetmoViewModel(
         requestKind: String = "MEMBERSHIP",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
+        ensemblePath: com.example.data.model.BandSelectionPath? = null,
         overrideBaseUrl: String? = null,
         onResult: (Result<UnifiedMembershipRecord>) -> Unit = {}
     ) {
+        if (_unifiedMembershipSubmitting.value) {
+            onResult(Result.failure(IllegalStateException("درخواست قبلی در حال ارسال است. لطفاً کمی صبر کنید.")))
+            return
+        }
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
         val session = _portalSession.value
         val token = session.token
@@ -9878,6 +9903,7 @@ class BetmoViewModel(
             return
         }
         val snap = applicantProfileSnapshot ?: session.toApplicantSnapshot()
+        val resolvedTarget = ensemblePath?.pathId?.takeIf { it.isNotBlank() } ?: targetRef.trim()
         viewModelScope.launch {
             _unifiedMembershipSubmitting.value = true
             try {
@@ -9888,9 +9914,10 @@ class BetmoViewModel(
                         entitlementKey = entitlementKey,
                         source = source,
                         note = note,
-                        targetRef = targetRef,
+                        targetRef = resolvedTarget,
                         confirmProfileOverwrite = confirmProfileOverwrite,
-                        applicantProfileSnapshot = snap
+                        applicantProfileSnapshot = snap,
+                        ensemblePath = ensemblePath
                     )
                 } else {
                     UnifiedMembershipApiClient.submitRequest(
@@ -9899,10 +9926,11 @@ class BetmoViewModel(
                         entitlementKey = entitlementKey,
                         source = source,
                         note = note,
-                        targetRef = targetRef,
+                        targetRef = resolvedTarget,
                         requestKind = requestKind,
                         confirmProfileOverwrite = confirmProfileOverwrite,
-                        applicantProfileSnapshot = snap
+                        applicantProfileSnapshot = snap,
+                        ensemblePath = ensemblePath
                     )
                 }
                 res.onSuccess { record ->
@@ -9913,13 +9941,14 @@ class BetmoViewModel(
                         phone = snap.phone,
                         confirmOverwrite = confirmProfileOverwrite
                     )
+                    val scopeTitle = record.pathBreadcrumbFa.ifBlank { record.entitlementTitleFa }
                     val msg = when {
                         record.requestKind.equals("RENEWAL", ignoreCase = true) ->
-                            "درخواست تمدید «${record.entitlementTitleFa}» ثبت شد و پس از تأیید کارشناس اعمال می‌شود."
+                            "درخواست تمدید «$scopeTitle» ثبت شد و پس از تأیید کارشناس اعمال می‌شود."
                         record.status == "ACTIVE" ->
-                            "عضویت «${record.entitlementTitleFa}» با موفقیت فعال شد."
+                            "عضویت «$scopeTitle» با موفقیت فعال شد."
                         else ->
-                            "درخواست عضویت «${record.entitlementTitleFa}» ثبت شد و در انتظار بررسی کارشناس است."
+                            "درخواست عضویت «$scopeTitle» ثبت شد و در انتظار بررسی کارشناس است."
                     }
                     _toastMessage.tryEmit(msg)
                     refreshMyUnifiedMemberships(overrideBaseUrl)
@@ -9940,6 +9969,7 @@ class BetmoViewModel(
         targetRef: String = "",
         confirmProfileOverwrite: Boolean = false,
         applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
+        ensemblePath: com.example.data.model.BandSelectionPath? = null,
         overrideBaseUrl: String? = null,
         onResult: (Result<UnifiedMembershipRecord>) -> Unit = {}
     ) {
@@ -9951,6 +9981,7 @@ class BetmoViewModel(
             requestKind = "RENEWAL",
             confirmProfileOverwrite = confirmProfileOverwrite,
             applicantProfileSnapshot = applicantProfileSnapshot,
+            ensemblePath = ensemblePath,
             overrideBaseUrl = overrideBaseUrl,
             onResult = onResult
         )
@@ -9960,6 +9991,14 @@ class BetmoViewModel(
         category: String = "ALL",
         status: String = "ALL",
         query: String = "",
+        pillarId: String = "",
+        categoryId: String = "",
+        subCategoryId: String = "",
+        ageGroupKey: String = "",
+        requestKind: String = "",
+        entitlementKey: String = "",
+        pathId: String = "",
+        sortBy: String = "newest",
         overrideBaseUrl: String? = null
     ) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
@@ -9973,7 +10012,15 @@ class BetmoViewModel(
                     token = session.token,
                     category = category,
                     status = status,
-                    query = query
+                    query = query,
+                    pillarId = pillarId,
+                    categoryId = categoryId,
+                    subCategoryId = subCategoryId,
+                    ageGroupKey = ageGroupKey,
+                    requestKind = requestKind,
+                    entitlementKey = entitlementKey,
+                    pathId = pathId,
+                    sortBy = sortBy
                 ).onSuccess { overview ->
                     _adminUnifiedMemberships.value = overview
                 }.onFailure { err ->
@@ -10887,6 +10934,153 @@ class BetmoViewModel(
     fun clearSelectedMemberDossier() {
         _selectedMemberDossier.value = null
         _memberDossierLoading.value = false
+    }
+
+    fun refreshFullAdminOverview(overrideBaseUrl: String? = null) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            _fullAdminLoading.value = true
+            _fullAdminError.value = null
+            try {
+                FullAdminControlApiClient.fetchCatalog(baseUrl, session.token)
+                    .onSuccess { payload ->
+                        _fullAdminOverview.value = payload
+                    }
+                    .onFailure { err ->
+                        _fullAdminError.value = err.message ?: "دریافت ساختار مدیریت جامع انجام نشد."
+                    }
+            } finally {
+                _fullAdminLoading.value = false
+            }
+        }
+    }
+
+    fun saveFullAdminPageCms(
+        pageKey: String,
+        config: PageCmsConfig,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<PageCmsConfig>) -> Unit = {}
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            _fullAdminBusy.value = true
+            _fullAdminError.value = null
+            try {
+                val res = FullAdminControlApiClient.savePageCms(baseUrl, session.token, pageKey, config)
+                res.onSuccess { (saved, stats) ->
+                    val current = _fullAdminOverview.value
+                    _fullAdminOverview.value = current.copy(
+                        pageCmsConfigs = current.pageCmsConfigs + (pageKey to saved),
+                        stats = stats
+                    )
+                    _toastMessage.tryEmit("محتوای صفحه «${saved.pageTitle}» ذخیره شد.")
+                    onResult(Result.success(saved))
+                }.onFailure { err ->
+                    val msg = err.message ?: "ذخیره محتوای صفحه ناموفق بود."
+                    _fullAdminError.value = msg
+                    _toastMessage.tryEmit(msg)
+                    onResult(Result.failure(err))
+                }
+            } finally {
+                _fullAdminBusy.value = false
+            }
+        }
+    }
+
+    fun refreshCentralAllRequests(
+        sectionKey: String = "ALL",
+        subBranchKey: String = "",
+        requestKind: String = "ALL",
+        status: String = "ALL",
+        search: String = "",
+        sortBy: String = "newest",
+        overrideBaseUrl: String? = null
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            _fullAdminLoading.value = true
+            _fullAdminError.value = null
+            try {
+                FullAdminControlApiClient.fetchAllRequests(
+                    baseUrl = baseUrl,
+                    token = session.token,
+                    sectionKey = sectionKey,
+                    subBranchKey = subBranchKey,
+                    requestKind = requestKind,
+                    status = status,
+                    search = search,
+                    sortBy = sortBy
+                ).onSuccess { payload ->
+                    _fullAdminRequests.value = payload
+                }.onFailure { err ->
+                    _fullAdminError.value = err.message ?: "دریافت فهرست مرکزی درخواست‌ها انجام نشد."
+                }
+            } finally {
+                _fullAdminLoading.value = false
+            }
+        }
+    }
+
+    fun performCentralRequestAction(
+        sourceType: String,
+        sourceId: String,
+        action: String,
+        status: String = "",
+        note: String = "",
+        assignedTo: String? = null,
+        sectionFilter: String = "ALL",
+        subBranchFilter: String = "",
+        statusFilter: String = "ALL",
+        searchFilter: String = "",
+        sortBy: String = "newest",
+        overrideBaseUrl: String? = null,
+        onResult: (Result<CentralRequestAuditEntry>) -> Unit = {}
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            _fullAdminBusy.value = true
+            _fullAdminError.value = null
+            try {
+                val res = FullAdminControlApiClient.actOnRequest(
+                    baseUrl = baseUrl,
+                    token = session.token,
+                    sourceType = sourceType,
+                    sourceId = sourceId,
+                    action = action,
+                    status = status,
+                    note = note,
+                    assignedTo = assignedTo
+                )
+                res.onSuccess { entry ->
+                    _toastMessage.tryEmit("وضعیت درخواست به «${com.example.data.model.FullAdminStatusLabels.toPersian(entry.newStatus)}» تغییر یافت.")
+                    refreshCentralAllRequests(
+                        sectionKey = sectionFilter,
+                        subBranchKey = subBranchFilter,
+                        status = statusFilter,
+                        search = searchFilter,
+                        sortBy = sortBy,
+                        overrideBaseUrl = overrideBaseUrl
+                    )
+                    refreshFullAdminOverview(overrideBaseUrl = overrideBaseUrl)
+                    onResult(Result.success(entry))
+                }.onFailure { err ->
+                    val msg = err.message ?: "به‌روزرسانی وضعیت درخواست انجام نشد."
+                    _fullAdminError.value = msg
+                    _toastMessage.tryEmit(msg)
+                    onResult(Result.failure(err))
+                }
+            } finally {
+                _fullAdminBusy.value = false
+            }
+        }
     }
 
     override fun onCleared() {

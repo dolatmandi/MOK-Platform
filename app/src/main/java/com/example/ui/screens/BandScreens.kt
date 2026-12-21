@@ -85,8 +85,8 @@ import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.EventCountdownBanner
 import com.example.ui.components.LocalPortalSession
+import com.example.ui.components.MergedEnsemblePathMembershipCard
 import com.example.ui.components.RequestSubmissionDialog
-import com.example.ui.components.UnifiedTwoIconMembershipCard
 import com.example.ui.components.bandAgeGroupColor
 import com.example.ui.components.bandPaletteFor
 import com.example.ui.theme.BandHeaderGray
@@ -199,20 +199,6 @@ fun BandExplorerScreen(
                     BandHeaderBanner(
                         selectedPath = selectedPath,
                         onOpenSelectedPath = onOpenPathDetail
-                    )
-                }
-
-                item(key = "band_explorer_unified_membership") {
-                    UnifiedTwoIconMembershipCard(
-                        entitlementKey = "ENSEMBLE_SUBSCRIPTION",
-                        sectionTitleFa = "عضویت و تمدید گروه‌نوازی (۳۰ روزه)",
-                        sectionSubtitleFa = "درخواست عضویت و تمدید اشتراک ارکسترها و گروه‌نوازی‌های MOK با تأیید کارشناس.",
-                        overview = unifiedMembershipOverview,
-                        portalSession = portalSession,
-                        isBusy = isMembershipBusy,
-                        onRequireAuth = onRequireAuthForMembership,
-                        onSubmitRequest = onSubmitEnsembleMembership,
-                        tagPrefix = "band_explorer"
                     )
                 }
 
@@ -440,8 +426,9 @@ fun BandPathDetailScreen(
         lastName: String,
         phone: String,
         note: String,
-        confirmOverwrite: Boolean
-    ) -> Unit = { _, _, _, _, _, _ -> }
+        confirmOverwrite: Boolean,
+        onResult: (Result<com.example.data.model.UnifiedMembershipRecord>) -> Unit
+    ) -> Unit = { _, _, _, _, _, _, cb -> cb(Result.failure(IllegalStateException("سرویس ثبت درخواست در دسترس نیست."))) }
 ) {
     val palette = bandPaletteFor(path.pillarId)
     val ageColor = bandAgeGroupColor(path.ageGroup)
@@ -546,51 +533,15 @@ fun BandPathDetailScreen(
                     }
                 }
 
-                UnifiedTwoIconMembershipCard(
-                    entitlementKey = "ENSEMBLE_SUBSCRIPTION",
-                    sectionTitleFa = "عضویت و تمدید گروه‌نوازی (۳۰ روزه)",
-                    sectionSubtitleFa = "مسیر: ${path.rtlBreadcrumb}",
+                MergedEnsemblePathMembershipCard(
+                    path = path,
                     overview = unifiedMembershipOverview,
                     portalSession = session,
                     isBusy = isMembershipBusy,
                     onRequireAuth = onRequireAuthForMembership,
-                    onSubmitRequest = onSubmitEnsembleMembership,
-                    tagPrefix = "band_detail"
+                    onSubmitEnsembleMembership = onSubmitEnsembleMembership,
+                    onOpenPathIntroRequest = { showRequestDialog = true }
                 )
-
-                BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "معرفی این مسیر در ساختار MOK",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Text(
-                            text = "این مسیر زیرشاخه‌ای از لایه ${path.pillarTitle} در شاخه «${path.categoryTitle}»${if (!path.subCategoryTitle.isNullOrBlank()) " — بخش «${path.subCategoryTitle}»" else ""} برای گروه سنی «${path.ageGroup.titleFa}» است. می‌توانید درخواست حضور، تمرین یا اجرا در این مسیر را مستقیماً ثبت کنید.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary
-                        )
-                        Button(
-                            onClick = { showRequestDialog = true },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.primary,
-                                contentColor = palette.onPrimary
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("band_submit_path_request_btn")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("ثبت درخواست معرفی مسیر در گروه‌نوازی", fontWeight = FontWeight.Normal)
-                        }
-                    }
-                }
 
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(

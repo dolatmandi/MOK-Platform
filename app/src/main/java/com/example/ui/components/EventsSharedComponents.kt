@@ -253,13 +253,14 @@ fun EventPromoBannerCard(
                             fontWeight = FontWeight.Normal
                         )
                     }
+                    val displayTitle = banner?.resolvedTitle(eventKey.titleFa) ?: eventKey.titleFa
                     Text(
-                        text = eventKey.titleFa,
+                        text = displayTitle,
                         style = MaterialTheme.typography.headlineSmall,
                         color = WarmWhite,
                         fontWeight = FontWeight.Normal
                     )
-                    if (headline != eventKey.titleFa) {
+                    if (headline != displayTitle) {
                         Text(
                             text = headline,
                             style = MaterialTheme.typography.titleSmall,
@@ -276,6 +277,30 @@ fun EventPromoBannerCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+            val effectiveAccordionTitle = banner?.accordionTitle?.takeIf { it.isNotBlank() } ?: resolvedAccordionTitle
+            if (banner?.isSectionEnabled("announcement") != false && !banner?.announcementText.isNullOrBlank()) {
+                Surface(
+                    color = accentColor.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("event_announcement_bar_${eventKey.key}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Info, contentDescription = "اطلاعیه رویداد", tint = accentColor, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = banner?.announcementText.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
             if (showExactDescription && description.isNotBlank()) {
@@ -307,7 +332,7 @@ fun EventPromoBannerCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = if (expanded) "بستن توضیحات رویداد" else resolvedAccordionTitle,
+                                    text = if (expanded) "بستن توضیحات رویداد" else effectiveAccordionTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
@@ -341,6 +366,14 @@ fun EventPromoBannerCard(
                                     color = TextPrimary,
                                     lineHeight = 24.sp
                                 )
+                                if (!banner?.extraDescription.isNullOrBlank()) {
+                                    Text(
+                                        text = banner?.extraDescription.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        lineHeight = 22.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -357,6 +390,61 @@ fun EventPromoBannerCard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
                         )
+                        if (!banner?.extraDescription.isNullOrBlank()) {
+                            Text(
+                                text = banner?.extraDescription.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+            if (banner?.isSectionEnabled("custom_sections") != false) {
+                val blocks = banner?.orderedCustomSections().orEmpty()
+                if (blocks.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        blocks.forEach { blk ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = CreamBg,
+                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("event_custom_block_${blk.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (blk.imageUrl.isNotBlank() && PosterMediaValidator.isSafePosterUrl(blk.imageUrl)) {
+                                        AsyncImage(
+                                            model = blk.imageUrl,
+                                            contentDescription = blk.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(140.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                        )
+                                    }
+                                    if (blk.title.isNotBlank()) {
+                                        Text(blk.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    }
+                                    if (blk.subtitle.isNotBlank()) {
+                                        Text(blk.subtitle, style = MaterialTheme.typography.labelMedium, color = accentColor)
+                                    }
+                                    if (blk.body.isNotBlank()) {
+                                        Text(blk.body, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -968,36 +1056,53 @@ fun JalaliMonthlyCalendarCard(
                                             color = TextSecondary
                                         )
                                     }
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (entry.timeText.isNotBlank()) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(Icons.Default.Schedule, null, Modifier.size(14.dp), tint = DeepGold)
-                                                Text(
-                                                    text = JalaliCalendar.toPersianDigits(entry.timeText),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = TextPrimary
-                                                )
+                                    val timeRangeLabel = entry.formattedTimeRangeFa()
+                                    if (timeRangeLabel.isNotBlank() || entry.location.isNotBlank()) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (timeRangeLabel.isNotBlank()) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.Schedule, null, Modifier.size(14.dp), tint = DeepGold)
+                                                    Text(
+                                                        text = timeRangeLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextPrimary
+                                                    )
+                                                }
+                                            }
+                                            if (entry.location.isNotBlank()) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), tint = DeepGold)
+                                                    Text(
+                                                        text = entry.location,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextPrimary
+                                                    )
+                                                }
                                             }
                                         }
-                                        if (entry.location.isNotBlank()) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), tint = DeepGold)
-                                                Text(
-                                                    text = entry.location,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = TextPrimary
-                                                )
-                                            }
-                                        }
+                                    }
+                                    if (entry.exactAddress.isNotBlank()) {
+                                        Text(
+                                            text = "آدرس دقیق: ${entry.exactAddress}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                    if (entry.extraInfo.isNotBlank()) {
+                                        Text(
+                                            text = entry.extraInfo,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary
+                                        )
                                     }
                                 }
                             }

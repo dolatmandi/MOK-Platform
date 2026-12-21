@@ -167,9 +167,7 @@ object AdminAuthClient {
             )
         val normalizedPhone = IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
         val normalizedPublicUsername = IdentityValidators.normalizePublicUsername(publicUsername)
-        val cleanMeta = profileMeta.filterKeys {
-            !it.equals("nationalId", ignoreCase = true) && !it.equals("national_id", ignoreCase = true) && !it.equals("nationalCode", ignoreCase = true)
-        }
+        val cleanMeta = profileMeta.filterKeys { !IdentityValidators.isLegacyNationalIdKey(it) }
         val body = JSONObject().apply {
             if (firstName.isNotBlank()) put("firstName", firstName.trim())
             if (lastName.isNotBlank()) put("lastName", lastName.trim())
@@ -2118,7 +2116,7 @@ object AdminAuthClient {
             val keys = metaObj.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
-                if (k.equals("nationalId", ignoreCase = true) || k.equals("national_id", ignoreCase = true) || k.equals("nationalCode", ignoreCase = true)) {
+                if (IdentityValidators.isLegacyNationalIdKey(k)) {
                     continue
                 }
                 val v = metaObj.optString(k, "")
@@ -2186,7 +2184,7 @@ object AdminAuthClient {
         val missingFields = if (serverMissingArr != null) {
             buildList {
                 for (i in 0 until serverMissingArr.length()) {
-                    serverMissingArr.optString(i).takeIf { it.isNotBlank() && !it.equals("nationalId", ignoreCase = true) }?.let(::add)
+                    serverMissingArr.optString(i).takeIf { it.isNotBlank() && !IdentityValidators.isLegacyNationalIdKey(it) }?.let(::add)
                 }
             }
         } else {
@@ -2338,10 +2336,10 @@ object AdminAuthClient {
             chairMetaConfigs = obj.optJSONObject("mok_chairs_meta")?.let {
                 PortalJsonMappers.mapChairMetaConfigs(it)
             },
-            eventBannerConfigs = obj.optJSONObject("mok_events_banners")?.let {
+            eventBannerConfigs = (obj.optJSONObject("mok_events_banners") ?: obj.optJSONObject("mok_event_banners"))?.let {
                 PortalJsonMappers.mapEventBannerConfigs(it)
             },
-            eventCalendarEntries = obj.optJSONObject("mok_event_calendar_entries")?.let {
+            eventCalendarEntries = (obj.optJSONObject("mok_event_calendar_entries") ?: obj.optJSONObject("mok_event_calendar"))?.let {
                 PortalJsonMappers.mapEventCalendarEntries(it)
             },
             debateTopicConfig = PortalJsonMappers.mapDebateTopicConfig(obj.optJSONObject("mok_debate_topic_config")),

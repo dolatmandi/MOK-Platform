@@ -2171,7 +2171,7 @@ private fun BetmoMainPortal(
                                 else -> action()
                             }
                         }
-                        val submitUnifiedAction: (
+                        fun submitUnifiedAction(
                             entitlementKey: String,
                             source: String,
                             requestKind: String,
@@ -2179,35 +2179,43 @@ private fun BetmoMainPortal(
                             lastName: String,
                             phone: String,
                             note: String,
-                            confirmOverwrite: Boolean
-                        ) -> Unit = { key, src, kind, fName, lName, ph, note, overwrite ->
+                            confirmOverwrite: Boolean,
+                            ensemblePath: com.example.data.model.BandSelectionPath? = null,
+                            onResult: (Result<com.example.data.model.UnifiedMembershipRecord>) -> Unit = {}
+                        ) {
                             val snapshot = ApplicantProfileSnapshot(
                                 userId = portalSession.userId,
-                                fullName = "$fName $lName".trim().ifBlank { portalSession.displayName },
-                                firstName = fName.trim(),
-                                lastName = lName.trim(),
-                                phone = ph.trim().ifBlank { portalSession.phone },
+                                fullName = "$firstName $lastName".trim().ifBlank { portalSession.displayName },
+                                firstName = firstName.trim(),
+                                lastName = lastName.trim(),
+                                phone = phone.trim().ifBlank { portalSession.phone },
                                 publicUsername = portalSession.publicUsername,
                                 primaryInstrument = portalSession.primaryInstrument,
                                 ageGroup = portalSession.ageGroup,
                                 bio = portalSession.goalSummary,
                                 position = portalSession.position.key
                             )
-                            if (kind.equals("RENEWAL", ignoreCase = true)) {
+                            if (requestKind.equals("RENEWAL", ignoreCase = true)) {
                                 viewModel.submitUnifiedRenewalRequest(
-                                    entitlementKey = key,
-                                    source = src,
+                                    entitlementKey = entitlementKey,
+                                    source = source,
                                     note = note,
-                                    confirmProfileOverwrite = overwrite,
-                                    applicantProfileSnapshot = snapshot
+                                    targetRef = ensemblePath?.pathId.orEmpty(),
+                                    confirmProfileOverwrite = confirmOverwrite,
+                                    applicantProfileSnapshot = snapshot,
+                                    ensemblePath = ensemblePath,
+                                    onResult = onResult
                                 )
                             } else {
                                 viewModel.submitUnifiedMembershipRequest(
-                                    entitlementKey = key,
-                                    source = src,
+                                    entitlementKey = entitlementKey,
+                                    source = source,
                                     note = note,
-                                    confirmProfileOverwrite = overwrite,
-                                    applicantProfileSnapshot = snapshot
+                                    targetRef = ensemblePath?.pathId.orEmpty(),
+                                    confirmProfileOverwrite = confirmOverwrite,
+                                    applicantProfileSnapshot = snapshot,
+                                    ensemblePath = ensemblePath,
+                                    onResult = onResult
                                 )
                             }
                         }
@@ -6074,9 +6082,24 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.bandDetail(resolvedPath.pathId)
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitEnsembleMembership = { kind, f, l, p, note, ow ->
-                                        requireAuthOr(BetmoRoutes.bandDetail(resolvedPath.pathId)) {
-                                            submitUnifiedAction("ENSEMBLE_SUBSCRIPTION", "BAND_DETAIL", kind, f, l, p, note, ow)
+                                    onSubmitEnsembleMembership = { kind, f, l, p, note, ow, onResult ->
+                                        if (!portalSession.authenticated) {
+                                            pendingAuthRoute = BetmoRoutes.bandDetail(resolvedPath.pathId)
+                                            showGuestAuthDialog = true
+                                            onResult(Result.failure(IllegalStateException("برای ثبت درخواست ابتدا وارد حساب کاربری خود شوید.")))
+                                        } else {
+                                            submitUnifiedAction(
+                                                entitlementKey = "ENSEMBLE_SUBSCRIPTION",
+                                                source = "BAND_DETAIL",
+                                                requestKind = kind,
+                                                firstName = f,
+                                                lastName = l,
+                                                phone = p,
+                                                note = note,
+                                                confirmOverwrite = ow,
+                                                ensemblePath = resolvedPath,
+                                                onResult = onResult
+                                            )
                                         }
                                     }
                                 )

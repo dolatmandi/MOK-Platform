@@ -4115,7 +4115,9 @@ export function createBetmoHttpServer(
           entitlementKey: body.entitlementKey || body.key || "",
           source: body.source || "APP",
           note: body.note || "",
-          targetRef: body.targetRef || "",
+          targetRef: body.targetRef || body.ensemblePathId || "",
+          ensemblePathId: body.ensemblePathId || body.pathId || "",
+          ensemblePath: body.ensemblePath || null,
           requestKind: body.requestKind || "MEMBERSHIP",
           confirmProfileOverwrite: Boolean(body.confirmProfileOverwrite),
           firstName: body.firstName || "",
@@ -4133,7 +4135,9 @@ export function createBetmoHttpServer(
           entitlementKey: body.entitlementKey || body.key || "",
           source: body.source || "APP",
           note: body.note || "",
-          targetRef: body.targetRef || "",
+          targetRef: body.targetRef || body.ensemblePathId || "",
+          ensemblePathId: body.ensemblePathId || body.pathId || "",
+          ensemblePath: body.ensemblePath || null,
           requestKind: "RENEWAL",
           confirmProfileOverwrite: Boolean(body.confirmProfileOverwrite),
           firstName: body.firstName || "",
@@ -4187,6 +4191,14 @@ export function createBetmoHttpServer(
           category: url.searchParams.get("category") || "ALL",
           status: url.searchParams.get("status") || "ALL",
           q: url.searchParams.get("q") || "",
+          pillarId: url.searchParams.get("pillarId") || "",
+          categoryId: url.searchParams.get("categoryId") || "",
+          subCategoryId: url.searchParams.get("subCategoryId") || "",
+          ageGroupKey: url.searchParams.get("ageGroupKey") || "",
+          requestKind: url.searchParams.get("requestKind") || "",
+          entitlementKey: url.searchParams.get("entitlementKey") || "",
+          pathId: url.searchParams.get("pathId") || "",
+          sortBy: url.searchParams.get("sortBy") || "newest",
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
       }
@@ -4204,6 +4216,59 @@ export function createBetmoHttpServer(
       if (req.method === "POST" && url.pathname === "/api/admin/unified-memberships/sweep") {
         const result = authService.triggerUnifiedMembershipLifecycleSweep({ token: extractBearer(req) });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+
+      // --- FULL ADMIN CONTROL: 8-CATEGORY CATALOG, FULL-OPTION PAGE CMS & CENTRAL ALL REQUESTS ---
+      if (req.method === "GET" && url.pathname === "/api/admin/full-control/catalog") {
+        const result = authService.getFullAdminCatalog({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/full-control/page-cms") {
+        const result = authService.getFullAdminPageCms({
+          token: extractBearer(req),
+          pageKey: url.searchParams.get("pageKey") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "PUT" || req.method === "POST") && url.pathname === "/api/admin/full-control/page-cms") {
+        const body = await readJsonBody(req);
+        const result = authService.saveFullAdminPageCms({
+          token: extractBearer(req),
+          pageKey: body.pageKey || url.searchParams.get("pageKey") || "",
+          config: body.config && typeof body.config === "object" ? body.config : body,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/public/page-cms") {
+        const result = authService.getPublicPageCms({
+          pageKey: url.searchParams.get("pageKey") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/full-control/all-requests") {
+        const result = authService.listCentralAllRequests({
+          token: extractBearer(req),
+          sectionKey: url.searchParams.get("sectionKey") || "ALL",
+          subBranchKey: url.searchParams.get("subBranchKey") || "",
+          requestKind: url.searchParams.get("requestKind") || "ALL",
+          status: url.searchParams.get("status") || "ALL",
+          search: url.searchParams.get("search") || url.searchParams.get("q") || "",
+          sortBy: url.searchParams.get("sortBy") || "newest",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/full-control/all-requests/action") {
+        const body = await readJsonBody(req);
+        const result = authService.actOnCentralRequest({
+          token: extractBearer(req),
+          sourceType: body.sourceType || "",
+          sourceId: body.sourceId || "",
+          action: body.action || "",
+          status: body.status || "",
+          note: body.note || "",
+          assignedTo: body.assignedTo !== undefined ? body.assignedTo : undefined,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
 
       // --- BTMO NETWORK (TRACKS, CENTERS, INDIVIDUALS, REQUESTS, SUBSCRIPTIONS, DISPLAY CONFIG) ---

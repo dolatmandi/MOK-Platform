@@ -1712,6 +1712,33 @@ object PortalJsonMappers {
                     put("badgeText", b.badgeText)
                     put("ctaText", b.ctaText)
                     put("descriptionOverride", b.descriptionOverride)
+                    put("pageTitle", b.pageTitle)
+                    put("extraDescription", b.extraDescription)
+                    put("announcementText", b.announcementText)
+                    put("accordionTitle", b.accordionTitle)
+                    put("buttonLabels", JSONObject().apply {
+                        b.buttonLabels.forEach { (k, v) -> put(k, v) }
+                    })
+                    put("sectionOrder", JSONArray().apply {
+                        b.sectionOrder.forEach { put(it) }
+                    })
+                    put("disabledSections", JSONArray().apply {
+                        b.disabledSections.forEach { put(it) }
+                    })
+                    put("customSections", JSONArray().apply {
+                        b.customSections.forEach { c ->
+                            put(JSONObject().apply {
+                                put("id", c.id)
+                                put("title", c.title)
+                                put("subtitle", c.subtitle)
+                                put("body", c.body)
+                                put("imageUrl", c.imageUrl)
+                                put("buttonLabel", c.buttonLabel)
+                                put("enabled", c.enabled)
+                                put("order", c.order)
+                            })
+                        }
+                    })
                     put("active", b.active)
                 })
             }
@@ -1720,6 +1747,37 @@ object PortalJsonMappers {
 
     fun mapEventBannerConfigs(obj: JSONObject?): List<EventBannerConfig> =
         mapArray(extractItemsArray(obj, "items", "banners")) { o ->
+            val btnMap = buildMap<String, String> {
+                val bm = o.optJSONObject("buttonLabels")
+                if (bm != null) {
+                    val ks = bm.keys()
+                    while (ks.hasNext()) {
+                        val k = ks.next()
+                        val v = bm.optString(k)
+                        if (v.isNotBlank()) put(k, v)
+                    }
+                }
+            }
+            val secOrder = buildList {
+                val arr = o.optJSONArray("sectionOrder")
+                if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+            }
+            val disabledSecs = buildList {
+                val arr = o.optJSONArray("disabledSections")
+                if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+            }
+            val customBlocks = mapArray(o.optJSONArray("customSections")) { c ->
+                com.example.data.model.EventCustomContentBlock(
+                    id = c.str("id"),
+                    title = c.str("title"),
+                    subtitle = c.str("subtitle"),
+                    body = c.str("body"),
+                    imageUrl = c.str("imageUrl", "image_url"),
+                    buttonLabel = c.str("buttonLabel", "button_label"),
+                    enabled = c.bool("enabled", default = true),
+                    order = c.intVal("order", default = 0)
+                )
+            }
             EventBannerConfig(
                 eventKey = o.str("eventKey", "event_key").trim(),
                 headline = o.str("headline"),
@@ -1728,6 +1786,14 @@ object PortalJsonMappers {
                 badgeText = o.str("badgeText", "badge_text"),
                 ctaText = o.str("ctaText", "cta_text"),
                 descriptionOverride = o.str("descriptionOverride", "description_override"),
+                pageTitle = o.str("pageTitle", "page_title"),
+                extraDescription = o.str("extraDescription", "extra_description"),
+                announcementText = o.str("announcementText", "announcement_text"),
+                accordionTitle = o.str("accordionTitle", "accordion_title"),
+                buttonLabels = btnMap,
+                sectionOrder = secOrder,
+                disabledSections = disabledSecs,
+                customSections = customBlocks,
                 active = o.bool("active", default = true)
             )
         }.distinctByNormalizedId { it.eventKey }
@@ -1744,7 +1810,10 @@ object PortalJsonMappers {
                     put("title", e.title)
                     put("description", e.description)
                     put("timeText", e.timeText)
+                    put("endTimeText", e.endTimeText)
                     put("location", e.location)
+                    put("exactAddress", e.exactAddress)
+                    put("extraInfo", e.extraInfo)
                     put("bannerImageUrl", e.bannerImageUrl)
                     put("active", e.active)
                 })
@@ -1763,7 +1832,10 @@ object PortalJsonMappers {
                 title = o.str("title"),
                 description = o.str("description"),
                 timeText = o.str("timeText", "time_text"),
+                endTimeText = o.str("endTimeText", "end_time_text"),
                 location = o.str("location"),
+                exactAddress = o.str("exactAddress", "exact_address"),
+                extraInfo = o.str("extraInfo", "extra_info"),
                 bannerImageUrl = o.str("bannerImageUrl", "banner_image_url"),
                 active = o.bool("active", default = true)
             )

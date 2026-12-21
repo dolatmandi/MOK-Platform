@@ -1,7 +1,9 @@
 package com.example.auth
 
+import com.example.data.model.BandSelectionPath
 import com.example.data.model.MembershipAccessTier
 import com.example.data.model.MembershipCatalogItem
+import com.example.data.model.UnifiedEnsembleHierarchyCounts
 import com.example.data.model.UnifiedMembershipAdminCounts
 import com.example.data.model.UnifiedMembershipAdminOverview
 import com.example.data.model.UnifiedMembershipAuditEntry
@@ -27,6 +29,19 @@ object UnifiedMembershipApiClient {
         ).map { obj -> parseUserOverview(obj) }
     }
 
+    private fun BandSelectionPath.toEnsemblePathJson(): JSONObject = JSONObject().apply {
+        put("pathId", pathId)
+        put("pillarId", pillarId.name)
+        put("pillarTitle", pillarTitle)
+        put("categoryId", categoryId)
+        put("categoryTitle", categoryTitle)
+        put("subCategoryId", subCategoryId.orEmpty())
+        put("subCategoryTitle", subCategoryTitle.orEmpty())
+        put("ageGroupKey", ageGroup.name)
+        put("ageGroupTitleFa", ageGroup.titleFa)
+        put("breadcrumbFa", rtlBreadcrumb)
+    }
+
     suspend fun submitRequest(
         baseUrl: String,
         token: String,
@@ -36,13 +51,19 @@ object UnifiedMembershipApiClient {
         targetRef: String = "",
         requestKind: String = "MEMBERSHIP",
         confirmProfileOverwrite: Boolean = false,
-        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
+        ensemblePath: BandSelectionPath? = null
     ): Result<UnifiedMembershipRecord> = withContext(Dispatchers.IO) {
+        val resolvedTarget = ensemblePath?.pathId?.takeIf { it.isNotBlank() } ?: targetRef.trim()
         val body = JSONObject().apply {
             put("entitlementKey", entitlementKey.trim())
             put("source", source.trim())
             put("note", note.trim())
-            put("targetRef", targetRef.trim())
+            put("targetRef", resolvedTarget)
+            if (ensemblePath != null) {
+                put("ensemblePathId", ensemblePath.pathId)
+                put("ensemblePath", ensemblePath.toEnsemblePathJson())
+            }
             put("requestKind", requestKind.trim().uppercase().ifBlank { "MEMBERSHIP" })
             if (confirmProfileOverwrite) put("confirmProfileOverwrite", true)
             if (applicantProfileSnapshot != null) {
@@ -71,13 +92,19 @@ object UnifiedMembershipApiClient {
         note: String = "",
         targetRef: String = "",
         confirmProfileOverwrite: Boolean = false,
-        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
+        ensemblePath: BandSelectionPath? = null
     ): Result<UnifiedMembershipRecord> = withContext(Dispatchers.IO) {
+        val resolvedTarget = ensemblePath?.pathId?.takeIf { it.isNotBlank() } ?: targetRef.trim()
         val body = JSONObject().apply {
             put("entitlementKey", entitlementKey.trim())
             put("source", source.trim())
             put("note", note.trim())
-            put("targetRef", targetRef.trim())
+            put("targetRef", resolvedTarget)
+            if (ensemblePath != null) {
+                put("ensemblePathId", ensemblePath.pathId)
+                put("ensemblePath", ensemblePath.toEnsemblePathJson())
+            }
             put("requestKind", "RENEWAL")
             if (confirmProfileOverwrite) put("confirmProfileOverwrite", true)
             if (applicantProfileSnapshot != null) {
@@ -101,14 +128,32 @@ object UnifiedMembershipApiClient {
         token: String,
         category: String = "ALL",
         status: String = "ALL",
-        query: String = ""
+        query: String = "",
+        pillarId: String = "",
+        categoryId: String = "",
+        subCategoryId: String = "",
+        ageGroupKey: String = "",
+        requestKind: String = "",
+        entitlementKey: String = "",
+        pathId: String = "",
+        sortBy: String = "newest"
     ): Result<UnifiedMembershipAdminOverview> = withContext(Dispatchers.IO) {
-        val catEnc = URLEncoder.encode(category.trim(), "UTF-8")
-        val stEnc = URLEncoder.encode(status.trim(), "UTF-8")
-        val qEnc = URLEncoder.encode(query.trim(), "UTF-8")
+        val params = buildList {
+            add("category=${URLEncoder.encode(category.trim(), "UTF-8")}")
+            add("status=${URLEncoder.encode(status.trim(), "UTF-8")}")
+            add("q=${URLEncoder.encode(query.trim(), "UTF-8")}")
+            if (pillarId.isNotBlank()) add("pillarId=${URLEncoder.encode(pillarId.trim(), "UTF-8")}")
+            if (categoryId.isNotBlank()) add("categoryId=${URLEncoder.encode(categoryId.trim(), "UTF-8")}")
+            if (subCategoryId.isNotBlank()) add("subCategoryId=${URLEncoder.encode(subCategoryId.trim(), "UTF-8")}")
+            if (ageGroupKey.isNotBlank()) add("ageGroupKey=${URLEncoder.encode(ageGroupKey.trim(), "UTF-8")}")
+            if (requestKind.isNotBlank()) add("requestKind=${URLEncoder.encode(requestKind.trim(), "UTF-8")}")
+            if (entitlementKey.isNotBlank()) add("entitlementKey=${URLEncoder.encode(entitlementKey.trim(), "UTF-8")}")
+            if (pathId.isNotBlank()) add("pathId=${URLEncoder.encode(pathId.trim(), "UTF-8")}")
+            if (sortBy.isNotBlank()) add("sortBy=${URLEncoder.encode(sortBy.trim(), "UTF-8")}")
+        }.joinToString("&")
         AdminAuthClient.requestJson(
             method = "GET",
-            endpoint = "${baseUrl.trimEnd('/')}/api/admin/unified-memberships?category=$catEnc&status=$stEnc&q=$qEnc",
+            endpoint = "${baseUrl.trimEnd('/')}/api/admin/unified-memberships?$params",
             payload = null,
             token = token
         ).map { obj -> parseAdminOverview(obj) }
@@ -224,10 +269,35 @@ object UnifiedMembershipApiClient {
             activeSubscription = cObj.optInt("activeSubscription", 0),
             eventRolesPending = cObj.optInt("eventRolesPending", 0),
             atlasPending = cObj.optInt("atlasPending", 0),
+            ensemblesTotal = cObj.optInt("ensemblesTotal", 0),
+            ensemblesPending = cObj.optInt("ensemblesPending", 0),
             expiringSoon = cObj.optInt("expiringSoon", 0),
             expired = cObj.optInt("expired", 0),
             rejected = cObj.optInt("rejected", 0),
             deactivated = cObj.optInt("deactivated", 0)
+        )
+        val ecObj = obj.optJSONObject("ensembleCounts") ?: JSONObject()
+        fun JSONObject?.toIntMap(): Map<String, Int> {
+            if (this == null) return emptyMap()
+            val out = mutableMapOf<String, Int>()
+            val ks = keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                out[k] = optInt(k, 0)
+            }
+            return out
+        }
+        val ensembleCounts = UnifiedEnsembleHierarchyCounts(
+            total = ecObj.optInt("total", 0),
+            pending = ecObj.optInt("pending", 0),
+            renewalPending = ecObj.optInt("renewalPending", 0),
+            membershipRequests = ecObj.optInt("membershipRequests", 0),
+            renewalRequests = ecObj.optInt("renewalRequests", 0),
+            duplicates = ecObj.optInt("duplicates", 0),
+            byPillar = ecObj.optJSONObject("byPillar").toIntMap(),
+            byCategory = ecObj.optJSONObject("byCategory").toIntMap(),
+            byAgeGroup = ecObj.optJSONObject("byAgeGroup").toIntMap(),
+            bySubCategory = ecObj.optJSONObject("bySubCategory").toIntMap()
         )
         val mapObj = obj.optJSONObject("byUserCountdown") ?: JSONObject()
         val byUser = mutableMapOf<String, UnifiedUserSubscriptionCountdown>()
@@ -275,6 +345,7 @@ object UnifiedMembershipApiClient {
         return UnifiedMembershipAdminOverview(
             records = records,
             counts = counts,
+            ensembleCounts = ensembleCounts,
             byUserCountdown = byUser,
             auditLogs = audits,
             serverTimeMs = obj.optLong("serverTimeMs", System.currentTimeMillis())
@@ -318,6 +389,18 @@ object UnifiedMembershipApiClient {
             source = o.optString("source", "APP"),
             isClinicRequest = o.optBoolean("isClinicRequest", false),
             targetRef = o.optString("targetRef"),
+            ensemblePathId = o.optString("ensemblePathId"),
+            pillarId = o.optString("pillarId"),
+            pillarTitle = o.optString("pillarTitle"),
+            categoryId = o.optString("categoryId"),
+            categoryTitle = o.optString("categoryTitle"),
+            subCategoryId = o.optString("subCategoryId"),
+            subCategoryTitle = o.optString("subCategoryTitle"),
+            ageGroupKey = o.optString("ageGroupKey"),
+            ageGroupTitleFa = o.optString("ageGroupTitleFa"),
+            pathBreadcrumbFa = o.optString("pathBreadcrumbFa"),
+            isDuplicate = o.optBoolean("isDuplicate", false),
+            duplicateCount = o.optInt("duplicateCount", 1),
             requestNote = o.optString("requestNote"),
             adminNote = o.optString("adminNote"),
             rejectionReason = o.optString("rejectionReason"),

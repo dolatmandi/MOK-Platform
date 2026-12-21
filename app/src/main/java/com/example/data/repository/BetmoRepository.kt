@@ -1968,9 +1968,7 @@ class BetmoRepository(
 
         val mergedMeta = session.profileMeta.toMutableMap().apply {
             putAll(profileMeta)
-            remove("nationalId")
-            remove("national_id")
-            remove("nationalCode")
+            keys.removeAll { com.example.util.IdentityValidators.isLegacyNationalIdKey(it) }
             if (cleanCity.isNotBlank()) put("city", cleanCity) else remove("city")
             if (cleanSpecialty.isNotBlank()) put("specialty", cleanSpecialty) else remove("specialty")
             if (avatarUrl != null) {

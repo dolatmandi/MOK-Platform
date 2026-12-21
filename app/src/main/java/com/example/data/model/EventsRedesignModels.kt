@@ -229,6 +229,18 @@ enum class EventApplicationStatus(
 }
 
 @Immutable
+data class EventCustomContentBlock(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val body: String = "",
+    val imageUrl: String = "",
+    val buttonLabel: String = "",
+    val enabled: Boolean = true,
+    val order: Int = 0
+)
+
+@Immutable
 data class EventBannerConfig(
     val eventKey: String = "",
     val headline: String = "",
@@ -237,8 +249,28 @@ data class EventBannerConfig(
     val badgeText: String = "",
     val ctaText: String = "",
     val descriptionOverride: String = "",
+    val pageTitle: String = "",
+    val extraDescription: String = "",
+    val announcementText: String = "",
+    val accordionTitle: String = "",
+    val buttonLabels: Map<String, String> = emptyMap(),
+    val sectionOrder: List<String> = emptyList(),
+    val disabledSections: List<String> = emptyList(),
+    val customSections: List<EventCustomContentBlock> = emptyList(),
     val active: Boolean = true
-)
+) {
+    fun isSectionEnabled(sectionId: String): Boolean =
+        disabledSections.none { it.equals(sectionId, ignoreCase = true) }
+
+    fun buttonLabelOr(key: String, default: String): String =
+        buttonLabels[key]?.takeIf { it.isNotBlank() } ?: default
+
+    fun resolvedTitle(defaultTitle: String): String =
+        pageTitle.takeIf { it.isNotBlank() } ?: defaultTitle
+
+    fun orderedCustomSections(): List<EventCustomContentBlock> =
+        customSections.filter { it.enabled }.sortedBy { it.order }
+}
 
 @Immutable
 data class EventCalendarEntry(
@@ -250,13 +282,26 @@ data class EventCalendarEntry(
     val title: String = "",
     val description: String = "",
     val timeText: String = "",
+    val endTimeText: String = "",
     val location: String = "",
+    val exactAddress: String = "",
+    val extraInfo: String = "",
     val bannerImageUrl: String = "",
     val active: Boolean = true
 ) {
     fun formattedJalaliDateFa(): String {
         val mName = com.example.util.JalaliCalendar.persianMonthName(jalaliMonth)
         return com.example.util.JalaliCalendar.toPersianDigits("$jalaliDay $mName $jalaliYear")
+    }
+
+    fun formattedTimeRangeFa(): String {
+        val start = timeText.trim()
+        val end = endTimeText.trim()
+        val raw = when {
+            start.isNotBlank() && end.isNotBlank() && end != start -> "$start تا $end"
+            else -> start.ifBlank { end }
+        }
+        return com.example.util.JalaliCalendar.toPersianDigits(raw)
     }
 }
 

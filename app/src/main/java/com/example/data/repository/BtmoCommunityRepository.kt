@@ -5025,7 +5025,29 @@ class BtmoCommunityRepository(
             imageUrl = banner.imageUrl.trim().take(800),
             badgeText = banner.badgeText.trim().take(80),
             ctaText = banner.ctaText.trim().take(80),
-            descriptionOverride = banner.descriptionOverride.trim().take(4000)
+            descriptionOverride = banner.descriptionOverride.trim().take(4000),
+            pageTitle = banner.pageTitle.trim().take(200),
+            extraDescription = banner.extraDescription.trim().take(4000),
+            announcementText = banner.announcementText.trim().take(1200),
+            accordionTitle = banner.accordionTitle.trim().take(200),
+            buttonLabels = banner.buttonLabels.entries
+                .associate { (k, v) -> k.trim().take(60) to v.trim().take(100) }
+                .filter { it.key.isNotBlank() && it.value.isNotBlank() },
+            sectionOrder = banner.sectionOrder.map { it.trim() }.filter { it.isNotBlank() }.distinct(),
+            disabledSections = banner.disabledSections.map { it.trim() }.filter { it.isNotBlank() }.distinct(),
+            customSections = banner.customSections
+                .filter { PosterMediaValidator.isSafePosterUrl(it.imageUrl) }
+                .mapIndexed { idx, c ->
+                    c.copy(
+                        id = c.id.trim().ifBlank { "sec_${key.key.lowercase()}_${System.currentTimeMillis()}_$idx" },
+                        title = c.title.trim().take(200),
+                        subtitle = c.subtitle.trim().take(400),
+                        body = c.body.trim().take(3000),
+                        imageUrl = c.imageUrl.trim().take(800),
+                        buttonLabel = c.buttonLabel.trim().take(100),
+                        order = if (c.order > 0) c.order else idx + 1
+                    )
+                }
         )
         localEventBannerConfigs.upsertLocal(key.key, { it.eventKey }, clean)
         persistPortalConfigList(
@@ -5033,7 +5055,7 @@ class BtmoCommunityRepository(
             "mok_events_banners",
             PortalJsonMappers.encodeEventBannerConfigs(localEventBannerConfigs.value)
         )
-        recordLocalAudit(session, "SAVE_EVENT_BANNER", "btmo_system_state", key.key, "ویرایش بنر رویداد ${key.titleFa}")
+        recordLocalAudit(session, "SAVE_EVENT_BANNER", "btmo_system_state", key.key, "ویرایش بنر و محتوای صفحه رویداد ${key.titleFa}")
     }
 
     suspend fun saveEventCalendarEntry(
@@ -5061,7 +5083,10 @@ class BtmoCommunityRepository(
             title = entry.title.trim().take(180),
             description = entry.description.trim().take(2000),
             timeText = entry.timeText.trim().take(60),
+            endTimeText = entry.endTimeText.trim().take(60),
             location = entry.location.trim().take(240),
+            exactAddress = entry.exactAddress.trim().take(500),
+            extraInfo = entry.extraInfo.trim().take(1200),
             bannerImageUrl = entry.bannerImageUrl.trim().take(800)
         )
         localEventCalendarEntries.upsertLocal(id, { it.id }, clean)

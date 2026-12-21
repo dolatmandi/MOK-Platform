@@ -48,6 +48,7 @@ import com.example.data.model.SectionType
 import com.example.data.model.UserRole
 import com.example.data.model.UnifiedStructureItem
 import com.example.data.model.XlsxExportDataset
+import com.example.ui.components.AdminEnsembleFilterState
 import com.example.ui.components.AdminPhoneSubscriptionPanel
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.UnifiedAdminBreadcrumbBar
@@ -133,6 +134,7 @@ fun UnifiedAdminCenterWorkspace(
     var centerFeedback by remember { mutableStateOf("") }
     var unifiedFilterCategory by remember { mutableStateOf("ALL") }
     var unifiedSearchQuery by remember { mutableStateOf("") }
+    var unifiedEnsembleFilters by remember { mutableStateOf(AdminEnsembleFilterState()) }
 
     val xlsxCreateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -415,18 +417,62 @@ fun UnifiedAdminCenterWorkspace(
                                     canManage = isOwnerOrAdmin || canManageUsers || portalSession.hasPermission("REQUESTS"),
                                     activeCategory = unifiedFilterCategory,
                                     searchQuery = unifiedSearchQuery,
+                                    ensembleFilters = unifiedEnsembleFilters,
+                                    onEnsembleFiltersChange = { next ->
+                                        unifiedEnsembleFilters = next
+                                        viewModel.refreshAdminUnifiedMemberships(
+                                            category = unifiedFilterCategory,
+                                            status = next.status,
+                                            query = unifiedSearchQuery,
+                                            pillarId = next.pillarId,
+                                            categoryId = next.categoryId,
+                                            subCategoryId = next.subCategoryId,
+                                            ageGroupKey = next.ageGroupKey,
+                                            requestKind = next.requestKind,
+                                            sortBy = next.sortBy
+                                        )
+                                    },
                                     onCategoryChange = { cat ->
                                         unifiedFilterCategory = cat
-                                        viewModel.refreshAdminUnifiedMemberships(category = cat, query = unifiedSearchQuery)
+                                        val nextEns = if (cat != "ENSEMBLES") AdminEnsembleFilterState() else unifiedEnsembleFilters
+                                        unifiedEnsembleFilters = nextEns
+                                        viewModel.refreshAdminUnifiedMemberships(
+                                            category = cat,
+                                            status = nextEns.status,
+                                            query = unifiedSearchQuery,
+                                            pillarId = nextEns.pillarId,
+                                            categoryId = nextEns.categoryId,
+                                            subCategoryId = nextEns.subCategoryId,
+                                            ageGroupKey = nextEns.ageGroupKey,
+                                            requestKind = nextEns.requestKind,
+                                            sortBy = nextEns.sortBy
+                                        )
                                     },
                                     onSearchChange = { q ->
                                         unifiedSearchQuery = q
-                                        viewModel.refreshAdminUnifiedMemberships(category = unifiedFilterCategory, query = q)
+                                        viewModel.refreshAdminUnifiedMemberships(
+                                            category = unifiedFilterCategory,
+                                            status = unifiedEnsembleFilters.status,
+                                            query = q,
+                                            pillarId = unifiedEnsembleFilters.pillarId,
+                                            categoryId = unifiedEnsembleFilters.categoryId,
+                                            subCategoryId = unifiedEnsembleFilters.subCategoryId,
+                                            ageGroupKey = unifiedEnsembleFilters.ageGroupKey,
+                                            requestKind = unifiedEnsembleFilters.requestKind,
+                                            sortBy = unifiedEnsembleFilters.sortBy
+                                        )
                                     },
                                     onRefresh = {
                                         viewModel.refreshAdminUnifiedMemberships(
                                             category = unifiedFilterCategory,
-                                            query = unifiedSearchQuery
+                                            status = unifiedEnsembleFilters.status,
+                                            query = unifiedSearchQuery,
+                                            pillarId = unifiedEnsembleFilters.pillarId,
+                                            categoryId = unifiedEnsembleFilters.categoryId,
+                                            subCategoryId = unifiedEnsembleFilters.subCategoryId,
+                                            ageGroupKey = unifiedEnsembleFilters.ageGroupKey,
+                                            requestKind = unifiedEnsembleFilters.requestKind,
+                                            sortBy = unifiedEnsembleFilters.sortBy
                                         )
                                     },
                                     onRunExpirySweep = {

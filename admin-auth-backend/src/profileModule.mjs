@@ -3,8 +3,19 @@ const NATIONAL_ID_KEYS = new Set([
   "national_id",
   "nationalCode",
   "national_code",
+  "nationalIdDigest",
+  "iranian_national_id",
+  "iranianNationalId",
   "melliCode",
   "codeMelli",
+  "code_melli",
+  "kodMelli",
+  "kod_melli",
+  "shenaseMelli",
+  "shenase_melli",
+  "maskedNationalId",
+  "restrictedNationalId",
+  "atlasRestrictedRef",
 ]);
 
 export function stripNationalIdKeys(obj) {

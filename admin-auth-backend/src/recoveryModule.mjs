@@ -15,6 +15,26 @@ export function timingSafeEqualString(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+const STRIPPED_IDENTITY_KEYS = new Set([
+  "nationalid",
+  "national_id",
+  "nationalcode",
+  "national_code",
+  "nationaliddigest",
+  "iranian_national_id",
+  "iraniannationalid",
+  "mellicode",
+  "codemelli",
+  "code_melli",
+  "kodmelli",
+  "kod_melli",
+  "shenasemelli",
+  "shenase_melli",
+  "maskednationalid",
+  "restrictednationalid",
+  "atlasrestrictedref",
+]);
+
 export function stripSensitiveIdentityFields(obj) {
   if (obj === null || obj === undefined) return obj;
   if (Array.isArray(obj)) {
@@ -23,12 +43,7 @@ export function stripSensitiveIdentityFields(obj) {
   if (typeof obj !== "object") return obj;
   const copy = {};
   for (const [k, v] of Object.entries(obj)) {
-    if (
-      k === "nationalId" ||
-      k === "national_id" ||
-      k === "nationalCode" ||
-      k === "nationalIdDigest"
-    ) {
+    if (STRIPPED_IDENTITY_KEYS.has(k.toLowerCase())) {
       continue;
     }
     copy[k] = stripSensitiveIdentityFields(v);

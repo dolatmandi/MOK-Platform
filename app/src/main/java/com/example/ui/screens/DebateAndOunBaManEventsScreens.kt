@@ -206,13 +206,15 @@ fun FreeThinkingDebateEventScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            EventPromoBannerCard(
-                eventKey = eventKey,
-                banner = banner,
-                accentColor = accent,
-                showExactDescription = true
-            )
+        if (banner?.isSectionEnabled("banner") != false) {
+            item {
+                EventPromoBannerCard(
+                    eventKey = eventKey,
+                    banner = banner,
+                    accentColor = accent,
+                    showExactDescription = true
+                )
+            }
         }
 
         // Final Winner Declaration Card (when declared)
@@ -485,19 +487,23 @@ fun FreeThinkingDebateEventScreen(
             }
         }
 
-        eventApplicationsHistoryItems(debateApps)
+        if (banner?.isSectionEnabled("history") != false) {
+            eventApplicationsHistoryItems(debateApps)
+        }
 
-        item {
-            com.example.ui.components.EventVideoHubSection(
-                eventKey = eventKey,
-                videos = chairVideos,
-                session = session,
-                canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
-                accentColor = accent,
-                onOpenVideo = onOpenVideo,
-                onSaveVideo = onSaveMedia,
-                onUploadMedia = onUploadMedia
-            )
+        if (banner?.isSectionEnabled("videos") != false) {
+            item {
+                com.example.ui.components.EventVideoHubSection(
+                    eventKey = eventKey,
+                    videos = chairVideos,
+                    session = session,
+                    canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
+                    accentColor = accent,
+                    onOpenVideo = onOpenVideo,
+                    onSaveVideo = onSaveMedia,
+                    onUploadMedia = onUploadMedia
+                )
+            }
         }
 
         item {
@@ -859,13 +865,15 @@ fun OunBaManEventScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            EventPromoBannerCard(
-                eventKey = eventKey,
-                banner = banner,
-                accentColor = accent,
-                showExactDescription = true
-            )
+        if (banner?.isSectionEnabled("banner") != false) {
+            item {
+                EventPromoBannerCard(
+                    eventKey = eventKey,
+                    banner = banner,
+                    accentColor = accent,
+                    showExactDescription = true
+                )
+            }
         }
 
         if (isLoading) {
@@ -977,7 +985,7 @@ fun OunBaManEventScreen(
         }
 
         // 1. Campaign Videos Section
-        if (visibleVideos.isNotEmpty() || isAdmin) {
+        if (banner?.isSectionEnabled("videos") != false && (visibleVideos.isNotEmpty() || isAdmin)) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1037,7 +1045,8 @@ fun OunBaManEventScreen(
         }
 
         // 2. Admin-Managed Campaign Needs & Opportunities (Strictly separate from Participant Comments)
-        item {
+        if (banner?.isSectionEnabled("needs") != false) {
+            item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1094,8 +1103,11 @@ fun OunBaManEventScreen(
             }
         }
 
+        }
+
         // 3. City Music Need Submission Banner
-        item {
+        if (banner?.isSectionEnabled("registration") != false) {
+            item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
@@ -1173,13 +1185,19 @@ fun OunBaManEventScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("ثبت نیازمندی", fontWeight = FontWeight.Normal)
+                        Text(
+                            text = banner?.buttonLabelOr("primary_cta", "ثبت نیازمندی") ?: "ثبت نیازمندی",
+                            fontWeight = FontWeight.Normal
+                        )
                     }
                 }
             }
         }
+        }
 
-        eventApplicationsHistoryItems(eventApps)
+        if (banner?.isSectionEnabled("history") != false) {
+            eventApplicationsHistoryItems(eventApps)
+        }
 
         // 4. Moved to Bottom: Kermanshah Group Music Requirements & Band Connection
         item {

@@ -67,15 +67,24 @@ CREATE TRIGGER trg_audit_logs_immutable
   BEFORE UPDATE OR DELETE ON admin_audit_logs
   FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_mutation();
 
--- 5. Remove legacy National ID columns/constraints safely
+-- 5. Remove legacy National ID columns/indexes/constraints safely
+DROP INDEX IF EXISTS idx_users_national_id;
+DROP INDEX IF EXISTS idx_users_national_code;
+DROP INDEX IF EXISTS uq_users_national_id;
+DROP INDEX IF EXISTS uq_users_national_code;
+
 ALTER TABLE IF EXISTS users
+  DROP CONSTRAINT IF EXISTS users_national_id_key,
+  DROP CONSTRAINT IF EXISTS users_national_code_key,
   DROP COLUMN IF EXISTS national_id,
   DROP COLUMN IF EXISTS national_code,
+  DROP COLUMN IF EXISTS iranian_national_id,
   DROP COLUMN IF EXISTS national_id_digest;
 
 ALTER TABLE IF EXISTS portal_requests
   DROP COLUMN IF EXISTS national_id,
   DROP COLUMN IF EXISTS national_code,
+  DROP COLUMN IF EXISTS iranian_national_id,
   DROP COLUMN IF EXISTS atlas_restricted_ref,
   DROP COLUMN IF EXISTS masked_national_id;
 

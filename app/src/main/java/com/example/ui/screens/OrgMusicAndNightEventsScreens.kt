@@ -348,89 +348,100 @@ fun NoWinnerContestScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            EventPromoBannerCard(
-                eventKey = eventKey,
-                banner = banner,
-                accentColor = accent,
-                showExactDescription = true,
-                collapsibleDescription = true,
-                initiallyExpanded = false,
-                bannerLabelFa = "بنر تبلیغ"
-            )
-        }
-
-        item {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                JalaliMonthlyCalendarCard(
+        if (banner?.isSectionEnabled("banner") != false) {
+            item {
+                EventPromoBannerCard(
                     eventKey = eventKey,
-                    entries = eventEntries,
-                    selectedDateLabel = selectedDateLabel,
-                    onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                    banner = banner,
                     accentColor = accent,
-                    calendarHeading = "تقویم برنامه",
-                    compact = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
+                    showExactDescription = true,
+                    collapsibleDescription = true,
+                    initiallyExpanded = false,
+                    bannerLabelFa = "بنر تبلیغ"
                 )
             }
         }
 
-        if (selectedDateLabel.isNotBlank()) {
+        if (banner?.isSectionEnabled("calendar") != false) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = accent.copy(alpha = 0.12f),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "تاریخ انتخاب‌شده: $selectedDateLabel",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accent,
-                        fontWeight = FontWeight.Normal
+                    JalaliMonthlyCalendarCard(
+                        eventKey = eventKey,
+                        entries = eventEntries,
+                        selectedDateLabel = selectedDateLabel,
+                        onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                        accentColor = accent,
+                        calendarHeading = banner?.buttonLabelOr("calendar_heading", "تقویم برنامه") ?: "تقویم برنامه",
+                        compact = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 460.dp)
                     )
+                }
+            }
+
+            if (selectedDateLabel.isNotBlank()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = accent.copy(alpha = 0.12f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "تاریخ انتخاب‌شده: $selectedDateLabel",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
                 }
             }
         }
 
-        item {
-            com.example.ui.components.BtmoMembershipGateCard(
-                eventKey = eventKey.key,
-                eventTitleFa = eventKey.titleFa,
-                lockedMessage = "برای ارسال درخواست اجراکنندگی مسابقه بی‌برنده، باید در BTMO عضو شوید.",
-                lockedButtonLabel = "ورود به BTMO",
-                isAuthenticated = session.authenticated,
-                gateState = btmoMembershipGate,
-                existingApplication = myContestPerformerApp,
-                unlockedActionLabel = "ثبت درخواست اجراکننده مسابقه بی‌برنده",
-                onOpenBtmo = {
-                    if (!session.authenticated) onRequireAuth()
-                    else onOpenBtmoMembership()
-                },
-                onRetryCheck = onRefreshBtmoGate,
-                onOpenPerformerForm = { activeRole = EventParticipationRole.PERFORMER }
-            )
+        if (banner?.isSectionEnabled("registration") != false) {
+            item {
+                com.example.ui.components.BtmoMembershipGateCard(
+                    eventKey = eventKey.key,
+                    eventTitleFa = banner?.resolvedTitle(eventKey.titleFa) ?: eventKey.titleFa,
+                    lockedMessage = "برای ارسال درخواست اجراکنندگی مسابقه بی‌برنده، باید در BTMO عضو شوید.",
+                    lockedButtonLabel = "ورود به BTMO",
+                    isAuthenticated = session.authenticated,
+                    gateState = btmoMembershipGate,
+                    existingApplication = myContestPerformerApp,
+                    unlockedActionLabel = banner?.buttonLabelOr("primary_cta", "ثبت درخواست اجراکننده مسابقه بی‌برنده")
+                        ?: "ثبت درخواست اجراکننده مسابقه بی‌برنده",
+                    onOpenBtmo = {
+                        if (!session.authenticated) onRequireAuth()
+                        else onOpenBtmoMembership()
+                    },
+                    onRetryCheck = onRefreshBtmoGate,
+                    onOpenPerformerForm = { activeRole = EventParticipationRole.PERFORMER }
+                )
+            }
         }
 
-        item {
-            com.example.ui.components.EventVideoHubSection(
-                eventKey = eventKey,
-                videos = contestVideos,
-                session = session,
-                canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
-                accentColor = accent,
-                onOpenVideo = onOpenVideo,
-                onSaveVideo = onSaveMedia,
-                onUploadMedia = onUploadMedia
-            )
+        if (banner?.isSectionEnabled("videos") != false) {
+            item {
+                com.example.ui.components.EventVideoHubSection(
+                    eventKey = eventKey,
+                    videos = contestVideos,
+                    session = session,
+                    canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
+                    accentColor = accent,
+                    onOpenVideo = onOpenVideo,
+                    onSaveVideo = onSaveMedia,
+                    onUploadMedia = onUploadMedia
+                )
+            }
         }
 
-        eventApplicationsHistoryItems(eventApps)
+        if (banner?.isSectionEnabled("history") != false) {
+            eventApplicationsHistoryItems(eventApps)
+        }
 
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
@@ -510,75 +521,86 @@ fun PanjerehEventScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            EventPromoBannerCard(
-                eventKey = eventKey,
-                banner = banner,
-                accentColor = accent,
-                showExactDescription = true,
-                bannerLabelFa = "بنر تبلیغ"
-            )
-        }
-
-        // Unified calendar matching No-Winner Contest template (expands cleanly on mobile)
-        item {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                JalaliMonthlyCalendarCard(
+        if (banner?.isSectionEnabled("banner") != false) {
+            item {
+                EventPromoBannerCard(
                     eventKey = eventKey,
-                    entries = eventEntries,
-                    selectedDateLabel = selectedDateLabel,
-                    onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                    banner = banner,
                     accentColor = accent,
-                    calendarHeading = "تقویم برنامه",
-                    compact = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
+                    showExactDescription = true,
+                    bannerLabelFa = "بنر تبلیغ"
                 )
             }
         }
 
+        // Unified calendar matching No-Winner Contest template (expands cleanly on mobile)
+        if (banner?.isSectionEnabled("calendar") != false) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    JalaliMonthlyCalendarCard(
+                        eventKey = eventKey,
+                        entries = eventEntries,
+                        selectedDateLabel = selectedDateLabel,
+                        onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                        accentColor = accent,
+                        calendarHeading = banner?.buttonLabelOr("calendar_heading", "تقویم برنامه") ?: "تقویم برنامه",
+                        compact = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 460.dp)
+                    )
+                }
+            }
+        }
+
         // Performer participation gated by verified BTMO membership
-        item {
-            com.example.ui.components.BtmoMembershipGateCard(
-                eventKey = eventKey.key,
-                eventTitleFa = eventKey.titleFa,
-                lockedMessage = "برای ثبت درخواست اجراکنندگی رویداد پنجره باید در BTMO عضو شوید.",
-                lockedButtonLabel = "عضویت در BTMO",
-                isAuthenticated = session.authenticated,
-                gateState = btmoMembershipGate,
-                existingApplication = myPanjerehPerformerApp,
-                unlockedActionLabel = "ثبت درخواست اجراکننده رویداد پنجره",
-                onOpenBtmo = {
-                    if (!session.authenticated) onRequireAuth()
-                    else onOpenBtmoMembership()
-                },
-                onRetryCheck = onRefreshBtmoGate,
-                onOpenPerformerForm = { showPerformerForm = true },
-                modifier = Modifier.testTag("panjereh_participation_card")
-            )
+        if (banner?.isSectionEnabled("registration") != false) {
+            item {
+                com.example.ui.components.BtmoMembershipGateCard(
+                    eventKey = eventKey.key,
+                    eventTitleFa = banner?.resolvedTitle(eventKey.titleFa) ?: eventKey.titleFa,
+                    lockedMessage = "برای ثبت درخواست اجراکنندگی رویداد پنجره باید در BTMO عضو شوید.",
+                    lockedButtonLabel = "عضویت در BTMO",
+                    isAuthenticated = session.authenticated,
+                    gateState = btmoMembershipGate,
+                    existingApplication = myPanjerehPerformerApp,
+                    unlockedActionLabel = banner?.buttonLabelOr("primary_cta", "ثبت درخواست اجراکننده رویداد پنجره")
+                        ?: "ثبت درخواست اجراکننده رویداد پنجره",
+                    onOpenBtmo = {
+                        if (!session.authenticated) onRequireAuth()
+                        else onOpenBtmoMembership()
+                    },
+                    onRetryCheck = onRefreshBtmoGate,
+                    onOpenPerformerForm = { showPerformerForm = true },
+                    modifier = Modifier.testTag("panjereh_participation_card")
+                )
+            }
         }
 
         // Compact Barg-Rizan-style video search, publish-type & style filters (upload strictly admin/MEDIA)
-        item {
-            com.example.ui.components.EventVideoHubSection(
-                eventKey = eventKey,
-                videos = panjerehVideos,
-                session = session,
-                canUpload = canUploadVideo,
-                accentColor = accent,
-                onOpenVideo = onOpenVideo,
-                onSaveVideo = onSaveMedia,
-                onUploadMedia = onUploadMedia,
-                showPublishTypeFilter = true,
-                showStyleFilter = true
-            )
+        if (banner?.isSectionEnabled("videos") != false) {
+            item {
+                com.example.ui.components.EventVideoHubSection(
+                    eventKey = eventKey,
+                    videos = panjerehVideos,
+                    session = session,
+                    canUpload = canUploadVideo,
+                    accentColor = accent,
+                    onOpenVideo = onOpenVideo,
+                    onSaveVideo = onSaveMedia,
+                    onUploadMedia = onUploadMedia,
+                    showPublishTypeFilter = true,
+                    showStyleFilter = true
+                )
+            }
         }
 
-        eventApplicationsHistoryItems(eventApps)
+        if (banner?.isSectionEnabled("history") != false) {
+            eventApplicationsHistoryItems(eventApps)
+        }
 
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
@@ -674,17 +696,19 @@ fun MusicNightsEventScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            EventPromoBannerCard(
-                eventKey = eventKey,
-                banner = banner,
-                accentColor = accent,
-                showExactDescription = true,
-                bannerLabelFa = "بنر تبلیغ"
-            )
+        if (banner?.isSectionEnabled("banner") != false) {
+            item {
+                EventPromoBannerCard(
+                    eventKey = eventKey,
+                    banner = banner,
+                    accentColor = accent,
+                    showExactDescription = true,
+                    bannerLabelFa = "بنر تبلیغ"
+                )
+            }
         }
 
-        if (linkedTimer != null) {
+        if (linkedTimer != null && banner?.isSectionEnabled("countdown") != false) {
             item {
                 EventCountdownBanner(
                     timers = listOf(linkedTimer),
@@ -696,7 +720,7 @@ fun MusicNightsEventScreen(
             }
         }
 
-        if (linkedKermanshahEvent != null) {
+        if (linkedKermanshahEvent != null && banner?.isSectionEnabled("venue") != false) {
             item {
                 com.example.ui.components.EventVenueScheduleCard(
                     event = linkedKermanshahEvent,
@@ -707,79 +731,89 @@ fun MusicNightsEventScreen(
             }
         }
 
-        item {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                JalaliMonthlyCalendarCard(
-                    eventKey = eventKey,
-                    entries = eventEntries,
-                    selectedDateLabel = selectedDateLabel,
-                    onSelectDateEntry = { label, _ -> selectedDateLabel = label },
-                    accentColor = accent,
-                    calendarHeading = "تقویم برنامه",
-                    compact = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
-                )
-            }
-        }
-
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.dp, GoldHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        if (banner?.isSectionEnabled("calendar") != false) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "ثبت درخواست حضور در شب‌های موسیقی",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Text(
-                        text = "با انتخاب هر گزینه، فرم مشخصات برای تیم موک ارسال می‌شود.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    EventRoleAccessCard(
-                        roleState = performerAccess,
+                    JalaliMonthlyCalendarCard(
+                        eventKey = eventKey,
+                        entries = eventEntries,
+                        selectedDateLabel = selectedDateLabel,
+                        onSelectDateEntry = { label, _ -> selectedDateLabel = label },
                         accentColor = accent,
-                        requestButtonLabel = "درخواست نقش اجراکننده شب‌های موسیقی",
-                        approvedButtonLabel = "ورود و تکمیل اجرا در شب‌های موسیقی",
-                        onActionClick = {
-                            when {
-                                !session.authenticated -> onRequireAuth()
-                                performerAccess.allowed -> activeRole = EventParticipationRole.PERFORMER
-                                else -> onSubmitRoleApprovalRequest("MUSIC_NIGHTS_PERFORMER", "درخواست نقش اجراکننده شب‌های موسیقی")
-                            }
-                        }
+                        calendarHeading = banner?.buttonLabelOr("calendar_heading", "تقویم برنامه") ?: "تقویم برنامه",
+                        compact = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 460.dp)
                     )
                 }
             }
         }
 
-        item {
-            com.example.ui.components.EventVideoHubSection(
-                eventKey = eventKey,
-                videos = musicNightsVideos,
-                session = session,
-                canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
-                accentColor = accent,
-                onOpenVideo = onOpenVideo,
-                onSaveVideo = onSaveMedia,
-                onUploadMedia = onUploadMedia
-            )
+        if (banner?.isSectionEnabled("registration") != false) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, GoldHairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = banner?.buttonLabelOr("registration_title", "ثبت درخواست حضور در شب‌های موسیقی")
+                                ?: "ثبت درخواست حضور در شب‌های موسیقی",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                        Text(
+                            text = "با انتخاب هر گزینه، فرم مشخصات برای تیم موک ارسال می‌شود.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        EventRoleAccessCard(
+                            roleState = performerAccess,
+                            accentColor = accent,
+                            requestButtonLabel = banner?.buttonLabelOr("primary_cta", "درخواست نقش اجراکننده شب‌های موسیقی")
+                                ?: "درخواست نقش اجراکننده شب‌های موسیقی",
+                            approvedButtonLabel = "ورود و تکمیل اجرا در شب‌های موسیقی",
+                            onActionClick = {
+                                when {
+                                    !session.authenticated -> onRequireAuth()
+                                    performerAccess.allowed -> activeRole = EventParticipationRole.PERFORMER
+                                    else -> onSubmitRoleApprovalRequest("MUSIC_NIGHTS_PERFORMER", "درخواست نقش اجراکننده شب‌های موسیقی")
+                                }
+                            }
+                        )
+                    }
+                }
+            }
         }
 
-        eventApplicationsHistoryItems(eventApps)
+        if (banner?.isSectionEnabled("videos") != false) {
+            item {
+                com.example.ui.components.EventVideoHubSection(
+                    eventKey = eventKey,
+                    videos = musicNightsVideos,
+                    session = session,
+                    canUpload = session.isAdminSession && session.hasPermission("MEDIA") && onSaveMedia != null,
+                    accentColor = accent,
+                    onOpenVideo = onOpenVideo,
+                    onSaveVideo = onSaveMedia,
+                    onUploadMedia = onUploadMedia
+                )
+            }
+        }
+
+        if (banner?.isSectionEnabled("history") != false) {
+            eventApplicationsHistoryItems(eventApps)
+        }
 
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)

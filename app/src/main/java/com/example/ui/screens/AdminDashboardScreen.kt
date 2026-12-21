@@ -111,6 +111,7 @@ import com.example.data.model.ElevatorFloor
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.ExternalLink
 import com.example.data.model.FreeThinkingChair
+import com.example.data.model.FullAdminSubBranch
 import com.example.data.model.GenreClub
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.MediaItem
@@ -335,6 +336,11 @@ fun AdminDashboardScreen(
     val appStructureUiState = rememberAdminAppStructureUiState()
     val adminAppStructure by viewModel.adminAppStructure.collectAsStateWithLifecycle()
     val adminAppStructureBusy by viewModel.adminAppStructureBusy.collectAsStateWithLifecycle()
+    val fullAdminOverview by viewModel.fullAdminOverview.collectAsStateWithLifecycle()
+    val fullAdminRequests by viewModel.fullAdminRequests.collectAsStateWithLifecycle()
+    val fullAdminLoading by viewModel.fullAdminLoading.collectAsStateWithLifecycle()
+    val fullAdminBusy by viewModel.fullAdminBusy.collectAsStateWithLifecycle()
+    val fullAdminError by viewModel.fullAdminError.collectAsStateWithLifecycle()
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
     val chatOversightState = rememberAdminChatOversightUiState()
 
@@ -532,13 +538,28 @@ fun AdminDashboardScreen(
         }
     }
     var selectedSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeFullControlSubBranch by remember { mutableStateOf<FullAdminSubBranch?>(null) }
+    var centralReqInitialSection by rememberSaveable { mutableStateOf("ALL") }
+    var centralReqInitialSubBranch by rememberSaveable { mutableStateOf("") }
     var sectionFilter by remember { mutableStateOf<SectionType?>(null) }
     var sectionSearchQuery by rememberSaveable { mutableStateOf("") }
     var sectionSubTab by rememberSaveable { mutableStateOf("LISTS") }
     var showSuspendedSections by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(portalSession.token, portalSession.isAdminSession) {
+        if (portalSession.isAdminSession && portalSession.token.isNotBlank()) {
+            viewModel.refreshFullAdminOverview()
+        }
+    }
+
     LaunchedEffect(selectedSectionKey) {
         when (selectedSectionKey) {
+            "CENTRAL_ALL_REQUESTS" -> {
+                viewModel.refreshCentralAllRequests(
+                    sectionKey = centralReqInitialSection,
+                    subBranchKey = centralReqInitialSubBranch
+                )
+            }
             "SECTION_MEMBERSHIPS", "UNIFIED_ADMIN_CENTER", "MEMBERS_CRM" -> {
                 viewModel.refreshSectionMemberships()
                 viewModel.refreshSectionMembershipAuditLogs()
@@ -785,6 +806,82 @@ fun AdminDashboardScreen(
             return@MokAdminTheme
         }
 
+        if (selectedSectionKey == "CENTRAL_ALL_REQUESTS") {
+            AdminCentralAllRequestsScreen(
+                payload = fullAdminRequests,
+                initialSectionFilter = centralReqInitialSection,
+                initialSubBranchFilter = centralReqInitialSubBranch,
+                isLoading = fullAdminLoading,
+                isBusy = fullAdminBusy,
+                errorMessage = fullAdminError,
+                onBack = {
+                    val prevSub = activeFullControlSubBranch
+                    if (prevSub != null) {
+                        selectedSectionKey = "FULL_CONTROL_SECTION"
+                    } else {
+                        selectedSectionKey = null
+                    }
+                },
+                onRefresh = { sec, sub, status, search, sortBy ->
+                    viewModel.refreshCentralAllRequests(
+                        sectionKey = sec,
+                        subBranchKey = sub,
+                        status = status,
+                        search = search,
+                        sortBy = sortBy
+                    )
+                },
+                onAction = { item, action, note, assignedTo, secFilter, subFilter, statusFilter, searchFilter, sortBy, onDone ->
+                    viewModel.performCentralRequestAction(
+                        sourceType = item.sourceType,
+                        sourceId = item.sourceId,
+                        action = action,
+                        note = note,
+                        assignedTo = assignedTo,
+                        sectionFilter = secFilter,
+                        subBranchFilter = subFilter,
+                        statusFilter = statusFilter,
+                        searchFilter = searchFilter,
+                        sortBy = sortBy,
+                        onResult = { res -> onDone(res.isSuccess) }
+                    )
+                }
+            )
+            return@MokAdminTheme
+        }
+
+        if (selectedSectionKey == "FULL_CONTROL_SECTION" && activeFullControlSubBranch != null) {
+            val sub = activeFullControlSubBranch!!
+            val isEventOrWorkshop = sub.sectionKey == "EVENTS" || sub.sectionKey == "WORKSHOPS"
+            val canEdit = isOwner || hasPerm("PAGES") || (isEventOrWorkshop && hasPerm("EVENTS"))
+            AdminFullControlSectionWorkspace(
+                subBranch = sub,
+                existingConfig = fullAdminOverview.pageCmsConfigs[sub.key],
+                canEdit = canEdit,
+                isBusy = fullAdminBusy,
+                errorMessage = fullAdminError,
+                onBack = {
+                    activeFullControlSubBranch = null
+                    selectedSectionKey = null
+                },
+                onOpenScopedRequests = { secKey, subKey ->
+                    centralReqInitialSection = secKey.ifBlank { "ALL" }
+                    centralReqInitialSubBranch = if (secKey == "EVENTS" || secKey == "HOUSES" || secKey == "CLUBS" || secKey == "ORGANIZATIONS" || secKey == "BASES" || secKey == "SPECIALIZED_CLUBS") subKey else ""
+                    selectedSectionKey = "CENTRAL_ALL_REQUESTS"
+                },
+                onOpenLegacyTile = { tileKey ->
+                    activeFullControlSubBranch = null
+                    selectedSectionKey = tileKey
+                },
+                onSaveConfig = { cfg, onDone ->
+                    viewModel.saveFullAdminPageCms(sub.key, cfg) { res ->
+                        onDone(res.isSuccess)
+                    }
+                }
+            )
+            return@MokAdminTheme
+        }
+
         if (activeTile == null) {
             val menuCategories = remember(visibleTiles) {
                 val defs = listOf(
@@ -905,6 +1002,24 @@ fun AdminDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+                item {
+                    AdminFullControlHomeCard(
+                        overview = fullAdminOverview,
+                        isLoading = fullAdminLoading,
+                        errorMessage = fullAdminError,
+                        onRefresh = { viewModel.refreshFullAdminOverview() },
+                        onOpenAllRequests = {
+                            activeFullControlSubBranch = null
+                            centralReqInitialSection = "ALL"
+                            centralReqInitialSubBranch = ""
+                            selectedSectionKey = "CENTRAL_ALL_REQUESTS"
+                        },
+                        onSelectSubBranch = { sub ->
+                            activeFullControlSubBranch = sub
+                            selectedSectionKey = "FULL_CONTROL_SECTION"
+                        }
+                    )
                 }
                 item {
                     Row(

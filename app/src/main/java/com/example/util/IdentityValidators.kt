@@ -99,6 +99,29 @@ object IdentityValidators {
         if (!isAdminSession && normalizeIranianMobile(phone) == null) missing += "phone"
         return missing
     }
+
+    private val LEGACY_NATIONAL_ID_KEYS = setOf(
+        "nationalid",
+        "national_id",
+        "nationalcode",
+        "national_code",
+        "nationaliddigest",
+        "iranian_national_id",
+        "iraniannationalid",
+        "mellicode",
+        "codemelli",
+        "code_melli",
+        "kodmelli",
+        "kod_melli",
+        "shenasemelli",
+        "shenase_melli",
+        "maskednationalid",
+        "restrictednationalid",
+        "atlasrestrictedref"
+    )
+
+    fun isLegacyNationalIdKey(key: String): Boolean =
+        key.trim().lowercase() in LEGACY_NATIONAL_ID_KEYS
 }
 
 object ProfileImageProcessor {

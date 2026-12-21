@@ -235,7 +235,7 @@ fun LazyListScope.eventsHubSectionItems(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = eventKey.titleFa,
+                                text = banner?.resolvedTitle(eventKey.titleFa) ?: eventKey.titleFa,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal,
@@ -317,7 +317,10 @@ fun LazyListScope.eventsHubSectionItems(
                             .testTag("hub_open_event_btn_${eventKey.key}")
                     ) {
                         Text(
-                            text = banner?.ctaText?.ifBlank { "ورود به صفحه رویداد" } ?: "ورود به صفحه رویداد",
+                            text = banner?.buttonLabelOr(
+                                "primary_cta",
+                                banner.ctaText.ifBlank { "ورود به صفحه رویداد" }
+                            ) ?: "ورود به صفحه رویداد",
                             fontWeight = FontWeight.Normal
                         )
                         Spacer(Modifier.width(6.dp))

@@ -630,7 +630,7 @@ class PreferencesRepository(private val context: Context) {
             }
             val metaObj = JSONObject().apply {
                 session.profileMeta.forEach { (k, v) ->
-                    if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true) && !k.equals("nationalCode", ignoreCase = true)) {
+                    if (!com.example.util.IdentityValidators.isLegacyNationalIdKey(k)) {
                         put(k, v)
                     }
                 }
@@ -757,7 +757,7 @@ class PreferencesRepository(private val context: Context) {
                         val keys = metaObj.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
-                            if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true) && !k.equals("nationalCode", ignoreCase = true)) {
+                            if (!com.example.util.IdentityValidators.isLegacyNationalIdKey(k)) {
                                 put(k, metaObj.optString(k, ""))
                             }
                         }
@@ -766,7 +766,7 @@ class PreferencesRepository(private val context: Context) {
                 val missingArr = o.optJSONArray("missingIdentityFields") ?: JSONArray()
                 val missingFields = buildList {
                     for (i in 0 until missingArr.length()) {
-                        missingArr.optString(i).takeIf { it.isNotBlank() && !it.equals("nationalId", ignoreCase = true) }?.let(::add)
+                        missingArr.optString(i).takeIf { it.isNotBlank() && !com.example.util.IdentityValidators.isLegacyNationalIdKey(it) }?.let(::add)
                     }
                 }
                 val photosArr = o.optJSONArray("profilePhotos") ?: JSONArray()

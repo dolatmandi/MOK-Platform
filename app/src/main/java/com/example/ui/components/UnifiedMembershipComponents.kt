@@ -705,7 +705,7 @@ fun MusicClinicMembershipRequestsCard(
  * 1) «درخواست عضویت» (Icons.Default.PersonAdd)
  * 2) «تمدید عضویت» (Icons.Default.Autorenew)
  * Includes status badge, start/end dates, countdown, optional «مجاز برای BTMO» badge,
- * auto-filled profile identity dialog (plus restricted National ID for Atlas), and non-destructive overwrite check.
+ * auto-filled profile identity dialog, and non-destructive overwrite check.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

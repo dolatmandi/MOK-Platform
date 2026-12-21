@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { resolveEnsembleHierarchy, getBandHierarchyCatalog } from "./bandHierarchy.mjs";
 
 export const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 export const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
@@ -414,6 +415,23 @@ export function formatUnifiedMembershipRecord(
     ? "RENEWAL_PENDING"
     : cd.status;
 
+  const resolvedHierarchy = record.ensemblePathId || record.pillarId
+    ? {
+        ensemblePathId: String(record.ensemblePathId || record.targetRef || "").trim(),
+        pillarId: String(record.pillarId || "").trim().toUpperCase(),
+        pillarTitle: String(record.pillarTitle || "").trim(),
+        categoryId: String(record.categoryId || "").trim().toLowerCase(),
+        categoryTitle: String(record.categoryTitle || "").trim(),
+        subCategoryId: String(record.subCategoryId || "").trim().toLowerCase(),
+        subCategoryTitle: String(record.subCategoryTitle || "").trim(),
+        ageGroupKey: String(record.ageGroupKey || "").trim().toUpperCase(),
+        ageGroupTitleFa: String(record.ageGroupTitleFa || "").trim(),
+        pathBreadcrumbFa: String(record.pathBreadcrumbFa || "").trim(),
+      }
+    : (record.entitlementKey === "ENSEMBLE_SUBSCRIPTION"
+        ? resolveEnsembleHierarchy({ targetRef: record.targetRef || "" })
+        : null);
+
   return {
     id: record.id,
     userId: record.userId,
@@ -433,7 +451,19 @@ export function formatUnifiedMembershipRecord(
     appliedToRecordId: record.appliedToRecordId || "",
     source: record.source || "APP",
     isClinicRequest: Boolean(record.isClinicRequest || record.source === "MUSIC_CLINIC"),
-    targetRef: record.targetRef || "",
+    targetRef: record.targetRef || resolvedHierarchy?.ensemblePathId || "",
+    ensemblePathId: resolvedHierarchy?.ensemblePathId || "",
+    pillarId: resolvedHierarchy?.pillarId || "",
+    pillarTitle: resolvedHierarchy?.pillarTitle || "",
+    categoryId: resolvedHierarchy?.categoryId || "",
+    categoryTitle: resolvedHierarchy?.categoryTitle || "",
+    subCategoryId: resolvedHierarchy?.subCategoryId || "",
+    subCategoryTitle: resolvedHierarchy?.subCategoryTitle || "",
+    ageGroupKey: resolvedHierarchy?.ageGroupKey || "",
+    ageGroupTitleFa: resolvedHierarchy?.ageGroupTitleFa || "",
+    pathBreadcrumbFa: resolvedHierarchy?.pathBreadcrumbFa || "",
+    isDuplicate: false,
+    duplicateCount: 1,
     requestNote: record.requestNote || "",
     adminNote: record.adminNote || "",
     rejectionReason: record.rejectionReason || "",
@@ -480,6 +510,8 @@ export function createUnifiedMembershipRequest(state, {
   source = "APP",
   note = "",
   targetRef = "",
+  ensemblePathId = "",
+  ensemblePath = null,
   identityConflict = null,
   applicantProfileSnapshot = null,
   nowMs = Date.now(),
@@ -507,15 +539,21 @@ export function createUnifiedMembershipRequest(state, {
   }
 
   const cleanSource = String(source || "APP").trim().toUpperCase().slice(0, 40);
-  const cleanTargetRef = String(targetRef || "").trim().slice(0, 120);
+  const resolvedHierarchy = entry.key === "ENSEMBLE_SUBSCRIPTION"
+    ? resolveEnsembleHierarchy({ targetRef, ensemblePathId, ensemblePath })
+    : null;
+  const cleanTargetRef = String(resolvedHierarchy?.ensemblePathId || ensemblePathId || targetRef || "").trim().slice(0, 140);
   const cleanNote = String(note || "").trim().slice(0, 1000);
   const userId = String(user.userId).trim();
 
-  // Check matching user records for same entitlement + optional targetRef
+  // Check matching user records for same entitlement + exact targetRef (allows independent band paths!)
   const matching = state.unifiedMembershipRequests
     .filter((r) => {
       if (!r || r.userId !== userId || r.entitlementKey !== entry.key) return false;
-      if (cleanTargetRef && r.targetRef && r.targetRef !== cleanTargetRef) return false;
+      const rTarget = String(r.ensemblePathId || r.targetRef || "").trim();
+      if (cleanTargetRef) {
+        return rTarget === cleanTargetRef;
+      }
       return true;
     })
     .sort((a, b) => Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0));
@@ -523,13 +561,14 @@ export function createUnifiedMembershipRequest(state, {
   const pendingReq = matching.find((r) => computeSubscriptionCountdown(r, nowMs).status === "PENDING");
   if (pendingReq) {
     const isRen = normalizeRequestKind(pendingReq.requestKind) === REQUEST_KINDS.RENEWAL;
+    const scopeLabel = resolvedHierarchy?.pathBreadcrumbFa ? `«${resolvedHierarchy.pathBreadcrumbFa}»` : `«${entry.titleFa}»`;
     return {
       ok: false,
       status: 409,
       code: isRen ? "DUPLICATE_RENEWAL_REQUEST" : "DUPLICATE_REQUEST",
       message: isRen
-        ? `درخواست تمدید عضویت شما برای «${entry.titleFa}» قبلاً ثبت شده و در انتظار تأیید کارشناس است.`
-        : `درخواست شما برای «${entry.titleFa}» قبلاً ثبت شده و در انتظار بررسی کارشناس است.`,
+        ? `درخواست تمدید عضویت شما برای ${scopeLabel} قبلاً ثبت شده و در انتظار تأیید کارشناس است.`
+        : `درخواست شما برای ${scopeLabel} قبلاً ثبت شده و در انتظار بررسی کارشناس است.`,
       record: formatUnifiedMembershipRecord(pendingReq, null, nowMs),
     };
   }
@@ -537,11 +576,12 @@ export function createUnifiedMembershipRequest(state, {
   const activeRec = matching.find((r) => computeSubscriptionCountdown(r, nowMs).status === "ACTIVE");
 
   if (cleanKind === REQUEST_KINDS.MEMBERSHIP && activeRec) {
+    const scopeLabel = resolvedHierarchy?.pathBreadcrumbFa ? `«${resolvedHierarchy.pathBreadcrumbFa}»` : `«${entry.titleFa}»`;
     return {
       ok: false,
       status: 409,
       code: "ALREADY_ACTIVE",
-      message: `عضویت شما در «${entry.titleFa}» هم‌اکنون فعال است. برای تمدید از گزینه «تمدید عضویت» استفاده کنید.`,
+      message: `عضویت شما در ${scopeLabel} هم‌اکنون فعال است. برای تمدید از گزینه «تمدید عضویت» استفاده کنید.`,
       record: formatUnifiedMembershipRecord(activeRec, null, nowMs),
     };
   }
@@ -596,6 +636,18 @@ export function createUnifiedMembershipRequest(state, {
     source: cleanSource,
     isClinicRequest: cleanSource === "MUSIC_CLINIC",
     targetRef: cleanTargetRef,
+    ...(resolvedHierarchy ? {
+      ensemblePathId: resolvedHierarchy.ensemblePathId,
+      pillarId: resolvedHierarchy.pillarId,
+      pillarTitle: resolvedHierarchy.pillarTitle,
+      categoryId: resolvedHierarchy.categoryId,
+      categoryTitle: resolvedHierarchy.categoryTitle,
+      subCategoryId: resolvedHierarchy.subCategoryId,
+      subCategoryTitle: resolvedHierarchy.subCategoryTitle,
+      ageGroupKey: resolvedHierarchy.ageGroupKey,
+      ageGroupTitleFa: resolvedHierarchy.ageGroupTitleFa,
+      pathBreadcrumbFa: resolvedHierarchy.pathBreadcrumbFa,
+    } : {}),
     requestNote: cleanNote,
     adminNote: "",
     rejectionReason: "",
@@ -635,8 +687,14 @@ export function createUnifiedMembershipRequest(state, {
     actorRole: "USER",
     note: cleanNote || (cleanKind === REQUEST_KINDS.RENEWAL
       ? "ثبت درخواست تمدید اشتراک ۳۰ روزه (در انتظار تأیید کارشناس)"
-      : (record.isClinicRequest ? "ثبت درخواست از کلینیک موسیقی" : "ثبت درخواست عضویت")),
-    metadata: { source: cleanSource, targetRef: cleanTargetRef, requestKind: cleanKind, parentRecordId: record.parentRecordId },
+      : (record.isClinicRequest ? "ثبت درخواست از کلینیک موسیقی" : (resolvedHierarchy ? `ثبت درخواست گروه‌نوازی: ${resolvedHierarchy.pathBreadcrumbFa}` : "ثبت درخواست عضویت"))),
+    metadata: {
+      source: cleanSource,
+      targetRef: cleanTargetRef,
+      requestKind: cleanKind,
+      parentRecordId: record.parentRecordId,
+      ...(resolvedHierarchy ? { ensemblePathId: resolvedHierarchy.ensemblePathId, pillarId: resolvedHierarchy.pillarId, categoryId: resolvedHierarchy.categoryId, subCategoryId: resolvedHierarchy.subCategoryId, ageGroupKey: resolvedHierarchy.ageGroupKey } : {}),
+    },
     nowMs,
   });
 
@@ -1251,6 +1309,14 @@ export function listUnifiedMembershipsForAdmin(state, {
   category = "ALL",
   status = "ALL",
   q = "",
+  pillarId = "",
+  categoryId = "",
+  subCategoryId = "",
+  ageGroupKey = "",
+  requestKind = "",
+  entitlementKey = "",
+  pathId = "",
+  sortBy = "newest",
   nowMs = Date.now(),
 } = {}) {
   ensureUnifiedMembershipState(state);
@@ -1264,6 +1330,43 @@ export function listUnifiedMembershipsForAdmin(state, {
     .filter(Boolean)
     .sort((a, b) => Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0));
 
+  // Duplicate detection by normalized phone + entitlement + targetRef/pathId + requestKind
+  const dupMap = new Map();
+  for (const r of allRecords) {
+    const phoneKey = normalizePhoneDigits(r.userPhone) || r.userId || "";
+    const scopeKey = String(r.ensemblePathId || r.targetRef || "").trim().toLowerCase();
+    const key = `${phoneKey}|${r.entitlementKey}|${scopeKey}|${r.requestKind}`;
+    dupMap.set(key, (dupMap.get(key) || 0) + 1);
+  }
+  for (const r of allRecords) {
+    const phoneKey = normalizePhoneDigits(r.userPhone) || r.userId || "";
+    const scopeKey = String(r.ensemblePathId || r.targetRef || "").trim().toLowerCase();
+    const key = `${phoneKey}|${r.entitlementKey}|${scopeKey}|${r.requestKind}`;
+    const count = dupMap.get(key) || 1;
+    r.duplicateCount = count;
+    r.isDuplicate = count > 1;
+  }
+
+  const ensembleRecords = allRecords.filter((r) => r.entitlementKey === "ENSEMBLE_SUBSCRIPTION");
+  const ensembleCounts = {
+    total: ensembleRecords.length,
+    pending: ensembleRecords.filter((r) => r.status === "PENDING").length,
+    renewalPending: ensembleRecords.filter((r) => r.status === "PENDING" && r.requestKind === REQUEST_KINDS.RENEWAL).length,
+    membershipRequests: ensembleRecords.filter((r) => r.requestKind === REQUEST_KINDS.MEMBERSHIP).length,
+    renewalRequests: ensembleRecords.filter((r) => r.requestKind === REQUEST_KINDS.RENEWAL).length,
+    duplicates: ensembleRecords.filter((r) => r.isDuplicate).length,
+    byPillar: {},
+    byCategory: {},
+    byAgeGroup: {},
+    bySubCategory: {},
+  };
+  for (const r of ensembleRecords) {
+    if (r.pillarId) ensembleCounts.byPillar[r.pillarId] = (ensembleCounts.byPillar[r.pillarId] || 0) + 1;
+    if (r.categoryId) ensembleCounts.byCategory[r.categoryId] = (ensembleCounts.byCategory[r.categoryId] || 0) + 1;
+    if (r.ageGroupKey) ensembleCounts.byAgeGroup[r.ageGroupKey] = (ensembleCounts.byAgeGroup[r.ageGroupKey] || 0) + 1;
+    if (r.subCategoryId) ensembleCounts.bySubCategory[r.subCategoryId] = (ensembleCounts.bySubCategory[r.subCategoryId] || 0) + 1;
+  }
+
   const counts = {
     total: allRecords.length,
     pending: allRecords.filter((r) => r.status === "PENDING").length,
@@ -1274,6 +1377,8 @@ export function listUnifiedMembershipsForAdmin(state, {
     activeSubscription: allRecords.filter((r) => r.status === "ACTIVE" && r.requiresSubscription).length,
     eventRolesPending: allRecords.filter((r) => APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(r.entitlementKey) && r.status === "PENDING").length,
     atlasPending: allRecords.filter((r) => isAtlasEntitlementKey(r.entitlementKey) && r.status === "PENDING").length,
+    ensemblesTotal: ensembleRecords.length,
+    ensemblesPending: ensembleCounts.pending,
     expiringSoon: allRecords.filter((r) => r.isExpiringSoon).length,
     expired: allRecords.filter((r) => r.status === "EXPIRED").length,
     rejected: allRecords.filter((r) => r.status === "REJECTED").length,
@@ -1283,10 +1388,19 @@ export function listUnifiedMembershipsForAdmin(state, {
   const cleanCat = String(category || "ALL").trim().toUpperCase();
   const cleanSt = String(status || "ALL").trim().toUpperCase();
   const cleanQ = String(q || "").trim().toLowerCase();
+  const cleanPillar = String(pillarId || "").trim().toUpperCase();
+  const cleanBandCat = String(categoryId || "").trim().toLowerCase();
+  const cleanSubCat = String(subCategoryId || "").trim().toLowerCase();
+  const cleanAge = String(ageGroupKey || "").trim().toUpperCase();
+  const cleanReqKind = String(requestKind || "").trim().toUpperCase();
+  const cleanEntitlement = normalizeEntitlementKey(entitlementKey);
+  const cleanPathId = String(pathId || "").trim().toLowerCase();
+  const cleanSort = String(sortBy || "newest").trim().toLowerCase();
 
   const filtered = allRecords.filter((r) => {
     if (cleanCat === "CLINIC_REQUESTS" && !r.isClinicRequest) return false;
     if (cleanCat === "EVENT_APPROVAL_ROLES" && !APPROVAL_REQUIRED_EVENT_ROLE_KEYS.includes(r.entitlementKey)) return false;
+    if (cleanCat === "ENSEMBLES" && r.entitlementKey !== "ENSEMBLE_SUBSCRIPTION") return false;
     if (cleanCat === "RENEWAL" && r.requestKind !== REQUEST_KINDS.RENEWAL) return false;
     if (cleanCat === "RENEWAL_PENDING" && !(r.requestKind === REQUEST_KINDS.RENEWAL && r.status === "PENDING")) return false;
     if (cleanCat === "ATLAS" && !isAtlasEntitlementKey(r.entitlementKey)) return false;
@@ -1299,13 +1413,35 @@ export function listUnifiedMembershipsForAdmin(state, {
     if (cleanCat === "SUBSCRIPTION_30D" && r.tier !== MEMBERSHIP_TIERS.SUBSCRIPTION_30D) return false;
     if (cleanCat === "SUB_AND_APPROVAL" && r.tier !== MEMBERSHIP_TIERS.SUB_AND_APPROVAL) return false;
 
+    if (cleanEntitlement && cleanEntitlement !== "ALL" && r.entitlementKey !== cleanEntitlement) return false;
+    if (cleanPillar && cleanPillar !== "ALL" && r.pillarId !== cleanPillar) return false;
+    if (cleanBandCat && cleanBandCat !== "all" && r.categoryId !== cleanBandCat) return false;
+    if (cleanSubCat && cleanSubCat !== "all" && r.subCategoryId !== cleanSubCat) return false;
+    if (cleanAge && cleanAge !== "ALL" && r.ageGroupKey !== cleanAge) return false;
+    if (cleanReqKind && cleanReqKind !== "ALL" && r.requestKind !== cleanReqKind) return false;
+    if (cleanPathId && r.ensemblePathId.toLowerCase() !== cleanPathId && r.targetRef.toLowerCase() !== cleanPathId) return false;
+
     if (cleanSt !== "ALL" && cleanSt !== "" && r.status !== cleanSt) return false;
 
     if (cleanQ) {
-      const hay = `${r.firstName} ${r.lastName} ${r.userName} ${r.userPhone} ${r.entitlementTitleFa} ${r.entitlementKey} ${r.requestKindLabelFa} ${r.requestNote}`.toLowerCase();
+      const hay = `${r.firstName} ${r.lastName} ${r.userName} ${r.userPhone} ${r.entitlementTitleFa} ${r.entitlementKey} ${r.requestKindLabelFa} ${r.requestNote} ${r.ensemblePathId} ${r.pillarTitle} ${r.categoryTitle} ${r.subCategoryTitle} ${r.ageGroupTitleFa} ${r.pathBreadcrumbFa}`.toLowerCase();
       if (!hay.includes(cleanQ)) return false;
     }
     return true;
+  });
+
+  filtered.sort((a, b) => {
+    switch (cleanSort) {
+      case "oldest":
+        return Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0);
+      case "type":
+        return String(a.requestKind || "").localeCompare(String(b.requestKind || "")) || (Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+      case "status":
+        return String(a.status || "").localeCompare(String(b.status || "")) || (Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+      case "newest":
+      default:
+        return Number(b.updatedAtMs || b.createdAtMs || 0) - Number(a.updatedAtMs || a.createdAtMs || 0);
+    }
   });
 
   // Per-user subscription countdown lookup for Phone Management
@@ -1339,6 +1475,8 @@ export function listUnifiedMembershipsForAdmin(state, {
   return {
     records: filtered,
     counts,
+    ensembleCounts,
+    ensembleCatalog: getBandHierarchyCatalog(),
     byUserCountdown,
     auditLogs: state.unifiedMembershipAuditLogs.slice(0, 100),
     serverTimeMs: nowMs,

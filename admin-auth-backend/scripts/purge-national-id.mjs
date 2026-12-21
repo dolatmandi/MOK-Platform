@@ -8,8 +8,15 @@ const NATIONAL_ID_KEYS = [
   "nationalCode",
   "national_code",
   "nationalIdDigest",
+  "iranian_national_id",
+  "iranianNationalId",
   "melliCode",
   "codeMelli",
+  "code_melli",
+  "kodMelli",
+  "kod_melli",
+  "shenaseMelli",
+  "shenase_melli",
   "maskedNationalId",
   "restrictedNationalId",
   "atlasRestrictedRef",
@@ -19,6 +26,7 @@ const NESTED_SNAPSHOT_KEYS = [
   "profileMeta",
   "applicantProfileSnapshot",
   "profileSnapshot",
+  "payloadSnapshot",
 ];
 
 const MAP_BUCKETS = ["users", "admins", "deletedAdmins"];
@@ -27,9 +35,15 @@ const ARRAY_BUCKETS = [
   "recoveryRequests",
   "requests",
   "unifiedMembershipRequests",
+  "sectionMemberships",
+  "suggestions",
   "eventRegistrations",
+  "eventPerformerApplications",
   "auditLogs",
   "unifiedMembershipAuditLogs",
+  "centralRequestAuditLogs",
+  "btmoRequests",
+  "btmoSyncLogs",
 ];
 
 function createEmptyStats() {
@@ -41,9 +55,15 @@ function createEmptyStats() {
     recoveryRequests: 0,
     requests: 0,
     unifiedMembershipRequests: 0,
+    sectionMemberships: 0,
+    suggestions: 0,
     eventRegistrations: 0,
+    eventPerformerApplications: 0,
     auditLogs: 0,
     unifiedMembershipAuditLogs: 0,
+    centralRequestAuditLogs: 0,
+    btmoRequests: 0,
+    btmoSyncLogs: 0,
     atlasRestrictedIdentities: 0,
     profileMeta: 0,
     totalFields: 0,
@@ -88,6 +108,12 @@ function scanOrPurge(state, mutate) {
     const arr = state[arrKey];
     if (Array.isArray(arr)) {
       for (const rec of arr) processRecord(rec, arrKey, stats, mutate);
+    }
+  }
+
+  if (Array.isArray(state.portalConfig?.mok_event_registrations)) {
+    for (const rec of state.portalConfig.mok_event_registrations) {
+      processRecord(rec, "eventRegistrations", stats, mutate);
     }
   }
 

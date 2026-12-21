@@ -5,6 +5,17 @@ import net from "node:net";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import {
+  CENTRAL_REQUEST_SECTIONS,
+  FULL_ADMIN_SECTIONS,
+  collectAllUnifiedRequests,
+  computeFullAdminLiveStats,
+  ensureFullAdminState,
+  findSubBranchByKey,
+  isValidPageCmsKey,
+  mutateCentralRequest,
+  sanitizePageCmsConfig,
+} from "./fullAdminCatalog.mjs";
+import {
   stripSensitiveIdentityFields,
   verifyIdentityRecoveryFlow,
 } from "./recoveryModule.mjs";
@@ -618,8 +629,15 @@ export function stripLegacyNationalIdFromStoreState(state) {
     "nationalCode",
     "national_code",
     "nationalIdDigest",
+    "iranian_national_id",
+    "iranianNationalId",
     "melliCode",
     "codeMelli",
+    "code_melli",
+    "kodMelli",
+    "kod_melli",
+    "shenaseMelli",
+    "shenase_melli",
     "maskedNationalId",
     "restrictedNationalId",
     "atlasRestrictedRef",
@@ -633,7 +651,7 @@ export function stripLegacyNationalIdFromStoreState(state) {
         removedFields += 1;
       }
     }
-    for (const nestedKey of ["profileMeta", "applicantProfileSnapshot", "profileSnapshot"]) {
+    for (const nestedKey of ["profileMeta", "applicantProfileSnapshot", "profileSnapshot", "payloadSnapshot"]) {
       const nested = record[nestedKey];
       if (nested && typeof nested === "object" && !Array.isArray(nested)) {
         for (const key of nidKeys) {
@@ -656,14 +674,23 @@ export function stripLegacyNationalIdFromStoreState(state) {
     "recoveryRequests",
     "requests",
     "unifiedMembershipRequests",
+    "sectionMemberships",
+    "suggestions",
     "eventRegistrations",
+    "eventPerformerApplications",
     "auditLogs",
     "unifiedMembershipAuditLogs",
+    "centralRequestAuditLogs",
+    "btmoRequests",
+    "btmoSyncLogs",
   ]) {
     const arr = state[arrKey];
     if (Array.isArray(arr)) {
       for (const rec of arr) stripObj(rec);
     }
+  }
+  if (Array.isArray(state.portalConfig?.mok_event_registrations)) {
+    for (const rec of state.portalConfig.mok_event_registrations) stripObj(rec);
   }
   if (state.atlasRestrictedIdentities && typeof state.atlasRestrictedIdentities === "object") {
     removedFields += Object.keys(state.atlasRestrictedIdentities).length;
@@ -7861,6 +7888,10 @@ export class BetmoAuthService {
         cfg.mok_active_ensembles_config.updatedAtEpochMs || this.nowFn()
       );
     }
+    if (!cfg.mok_events_banners && cfg.mok_event_banners) cfg.mok_events_banners = cfg.mok_event_banners;
+    if (!cfg.mok_event_banners && cfg.mok_events_banners) cfg.mok_event_banners = cfg.mok_events_banners;
+    if (!cfg.mok_event_calendar_entries && cfg.mok_event_calendar) cfg.mok_event_calendar_entries = cfg.mok_event_calendar;
+    if (!cfg.mok_event_calendar && cfg.mok_event_calendar_entries) cfg.mok_event_calendar = cfg.mok_event_calendar_entries;
     return { ok: true, status: 200, data: { ...cfg, serverNowMs: this.nowFn() } };
   }
 
@@ -7895,6 +7926,18 @@ export class BetmoAuthService {
         safePortalConfig.mok_barg_rizan_videos,
         viewerActorId
       );
+    }
+    if (!safePortalConfig.mok_events_banners && safePortalConfig.mok_event_banners) {
+      safePortalConfig.mok_events_banners = safePortalConfig.mok_event_banners;
+    }
+    if (!safePortalConfig.mok_event_banners && safePortalConfig.mok_events_banners) {
+      safePortalConfig.mok_event_banners = safePortalConfig.mok_events_banners;
+    }
+    if (!safePortalConfig.mok_event_calendar_entries && safePortalConfig.mok_event_calendar) {
+      safePortalConfig.mok_event_calendar_entries = safePortalConfig.mok_event_calendar;
+    }
+    if (!safePortalConfig.mok_event_calendar && safePortalConfig.mok_event_calendar_entries) {
+      safePortalConfig.mok_event_calendar = safePortalConfig.mok_event_calendar_entries;
     }
     if (!safePortalConfig.mok_active_ensembles_config) {
       safePortalConfig.mok_active_ensembles_config = createDefaultActiveEnsemblesConfig();
@@ -8122,7 +8165,7 @@ export class BetmoAuthService {
         };
       }
     }
-    if (!["oun_ba_man_config", "mok_oun_ba_man_viewpoints", "mok_oun_ba_man_needs", "mok_oun_ba_man_videos", "mok_oun_ba_man_participations", "mok_event_registrations", "mok_event_banners", "mok_event_calendar", "mok_debate_topic_config", "mok_debate_participants", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_smart_treble_clef_config", "mok_app_update_config", "mok_active_ensembles_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
+    if (!["oun_ba_man_config", "mok_oun_ba_man_viewpoints", "mok_oun_ba_man_needs", "mok_oun_ba_man_videos", "mok_oun_ba_man_participations", "mok_event_registrations", "mok_event_banners", "mok_events_banners", "mok_event_calendar", "mok_event_calendar_entries", "mok_event_page_configs", "mok_debate_topic_config", "mok_debate_participants", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_smart_treble_clef_config", "mok_app_update_config", "mok_active_ensembles_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
       console.warn(`[PortalConfig] Rejected unknown config key: ${String(key || "")}`);
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
@@ -8265,6 +8308,16 @@ export class BetmoAuthService {
       );
     } else {
       this.state.portalConfig[key] = value || {};
+      // Keep canonical and legacy alias keys in sync for event banners and calendar entries
+      if (key === "mok_events_banners") {
+        this.state.portalConfig.mok_event_banners = this.state.portalConfig[key];
+      } else if (key === "mok_event_banners") {
+        this.state.portalConfig.mok_events_banners = this.state.portalConfig[key];
+      } else if (key === "mok_event_calendar_entries") {
+        this.state.portalConfig.mok_event_calendar = this.state.portalConfig[key];
+      } else if (key === "mok_event_calendar") {
+        this.state.portalConfig.mok_event_calendar_entries = this.state.portalConfig[key];
+      }
     }
     if (key === "mok_club_subscriptions" && Array.isArray(value?.items)) {
       this.state.portalConfig.mok_structure_settings = this.state.portalConfig.mok_structure_settings || {};
@@ -14951,6 +15004,8 @@ export class BetmoAuthService {
     source = "APP",
     note = "",
     targetRef = "",
+    ensemblePathId = "",
+    ensemblePath = null,
     requestKind = "MEMBERSHIP",
     confirmProfileOverwrite = false,
     firstName = "",
@@ -14983,19 +15038,22 @@ export class BetmoAuthService {
       source,
       note,
       targetRef,
+      ensemblePathId,
+      ensemblePath,
       requestKind,
       identityConflict: profileSync.hasConflict ? { hasConflict: true, conflicts: profileSync.conflicts } : null,
       applicantProfileSnapshot: snapshot,
       nowMs,
     });
     if (res.ok) {
+      const pathSuffix = res.data.pathBreadcrumbFa ? ` — ${res.data.pathBreadcrumbFa}` : "";
       this._recordAuditLog({
         actorUsername: auth.user.phone || auth.user.userId,
         actorRole: "USER",
         action: res.data.requestKind === "RENEWAL" ? "UNIFIED_MEMBERSHIP_RENEWAL_REQUEST" : "UNIFIED_MEMBERSHIP_REQUEST",
         targetType: "unified_membership",
         targetId: res.data.id,
-        summary: `ثبت ${res.data.requestKindLabelFa || "درخواست"} «${res.data.entitlementTitleFa}» (${res.data.source})`,
+        summary: `ثبت ${res.data.requestKindLabelFa || "درخواست"} «${res.data.entitlementTitleFa}» (${res.data.source})${pathSuffix}`,
       });
       this._persist();
       return {
@@ -15033,7 +15091,20 @@ export class BetmoAuthService {
       data: decision,
     };
   }
-  listAdminUnifiedMemberships({ token, category = "ALL", status = "ALL", q = "" }) {
+  listAdminUnifiedMemberships({
+    token,
+    category = "ALL",
+    status = "ALL",
+    q = "",
+    pillarId = "",
+    categoryId = "",
+    subCategoryId = "",
+    ageGroupKey = "",
+    requestKind = "",
+    entitlementKey = "",
+    pathId = "",
+    sortBy = "newest",
+  }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (auth.audience !== "admin") {
@@ -15054,6 +15125,14 @@ export class BetmoAuthService {
       category,
       status,
       q,
+      pillarId,
+      categoryId,
+      subCategoryId,
+      ageGroupKey,
+      requestKind,
+      entitlementKey,
+      pathId,
+      sortBy,
       nowMs: this.nowFn(),
     });
     if (!isFullReviewer) {
@@ -15452,6 +15531,190 @@ export class BetmoAuthService {
     const auth = this.requireActiveAdmin(token);
     if (!auth.ok) return auth;
     return buildAdminMemberDossierPure(this.state, { admin: auth.admin, userId, nowMs: this.nowFn() });
+  }
+
+  _canAdminAccessFullSection(admin, requiredPermission) {
+    if (!admin) return false;
+    if (admin.role === "Owner") return true;
+    const perms = Array.isArray(admin.permissions) ? admin.permissions : [];
+    if (!requiredPermission) return true;
+    return hasEffectivePermission(perms, requiredPermission);
+  }
+
+  getFullAdminCatalog({ token }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    ensureFullAdminState(this.state);
+    const nowMs = this.nowFn();
+    const visibleSections = FULL_ADMIN_SECTIONS.filter((sec) =>
+      auth.admin.role === "Owner" ||
+      this._canAdminAccessFullSection(auth.admin, sec.requiredPermission) ||
+      (sec.key === "PROGRAMS" && this._canAdminAccessFullSection(auth.admin, "PAGES"))
+    );
+    const canViewRequests = this._canAdminAccessFullSection(auth.admin, "REQUESTS");
+    const stats = computeFullAdminLiveStats(this.state, nowMs);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        sections: visibleSections,
+        allSectionsCount: FULL_ADMIN_SECTIONS.length,
+        stats,
+        pageCmsConfigs: this.state.pageCmsConfigs,
+        requestSections: canViewRequests ? CENTRAL_REQUEST_SECTIONS : [],
+        canEditPages: this._canAdminAccessFullSection(auth.admin, "PAGES"),
+        canEditEvents: this._canAdminAccessFullSection(auth.admin, "EVENTS"),
+        canManageRequests: canViewRequests,
+        serverNowMs: nowMs,
+      },
+    };
+  }
+
+  getFullAdminPageCms({ token, pageKey = "" }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    ensureFullAdminState(this.state);
+    const cleanKey = String(pageKey || "").trim();
+    if (cleanKey) {
+      if (!isValidPageCmsKey(cleanKey)) {
+        return { ok: false, status: 400, code: "INVALID_PAGE_KEY", message: "شناسه صفحه معتبر نیست." };
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          pageKey: cleanKey,
+          config: this.state.pageCmsConfigs[cleanKey] || null,
+          stats: computeFullAdminLiveStats(this.state, this.nowFn()),
+        },
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        configs: this.state.pageCmsConfigs,
+        stats: computeFullAdminLiveStats(this.state, this.nowFn()),
+      },
+    };
+  }
+
+  saveFullAdminPageCms({ token, pageKey, config = {} }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const cleanKey = String(pageKey || "").trim();
+    if (!isValidPageCmsKey(cleanKey)) {
+      return { ok: false, status: 400, code: "INVALID_PAGE_KEY", message: "شناسه صفحه برای ذخیره CMS معتبر نیست." };
+    }
+    const meta = findSubBranchByKey(cleanKey);
+    const isEventOrWorkshop = meta?.subBranch?.sectionKey === "EVENTS" || meta?.subBranch?.sectionKey === "WORKSHOPS";
+    const allowed = auth.admin.role === "Owner" ||
+      this._canAdminAccessFullSection(auth.admin, "PAGES") ||
+      (isEventOrWorkshop && this._canAdminAccessFullSection(auth.admin, "EVENTS"));
+    if (!allowed) {
+      return {
+        ok: false,
+        status: 403,
+        code: "INSUFFICIENT_PERMISSION",
+        message: "مجوز ویرایش محتوای این صفحه برای حساب شما فعال نیست.",
+      };
+    }
+    ensureFullAdminState(this.state);
+    const nowMs = this.nowFn();
+    const actor = auth.admin.username || auth.admin.fullName || auth.admin.adminId || "admin";
+    const sanitized = sanitizePageCmsConfig(cleanKey, config || {}, actor, nowMs);
+    this.state.pageCmsConfigs[cleanKey] = sanitized;
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        pageKey: cleanKey,
+        config: sanitized,
+        stats: computeFullAdminLiveStats(this.state, nowMs),
+      },
+    };
+  }
+
+  getPublicPageCms({ pageKey = "" } = {}) {
+    ensureFullAdminState(this.state);
+    const cleanKey = String(pageKey || "").trim();
+    const isLive = (cfg) => Boolean(cfg && cfg.published !== false && cfg.active !== false);
+    if (cleanKey) {
+      const cfg = this.state.pageCmsConfigs[cleanKey];
+      if (!isLive(cfg)) {
+        return { ok: true, status: 200, data: { pageKey: cleanKey, config: null } };
+      }
+      const { updatedBy: _omit, ...publicCfg } = cfg;
+      return { ok: true, status: 200, data: { pageKey: cleanKey, config: publicCfg } };
+    }
+    const published = {};
+    for (const [k, cfg] of Object.entries(this.state.pageCmsConfigs)) {
+      if (isLive(cfg)) {
+        const { updatedBy: _omit, ...publicCfg } = cfg;
+        published[k] = publicCfg;
+      }
+    }
+    return { ok: true, status: 200, data: { configs: published } };
+  }
+
+  listCentralAllRequests({
+    token,
+    sectionKey = "ALL",
+    subBranchKey = "",
+    requestKind = "ALL",
+    status = "ALL",
+    search = "",
+    sortBy = "newest",
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    ensureFullAdminState(this.state);
+    const nowMs = this.nowFn();
+    const aggregated = collectAllUnifiedRequests(this.state, {
+      sectionKey,
+      subBranchKey,
+      requestKind,
+      status,
+      search,
+      sortBy,
+      nowMs,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ...aggregated,
+        auditLogs: this.state.centralRequestAuditLogs.slice(-80).reverse(),
+        serverNowMs: nowMs,
+      },
+    };
+  }
+
+  actOnCentralRequest({
+    token,
+    sourceType,
+    sourceId,
+    action = "",
+    status = "",
+    note = "",
+    assignedTo = undefined,
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    const actor = auth.admin.username || auth.admin.fullName || auth.admin.adminId || "admin";
+    const res = mutateCentralRequest(this.state, {
+      sourceType,
+      sourceId,
+      action,
+      status,
+      note,
+      assignedTo,
+      actor,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) this._persist();
+    return res;
   }
 }
 

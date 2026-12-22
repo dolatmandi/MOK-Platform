@@ -732,12 +732,16 @@ class ExampleUnitTest {
   @Test
   fun backendEndpointResolution_allowsPrimaryEndpointAndBlocksUntrustedCleartext() {
     assertEquals(
-      "http://5.160.203.192:8080",
+      "http://5.160.203.192",
       AdminAuthClient.DEFAULT_PRIMARY_BACKEND_URL
     )
     assertEquals(
-      "http://5.160.203.192:8080",
+      "http://5.160.203.192",
       AdminAuthClient.baseUrlOrNull(null)
+    )
+    assertEquals(
+      "http://5.160.203.192",
+      AdminAuthClient.baseUrlOrNull("http://5.160.203.192/")
     )
     assertEquals(
       "http://5.160.203.192:8080",

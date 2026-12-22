@@ -8773,16 +8773,30 @@ class BetmoViewModel(
         if (!AdminAuthClient.isConfigured(overrideBaseUrl)) return
         viewModelScope.launch {
             _unifiedAdminLoading.value = true
-            AdminAuthClient.getUnifiedStructureCatalog(session.token, overrideBaseUrl = overrideBaseUrl).onSuccess { (structs, tree) ->
-                _remoteUnifiedStructures.value = structs
-                _remoteHierarchicalTree.value = tree
-            }
-            AdminAuthClient.listUnifiedMemberships(session.token, _unifiedMembershipsQuery.value, overrideBaseUrl).onSuccess {
-                _remoteUnifiedMembershipsPage.value = it
-            }
-            AdminAuthClient.getUnifiedAnalyticsReport(session.token, overrideBaseUrl).onSuccess {
-                _remoteAnalyticsReport.value = it
-            }
+            var firstError: String? = null
+            AdminAuthClient.getUnifiedStructureCatalog(session.token, overrideBaseUrl = overrideBaseUrl)
+                .onSuccess { (structs, tree) ->
+                    _remoteUnifiedStructures.value = structs
+                    _remoteHierarchicalTree.value = tree
+                }
+                .onFailure { err ->
+                    if (firstError == null) firstError = err.message ?: "خطا در دریافت ساختارهای مدیریتی."
+                }
+            AdminAuthClient.listUnifiedMemberships(session.token, _unifiedMembershipsQuery.value, overrideBaseUrl)
+                .onSuccess {
+                    _remoteUnifiedMembershipsPage.value = it
+                }
+                .onFailure { err ->
+                    if (firstError == null) firstError = err.message ?: "خطا در دریافت فهرست عضویت‌های مدیریتی."
+                }
+            AdminAuthClient.getUnifiedAnalyticsReport(session.token, overrideBaseUrl)
+                .onSuccess {
+                    _remoteAnalyticsReport.value = it
+                }
+                .onFailure { err ->
+                    if (firstError == null) firstError = err.message ?: "خطا در دریافت آمار و گزارش مدیریت."
+                }
+            firstError?.let { _toastMessage.tryEmit(it) }
             _unifiedAdminLoading.value = false
         }
     }

@@ -199,8 +199,13 @@ object BargRizanVideoApiClient {
             endpoint = "$baseUrl/api/portal/barg-rizan/videos/$encodedId/comments$typeQuery",
             payload = null,
             token = token?.takeIf { it.isNotBlank() }
-        ).map { obj ->
-            val arr = obj.optJSONArray("comments") ?: JSONArray()
+        ).map { rawObj ->
+            val obj = rawObj.optJSONObject("data")?.takeIf {
+                !rawObj.has("comments") && !rawObj.has("items")
+            } ?: rawObj
+            val arr = obj.optJSONArray("comments")
+                ?: obj.optJSONArray("items")
+                ?: JSONArray()
             val list = buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
@@ -208,11 +213,11 @@ object BargRizanVideoApiClient {
                 }
             }
             BargRizanCommentsResult(
-                videoKey = obj.optString("videoKey", ""),
-                videoType = obj.optString("videoType", videoType),
-                videoId = obj.optString("videoId", videoId),
+                videoKey = obj.optString("videoKey", obj.optString("video_key", "")),
+                videoType = obj.optString("videoType", obj.optString("video_type", videoType)),
+                videoId = obj.optString("videoId", obj.optString("video_id", videoId)),
                 comments = list,
-                commentsCount = obj.optInt("commentsCount", list.size).coerceAtLeast(0)
+                commentsCount = obj.optInt("commentsCount", obj.optInt("comments_count", list.size)).coerceAtLeast(0)
             )
         }
     }
@@ -311,15 +316,15 @@ object BargRizanVideoApiClient {
 
     private fun parseComment(o: JSONObject): BargRizanVideoCommentItem = BargRizanVideoCommentItem(
         id = o.optString("id", ""),
-        videoKey = o.optString("videoKey", ""),
-        videoType = o.optString("videoType", ""),
-        videoId = o.optString("videoId", ""),
-        parentCommentId = o.optString("parentCommentId", ""),
-        userId = o.optString("userId", ""),
-        userName = o.optString("userName", "عضو MOK"),
+        videoKey = o.optString("videoKey", o.optString("video_key", "")),
+        videoType = o.optString("videoType", o.optString("video_type", "")),
+        videoId = o.optString("videoId", o.optString("video_id", "")),
+        parentCommentId = o.optString("parentCommentId", o.optString("parent_comment_id", "")),
+        userId = o.optString("userId", o.optString("user_id", "")),
+        userName = o.optString("userName", o.optString("user_name", "عضو MOK")).ifBlank { "عضو MOK" },
         body = o.optString("body", ""),
-        createdAtMs = o.optLong("createdAtMs", 0L).coerceAtLeast(0L),
-        createdAtIso = o.optString("createdAtIso", ""),
-        canDelete = o.optBoolean("canDelete", false)
+        createdAtMs = o.optLong("createdAtMs", o.optLong("created_at_ms", 0L)).coerceAtLeast(0L),
+        createdAtIso = o.optString("createdAtIso", o.optString("created_at_iso", "")),
+        canDelete = o.optBoolean("canDelete", o.optBoolean("can_delete", false))
     )
 }

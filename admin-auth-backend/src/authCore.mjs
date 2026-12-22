@@ -4,6 +4,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import bcrypt from "bcryptjs";
+import { PgStoreError } from "./pgStore.mjs";
 import {
   CENTRAL_REQUEST_SECTIONS,
   FULL_ADMIN_SECTIONS,
@@ -1540,83 +1541,54 @@ export function validatePublicUsername(raw, { required = false } = {}) {
 }
 
 export class BetmoAuthService {
-  constructor({ storePath = null, tokenSecret, recoveryWebhookUrl = null, nowFn = () => Date.now() } = {}) {
-    this.storePath = storePath ? path.resolve(storePath) : null;
+  constructor({
+    storePath = null,
+    pgStore = null,
+    requirePostgres = false,
+    tokenSecret,
+    recoveryWebhookUrl = null,
+    nowFn = () => Date.now(),
+  } = {}) {
+    if (requirePostgres && !pgStore) {
+      throw new PgStoreError(
+        "PG_STORE_REQUIRED",
+        "حالت PostgreSQL فعال است اما اتصال pgStore فراهم نشده است.",
+        { status: 500 }
+      );
+    }
+    this.pgStore = pgStore || null;
+    this.requirePostgres = Boolean(requirePostgres || pgStore);
+    // In PostgreSQL mode never read or write any legacy JSON store file.
+    this.storePath = this.pgStore ? null : (storePath ? path.resolve(storePath) : null);
     this.recoveryWebhookUrl = (recoveryWebhookUrl || process.env.RECOVERY_WEBHOOK_URL || "").trim() || null;
     this.nowFn = nowFn;
     this.attempts = new Map();
     this._audioRoomBroadcaster = null;
-    this.state = this._loadState();
+    this._configuredTokenSecret = typeof tokenSecret === "string" ? tokenSecret : "";
+    this._pgInitialized = false;
+    this._initializingPg = false;
+    this._pgPersistQueue = Promise.resolve();
+    this._pendingPersistCount = 0;
+    this._lastPersistError = null;
+    this._lastPersistMeta = null;
+    this._lastSnapshotMeta = null;
+    this._lastCommittedStateJson = null;
+    this.state = this.pgStore ? this._emptyState() : this._loadState();
     this._migrateState();
-    if (tokenSecret && tokenSecret.length >= 16) {
-      this.tokenSecret = tokenSecret;
+    if (this._configuredTokenSecret && this._configuredTokenSecret.length >= 16) {
+      this.tokenSecret = this._configuredTokenSecret;
     } else if (this.state.internalTokenSecret && this.state.internalTokenSecret.length >= 32) {
       this.tokenSecret = this.state.internalTokenSecret;
     } else {
       this.tokenSecret = crypto.randomBytes(32).toString("hex");
-      if (this.storePath) {
+      if (!this.pgStore && this.storePath) {
         this.state.internalTokenSecret = this.tokenSecret;
         this._persist();
       }
     }
   }
 
-  _loadState() {
-    if (this.storePath && fs.existsSync(this.storePath)) {
-      const parsed = JSON.parse(fs.readFileSync(this.storePath, "utf8"));
-      const loaded = {
-        bootstrapCompleted: Boolean(parsed.bootstrapCompleted),
-        admins: parsed.admins || {},
-        deletedAdmins: parsed.deletedAdmins && typeof parsed.deletedAdmins === "object" && !Array.isArray(parsed.deletedAdmins)
-          ? parsed.deletedAdmins
-          : {},
-        users: parsed.users || {},
-        requests: parsed.requests || [],
-        orgMemberships: parsed.orgMemberships || [],
-        recoveryRequests: parsed.recoveryRequests || [],
-        cmsItems: parsed.cmsItems || {},
-        chatMessages: parsed.chatMessages || [],
-        chatReports: parsed.chatReports || [],
-        groupProductions: parsed.groupProductions || [],
-        chatRooms: parsed.chatRooms || [],
-        tickets: parsed.tickets || [],
-        notifications: parsed.notifications || [],
-        portalConfig: parsed.portalConfig || {},
-        auditLogs: parsed.auditLogs || [],
-        chairRegistrations: parsed.chairRegistrations || [],
-        pushTokens: Array.isArray(parsed.pushTokens) ? parsed.pushTokens : [],
-        notificationDeliveryLogs: Array.isArray(parsed.notificationDeliveryLogs) ? parsed.notificationDeliveryLogs : [],
-        recoveryAttempts: parsed.recoveryAttempts || {},
-        recoveryAuditLogs: Array.isArray(parsed.recoveryAuditLogs) ? parsed.recoveryAuditLogs : [],
-        identityChangeRequests: Array.isArray(parsed.identityChangeRequests) ? parsed.identityChangeRequests : [],
-        sectionMemberships: Array.isArray(parsed.sectionMemberships) ? parsed.sectionMemberships : [],
-        sectionMembershipAuditLogs: Array.isArray(parsed.sectionMembershipAuditLogs) ? parsed.sectionMembershipAuditLogs : [],
-        audioRooms: Array.isArray(parsed.audioRooms) ? parsed.audioRooms : [],
-        audioRoomParticipants: Array.isArray(parsed.audioRoomParticipants) ? parsed.audioRoomParticipants : [],
-        chatPreferences: parsed.chatPreferences && typeof parsed.chatPreferences === "object" ? parsed.chatPreferences : {},
-        mediaFiles: parsed.mediaFiles && typeof parsed.mediaFiles === "object" && !Array.isArray(parsed.mediaFiles) ? parsed.mediaFiles : {},
-        mediaBackups: Array.isArray(parsed.mediaBackups) ? parsed.mediaBackups : [],
-        mediaRetentionPolicy: parsed.mediaRetentionPolicy && typeof parsed.mediaRetentionPolicy === "object"
-          ? parsed.mediaRetentionPolicy
-          : { retentionDays: 30, softDeleteEnabled: true },
-        primaryOwnerSubject: typeof parsed.primaryOwnerSubject === "string" ? parsed.primaryOwnerSubject : "",
-        internalTokenSecret: typeof parsed.internalTokenSecret === "string" ? parsed.internalTokenSecret : "",
-        socialSpaces: parsed.socialSpaces && typeof parsed.socialSpaces === "object" && !Array.isArray(parsed.socialSpaces)
-          ? parsed.socialSpaces
-          : {},
-        bargRizanEngagement: parsed.bargRizanEngagement && typeof parsed.bargRizanEngagement === "object" && !Array.isArray(parsed.bargRizanEngagement)
-          ? parsed.bargRizanEngagement
-          : { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
-        unifiedMembershipRequests: Array.isArray(parsed.unifiedMembershipRequests) ? parsed.unifiedMembershipRequests : [],
-        unifiedMembershipAuditLogs: Array.isArray(parsed.unifiedMembershipAuditLogs) ? parsed.unifiedMembershipAuditLogs : [],
-        btmoNetwork: parsed.btmoNetwork && typeof parsed.btmoNetwork === "object" ? parsed.btmoNetwork : undefined,
-        ounBaMan: parsed.ounBaMan && typeof parsed.ounBaMan === "object" && !Array.isArray(parsed.ounBaMan)
-          ? parsed.ounBaMan
-          : undefined,
-      };
-      stripLegacyNationalIdFromStoreState(loaded);
-      return loaded;
-    }
+  _emptyState() {
     return {
       bootstrapCompleted: false,
       primaryOwnerSubject: "",
@@ -1654,6 +1626,135 @@ export class BetmoAuthService {
       unifiedMembershipRequests: [],
       unifiedMembershipAuditLogs: [],
     };
+  }
+
+  _normalizeLoadedState(parsed) {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return this._emptyState();
+    }
+    const loaded = {
+      bootstrapCompleted: Boolean(parsed.bootstrapCompleted),
+      admins: parsed.admins || {},
+      deletedAdmins: parsed.deletedAdmins && typeof parsed.deletedAdmins === "object" && !Array.isArray(parsed.deletedAdmins)
+        ? parsed.deletedAdmins
+        : {},
+      users: parsed.users || {},
+      requests: parsed.requests || [],
+      orgMemberships: parsed.orgMemberships || [],
+      recoveryRequests: parsed.recoveryRequests || [],
+      cmsItems: parsed.cmsItems || {},
+      chatMessages: parsed.chatMessages || [],
+      chatReports: parsed.chatReports || [],
+      groupProductions: parsed.groupProductions || [],
+      chatRooms: parsed.chatRooms || [],
+      tickets: parsed.tickets || [],
+      notifications: parsed.notifications || [],
+      portalConfig: parsed.portalConfig || {},
+      auditLogs: parsed.auditLogs || [],
+      chairRegistrations: parsed.chairRegistrations || [],
+      pushTokens: Array.isArray(parsed.pushTokens) ? parsed.pushTokens : [],
+      notificationDeliveryLogs: Array.isArray(parsed.notificationDeliveryLogs) ? parsed.notificationDeliveryLogs : [],
+      recoveryAttempts: parsed.recoveryAttempts || {},
+      recoveryAuditLogs: Array.isArray(parsed.recoveryAuditLogs) ? parsed.recoveryAuditLogs : [],
+      identityChangeRequests: Array.isArray(parsed.identityChangeRequests) ? parsed.identityChangeRequests : [],
+      sectionMemberships: Array.isArray(parsed.sectionMemberships) ? parsed.sectionMemberships : [],
+      sectionMembershipAuditLogs: Array.isArray(parsed.sectionMembershipAuditLogs) ? parsed.sectionMembershipAuditLogs : [],
+      audioRooms: Array.isArray(parsed.audioRooms) ? parsed.audioRooms : [],
+      audioRoomParticipants: Array.isArray(parsed.audioRoomParticipants) ? parsed.audioRoomParticipants : [],
+      chatPreferences: parsed.chatPreferences && typeof parsed.chatPreferences === "object" ? parsed.chatPreferences : {},
+      mediaFiles: parsed.mediaFiles && typeof parsed.mediaFiles === "object" && !Array.isArray(parsed.mediaFiles) ? parsed.mediaFiles : {},
+      mediaBackups: Array.isArray(parsed.mediaBackups) ? parsed.mediaBackups : [],
+      mediaRetentionPolicy: parsed.mediaRetentionPolicy && typeof parsed.mediaRetentionPolicy === "object"
+        ? parsed.mediaRetentionPolicy
+        : { retentionDays: 30, softDeleteEnabled: true },
+      primaryOwnerSubject: typeof parsed.primaryOwnerSubject === "string" ? parsed.primaryOwnerSubject : "",
+      internalTokenSecret: typeof parsed.internalTokenSecret === "string" ? parsed.internalTokenSecret : "",
+      socialSpaces: parsed.socialSpaces && typeof parsed.socialSpaces === "object" && !Array.isArray(parsed.socialSpaces)
+        ? parsed.socialSpaces
+        : {},
+      bargRizanEngagement: parsed.bargRizanEngagement && typeof parsed.bargRizanEngagement === "object" && !Array.isArray(parsed.bargRizanEngagement)
+        ? parsed.bargRizanEngagement
+        : { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
+      unifiedMembershipRequests: Array.isArray(parsed.unifiedMembershipRequests) ? parsed.unifiedMembershipRequests : [],
+      unifiedMembershipAuditLogs: Array.isArray(parsed.unifiedMembershipAuditLogs) ? parsed.unifiedMembershipAuditLogs : [],
+      btmoNetwork: parsed.btmoNetwork && typeof parsed.btmoNetwork === "object" ? parsed.btmoNetwork : undefined,
+      ounBaMan: parsed.ounBaMan && typeof parsed.ounBaMan === "object" && !Array.isArray(parsed.ounBaMan)
+        ? parsed.ounBaMan
+        : undefined,
+    };
+    stripLegacyNationalIdFromStoreState(loaded);
+    return loaded;
+  }
+
+  _loadState() {
+    if (this.pgStore) {
+      return this._emptyState();
+    }
+    if (this.storePath && fs.existsSync(this.storePath)) {
+      const parsed = JSON.parse(fs.readFileSync(this.storePath, "utf8"));
+      return this._normalizeLoadedState(parsed);
+    }
+    return this._emptyState();
+  }
+
+  async initFromPostgres() {
+    if (!this.pgStore) {
+      throw new PgStoreError(
+        "PG_STORE_REQUIRED",
+        "initFromPostgres بدون اتصال فعال pgStore قابل اجرا نیست.",
+        { status: 500 }
+      );
+    }
+    this._initializingPg = true;
+    try {
+      const latest = await this.pgStore.loadLatestSnapshot();
+      this.state = latest.exists ? this._normalizeLoadedState(latest.state) : this._emptyState();
+      this._lastSnapshotMeta = latest.meta || null;
+      if (latest.exists) {
+        this._lastCommittedStateJson = JSON.stringify(this.state);
+      }
+      this._pgInitialized = true;
+      this._migrateState();
+
+      let secretGenerated = false;
+      if (this._configuredTokenSecret && this._configuredTokenSecret.length >= 16) {
+        this.tokenSecret = this._configuredTokenSecret;
+      } else if (this.state.internalTokenSecret && this.state.internalTokenSecret.length >= 32) {
+        this.tokenSecret = this.state.internalTokenSecret;
+      } else {
+        this.tokenSecret = crypto.randomBytes(32).toString("hex");
+        this.state.internalTokenSecret = this.tokenSecret;
+        secretGenerated = true;
+      }
+
+      if (!latest.exists || secretGenerated) {
+        this._persist("bootstrap-init");
+      }
+      await this.flushPersistence();
+      return {
+        initialized: true,
+        snapshotExisted: Boolean(latest.exists),
+        snapshotMeta: this._lastSnapshotMeta,
+      };
+    } finally {
+      this._initializingPg = false;
+    }
+  }
+
+  async flushPersistence() {
+    if (!this.pgStore) return { flushed: true, storageMode: this.storePath ? "local-json" : "memory" };
+    await this._pgPersistQueue;
+    if (this._lastPersistError) {
+      const err = this._lastPersistError;
+      this._lastPersistError = null;
+      if (this._pendingPersistCount === 0 && this._lastCommittedStateJson) {
+        try {
+          this.state = this._normalizeLoadedState(JSON.parse(this._lastCommittedStateJson));
+        } catch {}
+      }
+      throw err;
+    }
+    return { flushed: true, storageMode: "postgresql", lastPersistMeta: this._lastPersistMeta };
   }
 
   _isPublicUsernameTaken(normalizedUsername, excludeActorId = "") {
@@ -2048,8 +2149,8 @@ export class BetmoAuthService {
       this.state.socialSpaces = {};
     }
 
-    if (changed && this.storePath) {
-      this._persist();
+    if (changed && (this.storePath || (this.pgStore && this._pgInitialized))) {
+      this._persist("migrate-state");
     }
   }
 
@@ -2275,7 +2376,42 @@ export class BetmoAuthService {
     return entry;
   }
 
-  _persist() {
+  _persist(reason = "mutation") {
+    if (this.pgStore) {
+      if (!this._pgInitialized && !this._initializingPg) {
+        throw new PgStoreError(
+          "PG_NOT_INITIALIZED",
+          "ذخیره‌سازی PostgreSQL پیش از مقداردهی اولیه مجاز نیست.",
+          { status: 503, retryable: true }
+        );
+      }
+      const snapshotCopy = JSON.parse(JSON.stringify(this.state));
+      const serializedCopy = JSON.stringify(snapshotCopy);
+      this._pendingPersistCount += 1;
+      this._pgPersistQueue = this._pgPersistQueue
+        .catch(() => {})
+        .then(async () => {
+          try {
+            const meta = await this.pgStore.saveSnapshot(snapshotCopy, { reason });
+            this._lastPersistMeta = meta;
+            this._lastSnapshotMeta = meta;
+            this._lastCommittedStateJson = serializedCopy;
+            this._lastPersistError = null;
+          } catch (err) {
+            this._lastPersistError = err;
+          } finally {
+            this._pendingPersistCount = Math.max(0, this._pendingPersistCount - 1);
+          }
+        });
+      return;
+    }
+    if (this.requirePostgres) {
+      throw new PgStoreError(
+        "PG_STORE_REQUIRED",
+        "حالت PostgreSQL فعال است و هیچ ذخیره جایگزین JSON مجاز نیست.",
+        { status: 500 }
+      );
+    }
     if (!this.storePath) return;
     const dir = path.dirname(this.storePath);
     fs.mkdirSync(dir, { recursive: true });
@@ -15098,13 +15234,18 @@ export class BetmoAuthService {
     const allDbMedia = Object.values(this.state.mediaFiles || {});
     const activeDbCount = allDbMedia.filter((m) => !m.deletedAt && m.uploadStatus === "COMPLETED").length;
     const softDeletedDbCount = allDbMedia.filter((m) => Boolean(m.deletedAt)).length;
-    const dbFileExists = this.storePath ? fs.existsSync(this.storePath) : false;
+    const dbFileExists = this.pgStore ? false : (this.storePath ? fs.existsSync(this.storePath) : false);
     const dbFileBytes = dbFileExists ? fs.statSync(this.storePath).size : 0;
     return {
       ok: true,
       status: 200,
       data: {
         database: {
+          storageMode: this.pgStore ? "postgresql" : (this.storePath ? "local-json" : "memory"),
+          postgresConnected: Boolean(this.pgStore && this._pgInitialized),
+          pendingPersistCount: this._pendingPersistCount || 0,
+          lastPersistMeta: this._lastPersistMeta || null,
+          lastSnapshotMeta: this._lastSnapshotMeta || null,
           storePathConfigured: Boolean(this.storePath),
           dbFileExists,
           dbFileBytes,
@@ -15445,8 +15586,8 @@ export class BetmoAuthService {
 
       // Apply database snapshot and persist.
       this.state = {
-        ...this._loadState(),
-        ...parsedSnapshot
+        ...this._emptyState(),
+        ...this._normalizeLoadedState(parsedSnapshot),
       };
 
       this._migrateState();

@@ -11,6 +11,7 @@
     "migrate:team-forum-access": "node scripts/migrate-team-forum-access.mjs"
   },
   "dependencies": {
-    "bcryptjs": "^3.0.3"
+    "bcryptjs": "^3.0.3",
+    "pg": "^8.13.1"
   }
 }

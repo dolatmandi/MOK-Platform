@@ -7,16 +7,39 @@ import { RELEASE_CHUNK_MAX_BYTES, createReleaseRepository } from "./releaseRepos
 import { createPortalMediaStore, parseByteRangeHeader } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 import { ChatSocketCoordinator } from "./chatSocketServer.mjs";
+import { PgStoreError, createPgStore, mapPgError, sanitizePgMessage, shouldUsePostgres } from "./pgStore.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 
 export function createConfiguredAuthService() {
+  if (shouldUsePostgres(process.env)) {
+    const databaseUrl = String(process.env.DATABASE_URL || "").trim();
+    if (!databaseUrl) {
+      throw new PgStoreError(
+        "DATABASE_URL_MISSING",
+        "حالت PostgreSQL فعال است اما متغیر محیطی DATABASE_URL تنظیم نشده است. بازگشت خودکار به JSON غیرمجاز است.",
+        { status: 500 }
+      );
+    }
+    const pgStore = createPgStore({ databaseUrl });
+    return {
+      mode: "postgresql",
+      pgStore,
+      service: new BtmoAuthService({
+        storePath: null,
+        pgStore,
+        requirePostgres: true,
+        tokenSecret: process.env.ADMIN_TOKEN_SECRET,
+      }),
+    };
+  }
   const defaultStorePath = process.env.ADMIN_STORE_PATH ||
     (process.env.MOK_STORAGE_DIR
       ? path.join(process.env.MOK_STORAGE_DIR, "admin-auth-store.json")
       : "./data/admin-auth-store.json");
   return {
     mode: "local-json",
+    pgStore: null,
     service: new BtmoAuthService({
       storePath: defaultStorePath,
       tokenSecret: process.env.ADMIN_TOKEN_SECRET,
@@ -24,7 +47,7 @@ export function createConfiguredAuthService() {
   };
 }
 
-const { mode: defaultMode, service: defaultService } = createConfiguredAuthService();
+const { mode: defaultMode, pgStore: defaultPgStore, service: defaultService } = createConfiguredAuthService();
 const defaultMediaDir = process.env.PORTAL_MEDIA_DIR ||
   (process.env.MOK_STORAGE_DIR ? path.join(process.env.MOK_STORAGE_DIR, "media") : "./data/media");
 const defaultMediaStore = createPortalMediaStore(defaultMediaDir);
@@ -73,7 +96,8 @@ function readJsonBody(req, maxBytes = 512 * 1024) {
   });
 }
 
-function sendJson(res, status, body, nowMs = Date.now(), extraHeaders = null) {
+function writeJsonImmediate(res, status, body, nowMs = Date.now(), extraHeaders = null) {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
@@ -82,6 +106,27 @@ function sendJson(res, status, body, nowMs = Date.now(), extraHeaders = null) {
     ...(extraHeaders || {}),
   });
   res.end(JSON.stringify(body));
+}
+
+function sendJson(res, status, body, nowMs = Date.now(), extraHeaders = null) {
+  const flushHook = res?.__mokFlushBeforeSend;
+  if (typeof flushHook === "function" && status >= 200 && status < 400) {
+    flushHook()
+      .then(() => {
+        writeJsonImmediate(res, status, body, nowMs, extraHeaders);
+      })
+      .catch((err) => {
+        const mapped = mapPgError(err, "persist");
+        writeJsonImmediate(
+          res,
+          mapped.status || 503,
+          { error: mapped.code, message: mapped.message, retryable: Boolean(mapped.retryable) },
+          nowMs
+        );
+      });
+    return;
+  }
+  return writeJsonImmediate(res, status, body, nowMs, extraHeaders);
 }
 
 function sendJsonWithEtag(req, res, status, body, etag, cacheControl, nowMs = Date.now()) {
@@ -135,7 +180,51 @@ export function createBetmoHttpServer(
       req.socket.remoteAddress ||
       "unknown";
 
+    const activePgStore = authService?.pgStore || null;
+    if (
+      activePgStore &&
+      (req.method === "POST" || req.method === "PUT" || req.method === "PATCH" || req.method === "DELETE")
+    ) {
+      res.__mokFlushBeforeSend = () => authService.flushPersistence();
+    }
+
     if (req.method === "GET" && url.pathname === "/health") {
+      if (activePgStore) {
+        try {
+          const pgHealth = await activePgStore.ping();
+          return sendJson(
+            res,
+            pgHealth.ok ? 200 : 503,
+            {
+              ok: pgHealth.ok,
+              platform: "BTMO",
+              storageMode: "postgresql",
+              postgresOk: pgHealth.ok,
+              databaseName: pgHealth.databaseName,
+              pgLatencyMs: pgHealth.latencyMs,
+              pendingPersistCount: authService?._pendingPersistCount || 0,
+              serverNowMs: nowMs(),
+            },
+            nowMs()
+          );
+        } catch (err) {
+          const mapped = mapPgError(err, "health-check");
+          return sendJson(
+            res,
+            503,
+            {
+              ok: false,
+              error: mapped.code,
+              message: mapped.message,
+              platform: "BTMO",
+              storageMode: "postgresql",
+              postgresOk: false,
+              serverNowMs: nowMs(),
+            },
+            nowMs()
+          );
+        }
+      }
       return sendJson(res, 200, { ok: true, platform: "BTMO", storageMode, serverNowMs: nowMs() }, nowMs());
     }
 
@@ -147,6 +236,48 @@ export function createBetmoHttpServer(
     }
 
     try {
+      if (req.method === "GET" && url.pathname === "/api/admin/system/db-status") {
+        const auth = authService.requireActiveAdmin(extractBearer(req));
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        }
+        if (!activePgStore) {
+          return sendJson(
+            res,
+            200,
+            {
+              storageMode,
+              postgresActive: false,
+              message: "این نمونه سرور در حالت PostgreSQL اجرا نشده است.",
+            },
+            nowMs()
+          );
+        }
+        const [pingInfo, tableStatus, schemaInfo, consistency] = await Promise.all([
+          activePgStore.ping(),
+          activePgStore.listCoreTablesStatus(),
+          activePgStore.inspectSchema(),
+          typeof activePgStore.getConsistencyStatus === "function"
+            ? activePgStore.getConsistencyStatus()
+            : Promise.resolve(null),
+        ]);
+        return sendJson(
+          res,
+          200,
+          {
+            storageMode: "postgresql",
+            postgresActive: true,
+            ping: pingInfo,
+            coreTables: tableStatus.tables,
+            schema: schemaInfo,
+            consistency,
+            pendingPersistCount: authService?._pendingPersistCount || 0,
+            lastPersistMeta: authService?._lastPersistMeta || null,
+          },
+          nowMs()
+        );
+      }
+
       // --- NORMAL USER & AMBASSADOR ROUTES (MOBILE + PASSWORD, NO GMAIL, NO OTP) ---
       if (req.method === "POST" && url.pathname === "/api/auth/register") {
         const body = await readJsonBody(req);
@@ -3714,7 +3845,7 @@ export function createBetmoHttpServer(
         );
       }
 
-      if (req.method === "GET" && url.pathname === "/api/admin/unified/reports") {
+      if (req.method === "GET" && (url.pathname === "/api/admin/unified/reports" || url.pathname === "/api/admin/unified/overview")) {
         const result = await authService.getUnifiedAnalyticsReport({
           token: extractBearer(req),
         });
@@ -4724,7 +4855,48 @@ export function createBetmoHttpServer(
 
       return sendJson(res, 404, { error: "NOT_FOUND", message: "مسیر یا منبع مورد نظر در سرور یافت نشد." });
     } catch (err) {
-      return sendJson(res, 400, { error: "BAD_REQUEST", message: err.message });
+      res.__mokFlushBeforeSend = null;
+      if (err instanceof PgStoreError) {
+        return sendJson(
+          res,
+          err.status || 503,
+          { error: err.code, message: err.message, retryable: Boolean(err.retryable) },
+          nowMs()
+        );
+      }
+      const errMsg = String(err?.message || "");
+      if (errMsg === "Invalid JSON") {
+        return sendJson(res, 400, { error: "INVALID_JSON", message: "بدنه درخواست JSON معتبر نیست." }, nowMs());
+      }
+      if (errMsg === "Payload too large") {
+        return sendJson(res, 413, { error: "PAYLOAD_TOO_LARGE", message: "حجم درخواست بیش از حد مجاز است." }, nowMs());
+      }
+      const errCode = String(err?.code || "");
+      if (
+        errCode.startsWith("08") ||
+        errCode.startsWith("22") ||
+        errCode.startsWith("23") ||
+        errCode.startsWith("28") ||
+        errCode.startsWith("42") ||
+        errCode.startsWith("53") ||
+        errCode.startsWith("57") ||
+        errCode === "ECONNREFUSED" ||
+        errCode === "ETIMEDOUT"
+      ) {
+        const mapped = mapPgError(err, "request");
+        return sendJson(
+          res,
+          mapped.status || 503,
+          { error: mapped.code, message: mapped.message, retryable: Boolean(mapped.retryable) },
+          nowMs()
+        );
+      }
+      return sendJson(
+        res,
+        500,
+        { error: "INTERNAL_ERROR", message: sanitizePgMessage(errMsg || "خطای داخلی سرور رخ داد.") },
+        nowMs()
+      );
     }
   });
 
@@ -4744,34 +4916,81 @@ export { createBetmoHttpServer as createBtmoHttpServer };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   (async () => {
+    if (defaultMode === "postgresql") {
+      if (!defaultPgStore) {
+        throw new PgStoreError(
+          "PG_STORE_REQUIRED",
+          "راه‌اندازی در حالت PostgreSQL بدون pgStore مجاز نیست.",
+          { status: 500 }
+        );
+      }
+      const pingInfo = await defaultPgStore.ping();
+      console.log(
+        `[BTMO PG] Connected to database "${pingInfo.databaseName}" (PostgreSQL ${pingInfo.serverVersion}, ${pingInfo.latencyMs}ms)`
+      );
+      const initInfo = await defaultService.initFromPostgres();
+      console.log(
+        `[BTMO PG] Snapshot initialized: existed=${initInfo.snapshotExisted}`
+      );
+    }
     const bootResult = await defaultService.bootstrapOwnerIfNeeded({
       username: process.env.BOOTSTRAP_ADMIN_USERNAME,
       initialPassword: process.env.BOOTSTRAP_ADMIN_INITIAL_PASSWORD,
     });
+    if (defaultMode === "postgresql" && typeof defaultService.flushPersistence === "function") {
+      await defaultService.flushPersistence();
+    }
     console.log(`[BTMO Auth] Storage mode: ${defaultMode}`);
     console.log("[BTMO Auth] Bootstrap check:", bootResult.created ? "Owner created" : bootResult.reason);
     const server = createBetmoHttpServer(defaultService, defaultMode);
     server.listen(PORT, () => {
       console.log(`[BTMO Auth] Listening on port ${PORT}`);
       const reminderInterval = setInterval(() => {
-        defaultService.dispatchDueEventReminders().catch((err) => {
-          console.error("[BTMO Events] Reminder dispatch error:", err?.message || err);
-        });
+        defaultService.dispatchDueEventReminders()
+          .then(() => (defaultMode === "postgresql" ? defaultService.flushPersistence() : null))
+          .catch((err) => {
+            console.error("[BTMO Events] Reminder dispatch error:", sanitizePgMessage(err?.message || err));
+          });
       }, 5 * 60 * 1000);
       reminderInterval.unref?.();
       const updateScheduleInterval = setInterval(() => {
         try {
           if (typeof defaultService.evaluateScheduledAppUpdate === "function") {
             defaultService.evaluateScheduledAppUpdate();
+            if (defaultMode === "postgresql" && typeof defaultService.flushPersistence === "function") {
+              defaultService.flushPersistence().catch((err) => {
+                console.error("[MOK Update] Persist error:", sanitizePgMessage(err?.message || err));
+              });
+            }
           }
         } catch (err) {
-          console.error("[MOK Update] Scheduler error:", err?.message || err);
+          console.error("[MOK Update] Scheduler error:", sanitizePgMessage(err?.message || err));
         }
       }, 30 * 1000);
       updateScheduleInterval.unref?.();
     });
+
+    const shutdown = async (signal) => {
+      console.log(`[BTMO Auth] Received ${signal}, shutting down gracefully...`);
+      server.close(async () => {
+        try {
+          if (defaultMode === "postgresql" && typeof defaultService.flushPersistence === "function") {
+            await defaultService.flushPersistence();
+          }
+          if (defaultPgStore) {
+            await defaultPgStore.close();
+          }
+        } catch (err) {
+          console.error("[BTMO PG] Shutdown error:", sanitizePgMessage(err?.message || err));
+        } finally {
+          process.exit(0);
+        }
+      });
+    };
+    process.once("SIGTERM", () => { void shutdown("SIGTERM"); });
+    process.once("SIGINT", () => { void shutdown("SIGINT"); });
   })().catch((err) => {
-    console.error("[BTMO Auth] Startup error:", err);
+    console.error("[BTMO Auth] Startup error:", sanitizePgMessage(err?.message || err));
     process.exit(1);
   });
 }

@@ -122,7 +122,7 @@ object AdminAuthClient {
     private fun encodePathSegment(raw: String): String =
         URLEncoder.encode(raw.trim(), "UTF-8").replace("+", "%20")
 
-    const val DEFAULT_PRIMARY_BACKEND_URL = "http://5.160.203.192:8080"
+    const val DEFAULT_PRIMARY_BACKEND_URL = "http://5.160.203.192"
     private const val PRIMARY_BACKEND_HOST = "5.160.203.192"
 
     fun baseUrlOrNull(overrideBaseUrl: String? = null): String? {
@@ -731,34 +731,56 @@ object AdminAuthClient {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور ثبت نشده است."))
         requestJson("GET", "$baseUrl/api/admin/users", payload = null, token = token).map { json ->
-            val arr = json.optJSONArray("users") ?: JSONArray()
+            val root = json.optJSONObject("data") ?: json
+            val arr = root.optJSONArray("users")
+                ?: json.optJSONArray("users")
+                ?: root.optJSONArray("items")
+                ?: json.optJSONArray("items")
+                ?: JSONArray()
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    if (obj.optBoolean("isDeleted", false)) continue
-                    val uid = obj.optString("id").ifBlank { obj.optString("userId") }
+                    if (obj.optBoolean("isDeleted", obj.optBoolean("is_deleted", false))) continue
+                    val uid = obj.optString("id", "")
+                        .ifBlank { obj.optString("userId", "") }
+                        .ifBlank { obj.optString("user_id", "") }
+                    val rawPerms = obj.opt("permissions")
+                    val permsStr = when (rawPerms) {
+                        is JSONArray -> buildList {
+                            for (p in 0 until rawPerms.length()) {
+                                rawPerms.optString(p).trim().takeIf { it.isNotBlank() }?.let(::add)
+                            }
+                        }.joinToString(",")
+                        is String -> rawPerms
+                        else -> ""
+                    }
+                    val firstName = obj.optString("firstName", obj.optString("first_name", "")).trim()
+                    val lastName = obj.optString("lastName", obj.optString("last_name", "")).trim()
+                    val fullName = obj.optString("fullName", obj.optString("full_name", obj.optString("name", "")))
+                        .ifBlank { "$firstName $lastName".trim() }
+                    val hasPin = obj.optBoolean("hasPin", obj.optBoolean("has_pin", obj.optBoolean("pinEnabled", obj.optBoolean("pin_enabled", false))))
                     add(
                         AppUser(
                             id = uid,
                             userId = uid,
-                            name = obj.optString("fullName", ""),
-                            publicUsername = obj.optString("publicUsername", ""),
-                            avatarUrl = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl),
+                            name = fullName,
+                            publicUsername = obj.optString("publicUsername", obj.optString("public_username", "")),
+                            avatarUrl = resolveServerMediaUrl(obj.optString("avatarUrl", obj.optString("avatar_url", "")), baseUrl),
                             phone = obj.optString("phone", ""),
                             role = obj.optString("role", "USER"),
-                            angelsStatus = obj.optString("angelsStatus", "NONE"),
-                            angelsColorGroup = obj.optString("angelsColorGroup", "NONE"),
-                            organizationId = obj.optString("organizationId", ""),
+                            angelsStatus = obj.optString("angelsStatus", obj.optString("angels_status", "NONE")),
+                            angelsColorGroup = obj.optString("angelsColorGroup", obj.optString("angels_color_group", "NONE")),
+                            organizationId = obj.optString("organizationId", obj.optString("organization_id", "")),
                             position = obj.optString("position", "PUBLIC"),
-                            permissions = obj.optString("permissions", ""),
-                            managedOrganizationId = obj.optString("managedOrganizationId", ""),
-                            displayTitle = obj.optString("displayTitle", ""),
-                            isRevoked = obj.optBoolean("isRevoked", false),
-                            hasPin = obj.optBoolean("hasPin", obj.optBoolean("pinEnabled", false)),
-                            pinEnabled = obj.optBoolean("pinEnabled", obj.optBoolean("hasPin", false)),
-                            pinUpdatedAt = obj.optString("pinUpdatedAt", ""),
-                            pinUpdatedBy = obj.optString("pinUpdatedBy", ""),
-                            isPinLocked = obj.optBoolean("isPinLocked", false)
+                            permissions = permsStr,
+                            managedOrganizationId = obj.optString("managedOrganizationId", obj.optString("managed_organization_id", "")),
+                            displayTitle = obj.optString("displayTitle", obj.optString("display_title", "")),
+                            isRevoked = obj.optBoolean("isRevoked", obj.optBoolean("is_revoked", false)),
+                            hasPin = hasPin,
+                            pinEnabled = obj.optBoolean("pinEnabled", obj.optBoolean("pin_enabled", hasPin)),
+                            pinUpdatedAt = obj.optString("pinUpdatedAt", obj.optString("pin_updated_at", "")),
+                            pinUpdatedBy = obj.optString("pinUpdatedBy", obj.optString("pin_updated_by", "")),
+                            isPinLocked = obj.optBoolean("isPinLocked", obj.optBoolean("is_pin_locked", false))
                         )
                     )
                 }
@@ -2101,12 +2123,25 @@ object AdminAuthClient {
         }
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        requestJson("GET", "$baseUrl/api/auth/session", payload = null, token = token).map { json ->
+        requestJson("GET", "$baseUrl/api/auth/session", payload = null, token = token).mapCatching { rawJson ->
+            val json = rawJson.optJSONObject("data")?.takeIf {
+                !rawJson.has("authenticated") && !rawJson.has("audience") && !rawJson.has("user") && !rawJson.has("userId")
+            } ?: rawJson
+            if (json.has("authenticated") && !json.optBoolean("authenticated", true)) {
+                throw BackendHttpException(401, "SESSION_REVOKED", "نشست کاربری معتبر نیست یا منقضی شده است.")
+            }
             val userObj = json.optJSONObject("user")
-            val rawUserId = userObj?.optString("id", "").orEmpty().ifBlank { json.optString("userId", "") }
+            val rawUserId = userObj?.optString("id", "").orEmpty()
+                .ifBlank { userObj?.optString("userId", "").orEmpty() }
+                .ifBlank { json.optString("userId", json.optString("user_id", "")) }
             val hasPhoneIdentity = userObj?.optString("phone", "").orEmpty().isNotBlank() ||
                 json.optString("phone", "").isNotBlank()
-            val isUsernameOnlyAdmin = json.optString("audience").equals("admin", ignoreCase = true) &&
+            val hasUsername = json.optString("username", "").isNotBlank()
+            if (rawUserId.isBlank() && !hasPhoneIdentity && !hasUsername && !json.has("authenticated")) {
+                throw BackendHttpException(502, "INVALID_SESSION_PAYLOAD", "پاسخ نشست دریافتی از سرور ناقص است.")
+            }
+            val isAdminAudience = json.optString("audience").equals("admin", ignoreCase = true)
+            val isUsernameOnlyAdmin = isAdminAudience &&
                 (rawUserId.startsWith("admin:") || (!hasPhoneIdentity && userObj == null))
             if (isUsernameOnlyAdmin) {
                 parseAdminSession(json, fallbackUsername = json.optString("username", json.optString("phone", "")), baseUrl = baseUrl).let { parsed ->
@@ -2168,22 +2203,41 @@ object AdminAuthClient {
             val rawResponse = stream?.let {
                 BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { br -> br.readText() }
             }.orEmpty()
-            val json = runCatching { JSONObject(rawResponse) }.getOrNull() ?: JSONObject()
+            val parsedJson = if (rawResponse.isBlank()) JSONObject() else runCatching { JSONObject(rawResponse) }.getOrNull()
             if (statusCode in 200..299) {
+                val json = parsedJson ?: return Result.failure(
+                    BackendHttpException(
+                        statusCode = 502,
+                        errorCode = "INVALID_JSON",
+                        message = "پاسخ دریافتی از سرور قالب JSON معتبر ندارد."
+                    )
+                )
                 val bodyServerNow = json.optLong("serverNowMs", json.optLong("serverEpochMs", 0L))
                 if (bodyServerNow > 0L) ServerClock.syncFromServerEpoch(bodyServerNow)
                 Result.success(ConditionalJsonResponse(notModified = false, payload = json, etag = etag.ifBlank { json.optString("syncEtag", json.optString("etag", "")) }))
             } else {
+                val json = parsedJson ?: JSONObject()
+                val rawErr = json.optString("error", "").trim()
+                val code = json.optString("code", "").trim().ifBlank {
+                    if (rawErr.matches(Regex("^[A-Z0-9_]{3,64}$"))) rawErr else ""
+                }
+                val msg = json.optString("message", "").trim().ifBlank {
+                    defaultHttpErrorMessage(statusCode, rawErr, code)
+                }
                 Result.failure(
                     BackendHttpException(
                         statusCode = statusCode,
-                        errorCode = json.optString("error", "").trim(),
-                        message = json.optString("message", "").ifBlank { "خطای سرور (کد $statusCode)" }
+                        errorCode = code,
+                        message = msg
                     )
                 )
             }
+        } catch (e: java.net.SocketTimeoutException) {
+            Result.failure(IllegalStateException("زمان انتظار برای پاسخ سرور به پایان رسید (Timeout).", e))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(
+                IllegalStateException("ارتباط با سرور برقرار نشد: ${e.localizedMessage ?: "خطای شبکه"}", e)
+            )
         } finally {
             connection?.disconnect()
         }
@@ -2328,16 +2382,22 @@ object AdminAuthClient {
         baseUrl: String? = null
     ): PortalAuthSession {
         val userObj = json.optJSONObject("user") ?: json
-        val firstName = userObj.optString("firstName", json.optString("firstName", ""))
-        val lastName = userObj.optString("lastName", json.optString("lastName", ""))
+        val firstName = userObj.optString("firstName", userObj.optString("first_name", json.optString("firstName", json.optString("first_name", ""))))
+        val lastName = userObj.optString("lastName", userObj.optString("last_name", json.optString("lastName", json.optString("last_name", ""))))
         val fullName = userObj.optString(
             "fullName",
-            json.optString("fullName", "$firstName $lastName".trim())
+            userObj.optString("full_name", json.optString("fullName", json.optString("full_name", "$firstName $lastName".trim())))
         ).ifBlank { "کاربر MOK" }
         val rawRoleStr = userObj.optString("role", json.optString("role", "USER"))
         val rawRole = UserRole.fromRaw(rawRoleStr)
-        val phoneVerified = userObj.optBoolean("phoneVerified", json.optBoolean("phoneVerified", false))
-        val isRevoked = userObj.optBoolean("isRevoked", json.optBoolean("isRevoked", false))
+        val phoneVerified = userObj.optBoolean(
+            "phoneVerified",
+            userObj.optBoolean("phone_verified", json.optBoolean("phoneVerified", json.optBoolean("phone_verified", false)))
+        )
+        val isRevoked = userObj.optBoolean(
+            "isRevoked",
+            userObj.optBoolean("is_revoked", json.optBoolean("isRevoked", json.optBoolean("is_revoked", false)))
+        )
         val serverAudience = json.optString("audience", userObj.optString("audience", "user"))
         val grantedAdminAudience = serverAudience.equals("admin", ignoreCase = true) &&
             rawRole.isManagementRole &&
@@ -2350,28 +2410,32 @@ object AdminAuthClient {
             rawRole
         }
         val effectiveAudience = if (grantedAdminAudience) AuthAudience.ADMIN else AuthAudience.USER
-        val permsArr = json.optJSONArray("permissions") ?: userObj.optJSONArray("permissions") ?: JSONArray()
+        val permsRaw = json.opt("permissions") ?: userObj.opt("permissions")
         val perms = if (grantedAdminAudience) {
-            buildList {
-                for (i in 0 until permsArr.length()) {
-                    permsArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+            when (permsRaw) {
+                is JSONArray -> buildList {
+                    for (i in 0 until permsRaw.length()) {
+                        permsRaw.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                    }
                 }
+                is String -> permsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                else -> emptyList()
             }
         } else {
             emptyList()
         }
-        val angelsStatus = AngelsStatus.fromRaw(userObj.optString("angelsStatus", json.optString("angelsStatus", "NONE")))
-        val angelsColor = AngelsColorGroup.fromRaw(userObj.optString("angelsColorGroup", json.optString("angelsColorGroup", "NONE")))
+        val angelsStatus = AngelsStatus.fromRaw(userObj.optString("angelsStatus", userObj.optString("angels_status", json.optString("angelsStatus", "NONE"))))
+        val angelsColor = AngelsColorGroup.fromRaw(userObj.optString("angelsColorGroup", userObj.optString("angels_color_group", json.optString("angelsColorGroup", "NONE"))))
         val position = UserPosition.fromRaw(userObj.optString("position", json.optString("position", "PUBLIC")))
         val phone = userObj.optString("phone", json.optString("phone", ""))
-        val managedOrgId = userObj.optString("managedOrganizationId", json.optString("managedOrganizationId", ""))
-        val displayTitle = userObj.optString("displayTitle", json.optString("displayTitle", ""))
+        val managedOrgId = userObj.optString("managedOrganizationId", userObj.optString("managed_organization_id", json.optString("managedOrganizationId", json.optString("managed_organization_id", ""))))
+        val displayTitle = userObj.optString("displayTitle", userObj.optString("display_title", json.optString("displayTitle", json.optString("display_title", ""))))
         val profileMeta = parseProfileMeta(userObj, json)
         val profilePhotos = parseProfilePhotos(
             userObj.optJSONArray("profilePhotos") ?: json.optJSONArray("profilePhotos"),
             baseUrl = baseUrl
         )
-        val rawAvatar = userObj.optString("avatarUrl", json.optString("avatarUrl", profileMeta["avatarUrl"].orEmpty()))
+        val rawAvatar = userObj.optString("avatarUrl", userObj.optString("avatar_url", json.optString("avatarUrl", json.optString("avatar_url", profileMeta["avatarUrl"].orEmpty()))))
         val resolvedAvatar = resolveServerMediaUrl(rawAvatar, baseUrl)
             .ifBlank { profilePhotos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
             .ifBlank { profilePhotos.firstOrNull()?.imageUrl.orEmpty() }
@@ -2405,7 +2469,7 @@ object AdminAuthClient {
         return PortalAuthSession(
             authenticated = true,
             audience = effectiveAudience,
-            userId = userObj.optString("id", userObj.optString("userId", json.optString("userId", ""))),
+            userId = userObj.optString("id", userObj.optString("userId", userObj.optString("user_id", json.optString("userId", json.optString("user_id", ""))))),
             displayName = displayTitle.ifBlank { fullName },
             firstName = firstName,
             lastName = lastName,
@@ -2419,13 +2483,13 @@ object AdminAuthClient {
             angelsColorGroup = angelsColor,
             studentVerified = userObj.optBoolean("studentVerified", json.optBoolean("studentVerified", effectiveRole == UserRole.STUDENT)),
             membershipApplied = userObj.optBoolean("membershipApplied", json.optBoolean("membershipApplied", false)),
-            organizationId = userObj.optString("organizationId", managedOrgId),
+            organizationId = userObj.optString("organizationId", userObj.optString("organization_id", managedOrgId)),
             position = position,
             chatRulesAccepted = userObj.optBoolean("chatRulesAccepted", grantedAdminAudience),
             permissions = perms,
-            mustChangePassword = json.optBoolean("mustChangePassword", false),
+            mustChangePassword = json.optBoolean("mustChangePassword", json.optBoolean("must_change_password", false)),
             token = json.optString("token", "").ifBlank { fallbackToken },
-            tokenVersion = json.optLong("tokenVersion", 1L),
+            tokenVersion = json.optLong("tokenVersion", json.optLong("token_version", 1L)),
             managedOrganizationId = managedOrgId,
             displayTitle = displayTitle,
             isRevoked = isRevoked,
@@ -2437,9 +2501,9 @@ object AdminAuthClient {
             identityComplete = identityComplete,
             missingIdentityFields = missingFields,
             profilePhotos = profilePhotos,
-            isPrimaryOwner = userObj.optBoolean("isPrimaryOwner", json.optBoolean("isPrimaryOwner", false)),
-            adminTier = userObj.optInt("adminTier", json.optInt("adminTier", 0)),
-            accountStatus = userObj.optString("accountStatus", json.optString("accountStatus", "ACTIVE")),
+            isPrimaryOwner = userObj.optBoolean("isPrimaryOwner", userObj.optBoolean("is_primary_owner", json.optBoolean("isPrimaryOwner", json.optBoolean("is_primary_owner", false)))),
+            adminTier = userObj.optInt("adminTier", userObj.optInt("admin_tier", json.optInt("adminTier", json.optInt("admin_tier", 0)))),
+            accountStatus = userObj.optString("accountStatus", userObj.optString("account_status", json.optString("accountStatus", json.optString("account_status", "ACTIVE")))),
             city = parsedCity,
             specialty = parsedSpecialty,
             bio = parsedBio,
@@ -4076,29 +4140,33 @@ object AdminAuthClient {
     ): PortalAuthSession {
         val rawRole = json.optString("role", "Owner")
         val parsedRole = UserRole.fromRaw(rawRole)
-        val permsArr = json.optJSONArray("permissions") ?: JSONArray()
-        val perms = buildList {
-            for (i in 0 until permsArr.length()) {
-                permsArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+        val permsRaw = json.opt("permissions")
+        val perms = when (permsRaw) {
+            is JSONArray -> buildList {
+                for (i in 0 until permsRaw.length()) {
+                    permsRaw.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
             }
+            is String -> permsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+            else -> emptyList()
         }
         val username = json.optString("username", fallbackUsername).ifBlank { fallbackUsername }
         val managedOrgId = json.optString("managedOrganizationId", json.optString("managed_organization_id", ""))
-        val organizationId = json.optString("organizationId", managedOrgId).ifBlank { managedOrgId }
+        val organizationId = json.optString("organizationId", json.optString("organization_id", managedOrgId)).ifBlank { managedOrgId }
         val displayTitle = json.optString("displayTitle", json.optString("display_title", ""))
-        val firstName = json.optString("firstName", "")
-        val lastName = json.optString("lastName", "")
+        val firstName = json.optString("firstName", json.optString("first_name", ""))
+        val lastName = json.optString("lastName", json.optString("last_name", ""))
         val phone = json.optString("phone", "")
         val isRevoked = json.optBoolean("isRevoked", json.optBoolean("is_revoked", false))
-        val phoneVerified = json.optBoolean("phoneVerified", !isRevoked)
+        val phoneVerified = json.optBoolean("phoneVerified", json.optBoolean("phone_verified", !isRevoked))
         val meta = parseProfileMeta(json)
         val profilePhotos = parseProfilePhotos(json.optJSONArray("profilePhotos"), baseUrl = baseUrl)
-        val rawAvatar = json.optString("avatarUrl", meta["avatarUrl"].orEmpty())
+        val rawAvatar = json.optString("avatarUrl", json.optString("avatar_url", meta["avatarUrl"].orEmpty()))
         val resolvedAvatar = resolveServerMediaUrl(rawAvatar, baseUrl)
             .ifBlank { profilePhotos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
             .ifBlank { profilePhotos.firstOrNull()?.imageUrl.orEmpty() }
         val adminPublicUsername = IdentityValidators.normalizePublicUsername(
-            json.optString("publicUsername", meta["publicUsername"].orEmpty().ifBlank { username })
+            json.optString("publicUsername", json.optString("public_username", meta["publicUsername"].orEmpty().ifBlank { username }))
         )
         return PortalAuthSession(
             authenticated = true,
@@ -4118,9 +4186,9 @@ object AdminAuthClient {
             position = UserPosition.fromRaw(json.optString("position", "SPECIALIZED")),
             chatRulesAccepted = true,
             permissions = perms,
-            mustChangePassword = json.optBoolean("mustChangePassword", false),
+            mustChangePassword = json.optBoolean("mustChangePassword", json.optBoolean("must_change_password", false)),
             token = json.optString("token", ""),
-            tokenVersion = json.optLong("tokenVersion", 1L),
+            tokenVersion = json.optLong("tokenVersion", json.optLong("token_version", 1L)),
             ageGroup = json.optString("ageGroup", ""),
             primaryInstrument = json.optString("primaryInstrument", ""),
             goalSummary = json.optString("goalSummary", ""),
@@ -4131,9 +4199,9 @@ object AdminAuthClient {
             avatarUrl = resolvedAvatar,
             identityComplete = json.optBoolean("identityComplete", true),
             profilePhotos = profilePhotos,
-            isPrimaryOwner = json.optBoolean("isPrimaryOwner", false),
-            adminTier = json.optInt("adminTier", 0),
-            accountStatus = json.optString("accountStatus", "ACTIVE"),
+            isPrimaryOwner = json.optBoolean("isPrimaryOwner", json.optBoolean("is_primary_owner", false)),
+            adminTier = json.optInt("adminTier", json.optInt("admin_tier", 0)),
+            accountStatus = json.optString("accountStatus", json.optString("account_status", "ACTIVE")),
             city = json.optString("city", meta["city"].orEmpty()),
             specialty = json.optString("specialty", meta["specialty"].orEmpty()),
             bio = json.optString("bio", json.optString("goalSummary", "")),
@@ -4141,9 +4209,24 @@ object AdminAuthClient {
             isProfileComplete = json.optBoolean("isProfileComplete", true),
             profileCompletedBy = json.optString("profileCompletedBy", "USER"),
             profileCompletionPercent = json.optInt("profileCompletionPercent", 100),
-            createdAt = json.optString("createdAt", "")
+            createdAt = json.optString("createdAt", json.optString("created_at", ""))
         )
     }
+
+    private fun defaultHttpErrorMessage(statusCode: Int, rawErrorField: String, code: String): String =
+        when {
+            statusCode == 400 -> "درخواست نامعتبر است (کد ۴۰۰)."
+            statusCode == 401 -> "نشست کاربری معتبر نیست یا منقضی شده است. لطفاً دوباره وارد شوید."
+            statusCode == 403 -> "شما مجوز دسترسی به این بخش را ندارید."
+            statusCode == 404 || code.equals("NOT_FOUND", ignoreCase = true) ->
+                "سرویس یا منبع مورد نظر در نسخه فعلی سرور یافت نشد (کد ۴۰۴)."
+            statusCode == 409 -> "تعارض در داده‌ها رخ داده است. لطفاً صفحه را تازه‌سازی و دوباره تلاش کنید (کد ۴۰۹)."
+            statusCode == 422 -> "داده‌های ارسالی معتبر نیستند (کد ۴۲۲)."
+            statusCode in 500..599 -> "خطای داخلی سرور رخ داده است (کد $statusCode)."
+            rawErrorField.isNotBlank() && !rawErrorField.matches(Regex("^[A-Z0-9_]{3,64}$")) ->
+                rawErrorField
+            else -> "خطای سرور (کد $statusCode)"
+        }
 
     internal fun requestJson(
         method: String,
@@ -4189,14 +4272,22 @@ object AdminAuthClient {
             val rawResponse = stream?.let {
                 BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { br -> br.readText() }
             }.orEmpty()
-            val json = runCatching { JSONObject(rawResponse) }.getOrNull() ?: JSONObject()
+            val parsedJson = if (rawResponse.isBlank()) JSONObject() else runCatching { JSONObject(rawResponse) }.getOrNull()
             if (statusCode in 200..299) {
+                val json = parsedJson ?: return Result.failure(
+                    BackendHttpException(
+                        statusCode = 502,
+                        errorCode = "INVALID_JSON",
+                        message = "پاسخ دریافتی از سرور قالب JSON معتبر ندارد."
+                    )
+                )
                 val bodyServerNow = json.optLong("serverNowMs", json.optLong("serverEpochMs", 0L))
                 if (bodyServerNow > 0L) {
                     ServerClock.syncFromServerEpoch(bodyServerNow)
                 }
                 Result.success(json)
             } else {
+                val json = parsedJson ?: JSONObject()
                 val rawErrorField = json.optString("error", "").trim()
                 val rawMessageField = json.optString("message", "").trim()
                 val rawCodeField = json.optString("code", "").trim()
@@ -4204,17 +4295,7 @@ object AdminAuthClient {
                     if (rawErrorField.matches(Regex("^[A-Z0-9_]{3,64}$"))) rawErrorField else ""
                 }
                 val msg = rawMessageField.ifBlank {
-                    when {
-                        statusCode == 404 || code.equals("NOT_FOUND", ignoreCase = true) ->
-                            "سرویس یا منبع مورد نظر در نسخه فعلی سرور یافت نشد (کد ۴۰۴)."
-                        statusCode == 401 ->
-                            "نشست کاربری معتبر نیست یا منقضی شده است. لطفاً دوباره وارد شوید."
-                        statusCode == 403 ->
-                            "شما مجوز دسترسی به این بخش را ندارید."
-                        rawErrorField.isNotBlank() && !rawErrorField.matches(Regex("^[A-Z0-9_]{3,64}$")) ->
-                            rawErrorField
-                        else -> "خطای سرور احراز هویت (کد $statusCode)"
-                    }
+                    defaultHttpErrorMessage(statusCode, rawErrorField, code)
                 }
                 Result.failure(
                     BackendHttpException(
@@ -4227,10 +4308,15 @@ object AdminAuthClient {
                     )
                 )
             }
+        } catch (e: java.net.SocketTimeoutException) {
+            Result.failure(
+                IllegalStateException("زمان انتظار برای پاسخ سرور به پایان رسید (Timeout).", e)
+            )
         } catch (e: Exception) {
             Result.failure(
                 IllegalStateException(
-                    "ارتباط با سرور احراز هویت برقرار نشد: ${e.localizedMessage ?: "خطای شبکه"}"
+                    "ارتباط با سرور برقرار نشد: ${e.localizedMessage ?: "خطای شبکه"}",
+                    e
                 )
             )
         } finally {
@@ -4542,13 +4628,18 @@ object AdminAuthClient {
         }.joinToString("&")
         val q = if (params.isNotBlank()) "?$params" else ""
         requestJson("GET", "$baseUrl/api/admin/unified/structures$q", null, token = token).map { obj ->
+            val root = obj.optJSONObject("data") ?: obj
             val structures = buildList {
-                val arr = obj.optJSONArray("structures") ?: JSONArray()
+                val arr = root.optJSONArray("structures")
+                    ?: obj.optJSONArray("structures")
+                    ?: root.optJSONArray("items")
+                    ?: obj.optJSONArray("items")
+                    ?: JSONArray()
                 for (i in 0 until arr.length()) {
                     arr.optJSONObject(i)?.let { add(parseUnifiedStructureItem(it)) }
                 }
             }
-            val tree = parseHierarchicalFilterTree(obj.optJSONArray("filterTree"))
+            val tree = parseHierarchicalFilterTree(root.optJSONArray("filterTree") ?: obj.optJSONArray("filterTree"))
             structures to tree
         }
     }
@@ -5058,21 +5149,25 @@ object AdminAuthClient {
     }
 
     private fun parseUnifiedStructureItem(obj: JSONObject): UnifiedStructureItem {
-        val facArr = obj.optJSONArray("facilities")
-        val facilities = buildList {
-            if (facArr != null) {
-                for (i in 0 until facArr.length()) {
-                    facArr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+        val rawFacilities = obj.opt("facilities")
+        val facilities = when (rawFacilities) {
+            is JSONArray -> buildList {
+                for (i in 0 until rawFacilities.length()) {
+                    rawFacilities.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
                 }
             }
+            is String -> rawFacilities.split(",", "\n", "،").map { it.trim() }.filter { it.isNotBlank() }
+            else -> emptyList()
         }
-        val mgrArr = obj.optJSONArray("assignedManagers")
-        val managers = buildList {
-            if (mgrArr != null) {
-                for (i in 0 until mgrArr.length()) {
-                    mgrArr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+        val rawManagers = obj.opt("assignedManagers")
+        val managers = when (rawManagers) {
+            is JSONArray -> buildList {
+                for (i in 0 until rawManagers.length()) {
+                    rawManagers.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
                 }
             }
+            is String -> rawManagers.split(",", "\n").map { it.trim() }.filter { it.isNotBlank() }
+            else -> emptyList()
         }
         val capVal = obj.optInt("capacityCount", obj.optInt("capacity", 0))
         val actVal = obj.optInt("activeCount", obj.optInt("activeMembersCount", 0))
@@ -5131,7 +5226,7 @@ object AdminAuthClient {
                         label = n.optString("label"),
                         nodeType = n.optString("nodeType", "UNIT"),
                         sectionType = if (secRaw.isNotBlank()) SectionType.fromRaw(secRaw) else null,
-                        subCategoryKey = n.optString("subCategoryKey", ""),
+                        subCategoryKey = n.optString("subCategoryKey", n.optString("subGroup", "")),
                         sectionId = n.optString("sectionId", ""),
                         totalCount = n.optInt("totalCount", 0),
                         pendingCount = n.optInt("pendingCount", 0),
@@ -5220,7 +5315,10 @@ object AdminAuthClient {
         )
     }
 
-    private fun parseAdminAnalyticsReport(obj: JSONObject): AdminAnalyticsReport {
+    private fun parseAdminAnalyticsReport(rawObj: JSONObject): AdminAnalyticsReport {
+        val obj = rawObj.optJSONObject("data")?.takeIf {
+            !rawObj.has("userStats") && !rawObj.has("categoryBreakdown") && !rawObj.has("structures")
+        } ?: rawObj
         val uStats = obj.optJSONObject("userStats")
         val catArr = obj.optJSONArray("categoryBreakdown") ?: obj.optJSONArray("categoryStats") ?: JSONArray()
         val categories = buildList {
@@ -5354,14 +5452,21 @@ object AdminAuthClient {
             if (statusCode in 200..299) {
                 Result.success(rawResponse)
             } else {
-                val json = runCatching { JSONObject(rawResponse) }.getOrNull()
-                val msg = json?.optString("message")?.ifBlank { null }
-                    ?: "خطای سرور در دریافت خروجی (کد $statusCode)"
-                Result.failure(BackendHttpException(statusCode = statusCode, message = msg))
+                val json = runCatching { JSONObject(rawResponse) }.getOrNull() ?: JSONObject()
+                val rawErr = json.optString("error", "").trim()
+                val code = json.optString("code", "").trim().ifBlank {
+                    if (rawErr.matches(Regex("^[A-Z0-9_]{3,64}$"))) rawErr else ""
+                }
+                val msg = json.optString("message", "").trim().ifBlank {
+                    defaultHttpErrorMessage(statusCode, rawErr, code)
+                }
+                Result.failure(BackendHttpException(statusCode = statusCode, errorCode = code, message = msg))
             }
+        } catch (e: java.net.SocketTimeoutException) {
+            Result.failure(IllegalStateException("زمان انتظار برای دریافت خروجی از سرور به پایان رسید (Timeout).", e))
         } catch (e: Exception) {
             Result.failure(
-                IllegalStateException("ارتباط با سرور برای دریافت خروجی برقرار نشد: ${e.localizedMessage ?: "خطای شبکه"}")
+                IllegalStateException("ارتباط با سرور برای دریافت خروجی برقرار نشد: ${e.localizedMessage ?: "خطای شبکه"}", e)
             )
         } finally {
             connection?.disconnect()

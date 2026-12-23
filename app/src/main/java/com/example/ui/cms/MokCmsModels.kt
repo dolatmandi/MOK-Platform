@@ -127,10 +127,11 @@ data class MokCmsConfig(
     val textMetadata: Map<String, MokCmsTextMeta> = emptyMap(),
     val visibilityOverrides: Map<String, MokComponentVisibility> = emptyMap(),
     val updatedAtEpochMs: Long = 0L,
-    val updatedBy: String = ""
+    val updatedBy: String = "",
+    val locale: String = MokCmsKeyNormalizer.DEFAULT_LOCALE
 ) {
     val customizedTextCount: Int
-        get() = textOverrides.count { it.value.isNotBlank() }
+        get() = textOverrides.size
 
     val hiddenComponentCount: Int
         get() = visibilityOverrides.count { (id, v) -> !isProtectedComponent(id) && v.isHidden }
@@ -139,21 +140,21 @@ data class MokCmsConfig(
         get() = customizedTextCount > 0 || hiddenComponentCount > 0
 
     fun metaForText(textKey: String): MokCmsTextMeta? =
-        sanitizeCmsKey(textKey)?.let { textMetadata[it] }
+        MokCmsKeyNormalizer.normalizeKey(textKey)?.let { textMetadata[it] }
 
     fun isProtectedComponent(componentId: String): Boolean =
         componentId.trim() in PROTECTED_COMPONENT_IDS
 
-    fun resolveText(textKey: String, defaultText: String): String {
-        val cleanKey = sanitizeCmsKey(textKey) ?: return defaultText
-        val override = textOverrides[cleanKey]
-        return if (!override.isNullOrBlank()) override else defaultText
-    }
+    fun resolveText(textKey: String, defaultText: String, restoreDefault: Boolean = false): String =
+        resolveCmsDisplayText(
+            config = this,
+            textKey = textKey,
+            defaultText = defaultText,
+            restoreDefault = restoreDefault
+        )
 
-    fun hasTextOverride(textKey: String): Boolean {
-        val cleanKey = sanitizeCmsKey(textKey) ?: return false
-        return !textOverrides[cleanKey].isNullOrBlank()
-    }
+    fun hasTextOverride(textKey: String): Boolean =
+        MokCmsKeyNormalizer.findEntry(textOverrides, textKey) != null
 
     fun isHidden(componentId: String): Boolean {
         val cleanId = sanitizeCmsKey(componentId) ?: return false
@@ -171,16 +172,16 @@ data class MokCmsConfig(
         updatedBy: String = this.updatedBy,
         nowMs: Long = System.currentTimeMillis()
     ): MokCmsConfig {
-        val cleanKey = sanitizeCmsKey(textKey) ?: return this
+        val cleanKey = MokCmsKeyNormalizer.normalizeKey(textKey) ?: return this
         val next = textOverrides.toMutableMap()
         val nextMeta = textMetadata.toMutableMap()
         val stamp = maxOf(updatedAtEpochMs + 1L, nowMs)
-        val trimmed = newText?.trimEnd()
-        if (trimmed.isNullOrBlank()) {
+        if (newText == null) {
             next.remove(cleanKey)
             nextMeta.remove(cleanKey)
         } else {
-            next[cleanKey] = trimmed.take(4000)
+            val normalizedVal = if (newText.isEmpty()) "" else newText.trimEnd().take(4000)
+            next[cleanKey] = normalizedVal
             nextMeta[cleanKey] = (nextMeta[cleanKey] ?: MokCmsTextMeta()).copy(
                 updatedAtEpochMs = stamp,
                 updatedBy = updatedBy.take(120)
@@ -203,13 +204,13 @@ data class MokCmsConfig(
         val nextMeta = textMetadata.toMutableMap()
         val stamp = maxOf(updatedAtEpochMs + 1L, nowMs)
         updates.forEach { (rawKey, rawValue) ->
-            val cleanKey = sanitizeCmsKey(rawKey) ?: return@forEach
-            val trimmed = rawValue?.trimEnd()
-            if (trimmed.isNullOrBlank()) {
+            val cleanKey = MokCmsKeyNormalizer.normalizeKey(rawKey) ?: return@forEach
+            if (rawValue == null) {
                 next.remove(cleanKey)
                 nextMeta.remove(cleanKey)
             } else {
-                next[cleanKey] = trimmed.take(4000)
+                val normalizedVal = if (rawValue.isEmpty()) "" else rawValue.trimEnd().take(4000)
+                next[cleanKey] = normalizedVal
                 nextMeta[cleanKey] = (nextMeta[cleanKey] ?: MokCmsTextMeta()).copy(
                     updatedAtEpochMs = stamp,
                     updatedBy = updatedBy.take(120)
@@ -281,13 +282,14 @@ data class MokCmsConfig(
     fun toJson(): JSONObject = JSONObject().apply {
         val textObj = JSONObject()
         textOverrides.entries.take(3000).forEach { (k, v) ->
-            val cleanKey = sanitizeCmsKey(k)
-            val trimmed = v.trimEnd()
-            if (cleanKey != null && trimmed.isNotBlank()) {
-                textObj.put(cleanKey, trimmed.take(4000))
+            val cleanKey = MokCmsKeyNormalizer.normalizeKey(k)
+            if (cleanKey != null) {
+                val normalizedVal = if (v.isEmpty()) "" else v.trimEnd().take(4000)
+                textObj.put(cleanKey, normalizedVal)
             }
         }
         put("textOverrides", textObj)
+        put("locale", MokCmsKeyNormalizer.normalizeLocale(locale))
 
         val metaObj = JSONObject()
         textMetadata.entries.take(3000).forEach { (k, v) ->
@@ -331,11 +333,11 @@ data class MokCmsConfig(
             obj.optJSONObject("textOverrides")?.let { textObj ->
                 val keys = textObj.keys()
                 while (keys.hasNext() && texts.size < 3000) {
-                    val key = sanitizeCmsKey(keys.next()) ?: continue
-                    val value = textObj.optString(key, "").trimEnd()
-                    if (value.isNotBlank()) {
-                        texts[key] = value.take(4000)
-                    }
+                    val rawKey = keys.next()
+                    val key = MokCmsKeyNormalizer.normalizeKey(rawKey) ?: continue
+                    if (textObj.isNull(rawKey)) continue
+                    val rawVal = textObj.optString(rawKey, "")
+                    texts[key] = if (rawVal.isEmpty()) "" else rawVal.trimEnd().take(4000)
                 }
             }
             val visibility = LinkedHashMap<String, MokComponentVisibility>()
@@ -366,7 +368,8 @@ data class MokCmsConfig(
                 textMetadata = metaMap,
                 visibilityOverrides = visibility,
                 updatedAtEpochMs = obj.optLong("updatedAtEpochMs", 0L),
-                updatedBy = obj.optString("updatedBy", "").take(120)
+                updatedBy = obj.optString("updatedBy", "").take(120),
+                locale = MokCmsKeyNormalizer.normalizeLocale(obj.optString("locale", MokCmsKeyNormalizer.DEFAULT_LOCALE))
             )
         }
 

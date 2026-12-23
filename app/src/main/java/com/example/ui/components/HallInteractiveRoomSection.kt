@@ -641,33 +641,21 @@ fun HallInteractiveRoomSection(
                 }
             }
         }
-        AlertDialog(
-            onDismissRequest = { showAddVideoDialog = false },
-            containerColor = WarmWhite,
-            title = { MokText("افزودن ویدئوی ضبط‌شده به تالار", color = TextPrimary, fontWeight = FontWeight.Normal) },
-            text = {
-                androidx.compose.foundation.layout.Column(
-                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
-                ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = vTitle, onValueChange = { vTitle = it }, label = { MokText("عنوان ویدئو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = vUrl, onValueChange = { vUrl = it }, label = { MokText("نشانی ویدئو (HTTPS MP4) یا انتخاب از گالری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedButton(
-                        onClick = { hallVideoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.VideoLibrary, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        MokText("انتخاب ویدئو از دستگاه")
-                    }
-                    OutlinedTextField(value = vDesc, onValueChange = { vDesc = it }, label = { MokText("توضیح کوتاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = vDuration, onValueChange = { vDuration = it }, label = { MokText("مدت زمان (مثلاً 05:30)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
+        MokSafeFormDialog(
+            title = "افزودن ویدئوی ضبط‌شده به تالار",
+            headerColor = DarkBrown,
+            onDismiss = { showAddVideoDialog = false },
+            dialogTestTag = "hall_add_video_dialog",
+            bodyTestTag = "hall_add_video_body",
+            footerInsideScroll = true,
+            footerContent = {
+                MokFormActionFooter(
+                    cancelLabel = "انصراف",
+                    submitLabel = "ثبت ویدئو",
+                    accentColor = DarkBrown,
+                    isSubmitting = false,
+                    onCancel = { showAddVideoDialog = false },
+                    onSubmit = {
                         if (vTitle.isNotBlank() && vUrl.isNotBlank()) {
                             val newItem = HallUploadedVideo(
                                 id = "hvid_${UUID.randomUUID().toString().take(8)}",
@@ -686,12 +674,23 @@ fun HallInteractiveRoomSection(
                             showAddVideoDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-                ) { MokText("ثبت ویدئو") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddVideoDialog = false }) { MokText("انصراف", color = DeepGold) }
+                    cancelTestTag = "hall_add_video_cancel_btn",
+                    submitTestTag = "hall_add_video_submit_btn"
+                )
             }
-        )
+        ) {
+            OutlinedTextField(value = vTitle, onValueChange = { vTitle = it }, label = { MokText("عنوان ویدئو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = vUrl, onValueChange = { vUrl = it }, label = { MokText("نشانی ویدئو (HTTPS MP4) یا انتخاب از گالری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(
+                onClick = { hallVideoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Icon(Icons.Default.VideoLibrary, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                MokText("انتخاب ویدئو از دستگاه")
+            }
+            OutlinedTextField(value = vDesc, onValueChange = { vDesc = it }, label = { MokText("توضیح کوتاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = vDuration, onValueChange = { vDuration = it }, label = { MokText("مدت زمان (مثلاً 05:30)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
     }
 }

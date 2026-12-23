@@ -177,16 +177,15 @@ fun FreeThinkingChairsScreen(
                             accentColor = ClassicalNavy
                         )
                         MokText(
-                            text = mokCmsText("chairs.hero.title", "کرسی‌های آزاداندیشی موسیقی کرمانشاه"),
+                            text = "کرسی‌های آزاداندیشی موسیقی کرمانشاه",
+                            contentKey = "chairs.hero.title",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
                             fontWeight = FontWeight.Normal
                         )
                         MokText(
-                            text = mokCmsText(
-                                "chairs.hero.desc",
-                                "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید."
-                            ),
+                            text = "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید.",
+                            contentKey = "chairs.hero.desc",
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite.copy(alpha = 0.92f)
                         )
@@ -211,7 +210,8 @@ fun FreeThinkingChairsScreen(
                                 Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = LuxuryBlack)
                                 Spacer(Modifier.width(8.dp))
                                 MokText(
-                                    mokCmsText("chairs.hero.cta_btn", "پیشنهاد موضوع جدید برای کرسی"),
+                                    text = "پیشنهاد موضوع جدید برای کرسی",
+                                    contentKey = "chairs.hero.cta_btn",
                                     fontWeight = FontWeight.Normal,
                                     color = TextPrimary
                                 )
@@ -245,19 +245,15 @@ fun FreeThinkingChairsScreen(
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 MokText(
-                                    text = mokCmsText(
-                                        "chairs.empty.title",
-                                        "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است."
-                                    ),
+                                    text = "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است.",
+                                    contentKey = "chairs.empty.title",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
                                 MokText(
-                                    text = mokCmsText(
-                                        "chairs.empty.desc",
-                                        "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد."
-                                    ),
+                                    text = "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد.",
+                                    contentKey = "chairs.empty.desc",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DeepGold
                                 )

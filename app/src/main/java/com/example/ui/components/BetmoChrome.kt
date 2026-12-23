@@ -234,10 +234,8 @@ fun BetmoTopBar(
                                 color = barTitleColor
                             )
                             MokText(
-                                text = mokCmsText(
-                                    "chrome.topbar.brand_subtitle",
-                                    if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه"
-                                ),
+                                text = if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه",
+                                contentKey = "chrome.topbar.brand_subtitle",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = barSubtitleColor,
                                 maxLines = 1,
@@ -696,7 +694,14 @@ fun GlobalAdminDeleteConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
-        title = { MokText(mokCmsText("dialog.delete_confirm.title", "تأیید حذف"), color = titleFg, fontWeight = FontWeight.Normal) },
+        title = {
+            MokText(
+                text = "تأیید حذف",
+                contentKey = "dialog.delete_confirm.title",
+                color = titleFg,
+                fontWeight = FontWeight.Normal
+            )
+        },
         text = { MokText("آیا از حذف «$itemTitle» اطمینان دارید؟", color = bodyFg) },
         confirmButton = {
             Button(
@@ -709,7 +714,13 @@ fun GlobalAdminDeleteConfirmDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { MokText(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = bodyFg) }
+            ) {
+                MokText(
+                    text = "انصراف",
+                    contentKey = "dialog.delete_confirm.btn_cancel",
+                    color = bodyFg
+                )
+            }
         }
     )
 }
@@ -904,7 +915,8 @@ fun SupportHelpDialog(
             ) {
                 Icon(Icons.Default.SupportAgent, contentDescription = null, tint = iconColor)
                 MokText(
-                    text = mokCmsText("support.dialog.title", "پشتیبانی و راهنمایی MOK"),
+                    text = "پشتیبانی و راهنمایی MOK",
+                    contentKey = "support.dialog.title",
                     style = MaterialTheme.typography.titleLarge,
                     color = titleColor,
                     fontWeight = FontWeight.Normal
@@ -1030,7 +1042,8 @@ fun GuestAuthPromptDialog(
             ) {
                 Icon(Icons.Default.Lock, contentDescription = null, tint = iconFg)
                 MokText(
-                    text = mokCmsText("dialog.guest.title", "نیاز به حساب کاربری"),
+                    text = "نیاز به حساب کاربری",
+                    contentKey = "dialog.guest.title",
                     style = MaterialTheme.typography.titleLarge,
                     color = titleFg,
                     fontWeight = FontWeight.Normal
@@ -1044,7 +1057,8 @@ fun GuestAuthPromptDialog(
                     modifier = Modifier.testTag("guest_auth_prompt_dialog")
                 ) {
                     MokText(
-                        text = mokCmsText("dialog.guest.body", "برای استفاده از این امکان، لطفاً حساب کاربری خود را ایجاد کنید."),
+                        text = "برای استفاده از این امکان، لطفاً حساب کاربری خود را ایجاد کنید.",
+                        contentKey = "dialog.guest.body",
                         style = MaterialTheme.typography.bodyLarge,
                         color = bodyFg,
                         fontWeight = FontWeight.Normal
@@ -1057,7 +1071,11 @@ fun GuestAuthPromptDialog(
                         darkStyle = true,
                         modifier = Modifier.fillMaxWidth().testTag("guest_prompt_register_btn")
                     ) {
-                        MokText(mokCmsText("dialog.guest.btn_login", "ثبت‌نام و عضویت"), fontWeight = FontWeight.Normal)
+                        MokText(
+                            text = "ثبت‌نام و عضویت",
+                            contentKey = "dialog.guest.btn_login",
+                            fontWeight = FontWeight.Normal
+                        )
                     }
                     LuxuryGoldButton(
                         onClick = {
@@ -1078,7 +1096,11 @@ fun GuestAuthPromptDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("guest_prompt_cancel_btn")
             ) {
-                MokText(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold)
+                MokText(
+                    text = "انصراف",
+                    contentKey = "dialog.delete_confirm.btn_cancel",
+                    color = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold
+                )
             }
         }
     )

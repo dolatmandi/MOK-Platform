@@ -515,6 +515,18 @@ fun AdminCmsStudioDialogs(
         elementId: String,
         sectionId: String,
         onResult: (Result<List<MokCmsAuditLogEntry>>) -> Unit
+    ) -> Unit)? = null,
+    onRollbackText: ((
+        contentKey: String,
+        onDone: (Result<Unit>) -> Unit
+    ) -> Unit)? = null,
+    onSaveElementServerWithRestore: ((
+        target: MokCmsEditableTarget,
+        fieldValues: Map<String, String>,
+        isHidden: Boolean?,
+        restoreAll: Boolean,
+        explicitRestoreKeys: Set<String>,
+        onDone: (Result<Unit>) -> Unit
     ) -> Unit)? = null
 ) {
     state.editingTarget?.let { target ->
@@ -527,7 +539,9 @@ fun AdminCmsStudioDialogs(
             },
             onDismiss = { state.editingTarget = null },
             onSaveElementServer = onSaveElementServer,
-            onLoadAuditLogs = onLoadAuditLogs
+            onLoadAuditLogs = onLoadAuditLogs,
+            onRollbackText = onRollbackText,
+            onSaveElementServerWithRestore = onSaveElementServerWithRestore
         )
     }
 
@@ -704,7 +718,7 @@ private fun CmsTextRegistryRow(
             ) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     MokText(
-                        text = resolved,
+                        text = if (isCustomized && resolved.isEmpty()) "«متن خالی (ذخیره‌شده)»" else resolved,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal,

@@ -67,9 +67,11 @@ import com.example.ui.theme.WarmWhite
 /**
  * Shared edge-to-edge safe dialog container for upload and edit forms across MOK.
  *
- * Keeps the header pinned at the top, body scrollable in the middle, and action footer
- * permanently pinned above the system navigation bar and soft keyboard (IME) so buttons
- * are never obscured on gesture or 3-button navigation devices.
+ * Keeps the header pinned at the top and places the form body together with its action footer
+ * inside the scrollable content by default ([footerInsideScroll] = true) so action buttons
+ * (e.g. "ثبت و ارسال ویدیو" and "انصراف") are always reachable via natural scrolling and never
+ * clipped behind system navigation bars or the soft keyboard (IME) on real phones.
+ * Compact confirmation dialogs may explicitly pass [footerInsideScroll] = false.
  */
 @Composable
 fun MokSafeFormDialog(
@@ -80,6 +82,7 @@ fun MokSafeFormDialog(
     dialogTestTag: String = "mok_safe_form_dialog",
     bodyTestTag: String = "mok_safe_form_body",
     containerColor: Color = WarmWhite,
+    footerInsideScroll: Boolean = true,
     footerContent: @Composable RowScope.() -> Unit,
     bodyContent: @Composable ColumnScope.() -> Unit
 ) {
@@ -89,7 +92,7 @@ fun MokSafeFormDialog(
         dismissOnBackPress = dismissEnabled,
         maxWidth = 580.dp,
         horizontalPadding = 12.dp,
-        verticalPadding = 12.dp,
+        verticalPadding = 14.dp,
         contentAlignment = Alignment.Center
     ) { safeMaxHeight ->
         Surface(
@@ -105,6 +108,10 @@ fun MokSafeFormDialog(
             AdaptiveScrollableForm(
                 containerColor = containerColor,
                 applySafeDrawingInsets = false,
+                footerInsideScroll = footerInsideScroll,
+                footerTopSpacing = 18.dp,
+                footerBottomSpacing = 24.dp,
+                footerHorizontalSpacing = 12.dp,
                 bodyTestTag = bodyTestTag,
                 headerContent = {
                     Row(
@@ -161,7 +168,11 @@ fun RowScope.MokFormActionFooter(
             .heightIn(min = 48.dp)
             .testTag(cancelTestTag)
     ) {
-        MokText(cancelLabel, color = DeepGold)
+        MokText(
+            text = cancelLabel,
+            color = DeepGold,
+            maxLines = 2
+        )
     }
     Button(
         onClick = { if (!isSubmitting && submitEnabled) onSubmit() },
@@ -185,7 +196,10 @@ fun RowScope.MokFormActionFooter(
             Spacer(modifier = Modifier.width(8.dp))
             MokText("در حال ثبت...")
         } else {
-            MokText(submitLabel)
+            MokText(
+                text = submitLabel,
+                maxLines = 2
+            )
         }
     }
 }

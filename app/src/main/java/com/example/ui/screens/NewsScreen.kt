@@ -186,17 +186,16 @@ fun NewsScreen(
                             }
                         }
                         MokText(
-                            text = com.example.ui.cms.mokCmsText("news.hub.title", "اخبار جامعه موسیقی کرمانشاه"),
+                            text = "اخبار جامعه موسیقی کرمانشاه",
+                            contentKey = "news.hub.title",
                             style = MaterialTheme.typography.headlineSmall,
                             color = GoldLight,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("news_screen_title")
                         )
                         MokText(
-                            text = com.example.ui.cms.mokCmsText(
-                                "news.hub.subtitle",
-                                "تازه‌ترین اطلاعیه‌ها، فراخوان‌های اجرا، رویدادهای آموزشی، گزارش‌های تصویری و ویدئوهای تشکل‌های موسیقی."
-                            ),
+                            text = "تازه‌ترین اطلاعیه‌ها، فراخوان‌های اجرا، رویدادهای آموزشی، گزارش‌های تصویری و ویدئوهای تشکل‌های موسیقی.",
+                            contentKey = "news.hub.subtitle",
                             style = MaterialTheme.typography.bodyMedium,
                             color = WarmWhite.copy(alpha = 0.92f)
                         )

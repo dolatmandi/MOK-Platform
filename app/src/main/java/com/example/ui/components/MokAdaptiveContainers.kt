@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -162,6 +163,10 @@ fun AdaptiveScrollableForm(
     modifier: Modifier = Modifier,
     containerColor: Color = WarmWhite,
     applySafeDrawingInsets: Boolean = false,
+    footerInsideScroll: Boolean = false,
+    footerTopSpacing: Dp = 16.dp,
+    footerBottomSpacing: Dp = 20.dp,
+    footerHorizontalSpacing: Dp = 12.dp,
     headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     footerContent: (@Composable RowScope.() -> Unit)? = null,
     bodyPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -195,11 +200,27 @@ fun AdaptiveScrollableForm(
             verticalArrangement = bodyVerticalArrangement
         ) {
             bodyContent()
-            // Extra bottom breathing room so the last field stays comfortably visible above the footer/IME.
-            Spacer(modifier = Modifier.height(8.dp))
+            if (footerContent != null && footerInsideScroll) {
+                Spacer(modifier = Modifier.height(footerTopSpacing))
+                HorizontalDivider(color = GoldHairline)
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .testTag(if (bodyTestTag.isNotBlank()) "${bodyTestTag}_inline_footer" else "mok_inline_form_footer"),
+                    horizontalArrangement = Arrangement.spacedBy(footerHorizontalSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = footerContent
+                )
+                Spacer(modifier = Modifier.height(footerBottomSpacing))
+            } else {
+                // Extra bottom breathing room so the last field stays comfortably visible above the footer/IME.
+                Spacer(modifier = Modifier.height(12.dp))
+            }
         }
 
-        if (footerContent != null) {
+        if (footerContent != null && !footerInsideScroll) {
             HorizontalDivider(color = GoldHairline)
             Surface(
                 color = containerColor,
@@ -208,8 +229,8 @@ fun AdaptiveScrollableForm(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(footerHorizontalSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     content = footerContent
                 )
@@ -247,8 +268,13 @@ fun MokAdaptiveDialog(
         ConfigureMokDialogWindow()
         val compatInsets = rememberMokSafeInsetsPadding()
         val composeInsets = WindowInsets.safeDrawing.asPaddingValues()
+        val imeInsets = WindowInsets.ime.asPaddingValues()
         val topPad = maxOf(compatInsets.calculateTopPadding(), composeInsets.calculateTopPadding())
-        val bottomPad = maxOf(compatInsets.calculateBottomPadding(), composeInsets.calculateBottomPadding())
+        val bottomPad = maxOf(
+            compatInsets.calculateBottomPadding(),
+            composeInsets.calculateBottomPadding(),
+            imeInsets.calculateBottomPadding()
+        )
         val startPad = maxOf(
             compatInsets.calculateLeftPadding(LayoutDirection.Ltr),
             composeInsets.calculateLeftPadding(LayoutDirection.Ltr)
@@ -314,6 +340,7 @@ fun MokAdaptiveSheetDialog(
     shape: Shape = RoundedCornerShape(24.dp),
     maxWidth: Dp = 560.dp,
     sheetTestTag: String = "mok_adaptive_sheet_dialog",
+    footerInsideScroll: Boolean = false,
     footerContent: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -338,6 +365,7 @@ fun MokAdaptiveSheetDialog(
             AdaptiveScrollableForm(
                 containerColor = containerColor,
                 applySafeDrawingInsets = false,
+                footerInsideScroll = footerInsideScroll,
                 bodyPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 bodyVerticalArrangement = Arrangement.spacedBy(12.dp),
                 headerContent = if (title.isNotBlank()) {
@@ -481,8 +509,13 @@ fun MokSafeDialogInsetsFrame(
     ConfigureMokDialogWindow()
     val compatInsets = rememberMokSafeInsetsPadding()
     val composeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val imeInsets = WindowInsets.ime.asPaddingValues()
     val topPad = maxOf(compatInsets.calculateTopPadding(), composeInsets.calculateTopPadding())
-    val bottomPad = maxOf(compatInsets.calculateBottomPadding(), composeInsets.calculateBottomPadding())
+    val bottomPad = maxOf(
+        compatInsets.calculateBottomPadding(),
+        composeInsets.calculateBottomPadding(),
+        imeInsets.calculateBottomPadding()
+    )
     val startPad = maxOf(
         compatInsets.calculateLeftPadding(LayoutDirection.Ltr),
         composeInsets.calculateLeftPadding(LayoutDirection.Ltr)

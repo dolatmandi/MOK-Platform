@@ -463,7 +463,8 @@ fun BetmoRootApp(
         MokCardThemeConfig.fromRawJson(savedThemeJson) ?: MokCardThemeConfig()
     }
     val savedCmsJson by preferencesRepo.savedCmsConfigJson.collectAsStateWithLifecycle(initialValue = "")
-    val rootCmsConfig = remember(savedCmsJson) {
+    var liveCmsConfig by remember { mutableStateOf<MokCmsConfig?>(null) }
+    val rootCmsConfig = liveCmsConfig ?: remember(savedCmsJson) {
         MokCmsConfig.fromRawJson(savedCmsJson) ?: MokCmsConfig()
     }
 
@@ -501,6 +502,7 @@ fun BetmoRootApp(
                     scope.launch { preferencesRepo.setReduceMotion(enabled) }
                 },
                 onSessionUpdated = { portalSession = it },
+                onCmsConfigUpdated = { liveCmsConfig = it },
                 onRegistrationFormConfigLoaded = { cachedRegFormConfig = it },
                 onOpenAuth = { registerMode, pendingRoute ->
                     authInitialRegisterMode = registerMode
@@ -597,6 +599,7 @@ private fun BetmoMainPortal(
     onConsumeNotificationPayload: () -> Unit = {},
     onToggleReduceMotion: (Boolean) -> Unit = {},
     onSessionUpdated: (PortalAuthSession) -> Unit,
+    onCmsConfigUpdated: (MokCmsConfig) -> Unit = {},
     onRegistrationFormConfigLoaded: (RegistrationFormConfig) -> Unit = {},
     onOpenAuth: (registerMode: Boolean, pendingRoute: String?) -> Unit = { _, _ -> },
     onSignOut: () -> Unit
@@ -625,6 +628,7 @@ private fun BetmoMainPortal(
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.onAppForegroundChanged(true)
                 Lifecycle.Event.ON_RESUME -> {
+                    viewModel.refreshGlobalCmsTexts(force = false)
                     viewModel.refreshTeamForumAccess()
                     viewModel.checkAppUpdateFromServer(silent = true)
                 }
@@ -757,6 +761,10 @@ private fun BetmoMainPortal(
     val smartMembershipProfile by viewModel.smartMembershipProfile.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
     val cmsConfig by viewModel.cmsConfig.collectAsStateWithLifecycle()
+    val cmsSyncState by viewModel.cmsSyncState.collectAsStateWithLifecycle()
+    LaunchedEffect(cmsConfig) {
+        onCmsConfigUpdated(cmsConfig)
+    }
     val smartTrebleClefConfig by viewModel.smartTrebleClefConfig.collectAsStateWithLifecycle()
     val activeEnsemblesConfig by viewModel.activeEnsemblesConfig.collectAsStateWithLifecycle()
     val appUpdateEvaluation by viewModel.appUpdateEvaluation.collectAsStateWithLifecycle()
@@ -1342,7 +1350,7 @@ private fun BetmoMainPortal(
             var mergedVisibility = cmsConfig.visibilityOverrides
             pendingCmsEdits.values.forEach { (t, vals, hiddenFlag) ->
                 vals.forEach { (k, v) ->
-                    mergedTexts = if (v.isBlank()) mergedTexts - k else mergedTexts + (k to v)
+                    mergedTexts = mergedTexts + (k to v)
                 }
                 if (hiddenFlag != null) {
                     mergedVisibility = mergedVisibility + (
@@ -1371,6 +1379,7 @@ private fun BetmoMainPortal(
         ),
         LocalMokCardThemeConfig provides cardThemeConfig,
         LocalMokCmsConfig provides effectiveCmsConfig,
+        com.example.ui.components.LocalMokVideoPlaybackController provides viewModel.videoPlaybackController,
         com.example.ui.cms.LocalMokScreenScope provides activeCmsScreenScope,
         LocalMokCmsAdminEditor provides MokCmsAdminEditorController(
             canEditCms = viewModel.canManageCms(),
@@ -6960,7 +6969,9 @@ private fun BetmoMainPortal(
             onSelectTarget = { target ->
                 activeCmsEditTarget = target
             },
-            onDismiss = { showCmsScreenInspector = false }
+            onDismiss = { showCmsScreenInspector = false },
+            syncState = cmsSyncState,
+            onRetrySync = { viewModel.retryCmsSync() }
         )
     }
 
@@ -6980,6 +6991,21 @@ private fun BetmoMainPortal(
                     fieldValues = values,
                     isHidden = hidden,
                     restoreAll = restoreAll,
+                    onDone = { res ->
+                        if (res.isSuccess) {
+                            pendingCmsEdits = pendingCmsEdits - t.componentId
+                        }
+                        onDone(res)
+                    }
+                )
+            },
+            onSaveElementServerWithRestore = { t, values, hidden, restoreAll, explicitRestoreKeys, onDone ->
+                viewModel.saveCmsElementServer(
+                    target = t,
+                    fieldValues = values,
+                    isHidden = hidden,
+                    restoreAll = restoreAll,
+                    explicitRestoreKeys = explicitRestoreKeys,
                     onDone = { res ->
                         if (res.isSuccess) {
                             pendingCmsEdits = pendingCmsEdits - t.componentId

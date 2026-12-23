@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -133,32 +135,54 @@ fun stableCmsTextKey(screenId: String, defaultText: String): String {
  * remain immediately reachable by admins.
  */
 object MokCmsActiveTextRegistry {
-    private val entries = mutableStateMapOf<String, MokCmsEditableTarget>()
-    private var currentScreen: String = "global"
+    private val entriesByScreen = mutableStateMapOf<String, SnapshotStateMap<String, MokCmsEditableTarget>>()
+    private var currentScreen by mutableStateOf("global")
 
     fun setScreen(screenId: String) {
         val clean = screenId.ifBlank { "global" }
-        if (clean != currentScreen) {
-            currentScreen = clean
-            entries.clear()
+        currentScreen = clean
+        if (!entriesByScreen.containsKey(clean)) {
+            entriesByScreen[clean] = mutableStateMapOf()
+        }
+    }
+
+    fun register(screenId: String, target: MokCmsEditableTarget) {
+        val cleanScreen = screenId.ifBlank { currentScreen }
+        val key = target.fields.firstOrNull()?.textKey ?: target.componentId
+        if (key.isNotBlank()) {
+            val screenMap = entriesByScreen.getOrPut(cleanScreen) { mutableStateMapOf() }
+            screenMap[key] = target
         }
     }
 
     fun register(target: MokCmsEditableTarget) {
-        val key = target.fields.firstOrNull()?.textKey ?: target.componentId
+        register(target.scope.screenId.ifBlank { currentScreen }, target)
+    }
+
+    fun unregister(screenId: String, key: String) {
+        val cleanScreen = screenId.ifBlank { currentScreen }
         if (key.isNotBlank()) {
-            entries[key] = target
+            entriesByScreen[cleanScreen]?.remove(key)
         }
     }
 
     fun unregister(key: String) {
         if (key.isNotBlank()) {
-            entries.remove(key)
+            entriesByScreen[currentScreen]?.remove(key)
+            entriesByScreen.values.forEach { it.remove(key) }
         }
     }
 
-    fun currentTargets(): List<MokCmsEditableTarget> =
-        entries.values.sortedBy { it.fields.firstOrNull()?.defaultText.orEmpty() }
+    fun clearScreen(screenId: String) {
+        val cleanScreen = screenId.ifBlank { "global" }
+        entriesByScreen[cleanScreen]?.clear()
+    }
+
+    fun currentTargets(screenId: String = currentScreen): List<MokCmsEditableTarget> {
+        val cleanScreen = screenId.ifBlank { currentScreen }
+        val screenMap = entriesByScreen[cleanScreen] ?: return emptyList()
+        return screenMap.values.sortedBy { it.fields.firstOrNull()?.defaultText.orEmpty() }
+    }
 }
 
 private fun buildAutoTextTarget(
@@ -245,9 +269,9 @@ fun Modifier.mokEditableText(
     val target = remember(screenId, resolvedKey, defaultText, role, multiline, titleFa) {
         buildAutoTextTarget(screenId, resolvedKey, defaultText, role, multiline, titleFa)
     }
-    DisposableEffect(resolvedKey, target) {
-        MokCmsActiveTextRegistry.register(target)
-        onDispose { MokCmsActiveTextRegistry.unregister(resolvedKey) }
+    DisposableEffect(screenId, resolvedKey, target) {
+        MokCmsActiveTextRegistry.register(screenId, target)
+        onDispose { MokCmsActiveTextRegistry.unregister(screenId, resolvedKey) }
     }
     this
         .clip(RoundedCornerShape(6.dp))
@@ -303,7 +327,7 @@ fun MokText(
         else contentKey.ifBlank { stableCmsTextKey(screenId, text) }
     }
     val displayText = if (resolvedKey.isNotBlank()) {
-        cmsConfig.resolveText(resolvedKey, text)
+        resolveCmsDisplayText(cmsConfig, resolvedKey, text)
     } else {
         text
     }
@@ -319,9 +343,9 @@ fun MokText(
                 titleFa = cmsTitleFa
             )
         }
-        DisposableEffect(resolvedKey, target) {
-            MokCmsActiveTextRegistry.register(target)
-            onDispose { MokCmsActiveTextRegistry.unregister(resolvedKey) }
+        DisposableEffect(screenId, resolvedKey, target) {
+            MokCmsActiveTextRegistry.register(screenId, target)
+            onDispose { MokCmsActiveTextRegistry.unregister(screenId, resolvedKey) }
         }
         modifier
             .clip(RoundedCornerShape(6.dp))
@@ -375,14 +399,17 @@ fun MokCmsScreenInspectorSheet(
     screenId: String,
     cmsConfig: MokCmsConfig,
     onSelectTarget: (MokCmsEditableTarget) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    syncState: MokCmsSyncState? = null,
+    onRetrySync: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var searchQuery by remember { mutableStateOf("") }
     var filterMode by remember { mutableStateOf(0) } // 0=this screen, 1=all registry, 2=edited only
 
-    val activeTargets = remember(screenId, filterMode, searchQuery, cmsConfig) {
-        val screenLive = MokCmsActiveTextRegistry.currentTargets()
+    // Read reactive SnapshotStateMap directly so newly registered or removed targets update immediately.
+    val screenLive = MokCmsActiveTextRegistry.currentTargets(screenId)
+    val activeTargets = remember(screenId, screenLive, filterMode, searchQuery, cmsConfig) {
         val registryAll = MokAppCmsRegistry.textEntries.map { buildSingleTextTarget(it) }
         val base = when (filterMode) {
             0 -> {
@@ -412,7 +439,7 @@ fun MokCmsScreenInspectorSheet(
         if (q.isEmpty()) base else base.filter { target ->
             val field = target.fields.firstOrNull()
             val key = field?.textKey.orEmpty()
-            val resolved = field?.let { cmsConfig.resolveText(it.textKey, it.defaultText) }.orEmpty()
+            val resolved = field?.let { resolveCmsDisplayText(cmsConfig, it.textKey, it.defaultText) }.orEmpty()
             target.titleFa.lowercase().contains(q) ||
                 key.lowercase().contains(q) ||
                 resolved.lowercase().contains(q) ||
@@ -497,6 +524,43 @@ fun MokCmsScreenInspectorSheet(
                 }
             }
 
+            if (syncState?.hasPendingRetry == true && onRetrySync != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = GoldAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cms_inspector_sync_retry_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = syncState.lastErrorMessage?.ifBlank { null }
+                                ?: "همگام‌سازی کامل با سرور انجام نشد.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DarkBrown,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onRetrySync,
+                            modifier = Modifier.testTag("cms_inspector_sync_retry_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "تلاش مجدد همگام‌سازی",
+                                tint = DeepGold
+                            )
+                        }
+                    }
+                }
+            }
+
             if (activeTargets.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -524,8 +588,14 @@ fun MokCmsScreenInspectorSheet(
                     ) { target ->
                         val field = target.fields.firstOrNull()
                         val key = field?.textKey ?: target.componentId
-                        val currentValue = field?.let { cmsConfig.resolveText(it.textKey, it.defaultText) } ?: target.titleFa
+                        val currentValue = field?.let { resolveCmsDisplayText(cmsConfig, it.textKey, it.defaultText) } ?: target.titleFa
                         val isEdited = field != null && cmsConfig.hasTextOverride(field.textKey)
+                        val isExplicitEmpty = isEdited && currentValue.isEmpty()
+                        val statusLabel = when {
+                            isExplicitEmpty -> "خالی (ذخیره‌شده)"
+                            isEdited -> "ویرایش‌شده"
+                            else -> "پیش‌فرض (restoreDefault)"
+                        }
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -551,15 +621,24 @@ fun MokCmsScreenInspectorSheet(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = currentValue,
+                                        text = if (isExplicitEmpty) "«متن خالی»" else currentValue,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextPrimary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (isEdited && field != null && field.defaultText != currentValue) {
+                                        Text(
+                                            text = "پیش‌فرض: ${field.defaultText}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DarkBrown.copy(alpha = 0.62f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "$key • ${if (isEdited) "ویرایش‌شده" else "پیش‌فرض"}",
+                                        text = "$key • $statusLabel",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isEdited) TraditionalJade else ClassicalNavy.copy(alpha = 0.7f),
                                         maxLines = 1,

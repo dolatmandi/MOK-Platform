@@ -294,14 +294,17 @@ fun PanjerehPerformerApplicationDialog(
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = GoldHairline)
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             TextButton(
                                 onClick = onDismiss,
                                 modifier = Modifier
-                                    .weight(0.7f)
+                                    .weight(0.75f)
                                     .heightIn(min = 48.dp)
                             ) {
                                 MokText("انصراف", color = DeepGold)
@@ -327,13 +330,14 @@ fun PanjerehPerformerApplicationDialog(
                                     contentColor = GoldLight
                                 ),
                                 modifier = Modifier
-                                    .weight(1.3f)
+                                    .weight(1.35f)
                                     .heightIn(min = 48.dp)
                                     .testTag("panjereh_submit_performer_btn")
                             ) {
-                                MokText("ارسال درخواست اجراکننده")
+                                MokText("ارسال درخواست اجراکننده", maxLines = 2)
                             }
                         }
+                        Spacer(modifier = Modifier.height(20.dp))
                     }
                 }
             }

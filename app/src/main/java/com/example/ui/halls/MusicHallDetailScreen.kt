@@ -930,6 +930,7 @@ private fun HallVideoSocialCard(
                         videoUrl = video.videoUrl,
                         authToken = bearerToken,
                         autoPlay = true,
+                        videoId = video.mediaId.ifBlank { video.catalogMediaId },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {

@@ -160,7 +160,8 @@ fun SupportTicketsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MokText(
-                    text = com.example.ui.cms.mokCmsText("support.hub.title", "تیکت‌های پشتیبانی من"),
+                    text = "تیکت‌های پشتیبانی من",
+                    contentKey = "support.hub.title",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
@@ -172,7 +173,10 @@ fun SupportTicketsScreen(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    MokText(com.example.ui.cms.mokCmsText("support.btn.new_ticket", "تیکت جدید"))
+                    MokText(
+                        text = "تیکت جدید",
+                        contentKey = "support.btn.new_ticket"
+                    )
                 }
             }
         }
@@ -540,7 +544,8 @@ fun NotificationsScreen(
                     Icon(Icons.Default.Notifications, contentDescription = null, tint = DeepGold)
                     Column {
                         MokText(
-                            text = com.example.ui.cms.mokCmsText("notifs.hub.title", "مرکز اعلان‌ها و اطلاعیه‌های MOK"),
+                            text = "مرکز اعلان‌ها و اطلاعیه‌های MOK",
+                            contentKey = "notifs.hub.title",
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
@@ -727,7 +732,8 @@ fun NotificationsScreen(
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         MokText(
-                            text = com.example.ui.cms.mokCmsText("notifs.empty.text", "اعلان جدیدی در این بخش ثبت نشده است."),
+                            text = "اعلان جدیدی در این بخش ثبت نشده است.",
+                            contentKey = "notifs.empty.text",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal

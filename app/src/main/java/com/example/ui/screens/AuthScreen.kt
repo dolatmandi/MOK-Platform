@@ -237,14 +237,16 @@ fun AuthScreen(
                     fontWeight = FontWeight.Normal
                 )
                 MokText(
-                    text = com.example.ui.cms.mokCmsText("auth.hero.title", stringResource(R.string.btmo_signin_title)),
+                    text = stringResource(R.string.btmo_signin_title),
+                    contentKey = "auth.hero.title",
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center
                 )
                 MokText(
-                    text = com.example.ui.cms.mokCmsText("auth.hero.subtitle", stringResource(R.string.btmo_signin_subtitle)),
+                    text = stringResource(R.string.btmo_signin_subtitle),
+                    contentKey = "auth.hero.subtitle",
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center
@@ -307,7 +309,12 @@ fun AuthScreen(
                         FilterChip(
                             selected = !userIsRegisterMode,
                             onClick = { userIsRegisterMode = false; userError = null },
-                            label = { MokText(com.example.ui.cms.mokCmsText("auth.tab.login", "ورود کاربر")) },
+                            label = {
+                                MokText(
+                                    text = "ورود کاربر",
+                                    contentKey = "auth.tab.login"
+                                )
+                            },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DarkBrown,
                                 selectedLabelColor = GoldLight
@@ -317,7 +324,12 @@ fun AuthScreen(
                         FilterChip(
                             selected = userIsRegisterMode,
                             onClick = { userIsRegisterMode = true; userError = null },
-                            label = { MokText(com.example.ui.cms.mokCmsText("auth.tab.register", "ثبت‌نام عضو جدید")) },
+                            label = {
+                                MokText(
+                                    text = "ثبت‌نام عضو جدید",
+                                    contentKey = "auth.tab.register"
+                                )
+                            },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DarkBrown,
                                 selectedLabelColor = GoldLight
@@ -468,7 +480,8 @@ fun AuthScreen(
                                 modifier = Modifier.testTag("forgot_password_button")
                             ) {
                                 MokText(
-                                    text = com.example.ui.cms.mokCmsText("auth.btn.forgot_password", "بازیابی حساب / فراموشی رمز (بدون پیامک)"),
+                                    text = "بازیابی حساب / فراموشی رمز (بدون پیامک)",
+                                    contentKey = "auth.btn.forgot_password",
                                     color = DeepGold,
                                     fontWeight = FontWeight.Normal
                                 )
@@ -750,11 +763,8 @@ fun AuthScreen(
                             Icon(Icons.Default.Person, contentDescription = null, tint = GoldAccent)
                             Spacer(Modifier.width(8.dp))
                             MokText(
-                                text = if (userIsRegisterMode) {
-                                    com.example.ui.cms.mokCmsText("auth.btn.submit_register", "ثبت‌نام و ورود کاربر")
-                                } else {
-                                    com.example.ui.cms.mokCmsText("auth.btn.submit_login", "ورود با شماره موبایل")
-                                },
+                                text = if (userIsRegisterMode) "ثبت‌نام و ورود کاربر" else "ورود با شماره موبایل",
+                                contentKey = if (userIsRegisterMode) "auth.btn.submit_register" else "auth.btn.submit_login",
                                 fontWeight = FontWeight.Normal
                             )
                         }
@@ -973,7 +983,8 @@ fun AuthScreen(
                     .testTag("continue_as_visitor_button")
             ) {
                 MokText(
-                    text = com.example.ui.cms.mokCmsText("auth.btn.guest_back", "ورود آزاد (مشاهده عمومی بدون ثبت‌نام)"),
+                    text = "ورود آزاد (مشاهده عمومی بدون ثبت‌نام)",
+                    contentKey = "auth.btn.guest_back",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )

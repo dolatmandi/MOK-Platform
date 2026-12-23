@@ -888,6 +888,7 @@ private fun EventVideoUploadDialog(
         dismissEnabled = !isSubmitting,
         dialogTestTag = "event_video_upload_dialog_${eventKey.key}",
         bodyTestTag = "event_video_upload_body_${eventKey.key}",
+        footerInsideScroll = true,
         footerContent = {
             MokFormActionFooter(
                 cancelLabel = "انصراف",

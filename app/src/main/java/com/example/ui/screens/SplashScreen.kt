@@ -298,10 +298,8 @@ fun SplashScreen(
                         }
 
                         MokText(
-                            text = com.example.ui.cms.mokCmsText(
-                                "home.hero.subtitle",
-                                "تشکل‌ها، گروه‌نوازی، اجراها، آموزش و فعالیت‌های موسیقی استان کرمانشاه"
-                            ),
+                            text = "تشکل‌ها، گروه‌نوازی، اجراها، آموزش و فعالیت‌های موسیقی استان کرمانشاه",
+                            contentKey = "home.hero.subtitle",
                             style = MaterialTheme.typography.labelSmall,
                             color = WarmWhite.copy(alpha = 0.94f),
                             fontWeight = FontWeight.Normal,
@@ -362,13 +360,15 @@ fun SplashScreen(
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     MokText(
-                                        text = com.example.ui.cms.mokCmsText("home.hero.title", "باشگاه‌ها"),
+                                        text = "باشگاه‌ها",
+                                        contentKey = "home.hero.title",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
                                         fontWeight = FontWeight.Normal
                                     )
                                     MokText(
-                                        text = com.example.ui.cms.mokCmsText("home.hero.desc", "به تولیدات موسیقی کرمانشاه گوش بسپارید."),
+                                        text = "به تولیدات موسیقی کرمانشاه گوش بسپارید.",
+                                        contentKey = "home.hero.desc",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (splashClubsColors.hasTextOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.primaryTextColor else WarmWhite.copy(alpha = 0.90f)
                                     )
@@ -425,13 +425,15 @@ fun SplashScreen(
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     MokText(
-                                        text = com.example.ui.cms.mokCmsText("home.active_ensembles.title", "گروه‌نوازی‌های فعال"),
+                                        text = "گروه‌نوازی‌های فعال",
+                                        contentKey = "home.active_ensembles.title",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
                                         fontWeight = FontWeight.Normal
                                     )
                                     MokText(
-                                        text = com.example.ui.cms.mokCmsText("home.active_ensembles.desc", "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK"),
+                                        text = "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK",
+                                        contentKey = "home.active_ensembles.desc",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (splashClubsColors.hasTextOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.primaryTextColor else WarmWhite.copy(alpha = 0.90f)
                                     )
@@ -542,7 +544,8 @@ fun SplashScreen(
                         }
 
                         MokText(
-                            text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
+                            text = "دسترسی سریع بخش‌های MOK",
+                            contentKey = "home.section.quick_access_title",
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
                             fontWeight = FontWeight.Normal,

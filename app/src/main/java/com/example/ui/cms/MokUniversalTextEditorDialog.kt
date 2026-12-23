@@ -87,16 +87,29 @@ fun MokUniversalTextEditorDialog(
     onRollbackText: ((
         contentKey: String,
         onDone: (Result<Unit>) -> Unit
+    ) -> Unit)? = null,
+    onSaveElementServerWithRestore: ((
+        target: MokCmsEditableTarget,
+        fieldValues: Map<String, String>,
+        isHidden: Boolean?,
+        restoreAll: Boolean,
+        explicitRestoreKeys: Set<String>,
+        onDone: (Result<Unit>) -> Unit
     ) -> Unit)? = null
 ) {
-    val fieldDrafts = remember(target.componentId, target.fields, currentConfig) {
+    // Key drafts on target identity and locale (NOT currentConfig) so background GET syncs
+    // never overwrite unsaved text while the admin is actively typing.
+    val fieldDrafts = remember(target.componentId, target.fields, currentConfig.locale) {
         mutableStateMapOf<String, String>().apply {
             target.fields.forEach { field ->
-                put(field.textKey, currentConfig.resolveText(field.textKey, field.defaultText))
+                put(field.textKey, resolveCmsDisplayText(currentConfig, field.textKey, field.defaultText))
             }
         }
     }
-    var draftHidden by remember(target.componentId, currentConfig) {
+    var explicitRestoreKeys by remember(target.componentId, target.fields, currentConfig.locale) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var draftHidden by remember(target.componentId, currentConfig.locale) {
         mutableStateOf(!target.isProtected && currentConfig.isHidden(target.componentId))
     }
     var showPreview by remember { mutableStateOf(false) }
@@ -154,7 +167,24 @@ fun MokUniversalTextEditorDialog(
                     val valuesMap = target.fields.associate { spec ->
                         spec.textKey to (fieldDrafts[spec.textKey] ?: spec.defaultText)
                     }
-                    if (onSaveElementServer != null) {
+                    if (onSaveElementServerWithRestore != null) {
+                        isSubmitting = true
+                        onSaveElementServerWithRestore(
+                            target,
+                            valuesMap,
+                            if (target.isProtected || !target.supportsVisibility) null else draftHidden,
+                            false,
+                            explicitRestoreKeys
+                        ) { res ->
+                            isSubmitting = false
+                            res.fold(
+                                onSuccess = { onDismiss() },
+                                onFailure = { err ->
+                                    errorMessage = err.localizedMessage ?: "ذخیره تغییرات با خطا مواجه شد."
+                                }
+                            )
+                        }
+                    } else if (onSaveElementServer != null) {
                         isSubmitting = true
                         onSaveElementServer(
                             target,
@@ -173,8 +203,10 @@ fun MokUniversalTextEditorDialog(
                     } else {
                         var next = currentConfig
                         target.fields.forEach { field ->
-                            val draft = fieldDrafts[field.textKey].orEmpty()
-                            next = if (draft.isBlank() || draft.trimEnd() == field.defaultText.trimEnd()) {
+                            val draft = fieldDrafts[field.textKey] ?: field.defaultText
+                            val shouldRestore = field.textKey in explicitRestoreKeys ||
+                                (field.defaultText.isNotEmpty() && draft.trimEnd() == field.defaultText.trimEnd())
+                            next = if (shouldRestore) {
                                 next.restoreTextKey(field.textKey)
                             } else {
                                 next.withTextOverride(field.textKey, draft)
@@ -371,9 +403,12 @@ fun MokUniversalTextEditorDialog(
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.weight(1f)
                     )
-                    if (isModified) {
+                    if (isModified || currentConfig.hasTextOverride(field.textKey)) {
                         TextButton(
-                            onClick = { fieldDrafts[field.textKey] = field.defaultText },
+                            onClick = {
+                                fieldDrafts[field.textKey] = field.defaultText
+                                explicitRestoreKeys = explicitRestoreKeys + field.textKey
+                            },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("cms_editor_reset_${field.textKey}")
@@ -391,7 +426,12 @@ fun MokUniversalTextEditorDialog(
                 }
                 OutlinedTextField(
                     value = currentVal,
-                    onValueChange = { fieldDrafts[field.textKey] = it },
+                    onValueChange = {
+                        fieldDrafts[field.textKey] = it
+                        if (field.textKey in explicitRestoreKeys) {
+                            explicitRestoreKeys = explicitRestoreKeys - field.textKey
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("cms_editor_field_${field.textKey}"),
@@ -489,7 +529,24 @@ fun MokUniversalTextEditorDialog(
                 onClick = {
                     if (isSubmitting) return@OutlinedButton
                     errorMessage = null
-                    if (onSaveElementServer != null) {
+                    if (onSaveElementServerWithRestore != null) {
+                        isSubmitting = true
+                        onSaveElementServerWithRestore(
+                            target,
+                            emptyMap(),
+                            if (target.isProtected) null else false,
+                            true,
+                            target.fields.mapTo(mutableSetOf()) { it.textKey }
+                        ) { res ->
+                            isSubmitting = false
+                            res.fold(
+                                onSuccess = { onDismiss() },
+                                onFailure = { err ->
+                                    errorMessage = err.localizedMessage ?: "خطا در بازگردانی پیش‌فرض."
+                                }
+                            )
+                        }
+                    } else if (onSaveElementServer != null) {
                         isSubmitting = true
                         onSaveElementServer(
                             target,
@@ -509,6 +566,7 @@ fun MokUniversalTextEditorDialog(
                         target.fields.forEach { field ->
                             fieldDrafts[field.textKey] = field.defaultText
                         }
+                        explicitRestoreKeys = target.fields.mapTo(mutableSetOf()) { it.textKey }
                         draftHidden = false
                     }
                 },
@@ -544,7 +602,11 @@ fun MokUniversalTextEditorDialog(
                     )
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
                     target.fields.forEach { field ->
-                        val previewText = fieldDrafts[field.textKey].orEmpty().ifBlank { field.defaultText }
+                        val previewText = when {
+                            field.textKey in explicitRestoreKeys -> field.defaultText
+                            fieldDrafts.containsKey(field.textKey) -> fieldDrafts[field.textKey].orEmpty()
+                            else -> field.defaultText
+                        }
                         Text(
                             text = previewText,
                             style = when (field.role) {

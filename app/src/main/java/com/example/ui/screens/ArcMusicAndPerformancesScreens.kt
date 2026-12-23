@@ -943,7 +943,8 @@ fun PerformancesScreen(
                                 .testTag("club_membership_form_btn")
                         ) {
                             MokText(
-                                text = com.example.ui.cms.mokCmsText("perf.club.join_btn", "ثبت فرم عضویت باشگاه تخصصی"),
+                                text = "ثبت فرم عضویت باشگاه تخصصی",
+                                contentKey = "perf.club.join_btn",
                                 fontWeight = FontWeight.Normal
                             )
                         }

@@ -167,7 +167,8 @@ fun WelcomeScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 MokText(
-                    text = mokCmsText("welcome.hero.title", stringResource(R.string.btmo_welcome_title)),
+                    text = stringResource(R.string.btmo_welcome_title),
+                    contentKey = "welcome.hero.title",
                     style = MaterialTheme.typography.headlineMedium,
                     color = WarmWhite,
                     fontWeight = FontWeight.Normal,
@@ -189,7 +190,8 @@ fun WelcomeScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             MokText(
-                                text = mokCmsText("welcome.hero.desc", stringResource(R.string.btmo_welcome_body)),
+                                text = stringResource(R.string.btmo_welcome_body),
+                                contentKey = "welcome.hero.desc",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = TextPrimary,
                                 textAlign = TextAlign.Justify
@@ -244,7 +246,8 @@ fun WelcomeScreen(
                             .testTag("welcome_start_button")
                     ) {
                         MokText(
-                            text = mokCmsText("welcome.btn.enter", "ورود آزاد و مشاهده بدون ثبت‌نام"),
+                            text = "ورود آزاد و مشاهده بدون ثبت‌نام",
+                            contentKey = "welcome.btn.enter",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Normal,
                             color = TextPrimary
@@ -274,7 +277,13 @@ fun WelcomeScreen(
                         ) {
                             Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            MokText(mokCmsText("welcome.btn.auth", "ثبت‌نام"), color = WarmWhite, fontWeight = FontWeight.Normal, maxLines = 1)
+                            MokText(
+                                text = "ثبت‌نام",
+                                contentKey = "welcome.btn.auth",
+                                color = WarmWhite,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1
+                            )
                         }
                         OutlinedButton(
                             onClick = { onOpenLogin?.invoke() ?: onContinue(dontShowAgain) },
@@ -307,7 +316,8 @@ fun WelcomeScreen(
                             modifier = Modifier.testTag("welcome_skip_checkbox")
                         )
                         MokText(
-                            text = mokCmsText("welcome.skip.checkbox", "در ورودهای بعدی مستقیماً وارد صفحه خانه شو"),
+                            text = "در ورودهای بعدی مستقیماً وارد صفحه خانه شو",
+                            contentKey = "welcome.skip.checkbox",
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite
                         )

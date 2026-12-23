@@ -171,7 +171,7 @@ class BtmoCommunityRepository(
     private val localOunBaManNeeds = MutableStateFlow(EventsRedesignSeedData.defaultOunBaManNeeds)
     private val localEventRegistrations = MutableStateFlow<List<EventRegistrationApplication>>(emptyList())
     private val localCardThemeConfig = MutableStateFlow(com.example.ui.theme.MokCardThemeConfig())
-    private val localCmsConfig = MutableStateFlow(com.example.ui.cms.MokCmsConfig())
+    val cmsStore = com.example.ui.cms.MokCmsStore()
     private val localSmartTrebleClefConfig = MutableStateFlow(SmartTrebleClefConfig())
     private val localAppUpdateConfig = MutableStateFlow(AppUpdateConfig())
     private val localActiveEnsemblesConfig = MutableStateFlow(ActiveEnsemblesConfig.defaultConfig())
@@ -687,12 +687,10 @@ class BtmoCommunityRepository(
         }
     }
 
-    fun observeCmsConfig(): Flow<com.example.ui.cms.MokCmsConfig> = localCmsConfig
+    fun observeCmsConfig(): Flow<com.example.ui.cms.MokCmsConfig> = cmsStore.activeCmsConfig
 
     fun applyLocalCmsConfig(config: com.example.ui.cms.MokCmsConfig) {
-        if (config.updatedAtEpochMs >= localCmsConfig.value.updatedAtEpochMs) {
-            localCmsConfig.value = config
-        }
+        cmsStore.applyServerConfig(config, locale = config.locale)
     }
 
     fun observeSmartTrebleClefConfig(): Flow<SmartTrebleClefConfig> = localSmartTrebleClefConfig
@@ -871,10 +869,7 @@ class BtmoCommunityRepository(
             }
         }
         bundle.cmsConfig?.let { remoteCms ->
-            val currentLocal = localCmsConfig.value
-            if (remoteCms.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
-                localCmsConfig.value = remoteCms
-            }
+            cmsStore.applyRemotePortalBundleConfig(remoteCms, locale = remoteCms.locale)
         }
         bundle.smartTrebleClefConfig?.let { remoteClef ->
             val currentLocal = localSmartTrebleClefConfig.value
@@ -4468,7 +4463,7 @@ class BtmoCommunityRepository(
             if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
                 put("cardThemeConfig", themeCfg.toJson())
             }
-            val cmsCfg = localCmsConfig.value
+            val cmsCfg = cmsStore.currentConfig()
             if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
                 put("cmsConfig", cmsCfg.toJson())
             }
@@ -4506,7 +4501,7 @@ class BtmoCommunityRepository(
         }
         val showcaseWithTheme = PortalJsonMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
             put("cardThemeConfig", encodedTheme)
-            val cmsCfg = localCmsConfig.value
+            val cmsCfg = cmsStore.currentConfig()
             if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
                 put("cmsConfig", cmsCfg.toJson())
             }
@@ -4549,7 +4544,7 @@ class BtmoCommunityRepository(
             updatedAtEpochMs = maxOf(config.updatedAtEpochMs, nowMs),
             updatedBy = actorLabel.take(120)
         )
-        localCmsConfig.value = clean
+        cmsStore.applyServerConfig(clean, locale = clean.locale)
         val encodedCms = clean.toJson()
         val primaryRes = runCatching {
             persistPortalConfigList(session, "mok_cms_config", encodedCms)
@@ -4609,7 +4604,7 @@ class BtmoCommunityRepository(
                 if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
                     put("cardThemeConfig", themeCfg.toJson())
                 }
-                val cmsCfg = localCmsConfig.value
+                val cmsCfg = cmsStore.currentConfig()
                 if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
                     put("cmsConfig", cmsCfg.toJson())
                 }
@@ -4774,7 +4769,7 @@ class BtmoCommunityRepository(
                     if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
                         put("cardThemeConfig", themeCfg.toJson())
                     }
-                    val cmsCfg = localCmsConfig.value
+                    val cmsCfg = cmsStore.currentConfig()
                     if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
                         put("cmsConfig", cmsCfg.toJson())
                     }

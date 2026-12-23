@@ -301,11 +301,8 @@ fun OrganizationAtlasAngelsSection(
                     val atlasEmptyDefault = "هنوز عضوی در بخش اتلس این تشکل ثبت نشده است. اولین عضو ثبت‌شده بلافاصله در قالب کارت عکسی روزنامه در این بخش نمایش داده می‌شود."
                     val angelsEmptyDefault = "هنوز عضوی در بخش انجلز این تشکل ثبت نشده است. اولین عضو ثبت‌شده بلافاصله در قالب کارت عکسی روزنامه در این بخش نمایش داده می‌شود."
                     MokText(
-                        text = if (selectedTrack == "ATLAS") {
-                            com.example.ui.cms.mokCmsText("orgs.atlas.empty_state", atlasEmptyDefault)
-                        } else {
-                            com.example.ui.cms.mokCmsText("orgs.angels.empty_state", angelsEmptyDefault)
-                        },
+                        text = if (selectedTrack == "ATLAS") atlasEmptyDefault else angelsEmptyDefault,
+                        contentKey = if (selectedTrack == "ATLAS") "orgs.atlas.empty_state" else "orgs.angels.empty_state",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
                         modifier = Modifier.padding(14.dp)
@@ -364,15 +361,16 @@ fun OrganizationAtlasAngelsSection(
                         tint = DarkBrown
                     )
                     Spacer(Modifier.width(6.dp))
-                    val atlasAddBtnLabel = com.example.ui.cms.mokCmsText("orgs.atlas.btn_add", "افزودن کارت در اتلس")
-                    val angelsAddBtnLabel = com.example.ui.cms.mokCmsText("orgs.angels.btn_add", "افزودن کارت در انجلز")
                     MokText(
-                        text = if (showForm) {
-                            "بستن فرم کارت"
-                        } else if (selectedTrack == "ATLAS") {
-                            atlasAddBtnLabel
-                        } else {
-                            angelsAddBtnLabel
+                        text = when {
+                            showForm -> "بستن فرم کارت"
+                            selectedTrack == "ATLAS" -> "افزودن کارت در اتلس"
+                            else -> "افزودن کارت در انجلز"
+                        },
+                        contentKey = when {
+                            showForm -> ""
+                            selectedTrack == "ATLAS" -> "orgs.atlas.btn_add"
+                            else -> "orgs.angels.btn_add"
                         },
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal

@@ -103,6 +103,19 @@ class PreferencesRepository(private val context: Context) {
         prefs[cardThemeConfigJsonKey] ?: ""
     }
 
+    private fun cmsConfigJsonKeyForLocale(locale: String) =
+        when (val clean = com.example.ui.cms.MokCmsKeyNormalizer.normalizeLocale(locale)) {
+            com.example.ui.cms.MokCmsKeyNormalizer.DEFAULT_LOCALE -> cmsConfigJsonKey
+            else -> stringPreferencesKey("mok_cms_config_json_$clean")
+        }
+
+    fun observeCmsConfigJson(locale: String): Flow<String> {
+        val key = cmsConfigJsonKeyForLocale(locale)
+        return context.betmoDataStore.data.map { prefs ->
+            prefs[key] ?: ""
+        }
+    }
+
     val savedCmsConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[cmsConfigJsonKey] ?: ""
     }
@@ -475,16 +488,23 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveCmsConfig(config: MokCmsConfig) {
-        val raw = config.toJson().toString()
+    suspend fun saveCmsConfig(
+        config: MokCmsConfig,
+        locale: String = config.locale
+    ) {
+        val cleanLocale = com.example.ui.cms.MokCmsKeyNormalizer.normalizeLocale(locale)
+        val stamped = if (config.locale == cleanLocale) config else config.copy(locale = cleanLocale)
+        val raw = stamped.toJson().toString()
+        val key = cmsConfigJsonKeyForLocale(cleanLocale)
         context.betmoDataStore.edit { prefs ->
-            prefs[cmsConfigJsonKey] = raw
+            prefs[key] = raw
         }
     }
 
-    suspend fun clearCmsConfig() {
+    suspend fun clearCmsConfig(locale: String = com.example.ui.cms.MokCmsKeyNormalizer.DEFAULT_LOCALE) {
+        val key = cmsConfigJsonKeyForLocale(locale)
         context.betmoDataStore.edit { prefs ->
-            prefs.remove(cmsConfigJsonKey)
+            prefs.remove(key)
         }
     }
 

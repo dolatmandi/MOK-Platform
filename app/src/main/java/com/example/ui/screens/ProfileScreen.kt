@@ -966,7 +966,8 @@ fun ProfileScreen(
                                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
                                 MokText(
-                                    text = com.example.ui.cms.mokCmsText("profile.btn.logout", "خروج از حساب کاربری"),
+                                    text = "خروج از حساب کاربری",
+                                    contentKey = "profile.btn.logout",
                                     fontWeight = FontWeight.Normal
                                 )
                             }

@@ -278,7 +278,8 @@ fun QuickAccessHubScreen(
             ) {
                 MusicalRhythmDivider(accentColor = DeepGold)
                 MokText(
-                    text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
+                    text = "دسترسی سریع بخش‌های MOK",
+                    contentKey = "home.section.quick_access_title",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal

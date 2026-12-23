@@ -255,6 +255,27 @@ class BetmoViewModel(
         const val DEFAULT_AUTO_SYNC_INTERVAL_MS = 30_000L
     }
 
+    // Modular VOD video layer (remote-ready, inert until VideoModuleConfig.USE_REMOTE_VIDEOS = true).
+    private val localFallbackVideoDataSource = com.example.video.modular.LocalFallbackVideoDataSource()
+    private val remoteVideoDataSource = com.example.video.modular.RemoteVideoDataSource(
+        authTokenProvider = { _portalSession.value.token }
+    )
+    val videoTelemetry = com.example.video.modular.VideoTelemetry()
+    val videoRepository = com.example.video.modular.DefaultVideoRepository(
+        remoteDataSource = remoteVideoDataSource,
+        localFallbackDataSource = localFallbackVideoDataSource
+    )
+    val videoPlaybackController = com.example.video.modular.VideoPlaybackController(
+        repository = videoRepository,
+        telemetry = videoTelemetry
+    )
+    val videoPlaybackState: StateFlow<com.example.video.modular.PlaybackState> =
+        videoPlaybackController.playbackState
+
+    fun invalidateVideoCmsMetadataCache() {
+        videoRepository.invalidateLocalizedMetadata()
+    }
+
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val toastMessage = _toastMessage.asSharedFlow()
 
@@ -840,13 +861,14 @@ class BetmoViewModel(
                 initialValue = com.example.ui.theme.MokCardThemeConfig()
             )
 
+    val cmsLocale: StateFlow<String> = repository.community.cmsStore.activeLocale
+
+    val cmsSyncState: StateFlow<com.example.ui.cms.MokCmsSyncState> = repository.community.cmsStore.syncState
+
     val cmsConfig: StateFlow<com.example.ui.cms.MokCmsConfig> =
-        repository.community.observeCmsConfig()
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = com.example.ui.cms.MokCmsConfig()
-            )
+        repository.community.cmsStore.activeCmsConfig
+
+    private val cmsFetchJobsByLocale = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
     val smartTrebleClefConfig: StateFlow<SmartTrebleClefConfig> =
         repository.community.observeSmartTrebleClefConfig()
@@ -1411,6 +1433,14 @@ class BetmoViewModel(
         }
         startChatRealtimeCollectors()
         registerNetworkConnectivityObserver()
+        viewModelScope.launch {
+            combine(mediaItems, bargRizanVideos) { media, archive ->
+                media to archive
+            }.collect { (media, archive) ->
+                localFallbackVideoDataSource.updateCatalog(media, archive)
+                videoRepository.invalidateLocalizedMetadata()
+            }
+        }
         if (preferencesRepository != null) {
             val prefs = preferencesRepository
             viewModelScope.launch {
@@ -1419,9 +1449,15 @@ class BetmoViewModel(
                     com.example.ui.theme.MokCardThemeConfig.fromRawJson(savedThemeRaw)?.let { savedTheme ->
                         repository.community.applyLocalCardThemeConfig(savedTheme)
                     }
-                    val savedCmsRaw = prefs.savedCmsConfigJson.firstOrNull().orEmpty()
+                    val cmsLocaleInitial = com.example.ui.cms.MokCmsKeyNormalizer.DEFAULT_LOCALE
+                    val cmsHydrationGen = repository.community.cmsStore.currentGeneration(cmsLocaleInitial)
+                    val savedCmsRaw = prefs.observeCmsConfigJson(cmsLocaleInitial).firstOrNull().orEmpty()
                     com.example.ui.cms.MokCmsConfig.fromRawJson(savedCmsRaw)?.let { savedCms ->
-                        repository.community.applyLocalCmsConfig(savedCms)
+                        repository.community.cmsStore.applySeededCacheIfFresh(
+                            cached = savedCms,
+                            locale = cmsLocaleInitial,
+                            expectedGeneration = cmsHydrationGen
+                        )
                     }
                     val savedClefRaw = prefs.savedSmartTrebleClefConfigJson.firstOrNull().orEmpty()
                     SmartTrebleClefConfig.fromRawJson(savedClefRaw)?.let { savedClef ->
@@ -1770,7 +1806,7 @@ class BetmoViewModel(
                 }
                 val latestCms = cmsConfig.value
                 if (latestCms.hasAnyCustomization || latestCms.updatedAtEpochMs > 0L) {
-                    preferencesRepository?.saveCmsConfig(latestCms)
+                    preferencesRepository?.saveCmsConfig(latestCms, latestCms.locale)
                 }
                 val latestClef = smartTrebleClefConfig.value
                 if (latestClef.updatedAtEpochMs > 0L) {
@@ -5683,6 +5719,7 @@ class BetmoViewModel(
         fieldValues: Map<String, String>,
         isHidden: Boolean?,
         restoreAll: Boolean = false,
+        explicitRestoreKeys: Set<String> = emptySet(),
         onDone: (Result<Unit>) -> Unit = {}
     ) {
         val session = _portalSession.value
@@ -5704,19 +5741,46 @@ class BetmoViewModel(
             onDone(Result.failure(err))
             return
         }
+        val activeLoc = cmsLocale.value
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
         viewModelScope.launch {
             com.example.auth.MokCmsApiClient.patchElement(
                 token = token,
                 target = target,
                 fieldValues = fieldValues,
                 isHidden = isHidden,
-                restoreAllForComponent = restoreAll
+                restoreAllForComponent = restoreAll,
+                explicitRestoreKeys = explicitRestoreKeys,
+                locale = activeLoc
             ).fold(
                 onSuccess = { res ->
-                    res.cmsConfig?.let { serverCfg ->
-                        repository.community.applyLocalCmsConfig(serverCfg)
-                        preferencesRepository?.saveCmsConfig(serverCfg)
+                    if (!res.saved) {
+                        val err = IllegalStateException("سرور ذخیره تغییرات را تأیید نکرد.")
+                        _toastMessage.tryEmit(err.message ?: "خطا در ذخیره")
+                        onDone(Result.failure(err))
+                        return@fold
                     }
+                    val updatedCfg = if (res.cmsConfig != null) {
+                        repository.community.cmsStore.applyServerConfig(res.cmsConfig, locale = activeLoc)
+                    } else {
+                        repository.community.cmsStore.applySavedElementFallback(
+                            componentId = target.componentId,
+                            fieldValues = fieldValues,
+                            explicitRestoreKeys = explicitRestoreKeys,
+                            isHidden = isHidden,
+                            restoreAll = restoreAll,
+                            allComponentKeys = target.fields.map { it.textKey },
+                            updatedBy = res.updatedBy.ifBlank { actorLabel },
+                            locale = activeLoc
+                        )
+                    }
+                    preferencesRepository?.saveCmsConfig(updatedCfg, activeLoc)
+                    invalidateVideoCmsMetadataCache()
+                    refreshGlobalCmsTexts(
+                        locale = activeLoc,
+                        force = true,
+                        savedKeyHint = target.fields.firstOrNull()?.textKey ?: target.componentId
+                    )
                     _toastMessage.tryEmit(
                         if (restoreAll) "متن و وضعیت نمایش «${target.titleFa}» به پیش‌فرض بازگردانده شد."
                         else "تغییرات «${target.titleFa}» روی سرور ذخیره و همگام‌سازی شد."
@@ -5753,24 +5817,77 @@ class BetmoViewModel(
         }
     }
 
-    fun refreshGlobalCmsTexts(locale: String = "fa") {
-        viewModelScope.launch {
-            com.example.auth.MokCmsApiClient.fetchPublicTexts(locale = locale).onSuccess { remoteTexts ->
-                if (remoteTexts.isNotEmpty()) {
-                    val current = cmsConfig.value
-                    val merged = current.copy(
-                        textOverrides = current.textOverrides + remoteTexts
+    fun refreshGlobalCmsTexts(
+        locale: String = cmsLocale.value,
+        force: Boolean = false,
+        savedKeyHint: String? = null
+    ) {
+        val loc = com.example.ui.cms.MokCmsKeyNormalizer.normalizeLocale(locale)
+        val store = repository.community.cmsStore
+        val nowMs = System.currentTimeMillis()
+        if (!force) {
+            val lastFetch = store.lastSuccessfulFetchAtMs(loc)
+            if (lastFetch > 0L && (nowMs - lastFetch) < 5_000L) {
+                return
+            }
+            val existing = cmsFetchJobsByLocale[loc]
+            if (existing != null && existing.isActive) {
+                return
+            }
+        }
+        val expectedGen = store.nextGeneration(loc)
+        val job = viewModelScope.launch {
+            store.markSyncStarted(loc)
+            com.example.auth.MokCmsApiClient.fetchPublicTextsDetailed(locale = loc).fold(
+                onSuccess = { remote ->
+                    val updated = store.applyAuthoritativePublicTexts(
+                        locale = remote.locale,
+                        remoteTexts = remote.texts,
+                        serverUpdatedAtMs = remote.updatedAtEpochMs,
+                        serverUpdatedBy = remote.updatedBy,
+                        expectedGeneration = expectedGen
                     )
-                    repository.community.applyLocalCmsConfig(merged)
-                    preferencesRepository?.saveCmsConfig(merged)
+                    if (updated != null) {
+                        preferencesRepository?.saveCmsConfig(updated, remote.locale)
+                    }
+                },
+                onFailure = { err ->
+                    store.markSyncFailed(
+                        locale = loc,
+                        errorMessage = err.localizedMessage ?: "خطا در همگام‌سازی متون با سرور",
+                        lastSavedOnServerKey = savedKeyHint
+                    )
+                }
+            )
+        }
+        val previous = cmsFetchJobsByLocale.put(loc, job)
+        if (force && previous != null && previous !== job) {
+            previous.cancel()
+        }
+    }
+
+    fun retryCmsSync() {
+        refreshGlobalCmsTexts(locale = cmsLocale.value, force = true)
+    }
+
+    fun switchCmsLocale(newLocale: String) {
+        val loc = com.example.ui.cms.MokCmsKeyNormalizer.normalizeLocale(newLocale)
+        val store = repository.community.cmsStore
+        store.setLocale(loc)
+        val hydrationGen = store.currentGeneration(loc)
+        viewModelScope.launch {
+            preferencesRepository?.observeCmsConfigJson(loc)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { raw ->
+                com.example.ui.cms.MokCmsConfig.fromRawJson(raw)?.let { cached ->
+                    store.applySeededCacheIfFresh(cached, locale = loc, expectedGeneration = hydrationGen)
                 }
             }
+            refreshGlobalCmsTexts(locale = loc, force = true)
         }
     }
 
     fun rollbackCmsTextServer(
         contentKey: String,
-        locale: String = "fa",
+        locale: String = cmsLocale.value,
         onDone: (Result<Unit>) -> Unit = {}
     ) {
         val session = _portalSession.value
@@ -5781,17 +5898,37 @@ class BetmoViewModel(
             onDone(Result.failure(err))
             return
         }
+        val loc = com.example.ui.cms.MokCmsKeyNormalizer.normalizeLocale(locale)
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
         viewModelScope.launch {
-            com.example.auth.MokCmsApiClient.rollbackText(
+            com.example.auth.MokCmsApiClient.rollbackTextDetailed(
                 token = token,
                 contentKey = contentKey,
-                locale = locale
+                locale = loc
             ).fold(
-                onSuccess = { serverCfg ->
-                    if (serverCfg != null) {
-                        repository.community.applyLocalCmsConfig(serverCfg)
-                        preferencesRepository?.saveCmsConfig(serverCfg)
+                onSuccess = { res ->
+                    val store = repository.community.cmsStore
+                    val updatedCfg = when {
+                        res.cmsConfig != null -> store.applyServerConfig(res.cmsConfig, locale = loc)
+                        res.restoredValue != null -> store.applySavedElementFallback(
+                            componentId = res.contentKey,
+                            fieldValues = mapOf(res.contentKey to res.restoredValue),
+                            updatedBy = res.updatedBy.ifBlank { actorLabel },
+                            locale = loc
+                        )
+                        else -> store.invalidateKey(
+                            contentKey = res.contentKey,
+                            locale = loc,
+                            updatedBy = res.updatedBy.ifBlank { actorLabel }
+                        )
                     }
+                    preferencesRepository?.saveCmsConfig(updatedCfg, loc)
+                    invalidateVideoCmsMetadataCache()
+                    refreshGlobalCmsTexts(
+                        locale = loc,
+                        force = true,
+                        savedKeyHint = res.contentKey
+                    )
                     _toastMessage.tryEmit("متن به نسخه قبلی بازگردانده شد.")
                     onDone(Result.success(Unit))
                 },
@@ -5813,16 +5950,20 @@ class BetmoViewModel(
             return
         }
         val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val activeLoc = com.example.ui.cms.MokCmsKeyNormalizer.normalizeLocale(config.locale)
         val stamped = config.copy(
+            locale = activeLoc,
             visibilityOverrides = config.visibilityOverrides.filterKeys { !config.isProtectedComponent(it) },
             updatedAtEpochMs = maxOf(config.updatedAtEpochMs, System.currentTimeMillis()),
             updatedBy = actorLabel
         )
-        repository.community.applyLocalCmsConfig(stamped)
+        repository.community.cmsStore.applyServerConfig(stamped, locale = activeLoc)
         viewModelScope.launch {
-            preferencesRepository?.saveCmsConfig(stamped)
+            preferencesRepository?.saveCmsConfig(stamped, activeLoc)
             repository.community.saveCmsConfig(session, stamped).fold(
                 onSuccess = {
+                    invalidateVideoCmsMetadataCache()
+                    refreshGlobalCmsTexts(locale = activeLoc, force = true)
                     if (successToast.isNotBlank()) _toastMessage.tryEmit(successToast)
                 },
                 onFailure = { err ->
@@ -11603,6 +11744,7 @@ class BetmoViewModel(
         autoSyncJob = null
         chatWebSocketClient.disconnect()
         liveAudioRoomManager?.stopSession()
+        videoPlaybackController.releaseActive()
         runCatching {
             val cm = connectivityManagerRef
             val cb = networkCallbackRef

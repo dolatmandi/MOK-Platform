@@ -2359,6 +2359,22 @@ fun AdminDashboardScreen(
                 limit = 50,
                 onResult = onRes
             )
+        },
+        onRollbackText = { contentKey, onDone ->
+            viewModel.rollbackCmsTextServer(
+                contentKey = contentKey,
+                onDone = onDone
+            )
+        },
+        onSaveElementServerWithRestore = { target, values, hidden, restoreAll, explicitRestoreKeys, onDone ->
+            viewModel.saveCmsElementServer(
+                target = target,
+                fieldValues = values,
+                isHidden = hidden,
+                restoreAll = restoreAll,
+                explicitRestoreKeys = explicitRestoreKeys,
+                onDone = onDone
+            )
         }
     )
     AdminAppStructureDialogs(

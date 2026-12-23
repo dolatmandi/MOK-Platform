@@ -565,14 +565,16 @@ fun OrganizationCategoryHubScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MokText(
-                        text = com.example.ui.cms.mokCmsText("orgs.hub.title", "تشکل مناسب خود را انتخاب کنید"),
+                        text = "تشکل مناسب خود را انتخاب کنید",
+                        contentKey = "orgs.hub.title",
                         style = MaterialTheme.typography.headlineSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("org_tracks_title")
                     )
                     MokText(
-                        text = com.example.ui.cms.mokCmsText("orgs.hub.subtitle", "می‌توانید هم‌زمان در چند تشکل یا مسیر مختلف عضو شوید."),
+                        text = "می‌توانید هم‌زمان در چند تشکل یا مسیر مختلف عضو شوید.",
+                        contentKey = "orgs.hub.subtitle",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )

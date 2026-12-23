@@ -597,6 +597,7 @@ private fun AdminVideoEditorDialog(
         dismissEnabled = !isSubmitting,
         dialogTestTag = "oun_ba_man_video_dialog",
         bodyTestTag = "oun_ba_man_video_body",
+        footerInsideScroll = true,
         footerContent = {
             MokFormActionFooter(
                 cancelLabel = "انصراف",

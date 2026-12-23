@@ -34,6 +34,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.MusicEvent
 import com.example.data.model.SocialEventUpsertRequest
+import com.example.ui.components.MokFormActionFooter
+import com.example.ui.components.MokSafeFormDialog
 import com.example.util.JalaliCalendar
 import com.example.util.ServerClock
 
@@ -84,22 +86,75 @@ fun SocialEventEditorDialog(
     var notifyRegistrants by remember { mutableStateOf(true) }
     var formError by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = { if (!isBusy) onDismiss() },
-        title = {
-            MokText(
-                text = if (initialEvent == null) "ایجاد رویداد اجتماعی جدید" else "ویرایش رویداد اجتماعی",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Normal
+    MokSafeFormDialog(
+        title = if (initialEvent == null) "ایجاد رویداد اجتماعی جدید" else "ویرایش رویداد اجتماعی",
+        headerColor = MaterialTheme.colorScheme.primary,
+        onDismiss = { if (!isBusy) onDismiss() },
+        dismissEnabled = !isBusy,
+        dialogTestTag = "social_event_editor_dialog",
+        bodyTestTag = "social_event_editor_body",
+        footerInsideScroll = true,
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = if (initialEvent == null) "ثبت رویداد" else "ذخیره تغییرات",
+                accentColor = MaterialTheme.colorScheme.primary,
+                isSubmitting = isBusy,
+                onCancel = onDismiss,
+                onSubmit = {
+                    val cleanTitle = title.trim()
+                    if (cleanTitle.isBlank()) {
+                        formError = "لطفاً عنوان رویداد را وارد کنید."
+                        return@MokFormActionFooter
+                    }
+                    val jy = startYear.toIntOrNull() ?: 0
+                    val jm = startMonth.toIntOrNull() ?: 0
+                    val jd = startDay.toIntOrNull() ?: 0
+                    val hh = (startHour.toIntOrNull() ?: 18).coerceIn(0, 23)
+                    val mm = (startMinute.toIntOrNull() ?: 0).coerceIn(0, 59)
+                    if (jy < 1390 || jm !in 1..12 || jd !in 1..JalaliCalendar.daysInJalaliMonth(jy, jm)) {
+                        formError = "تاریخ شروع رویداد معتبر نیست."
+                        return@MokFormActionFooter
+                    }
+                    val startEpochMs = JalaliCalendar.jalaliDateTimeToEpochMs(jy, jm, jd, hh, mm, timezoneId)
+                    val deadlineMs = if (hasDeadline) {
+                        val dy = dlYear.toIntOrNull() ?: jy
+                        val dm = (dlMonth.toIntOrNull() ?: jm).coerceIn(1, 12)
+                        val dd = (dlDay.toIntOrNull() ?: jd).coerceIn(1, JalaliCalendar.daysInJalaliMonth(dy, dm))
+                        val dh = (dlHour.toIntOrNull() ?: hh).coerceIn(0, 23)
+                        JalaliCalendar.jalaliDateTimeToEpochMs(dy, dm, dd, dh, 0, timezoneId)
+                    } else 0L
+
+                    val dateText = JalaliCalendar.formatEpochJalaliDate(startEpochMs, timezoneId)
+                    val timeText = JalaliCalendar.formatEpochJalaliTime(startEpochMs, timezoneId)
+
+                    onSubmit(
+                        SocialEventUpsertRequest(
+                            title = cleanTitle,
+                            description = description.trim(),
+                            imageUrl = imageUrl.trim(),
+                            startEpochMs = startEpochMs,
+                            endEpochMs = startEpochMs + 3L * 60L * 60L * 1000L,
+                            timezoneId = timezoneId,
+                            dateText = dateText,
+                            timeText = timeText,
+                            location = location.trim(),
+                            fullAddress = location.trim(),
+                            registrationLink = registrationLink.trim(),
+                            organizer = organizer.trim(),
+                            maxCapacity = maxCapacityText.toIntOrNull() ?: 0,
+                            registrationDeadlineEpochMs = deadlineMs,
+                            membersOnly = membersOnly,
+                            showCountdown = showCountdown,
+                            notifyRegistrants = notifyRegistrants
+                        )
+                    )
+                },
+                cancelTestTag = "event_editor_cancel",
+                submitTestTag = "event_editor_submit"
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        }
+    ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it; formError = "" },
@@ -288,72 +343,7 @@ fun SocialEventEditorDialog(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isBusy,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("event_editor_submit"),
-                onClick = {
-                    val cleanTitle = title.trim()
-                    if (cleanTitle.isBlank()) {
-                        formError = "لطفاً عنوان رویداد را وارد کنید."
-                        return@Button
-                    }
-                    val jy = startYear.toIntOrNull() ?: 0
-                    val jm = startMonth.toIntOrNull() ?: 0
-                    val jd = startDay.toIntOrNull() ?: 0
-                    val hh = (startHour.toIntOrNull() ?: 18).coerceIn(0, 23)
-                    val mm = (startMinute.toIntOrNull() ?: 0).coerceIn(0, 59)
-                    if (jy < 1390 || jm !in 1..12 || jd !in 1..JalaliCalendar.daysInJalaliMonth(jy, jm)) {
-                        formError = "تاریخ شروع رویداد معتبر نیست."
-                        return@Button
-                    }
-                    val startEpochMs = JalaliCalendar.jalaliDateTimeToEpochMs(jy, jm, jd, hh, mm, timezoneId)
-                    val deadlineMs = if (hasDeadline) {
-                        val dy = dlYear.toIntOrNull() ?: jy
-                        val dm = (dlMonth.toIntOrNull() ?: jm).coerceIn(1, 12)
-                        val dd = (dlDay.toIntOrNull() ?: jd).coerceIn(1, JalaliCalendar.daysInJalaliMonth(dy, dm))
-                        val dh = (dlHour.toIntOrNull() ?: hh).coerceIn(0, 23)
-                        JalaliCalendar.jalaliDateTimeToEpochMs(dy, dm, dd, dh, 0, timezoneId)
-                    } else 0L
-
-                    val dateText = JalaliCalendar.formatEpochJalaliDate(startEpochMs, timezoneId)
-                    val timeText = JalaliCalendar.formatEpochJalaliTime(startEpochMs, timezoneId)
-
-                    onSubmit(
-                        SocialEventUpsertRequest(
-                            title = cleanTitle,
-                            description = description.trim(),
-                            imageUrl = imageUrl.trim(),
-                            startEpochMs = startEpochMs,
-                            endEpochMs = startEpochMs + 3L * 60L * 60L * 1000L,
-                            timezoneId = timezoneId,
-                            dateText = dateText,
-                            timeText = timeText,
-                            location = location.trim(),
-                            fullAddress = location.trim(),
-                            registrationLink = registrationLink.trim(),
-                            organizer = organizer.trim(),
-                            maxCapacity = maxCapacityText.toIntOrNull() ?: 0,
-                            registrationDeadlineEpochMs = deadlineMs,
-                            membersOnly = membersOnly,
-                            showCountdown = showCountdown,
-                            notifyRegistrants = notifyRegistrants
-                        )
-                    )
-                }
-            ) {
-                MokText(if (initialEvent == null) "ثبت رویداد" else "ذخیره تغییرات")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isBusy, modifier = Modifier.heightIn(min = 48.dp)) {
-                MokText("انصراف")
-            }
-        }
-    )
+    }
 }
 
 @Composable

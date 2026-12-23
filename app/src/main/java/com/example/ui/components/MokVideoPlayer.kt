@@ -61,7 +61,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -96,14 +98,24 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.ui.cms.LocalMokCmsConfig
+import com.example.ui.cms.resolveCmsDisplayText
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
+import com.example.video.modular.VideoPlaybackController
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+
+/**
+ * Provides the single shared [VideoPlaybackController] down the Compose hierarchy so
+ * simultaneous playback across screens/tabs is prevented automatically.
+ */
+val LocalMokVideoPlaybackController = staticCompositionLocalOf<VideoPlaybackController?> { null }
 
 private val sharedVideoOkHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -144,11 +156,38 @@ fun MokProgressiveVideoPlayer(
     authToken: String = "",
     isLiveStream: Boolean = false,
     autoPlay: Boolean = true,
+    videoId: String = "",
+    controller: VideoPlaybackController? = null,
     onWatchProgress: ((watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
+    val cmsConfig = LocalMokCmsConfig.current
+    val activeController = controller ?: LocalMokVideoPlaybackController.current
+    val resolvedVideoId = remember(videoId, videoUrl) {
+        videoId.trim().ifBlank { "url_${videoUrl.trim().substringBefore('?').hashCode()}" }
+    }
 
+    val labelLoadingLive = resolveCmsDisplayText(cmsConfig, "video.player.loading_live", "در حال اتصال به پخش زنده...")
+    val labelLoadingVod = resolveCmsDisplayText(cmsConfig, "video.player.loading_vod", "در حال آماده‌سازی پخش...")
+    val labelErrorLive = resolveCmsDisplayText(
+        cmsConfig,
+        "video.player.error_live",
+        "اتصال به جریان پخش زنده برقرار نشد. وضعیت شبکه را بررسی کرده و دوباره تلاش کنید."
+    )
+    val labelErrorVod = resolveCmsDisplayText(
+        cmsConfig,
+        "video.player.error_vod",
+        "پخش آنلاین این ویدئو با وقفه مواجه شد. اتصال شبکه را بررسی کرده و دوباره تلاش کنید."
+    )
+    val labelRetry = resolveCmsDisplayText(cmsConfig, "video.player.retry", "تلاش مجدد")
+    val labelResume = resolveCmsDisplayText(cmsConfig, "video.player.resume", "ادامه پخش")
+    val labelPlay = resolveCmsDisplayText(cmsConfig, "video.player.play", "پخش")
+    val labelPause = resolveCmsDisplayText(cmsConfig, "video.player.pause", "توقف")
+
+    var effectiveVideoUrl by remember(videoUrl) { mutableStateOf(videoUrl.trim()) }
+    var attemptedUrlRefresh by remember(videoUrl) { mutableStateOf(false) }
     var reloadKey by remember(videoUrl) { mutableIntStateOf(0) }
     var isBuffering by remember(videoUrl) { mutableStateOf(true) }
     var isPlaying by remember(videoUrl) { mutableStateOf(autoPlay) }
@@ -156,7 +195,11 @@ fun MokProgressiveVideoPlayer(
     var playbackError by remember(videoUrl) { mutableStateOf<String?>(null) }
     var currentPositionMs by remember(videoUrl) { mutableLongStateOf(0L) }
     var durationMs by remember(videoUrl) { mutableLongStateOf(0L) }
-    var lastPositionMs by remember(videoUrl) { mutableLongStateOf(0L) }
+    var lastPositionMs by remember(videoUrl, resolvedVideoId, isLiveStream) {
+        mutableLongStateOf(
+            if (!isLiveStream) activeController?.getSavedPositionMs(resolvedVideoId) ?: 0L else 0L
+        )
+    }
     var bufferedPositionMs by remember(videoUrl) { mutableLongStateOf(0L) }
     var isScrubbing by remember(videoUrl) { mutableStateOf(false) }
     var scrubFraction by remember(videoUrl) { mutableFloatStateOf(0f) }
@@ -170,11 +213,11 @@ fun MokProgressiveVideoPlayer(
     var videoWidth by remember(videoUrl) { mutableIntStateOf(0) }
     var videoHeight by remember(videoUrl) { mutableIntStateOf(0) }
 
-    val headers = remember(videoUrl, authToken) {
-        resolveVideoStreamHeaders(videoUrl, authToken).orEmpty()
+    val headers = remember(effectiveVideoUrl, authToken) {
+        resolveVideoStreamHeaders(effectiveVideoUrl, authToken).orEmpty()
     }
 
-    val exoPlayer = remember(context, videoUrl, reloadKey, headers) {
+    val exoPlayer = remember(context, effectiveVideoUrl, reloadKey, headers) {
         val httpFactory = OkHttpDataSource.Factory(sharedVideoOkHttpClient).apply {
             if (headers.isNotEmpty()) {
                 setDefaultRequestProperties(headers)
@@ -196,7 +239,7 @@ fun MokProgressiveVideoPlayer(
             .setLoadControl(loadControl)
             .build()
             .apply {
-                val uri = Uri.parse(videoUrl.trim())
+                val uri = Uri.parse(effectiveVideoUrl.trim())
                 val mediaItem = MediaItem.fromUri(uri)
                 setMediaItem(mediaItem)
                 this.volume = if (isMuted) 0f else volume
@@ -208,26 +251,32 @@ fun MokProgressiveVideoPlayer(
             }
     }
 
-    // Player listener & disposal
-    DisposableEffect(exoPlayer) {
+    // Player listener, single-active-video registration & disposal
+    DisposableEffect(exoPlayer, activeController, resolvedVideoId) {
+        activeController?.registerPlayerHandle(resolvedVideoId) {
+            runCatching { exoPlayer.pause() }
+        }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
                         isBuffering = true
                         isEnded = false
+                        activeController?.onBuffering(resolvedVideoId, exoPlayer.currentPosition)
                     }
                     Player.STATE_READY -> {
                         isBuffering = false
                         isEnded = false
                         val dur = exoPlayer.duration
                         if (dur != C.TIME_UNSET && dur > 0L) durationMs = dur
+                        activeController?.onReady(resolvedVideoId, if (dur != C.TIME_UNSET) dur else 0L)
                     }
                     Player.STATE_ENDED -> {
                         isBuffering = false
                         isPlaying = false
                         isEnded = true
                         controlsVisible = true
+                        activeController?.onEnded(resolvedVideoId, durationMs)
                     }
                     Player.STATE_IDLE -> Unit
                 }
@@ -238,6 +287,9 @@ fun MokProgressiveVideoPlayer(
                 if (playing) {
                     playbackError = null
                     isBuffering = false
+                    activeController?.onPlaying(resolvedVideoId, exoPlayer.currentPosition, durationMs)
+                } else if (!isEnded && !isBuffering && playbackError == null) {
+                    activeController?.onPaused(resolvedVideoId, exoPlayer.currentPosition, durationMs, isLiveStream)
                 }
             }
 
@@ -251,20 +303,53 @@ fun MokProgressiveVideoPlayer(
             override fun onPlayerError(error: PlaybackException) {
                 val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
                 if (pos > 0L) lastPositionMs = pos
+                if (!attemptedUrlRefresh && activeController != null) {
+                    attemptedUrlRefresh = true
+                    coroutineScope.launch {
+                        val refreshed = activeController.refreshExpiredSource(resolvedVideoId, cmsConfig.locale)
+                        if (refreshed != null && refreshed.streamUrl.isNotBlank() && refreshed.streamUrl != effectiveVideoUrl) {
+                            effectiveVideoUrl = refreshed.streamUrl
+                            playbackError = null
+                            isBuffering = true
+                            reloadKey++
+                            return@launch
+                        }
+                        isBuffering = false
+                        isPlaying = false
+                        controlsVisible = true
+                        val errMsg = if (isLiveStream) labelErrorLive else labelErrorVod
+                        playbackError = errMsg
+                        activeController.onError(
+                            videoId = resolvedVideoId,
+                            errorCode = error.errorCodeName,
+                            message = errMsg,
+                            retryable = true,
+                            positionMs = pos,
+                            isLive = isLiveStream
+                        )
+                    }
+                    return
+                }
                 isBuffering = false
                 isPlaying = false
                 controlsVisible = true
-                playbackError = if (isLiveStream) {
-                    "اتصال به جریان پخش زنده برقرار نشد. وضعیت شبکه را بررسی کرده و دوباره تلاش کنید."
-                } else {
-                    "پخش آنلاین این ویدئو با وقفه مواجه شد. اتصال شبکه را بررسی کرده و دوباره تلاش کنید."
-                }
+                val errMsg = if (isLiveStream) labelErrorLive else labelErrorVod
+                playbackError = errMsg
+                activeController?.onError(
+                    videoId = resolvedVideoId,
+                    errorCode = error.errorCodeName,
+                    message = errMsg,
+                    retryable = true,
+                    positionMs = pos,
+                    isLive = isLiveStream
+                )
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
             val pos = runCatching { exoPlayer.currentPosition }.getOrDefault(0L)
             if (pos > 0L) lastPositionMs = pos
+            activeController?.onPlayerDisposed(resolvedVideoId, pos, isLiveStream)
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
@@ -389,7 +474,7 @@ fun MokProgressiveVideoPlayer(
                         modifier = Modifier.size(38.dp)
                     )
                     MokText(
-                        text = if (isLiveStream) "در حال اتصال به پخش زنده..." else "در حال آماده‌سازی پخش...",
+                        text = if (isLiveStream) labelLoadingLive else labelLoadingVod,
                         color = WarmWhite,
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -428,7 +513,7 @@ fun MokProgressiveVideoPlayer(
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         MokText(
-                            text = if (!isLiveStream && lastPositionMs > 1_000L) "ادامه پخش" else "تلاش مجدد",
+                            text = if (!isLiveStream && lastPositionMs > 1_000L) labelResume else labelRetry,
                             fontWeight = FontWeight.Normal
                         )
                     }
@@ -464,7 +549,7 @@ fun MokProgressiveVideoPlayer(
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "توقف موقت" else "پخش ویدیو",
+                            contentDescription = if (isPlaying) labelPause else labelPlay,
                             tint = GoldLight,
                             modifier = Modifier.size(32.dp)
                         )
@@ -552,7 +637,7 @@ fun MokProgressiveVideoPlayer(
                                 ) {
                                     Icon(
                                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (isPlaying) "توقف" else "پخش",
+                                        contentDescription = if (isPlaying) labelPause else labelPlay,
                                         tint = WarmWhite,
                                         modifier = Modifier.size(22.dp)
                                     )

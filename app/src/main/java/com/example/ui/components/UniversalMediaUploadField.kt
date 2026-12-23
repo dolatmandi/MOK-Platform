@@ -821,6 +821,7 @@ fun InlineNativeVideoPlayer(
     modifier: Modifier = Modifier,
     authToken: String = "",
     isLiveStream: Boolean = false,
+    videoId: String = "",
     onWatchProgress: ((watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit)? = null
 ) {
     MokProgressiveVideoPlayer(
@@ -829,6 +830,7 @@ fun InlineNativeVideoPlayer(
         authToken = authToken,
         isLiveStream = isLiveStream,
         autoPlay = true,
+        videoId = videoId,
         onWatchProgress = onWatchProgress
     )
 }

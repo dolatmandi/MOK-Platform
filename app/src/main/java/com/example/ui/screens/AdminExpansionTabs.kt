@@ -999,7 +999,8 @@ internal fun BargRizanArchiveVideoFormCard(
                 Checkbox(checked = published, onCheckedChange = { published = it })
                 MokText("منتشرشده در بخش برگ\u200Cریزان")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 if (editingId.isNotBlank()) {
                     OutlinedButton(
                         onClick = {
@@ -1011,7 +1012,7 @@ internal fun BargRizanArchiveVideoFormCard(
                             published = true
                         },
                         border = BorderStroke(1.dp, DeepGold),
-                        modifier = Modifier.weight(1f).height(48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) { MokText("انصراف", color = TextPrimary) }
                 }
                 Button(
@@ -1039,11 +1040,12 @@ internal fun BargRizanArchiveVideoFormCard(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("admin_barg_video_save_btn")
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_barg_video_save_btn")
                 ) {
                     MokText(if (editingId.isBlank()) "افزودن ویدئوی برگ\u200Cریزان" else "ذخیره تغییرات ویدئو", fontWeight = FontWeight.Normal)
                 }
             }
+            Spacer(modifier = Modifier.height(14.dp))
 
             if (videos.isNotEmpty()) {
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
@@ -1192,7 +1194,8 @@ private fun RegistrationFormAdminEditorCard(
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MokText(
-                text = com.example.ui.cms.mokCmsText("admin.reg_form.title", "فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای"),
+                text = "فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای",
+                contentKey = "admin.reg_form.title",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal

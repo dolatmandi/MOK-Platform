@@ -3,6 +3,7 @@ package com.example.auth
 import com.example.ui.cms.MokCmsAuditLogEntry
 import com.example.ui.cms.MokCmsConfig
 import com.example.ui.cms.MokCmsEditableTarget
+import com.example.ui.cms.MokCmsKeyNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -19,7 +20,26 @@ data class MokCmsPatchResult(
     val visibilityStatus: String,
     val updatedBy: String,
     val updatedAt: String,
-    val auditEntries: List<MokCmsAuditLogEntry>
+    val auditEntries: List<MokCmsAuditLogEntry>,
+    val saved: Boolean = true
+)
+
+data class MokCmsPublicTextsResponse(
+    val locale: String,
+    val texts: Map<String, String>,
+    val count: Int,
+    val updatedAtEpochMs: Long,
+    val updatedBy: String
+)
+
+data class MokCmsRollbackResult(
+    val cmsConfig: MokCmsConfig?,
+    val contentKey: String,
+    val locale: String,
+    val previousValue: String?,
+    val restoredValue: String?,
+    val updatedBy: String,
+    val updatedAt: String
 )
 
 /**
@@ -41,7 +61,10 @@ object MokCmsApiClient {
         conn.requestMethod = method
         conn.connectTimeout = 12_000
         conn.readTimeout = 20_000
+        conn.useCaches = false
         conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+        conn.setRequestProperty("Pragma", "no-cache")
         if (bearerToken.isNotBlank()) {
             conn.setRequestProperty("Authorization", "Bearer $bearerToken")
         }
@@ -62,9 +85,15 @@ object MokCmsApiClient {
         target: MokCmsEditableTarget,
         fieldValues: Map<String, String>,
         isHidden: Boolean?,
-        restoreAllForComponent: Boolean = false
+        restoreAllForComponent: Boolean = false,
+        explicitRestoreKeys: Set<String> = emptySet(),
+        locale: String = MokCmsKeyNormalizer.DEFAULT_LOCALE
     ): Result<MokCmsPatchResult> = withContext(Dispatchers.IO) {
         runCatching {
+            val normalizedLocale = MokCmsKeyNormalizer.normalizeLocale(locale)
+            val normalizedRestoreKeys = explicitRestoreKeys.mapNotNullTo(mutableSetOf()) {
+                MokCmsKeyNormalizer.normalizeKey(it)
+            }
             val payload = JSONObject().apply {
                 put("element_id", target.componentId)
                 put("componentId", target.componentId)
@@ -83,13 +112,20 @@ object MokCmsApiClient {
                     target.fields.forEach { spec ->
                         if (fieldValues.containsKey(spec.textKey)) {
                             val value = fieldValues[spec.textKey].orEmpty()
+                            val normalizedKey = MokCmsKeyNormalizer.normalizeKey(spec.textKey)
+                            val explicitRestore = normalizedKey != null && normalizedKey in normalizedRestoreKeys
+                            val matchesDefault = spec.defaultText.isNotEmpty() &&
+                                value.trimEnd() == spec.defaultText.trimEnd()
                             fieldsArr.put(
                                 JSONObject().apply {
                                     put("textKey", spec.textKey)
                                     put("value", value)
                                     put("defaultValue", spec.defaultText)
-                                    put("restoreDefault", value.isBlank() || value.trimEnd() == spec.defaultText.trimEnd())
+                                    put("restoreDefault", explicitRestore || matchesDefault)
                                     put("elementType", spec.role.name)
+                                    if (normalizedLocale != MokCmsKeyNormalizer.DEFAULT_LOCALE) {
+                                        put("locale", normalizedLocale)
+                                    }
                                 }
                             )
                         }
@@ -118,17 +154,25 @@ object MokCmsApiClient {
                 throw IllegalStateException(msg)
             }
             val elementObj = json.optJSONObject("element") ?: JSONObject()
-            val cmsConfig = MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))
+            val cmsConfig = MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))?.let { parsed ->
+                if (parsed.locale.isBlank()) parsed.copy(locale = normalizedLocale) else parsed
+            }
             val auditArr = json.optJSONArray("auditEntries") ?: JSONArray()
             val audits = (0 until auditArr.length()).mapNotNull { i ->
                 parseAuditEntry(auditArr.optJSONObject(i))
+            }
+            val savedFlag = when {
+                json.has("saved") -> json.optBoolean("saved", true)
+                json.has("ok") -> json.optBoolean("ok", true)
+                else -> true
             }
             MokCmsPatchResult(
                 cmsConfig = cmsConfig,
                 visibilityStatus = elementObj.optString("visibility_status", "VISIBLE"),
                 updatedBy = elementObj.optString("updated_by", ""),
                 updatedAt = elementObj.optString("updated_at", ""),
-                auditEntries = audits
+                auditEntries = audits,
+                saved = savedFlag
             )
         }
     }
@@ -158,11 +202,42 @@ object MokCmsApiClient {
         }
     }
 
-    suspend fun fetchPublicTexts(
-        locale: String = "fa"
-    ): Result<Map<String, String>> = withContext(Dispatchers.IO) {
+    internal fun parsePublicTextsResponse(
+        json: JSONObject,
+        fallbackLocale: String
+    ): MokCmsPublicTextsResponse {
+        val respLocale = MokCmsKeyNormalizer.normalizeLocale(
+            json.optString("locale", fallbackLocale).ifBlank { fallbackLocale }
+        )
+        val textsObj = json.optJSONObject("texts") ?: JSONObject()
+        val out = LinkedHashMap<String, String>()
+        val keys = textsObj.keys()
+        while (keys.hasNext()) {
+            val rawKey = keys.next()
+            val cleanKey = MokCmsKeyNormalizer.normalizeKey(rawKey)
+            if (cleanKey.isNullOrBlank() || textsObj.isNull(rawKey)) continue
+            out[cleanKey] = textsObj.optString(rawKey, "")
+        }
+        val count = when {
+            json.has("count") -> json.optInt("count", out.size)
+            json.has("total") -> json.optInt("total", out.size)
+            else -> out.size
+        }
+        return MokCmsPublicTextsResponse(
+            locale = respLocale,
+            texts = out,
+            count = count,
+            updatedAtEpochMs = json.optLong("updatedAtEpochMs", 0L),
+            updatedBy = json.optString("updatedBy", "")
+        )
+    }
+
+    suspend fun fetchPublicTextsDetailed(
+        locale: String = MokCmsKeyNormalizer.DEFAULT_LOCALE
+    ): Result<MokCmsPublicTextsResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val loc = URLEncoder.encode(locale.ifBlank { "fa" }, "UTF-8")
+            val normalizedLocale = MokCmsKeyNormalizer.normalizeLocale(locale)
+            val loc = URLEncoder.encode(normalizedLocale, "UTF-8")
             val conn = openJsonConnection("/api/public/cms/texts?locale=$loc", "GET", "")
             val code = conn.responseCode
             val raw = readBody(conn)
@@ -171,26 +246,24 @@ object MokCmsApiClient {
                 val msg = json.optString("message").ifBlank { "خطا در دریافت متون برنامه (کد $code)" }
                 throw IllegalStateException(msg)
             }
-            val textsObj = json.optJSONObject("texts") ?: JSONObject()
-            val out = LinkedHashMap<String, String>()
-            val keys = textsObj.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val v = textsObj.optString(k, "")
-                if (k.isNotBlank() && v.isNotBlank()) out[k] = v
-            }
-            out
+            parsePublicTextsResponse(json, normalizedLocale)
         }
     }
+
+    suspend fun fetchPublicTexts(
+        locale: String = MokCmsKeyNormalizer.DEFAULT_LOCALE
+    ): Result<Map<String, String>> =
+        fetchPublicTextsDetailed(locale).map { it.texts }
 
     suspend fun upsertTexts(
         token: String,
         items: List<JSONObject>,
-        locale: String = "fa"
+        locale: String = MokCmsKeyNormalizer.DEFAULT_LOCALE
     ): Result<MokCmsConfig?> = withContext(Dispatchers.IO) {
         runCatching {
+            val normalizedLocale = MokCmsKeyNormalizer.normalizeLocale(locale)
             val payload = JSONObject().apply {
-                put("locale", locale.ifBlank { "fa" })
+                put("locale", normalizedLocale)
                 put("items", JSONArray().apply { items.forEach { put(it) } })
             }
             val conn = openJsonConnection("/api/admin/cms/texts", "POST", token)
@@ -202,19 +275,22 @@ object MokCmsApiClient {
                 val msg = json.optString("message").ifBlank { "خطا در ذخیره متون (کد $code)" }
                 throw IllegalStateException(msg)
             }
-            MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))
+            MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))?.copy(locale = normalizedLocale)
         }
     }
 
-    suspend fun rollbackText(
+    suspend fun rollbackTextDetailed(
         token: String,
         contentKey: String,
-        locale: String = "fa"
-    ): Result<MokCmsConfig?> = withContext(Dispatchers.IO) {
+        locale: String = MokCmsKeyNormalizer.DEFAULT_LOCALE
+    ): Result<MokCmsRollbackResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val encodedKey = URLEncoder.encode(contentKey.trim(), "UTF-8")
+            val normalizedKey = MokCmsKeyNormalizer.normalizeKey(contentKey)
+                ?: throw IllegalArgumentException("کلید متن نامعتبر است.")
+            val normalizedLocale = MokCmsKeyNormalizer.normalizeLocale(locale)
+            val encodedKey = URLEncoder.encode(normalizedKey, "UTF-8").replace("+", "%20")
             val payload = JSONObject().apply {
-                put("locale", locale.ifBlank { "fa" })
+                put("locale", normalizedLocale)
             }
             val conn = openJsonConnection("/api/admin/cms/texts/$encodedKey/rollback", "POST", token)
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
@@ -225,9 +301,38 @@ object MokCmsApiClient {
                 val msg = json.optString("message").ifBlank { "خطا در بازگردانی نسخه قبلی متن (کد $code)" }
                 throw IllegalStateException(msg)
             }
-            MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))
+            val parsedCfg = MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))?.copy(locale = normalizedLocale)
+            val itemObj = json.optJSONObject("item") ?: json.optJSONObject("text")
+            val previousVal = when {
+                json.has("previousValue") && !json.isNull("previousValue") -> json.optString("previousValue")
+                itemObj != null && itemObj.has("previous_value") && !itemObj.isNull("previous_value") -> itemObj.optString("previous_value")
+                else -> null
+            }
+            val restoredVal = when {
+                json.has("restoredValue") && !json.isNull("restoredValue") -> json.optString("restoredValue")
+                json.has("value") && !json.isNull("value") -> json.optString("value")
+                itemObj != null && itemObj.has("value") && !itemObj.isNull("value") -> itemObj.optString("value")
+                itemObj != null && itemObj.has("current_value") && !itemObj.isNull("current_value") -> itemObj.optString("current_value")
+                else -> null
+            }
+            MokCmsRollbackResult(
+                cmsConfig = parsedCfg,
+                contentKey = normalizedKey,
+                locale = normalizedLocale,
+                previousValue = previousVal,
+                restoredValue = restoredVal,
+                updatedBy = json.optString("updatedBy", itemObj?.optString("updated_by", "").orEmpty()),
+                updatedAt = json.optString("updatedAt", itemObj?.optString("updated_at", "").orEmpty())
+            )
         }
     }
+
+    suspend fun rollbackText(
+        token: String,
+        contentKey: String,
+        locale: String = MokCmsKeyNormalizer.DEFAULT_LOCALE
+    ): Result<MokCmsConfig?> =
+        rollbackTextDetailed(token, contentKey, locale).map { it.cmsConfig }
 
     private fun parseAuditEntry(obj: JSONObject?): MokCmsAuditLogEntry? {
         if (obj == null) return null

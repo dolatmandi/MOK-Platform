@@ -555,10 +555,14 @@ private fun OrgIntroVideosAdminCard(
                         uploadFeedback = "حجم تصویر کاور نباید بیشتر از ۱۰ مگابایت باشد."
                     } else {
                         onUploadMediaFile("org_intro_${targetCat.key}", fname, bytes, mime) { url ->
-                            val nextCovers = coverUrls.toMutableMap().apply { put(targetCat, url) }
-                            coverUrls = nextCovers
-                            onSave(buildUpdatedConfig(videoUrls, nextCovers))
-                            uploadFeedback = "کاور «${targetCat.titleFa}» بارگذاری و ذخیره شد."
+                            if (url.isNotBlank()) {
+                                val nextCovers = coverUrls.toMutableMap().apply { put(targetCat, url) }
+                                coverUrls = nextCovers
+                                onSave(buildUpdatedConfig(videoUrls, nextCovers))
+                                uploadFeedback = "کاور «${targetCat.titleFa}» بارگذاری و ذخیره شد."
+                            } else {
+                                uploadFeedback = "بارگذاری کاور «${targetCat.titleFa}» ناموفق بود."
+                            }
                         }
                     }
                 }
@@ -579,10 +583,14 @@ private fun OrgIntroVideosAdminCard(
                         uploadFeedback = "حجم ویدیو نباید بیشتر از ۵۰ مگابایت باشد."
                     } else {
                         onUploadMediaFile("org_intro_${targetCat.key}", fname, bytes, mime) { url ->
-                            val nextVideos = videoUrls.toMutableMap().apply { put(targetCat, url) }
-                            videoUrls = nextVideos
-                            onSave(buildUpdatedConfig(nextVideos, coverUrls))
-                            uploadFeedback = "ویدیوی معرفی «${targetCat.titleFa}» بارگذاری و ذخیره شد."
+                            if (url.isNotBlank()) {
+                                val nextVideos = videoUrls.toMutableMap().apply { put(targetCat, url) }
+                                videoUrls = nextVideos
+                                onSave(buildUpdatedConfig(nextVideos, coverUrls))
+                                uploadFeedback = "ویدیوی معرفی «${targetCat.titleFa}» بارگذاری و ذخیره شد."
+                            } else {
+                                uploadFeedback = "بارگذاری ویدیوی معرفی «${targetCat.titleFa}» ناموفق بود."
+                            }
                         }
                     }
                 }

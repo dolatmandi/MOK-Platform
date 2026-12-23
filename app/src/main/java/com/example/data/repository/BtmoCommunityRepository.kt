@@ -4421,7 +4421,18 @@ class BtmoCommunityRepository(
         session: PortalAuthSession,
         config: BtmoShowcaseConfig
     ): Result<Unit> = runCatching {
-        requireAdminSession(session, "PAGES")
+        requireAdminSession(session)
+        val canManageBtmoShowcase = session.isPrimaryOwner ||
+            session.role == UserRole.OWNER ||
+            session.role == UserRole.ADMIN ||
+            session.hasPermission("PAGES") ||
+            session.hasPermission("BTMO") ||
+            session.hasPermission("BTMO_CONTENT") ||
+            session.hasPermission("MEDIA") ||
+            session.hasPermission("CONTENT")
+        check(canManageBtmoShowcase) {
+            "دسترسی به مدیریت محتوای معرفی و ویدیوهای BTMO برای حساب شما فعال نیست."
+        }
         val nowMs = ServerClock.nowMs()
         val clean = config.copy(
             conceptText = config.conceptText.trim().take(4000),

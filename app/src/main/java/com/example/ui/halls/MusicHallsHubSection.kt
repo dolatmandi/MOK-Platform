@@ -180,6 +180,49 @@ fun MusicHallsHubBlock(
                         }
                         Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
                     }
+                    if (halls.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFF4CAF50).copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color(0xFF81C784).copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = "زنده: ${liveHalls.size}",
+                                    color = Color(0xFFA5D6A7),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = GoldAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = "زمان‌بندی‌شده: ${scheduledHalls.size}",
+                                    color = GoldLight,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = CreamBg.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, CreamBg.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = "کل تالارها: ${halls.size}",
+                                    color = CreamBg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
                     if (canManage) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

@@ -70,6 +70,8 @@ import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PortalAuthSession
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.InlineNativeVideoPlayer
+import com.example.ui.components.MokFormActionFooter
+import com.example.ui.components.MokSafeFormDialog
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ErrorRed
@@ -606,182 +608,34 @@ fun OunBaManCityNeedSubmissionDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var submittedSuccessMsg by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        containerColor = WarmWhite,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = "ثبت نیازمندی موسیقی شهر",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Normal
-                )
-                Text(
-                    text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TraditionalJade
-                )
-            }
-        },
-        text = {
-            if (submittedSuccessMsg != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                        .testTag("obm_city_need_success_view"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "ثبت موفق",
-                        tint = TraditionalJade,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Text(
-                        text = submittedSuccessMsg.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 380.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (!session.authenticated) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = TraditionalJade.copy(alpha = 0.08f),
-                            border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.3f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "برای ثبت نیازمندی نیازی به ایجاد حساب کاربری نیست. لطفاً اطلاعات واقعی خود را وارد کنید.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                    }
-
-                    // بخش الف: اطلاعات متقاضی
-                    Text(
-                        text = "الف) اطلاعات متقاضی",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MokDeepNavy,
-                        fontWeight = FontWeight.Normal
-                    )
-                    OutlinedTextField(
-                        value = firstName,
-                        onValueChange = { firstName = it; errorMsg = null },
-                        label = { Text("نام *") },
-                        singleLine = true,
-                        enabled = !submitting,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_city_need_first_name_input")
-                    )
-                    OutlinedTextField(
-                        value = lastName,
-                        onValueChange = { lastName = it; errorMsg = null },
-                        label = { Text("نام خانوادگی *") },
-                        singleLine = true,
-                        enabled = !submitting,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_city_need_last_name_input")
-                    )
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it; errorMsg = null },
-                        label = { Text("شماره تماس *") },
-                        placeholder = { Text("مثلاً 09123456789") },
-                        singleLine = true,
-                        enabled = !submitting,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_city_need_phone_input")
-                    )
-
-                    HorizontalDivider(color = GoldHairline)
-
-                    // بخش ب: اطلاعات نیازمندی موسیقی شهر
-                    Text(
-                        text = "ب) اطلاعات نیازمندی موسیقی شهر",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MokDeepNavy,
-                        fontWeight = FontWeight.Normal
-                    )
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it; errorMsg = null },
-                        label = { Text("عنوان کاستی موسیقی شهر *") },
-                        singleLine = true,
-                        enabled = !submitting,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_city_need_title_input")
-                    )
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it; errorMsg = null },
-                        label = { Text("شرح کاستی *") },
-                        minLines = 3,
-                        enabled = !submitting,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_city_need_description_input")
-                    )
-                    OutlinedTextField(
-                        value = proposedSolution,
-                        onValueChange = { proposedSolution = it; errorMsg = null },
-                        label = { Text("پیشنهاد جبران، توانایی‌ها یا امکانات موردنیاز (اختیاری)") },
-                        minLines = 2,
-                        enabled = !submitting,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_city_need_solution_input")
-                    )
-
-                    errorMsg?.let { msg ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ErrorRed.copy(alpha = 0.08f),
-                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = msg,
-                                color = ErrorRed,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
+    MokSafeFormDialog(
+        title = "ثبت نیازمندی موسیقی شهر",
+        headerColor = MokDeepNavy,
+        onDismiss = onDismiss,
+        dismissEnabled = !submitting,
+        dialogTestTag = "obm_city_need_dialog",
+        bodyTestTag = "obm_city_need_body",
+        footerContent = {
             if (submittedSuccessMsg != null) {
                 Button(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                     modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .testTag("obm_city_need_done_btn")
                 ) {
                     Text("بستن", fontWeight = FontWeight.Normal)
                 }
             } else {
-                Button(
-                    onClick = {
-                        if (submitting) return@Button
+                MokFormActionFooter(
+                    cancelLabel = "انصراف",
+                    submitLabel = "ثبت نیازمندی",
+                    accentColor = TraditionalJade,
+                    isSubmitting = submitting,
+                    onCancel = onDismiss,
+                    onSubmit = {
+                        if (submitting) return@MokFormActionFooter
                         val cleanFirst = firstName.trim()
                         val cleanLast = lastName.trim()
                         val normalizedMobile = normalizeObmIranianMobile(phone)
@@ -817,32 +671,150 @@ fun OunBaManCityNeedSubmissionDialog(
                             }
                         }
                     },
-                    enabled = !submitting,
-                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("obm_city_need_submit_btn")
+                    cancelTestTag = "obm_city_need_cancel_btn",
+                    submitTestTag = "obm_city_need_submit_btn"
+                )
+            }
+        }
+    ) {
+        Text(
+            text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
+            style = MaterialTheme.typography.bodySmall,
+            color = TraditionalJade
+        )
+        if (submittedSuccessMsg != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp)
+                    .testTag("obm_city_need_success_view"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "ثبت موفق",
+                    tint = TraditionalJade,
+                    modifier = Modifier.size(48.dp)
+                )
+                Text(
+                    text = submittedSuccessMsg.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextPrimary
+                )
+            }
+        } else {
+            if (!session.authenticated) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = TraditionalJade.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (submitting) {
-                        CircularProgressIndicator(color = WarmWhite, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    } else {
-                        Text("ثبت نیازمندی", fontWeight = FontWeight.Normal)
-                    }
+                    Text(
+                        text = "برای ثبت نیازمندی نیازی به ایجاد حساب کاربری نیست. لطفاً اطلاعات واقعی خود را وارد کنید.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(10.dp)
+                    )
                 }
             }
-        },
-        dismissButton = {
-            if (submittedSuccessMsg == null) {
-                TextButton(
-                    onClick = onDismiss,
-                    enabled = !submitting,
-                    modifier = Modifier.heightIn(min = 48.dp)
+
+            Text(
+                text = "الف) اطلاعات متقاضی",
+                style = MaterialTheme.typography.labelLarge,
+                color = MokDeepNavy,
+                fontWeight = FontWeight.Normal
+            )
+            OutlinedTextField(
+                value = firstName,
+                onValueChange = { firstName = it; errorMsg = null },
+                label = { Text("نام *") },
+                singleLine = true,
+                enabled = !submitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("obm_city_need_first_name_input")
+            )
+            OutlinedTextField(
+                value = lastName,
+                onValueChange = { lastName = it; errorMsg = null },
+                label = { Text("نام خانوادگی *") },
+                singleLine = true,
+                enabled = !submitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("obm_city_need_last_name_input")
+            )
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it; errorMsg = null },
+                label = { Text("شماره تماس *") },
+                placeholder = { Text("مثلاً 09123456789") },
+                singleLine = true,
+                enabled = !submitting,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("obm_city_need_phone_input")
+            )
+
+            HorizontalDivider(color = GoldHairline)
+
+            Text(
+                text = "ب) اطلاعات نیازمندی موسیقی شهر",
+                style = MaterialTheme.typography.labelLarge,
+                color = MokDeepNavy,
+                fontWeight = FontWeight.Normal
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it; errorMsg = null },
+                label = { Text("عنوان کاستی موسیقی شهر *") },
+                singleLine = true,
+                enabled = !submitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("obm_city_need_title_input")
+            )
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it; errorMsg = null },
+                label = { Text("شرح کاستی *") },
+                minLines = 3,
+                enabled = !submitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("obm_city_need_description_input")
+            )
+            OutlinedTextField(
+                value = proposedSolution,
+                onValueChange = { proposedSolution = it; errorMsg = null },
+                label = { Text("پیشنهاد جبران، توانایی‌ها یا امکانات موردنیاز (اختیاری)") },
+                minLines = 2,
+                enabled = !submitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("obm_city_need_solution_input")
+            )
+
+            errorMsg?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ErrorRed.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("انصراف", color = TextSecondary)
+                    Text(
+                        text = msg,
+                        color = ErrorRed,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(10.dp)
+                    )
                 }
             }
         }
-    )
+    }
 }
 
 
@@ -868,87 +840,22 @@ fun OunBaManParticipationDialog(
     var message by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        containerColor = WarmWhite,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "مشارکت در پویش اون با من",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Normal
-                )
-                Text(
-                    text = targetTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TraditionalJade
-                )
-                if (targetSubtitle.isNotBlank()) {
-                    Text(
-                        text = targetSubtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 380.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = applicantName,
-                    onValueChange = { applicantName = it; errorMsg = null },
-                    label = { Text("نام و نام خانوادگی") },
-                    singleLine = true,
-                    enabled = !submitting,
-                    modifier = Modifier.fillMaxWidth().testTag("obm_part_name_input")
-                )
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it; errorMsg = null },
-                    label = { Text("شماره تماس") },
-                    singleLine = true,
-                    enabled = !submitting,
-                    modifier = Modifier.fillMaxWidth().testTag("obm_part_phone_input")
-                )
-                OutlinedTextField(
-                    value = city,
-                    onValueChange = { city = it },
-                    label = { Text("شهر") },
-                    singleLine = true,
-                    enabled = !submitting,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = skillOrPlan,
-                    onValueChange = { skillOrPlan = it },
-                    label = { Text("توانمندی یا نحوه همکاری (اختیاری)") },
-                    singleLine = true,
-                    enabled = !submitting,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = message,
-                    onValueChange = { message = it },
-                    label = { Text("توضیحات یا پیام کوتاه (اختیاری)") },
-                    minLines = 2,
-                    enabled = !submitting,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                errorMsg?.let { msg ->
-                    Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (submitting) return@Button
+    MokSafeFormDialog(
+        title = "مشارکت در پویش اون با من",
+        headerColor = MokDeepNavy,
+        onDismiss = onDismiss,
+        dismissEnabled = !submitting,
+        dialogTestTag = "obm_part_dialog",
+        bodyTestTag = "obm_part_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ثبت درخواست مشارکت",
+                accentColor = TraditionalJade,
+                isSubmitting = submitting,
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (submitting) return@MokFormActionFooter
                     when {
                         applicantName.trim().length < 2 -> errorMsg = "نام و نام خانوادگی الزامی است."
                         phone.trim().length < 8 -> errorMsg = "شماره تماس معتبر وارد کنید."
@@ -957,21 +864,65 @@ fun OunBaManParticipationDialog(
                         }
                     }
                 },
-                enabled = !submitting,
-                colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("obm_part_submit_btn")
-            ) {
-                if (submitting) {
-                    CircularProgressIndicator(color = WarmWhite, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                } else {
-                    Text("ثبت درخواست مشارکت", fontWeight = FontWeight.Normal)
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !submitting, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = TextSecondary)
-            }
+                cancelTestTag = "obm_part_cancel_btn",
+                submitTestTag = "obm_part_submit_btn"
+            )
         }
-    )
+    ) {
+        Text(
+            text = targetTitle,
+            style = MaterialTheme.typography.labelMedium,
+            color = TraditionalJade
+        )
+        if (targetSubtitle.isNotBlank()) {
+            Text(
+                text = targetSubtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+        }
+        OutlinedTextField(
+            value = applicantName,
+            onValueChange = { applicantName = it; errorMsg = null },
+            label = { Text("نام و نام خانوادگی") },
+            singleLine = true,
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth().testTag("obm_part_name_input")
+        )
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it; errorMsg = null },
+            label = { Text("شماره تماس") },
+            singleLine = true,
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth().testTag("obm_part_phone_input")
+        )
+        OutlinedTextField(
+            value = city,
+            onValueChange = { city = it },
+            label = { Text("شهر") },
+            singleLine = true,
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = skillOrPlan,
+            onValueChange = { skillOrPlan = it },
+            label = { Text("توانمندی یا نحوه همکاری (اختیاری)") },
+            singleLine = true,
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = message,
+            onValueChange = { message = it },
+            label = { Text("توضیحات یا پیام کوتاه (اختیاری)") },
+            minLines = 2,
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth()
+        )
+        errorMsg?.let { msg ->
+            Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }

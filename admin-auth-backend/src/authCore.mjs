@@ -9246,12 +9246,13 @@ export class BetmoAuthService {
     const isTrebleClefKey = key === "mok_smart_treble_clef_config";
     const isAppUpdateKey = key === "mok_app_update_config";
     const isActiveEnsemblesKey = key === "mok_active_ensembles_config";
+    const isBtmoShowcaseKey = key === "mok_btmo_showcase";
     const perm = key === "mok_barg_rizan_videos" ? "MEDIA" : "PAGES";
     const auth = this.requireActiveAdmin(
       token,
       isOwnerOnlyKey
         ? { requiredRoles: ["Owner"] }
-        : (key === "mok_notable_members" || isCardThemeKey || isCmsConfigKey || isTrebleClefKey || isAppUpdateKey || isActiveEnsemblesKey)
+        : (key === "mok_notable_members" || isBtmoShowcaseKey || isCardThemeKey || isCmsConfigKey || isTrebleClefKey || isAppUpdateKey || isActiveEnsemblesKey)
           ? {}
           : { requiredPermission: perm }
     );
@@ -9260,6 +9261,18 @@ export class BetmoAuthService {
       const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
       if (!hasEffectivePermission(perms, "PAGES") && !hasEffectivePermission(perms, "ARTISTS")) {
         return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "دسترسی به تنظیمات کارت‌های اعضا برای حساب شما فعال نیست." };
+      }
+    }
+    if (isBtmoShowcaseKey && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      const allowedBtmo = ["PAGES", "BTMO", "BTMO_CONTENT", "MEDIA", "CONTENT"].some((p) => hasEffectivePermission(perms, p));
+      if (!allowedBtmo) {
+        return {
+          ok: false,
+          status: 403,
+          code: "INSUFFICIENT_PERMISSION",
+          message: "دسترسی به مدیریت محتوای معرفی و ویدیوهای BTMO برای حساب شما فعال نیست.",
+        };
       }
     }
     if ((isCardThemeKey || isCmsConfigKey || isTrebleClefKey || isAppUpdateKey || isActiveEnsemblesKey) && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
@@ -9469,24 +9482,51 @@ export class BetmoAuthService {
         summary: `به‌روزرسانی فهرست گروه‌نوازی‌های فعال (${sanitized.items.length} گزینه، ${sanitized.items.filter((x) => x.enabled).length} فعال)`,
       });
     } else if (key === "mok_btmo_showcase" && value && typeof value === "object" && !Array.isArray(value)) {
+      const prevShowcase = this.state.portalConfig[key] && typeof this.state.portalConfig[key] === "object"
+        ? this.state.portalConfig[key]
+        : {};
       const copy = { ...value };
       const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
-      if (copy.cardThemeConfig && typeof copy.cardThemeConfig === "object") {
-        copy.cardThemeConfig = sanitizeMokCardThemeConfig(copy.cardThemeConfig, actor);
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      const isPrivilegedRole = auth.admin.role === "Owner" || auth.admin.role === "Admin";
+      const canEditPagesNested = isPrivilegedRole || hasEffectivePermission(perms, "PAGES");
+      const canEditUpdatesNested = isPrivilegedRole || hasEffectivePermission(perms, "APP_UPDATES") || hasEffectivePermission(perms, "PAGES");
+
+      if (canEditPagesNested) {
+        if (copy.cardThemeConfig && typeof copy.cardThemeConfig === "object") {
+          copy.cardThemeConfig = sanitizeMokCardThemeConfig(copy.cardThemeConfig, actor);
+        }
+        if (copy.cmsConfig && typeof copy.cmsConfig === "object") {
+          copy.cmsConfig = sanitizeMokCmsConfig(copy.cmsConfig, actor);
+        }
+        if (copy.smartTrebleClefConfig && typeof copy.smartTrebleClefConfig === "object") {
+          copy.smartTrebleClefConfig = sanitizeSmartTrebleClefConfig(copy.smartTrebleClefConfig, actor);
+        }
+        if (copy.activeEnsemblesConfig && typeof copy.activeEnsemblesConfig === "object") {
+          copy.activeEnsemblesConfig = sanitizeActiveEnsemblesConfig(copy.activeEnsemblesConfig, actor, this.nowFn());
+        }
+      } else {
+        // Prevent non-PAGES admins from overwriting privileged nested configs via mok_btmo_showcase
+        for (const k of ["cardThemeConfig", "cmsConfig", "smartTrebleClefConfig", "activeEnsemblesConfig"]) {
+          if (Object.prototype.hasOwnProperty.call(prevShowcase, k)) {
+            copy[k] = prevShowcase[k];
+          } else {
+            delete copy[k];
+          }
+        }
       }
-      if (copy.cmsConfig && typeof copy.cmsConfig === "object") {
-        copy.cmsConfig = sanitizeMokCmsConfig(copy.cmsConfig, actor);
+
+      if (canEditUpdatesNested) {
+        if (copy.appUpdateConfig && typeof copy.appUpdateConfig === "object") {
+          const prevAppUpdate = this.state.portalConfig.mok_app_update_config || {};
+          copy.appUpdateConfig = sanitizeAppUpdateConfig(copy.appUpdateConfig, actor, prevAppUpdate, this.nowFn());
+        }
+      } else if (Object.prototype.hasOwnProperty.call(prevShowcase, "appUpdateConfig")) {
+        copy.appUpdateConfig = prevShowcase.appUpdateConfig;
+      } else {
+        delete copy.appUpdateConfig;
       }
-      if (copy.smartTrebleClefConfig && typeof copy.smartTrebleClefConfig === "object") {
-        copy.smartTrebleClefConfig = sanitizeSmartTrebleClefConfig(copy.smartTrebleClefConfig, actor);
-      }
-      if (copy.appUpdateConfig && typeof copy.appUpdateConfig === "object") {
-        const prevAppUpdate = this.state.portalConfig.mok_app_update_config || {};
-        copy.appUpdateConfig = sanitizeAppUpdateConfig(copy.appUpdateConfig, actor, prevAppUpdate, this.nowFn());
-      }
-      if (copy.activeEnsemblesConfig && typeof copy.activeEnsemblesConfig === "object") {
-        copy.activeEnsemblesConfig = sanitizeActiveEnsemblesConfig(copy.activeEnsemblesConfig, actor, this.nowFn());
-      }
+
       this.state.portalConfig[key] = copy;
     } else if (key === "mok_barg_rizan_videos") {
       this.state.portalConfig[key] = stampArchiveVideoTimestamps(

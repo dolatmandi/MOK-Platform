@@ -12,54 +12,65 @@ import com.example.data.model.LiveRoomItem
 import com.example.data.model.LiveRoomParticipant
 import com.example.data.model.LiveRoomSfuCredentials
 import com.example.data.model.LiveRoomType
+import com.example.data.model.LiveVideoApiException
 import com.example.data.model.LiveVideoQualityPreset
+import io.livekit.android.ConnectOptions
+import io.livekit.android.LiveKit
+import io.livekit.android.RoomOptions
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.renderer.SurfaceViewRenderer
+import io.livekit.android.room.Room
+import io.livekit.android.room.participant.ConnectionQuality
+import io.livekit.android.room.participant.RemoteParticipant
+import io.livekit.android.room.participant.VideoTrackPublishOptions
+import io.livekit.android.room.track.CameraPosition
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.LocalVideoTrackOptions
+import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoCaptureParameter
+import io.livekit.android.room.track.VideoEncoding
+import io.livekit.android.room.track.VideoTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import livekit.org.webrtc.RendererCommon
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
-import org.webrtc.AudioSource
-import org.webrtc.AudioTrack
-import org.webrtc.Camera2Enumerator
-import org.webrtc.CameraVideoCapturer
-import org.webrtc.DefaultVideoDecoderFactory
-import org.webrtc.DefaultVideoEncoderFactory
-import org.webrtc.EglBase
-import org.webrtc.IceCandidate
-import org.webrtc.MediaConstraints
-import org.webrtc.PeerConnection
-import org.webrtc.PeerConnectionFactory
-import org.webrtc.RendererCommon
-import org.webrtc.SessionDescription
-import org.webrtc.SurfaceTextureHelper
-import org.webrtc.SurfaceViewRenderer
-import org.webrtc.VideoSource
-import org.webrtc.VideoTrack
-import org.webrtc.audio.JavaAudioDeviceModule
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Manages live audio/video room lifecycle using existing `io.getstream:stream-webrtc-android`
- * paired with `/ws/live-rooms` signaling and `/api/live-rooms` state synchronization.
+ * Dual-channel live audio/video room controller:
  *
- * Includes:
- * - Exponential backoff reconnect on socket drop
- * - `ConnectivityManager` network drop detection
- * - Adaptive quality presets (`720p30` / `480p30` / `360p15`)
- * - Real camera/mic toggle & front/back switch
- * - Server-synced media state and RBAC refresh
+ * - **Channel 1 (Media / SFU):** Official LiveKit Android SDK (`io.livekit:livekit-android`)
+ *   connecting with backend-minted `sfuUrl` and JWT `sfuToken`. Handles real camera/mic capture,
+ *   quality capture & encoding presets (`720p30`, `480p30`, `360p15`), remote video/audio tracks,
+ *   front/back camera flip, active speakers, and connection quality.
+ *
+ * - **Channel 2 (MOK Control Plane):** REST `/api/live-rooms` + WebSocket `/ws/live-rooms`
+ *   for room listing/join/leave, media state sync, speak queue, RBAC moderation, capacity,
+ *   kicks, room end, and refreshed SFU JWT tokens.
+ *
+ * Security notes:
+ * - JWT tokens are NEVER logged.
+ * - Publishing is gated by both backend `canPublish` grants and OS camera/mic permissions.
+ * - No automatic reconnect after `ENDED`, kick, or explicit `disconnect()`.
  */
 class LiveVideoRoomManager(
     private val appContext: Context,
@@ -73,8 +84,10 @@ class LiveVideoRoomManager(
     private val tag = "LiveVideoRoomMgr"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val disposed = AtomicBoolean(false)
-
-    val eglBase: EglBase = EglBase.create()
+    private val roomEnded = AtomicBoolean(false)
+    private val liveKitConnecting = AtomicBoolean(false)
+    private val mediaMutex = Mutex()
+    private val maxReconnectAttempts = 5
 
     private val okHttp = OkHttpClient.Builder()
         .pingInterval(15, TimeUnit.SECONDS)
@@ -91,8 +104,11 @@ class LiveVideoRoomManager(
     private val _sfu = MutableStateFlow(initialSfu)
     val sfu: StateFlow<LiveRoomSfuCredentials> = _sfu.asStateFlow()
 
-    private val _connectionState = MutableStateFlow(LiveConnectionState.CONNECTING)
+    private val _connectionState = MutableStateFlow(LiveConnectionState.IDLE)
     val connectionState: StateFlow<LiveConnectionState> = _connectionState.asStateFlow()
+
+    private val _wsConnected = MutableStateFlow(false)
+    val wsConnected: StateFlow<Boolean> = _wsConnected.asStateFlow()
 
     private val _networkQuality = MutableStateFlow(LiveNetworkQuality.GOOD)
     val networkQuality: StateFlow<LiveNetworkQuality> = _networkQuality.asStateFlow()
@@ -106,150 +122,506 @@ class LiveVideoRoomManager(
     private val _remoteVideoAvailable = MutableStateFlow(false)
     val remoteVideoAvailable: StateFlow<Boolean> = _remoteVideoAvailable.asStateFlow()
 
-    private var factory: PeerConnectionFactory? = null
-    private var audioDeviceModule: JavaAudioDeviceModule? = null
-    private var videoCapturer: CameraVideoCapturer? = null
-    private var surfaceTextureHelper: SurfaceTextureHelper? = null
-    private var localVideoSource: VideoSource? = null
-    private var localVideoTrack: VideoTrack? = null
-    private var localAudioSource: AudioSource? = null
-    private var localAudioTrack: AudioTrack? = null
+    private val _remoteVideoParticipantName = MutableStateFlow("")
+    val remoteVideoParticipantName: StateFlow<String> = _remoteVideoParticipantName.asStateFlow()
+
+    private val _activeSpeakerIds = MutableStateFlow<Set<String>>(emptySet())
+    val activeSpeakerIds: StateFlow<Set<String>> = _activeSpeakerIds.asStateFlow()
+
+    private var liveKitRoom: Room? = null
+    private var liveKitEventsJob: Job? = null
+    private var liveKitReconnectJob: Job? = null
+    private var liveKitReconnectAttempts = 0
+    private var currentLocalVideoTrack: LocalVideoTrack? = null
+    private var currentRemoteVideoTrack: VideoTrack? = null
+    private var lastCameraPermission = false
+    private var lastAudioPermission = false
+    private var hostPaused = false
+    private var cameraWantedBeforePause = false
 
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
-    private var peerConnection: PeerConnection? = null
+    private var localRendererInitialized = false
+    private var remoteRendererInitialized = false
+
     private var webSocket: WebSocket? = null
-    private var reconnectJob: Job? = null
-    private var reconnectAttempts = 0
+    private var wsReconnectJob: Job? = null
+    private var wsReconnectAttempts = 0
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
+
+    private fun ensureLiveKitRoom(): Room {
+        liveKitRoom?.let { return it }
+        val created = LiveKit.create(
+            appContext = appContext,
+            options = RoomOptions(
+                adaptiveStream = true,
+                dynacast = true,
+                videoTrackCaptureDefaults = LocalVideoTrackOptions(
+                    position = if (_usingFrontCamera.value) CameraPosition.FRONT else CameraPosition.BACK,
+                    captureParams = _qualityPreset.value.toCaptureParams()
+                )
+            )
+        )
+        liveKitRoom = created
+        initPendingRenderers(created)
+        startCollectingRoomEvents(created)
+        return created
+    }
+
+    private fun initPendingRenderers(lkRoom: Room) {
+        scope.launch(Dispatchers.Main) {
+            localRenderer?.let { r ->
+                if (!localRendererInitialized) {
+                    runCatching {
+                        lkRoom.initVideoRenderer(r)
+                        r.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                        r.setMirror(_usingFrontCamera.value)
+                        r.setEnableHardwareScaler(true)
+                        localRendererInitialized = true
+                    }.onFailure { Log.w(tag, "initLocalRenderer: ${it.message}") }
+                }
+                currentLocalVideoTrack?.addRenderer(r)
+            }
+            remoteRenderer?.let { r ->
+                if (!remoteRendererInitialized) {
+                    runCatching {
+                        lkRoom.initVideoRenderer(r)
+                        r.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                        r.setEnableHardwareScaler(true)
+                        remoteRendererInitialized = true
+                    }.onFailure { Log.w(tag, "initRemoteRenderer: ${it.message}") }
+                }
+                currentRemoteVideoTrack?.addRenderer(r)
+            }
+        }
+    }
 
     fun attachLocalRenderer(renderer: SurfaceViewRenderer) {
         if (localRenderer === renderer) return
+        localRenderer?.let { old -> runCatching { currentLocalVideoTrack?.removeRenderer(old) } }
         localRenderer = renderer
+        localRendererInitialized = false
+        val lkRoom = liveKitRoom ?: return
         runCatching {
-            renderer.init(eglBase.eglBaseContext, null)
+            lkRoom.initVideoRenderer(renderer)
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             renderer.setMirror(_usingFrontCamera.value)
             renderer.setEnableHardwareScaler(true)
-            localVideoTrack?.addSink(renderer)
+            localRendererInitialized = true
+            currentLocalVideoTrack?.addRenderer(renderer)
         }.onFailure { Log.w(tag, "attachLocalRenderer: ${it.message}") }
     }
 
     fun attachRemoteRenderer(renderer: SurfaceViewRenderer) {
         if (remoteRenderer === renderer) return
+        remoteRenderer?.let { old -> runCatching { currentRemoteVideoTrack?.removeRenderer(old) } }
         remoteRenderer = renderer
+        remoteRendererInitialized = false
+        val lkRoom = liveKitRoom ?: return
         runCatching {
-            renderer.init(eglBase.eglBaseContext, null)
+            lkRoom.initVideoRenderer(renderer)
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
             renderer.setEnableHardwareScaler(true)
+            remoteRendererInitialized = true
+            currentRemoteVideoTrack?.addRenderer(renderer)
         }.onFailure { Log.w(tag, "attachRemoteRenderer: ${it.message}") }
     }
 
     fun connect(hasCameraPermission: Boolean, hasAudioPermission: Boolean) {
-        if (disposed.get()) return
+        if (disposed.get() || roomEnded.get()) return
+        lastCameraPermission = hasCameraPermission
+        lastAudioPermission = hasAudioPermission
         registerNetworkMonitor()
-        initWebRtcFactory()
-        if (_me.value.canPublish) {
-            if (hasAudioPermission) startLocalAudio(_me.value.isMicOn && !_me.value.isServerMuted)
-            if (_room.value.roomType == LiveRoomType.VIDEO &&
-                _room.value.allowCamera &&
-                !_me.value.isCameraServerDisabled &&
-                hasCameraPermission
-            ) {
-                startLocalVideo(_qualityPreset.value, _me.value.isCameraOn)
-            }
-        }
-        openWebSocket()
+        openControlWebSocket()
+        connectLiveKitSfu()
     }
 
-    private fun initWebRtcFactory() {
-        if (factory != null) return
+    fun retryConnection(hasCameraPermission: Boolean, hasAudioPermission: Boolean) {
+        if (disposed.get() || roomEnded.get()) return
+        lastCameraPermission = hasCameraPermission
+        lastAudioPermission = hasAudioPermission
+        liveKitReconnectAttempts = 0
+        wsReconnectAttempts = 0
+        if (!_wsConnected.value) openControlWebSocket()
+        connectLiveKitSfu(force = true)
+    }
+
+    private fun connectLiveKitSfu(force: Boolean = false) {
+        if (disposed.get() || roomEnded.get()) return
+        val creds = _sfu.value
+        val sfuUrl = creds.sfuUrl.trim()
+        val sfuToken = creds.sfuToken.trim()
+
+        if (sfuUrl.isBlank() || sfuToken.isBlank()) {
+            _connectionState.value = LiveConnectionState.ERROR
+            onServerError("سرور رسانه زنده (LiveKit SFU) هنوز پیکربندی نشده است؛ نشانی یا توکن اتصال دریافت نشد.")
+            return
+        }
+        val validScheme = sfuUrl.startsWith("wss://", ignoreCase = true) ||
+            sfuUrl.startsWith("ws://", ignoreCase = true)
+        if (!validScheme) {
+            _connectionState.value = LiveConnectionState.ERROR
+            onServerError("نشانی سرور رسانه زنده نامعتبر است (باید با wss:// آغاز شود).")
+            return
+        }
+        if (!force && !liveKitConnecting.compareAndSet(false, true)) {
+            return
+        }
+        if (force) {
+            liveKitConnecting.set(true)
+        }
+
+        val isRetry = liveKitReconnectAttempts > 0
+        _connectionState.value = if (isRetry) LiveConnectionState.RECONNECTING else LiveConnectionState.CONNECTING
+
+        scope.launch {
+            try {
+                val lkRoom = ensureLiveKitRoom()
+                if (disposed.get() || roomEnded.get()) return@launch
+
+                withContext(Dispatchers.Main) {
+                    lkRoom.connect(
+                        url = sfuUrl,
+                        token = sfuToken,
+                        options = ConnectOptions(
+                            autoSubscribe = creds.canSubscribe,
+                            audio = false,
+                            video = false
+                        )
+                    )
+                }
+
+                if (disposed.get() || roomEnded.get()) {
+                    runCatching { lkRoom.disconnect() }
+                    return@launch
+                }
+
+                liveKitReconnectAttempts = 0
+                _connectionState.value = LiveConnectionState.CONNECTED
+                _networkQuality.value = LiveNetworkQuality.GOOD
+                syncInitialPublishedTracks(lkRoom)
+                rebindBestRemoteVideoTrack(lkRoom)
+            } catch (err: Exception) {
+                if (disposed.get() || roomEnded.get()) return@launch
+                val msg = err.message.orEmpty()
+                val lower = msg.lowercase()
+                Log.w(tag, "LiveKit connect failed (attempt=$liveKitReconnectAttempts): ${err.javaClass.simpleName}")
+                val isAuthError = lower.contains("401") || lower.contains("403") ||
+                    lower.contains("unauthorized") || lower.contains("invalid token") ||
+                    lower.contains("forbidden")
+                if (isAuthError) {
+                    _connectionState.value = LiveConnectionState.ERROR
+                    onServerError("احراز هویت اتاق زنده (LiveKit) ناموفق بود یا مجوز شما منقضی شده است.")
+                } else {
+                    scheduleLiveKitReconnect()
+                }
+            } finally {
+                liveKitConnecting.set(false)
+            }
+        }
+    }
+
+    private suspend fun syncInitialPublishedTracks(lkRoom: Room) {
+        mediaMutex.withLock {
+            val currentMe = _me.value
+            val currentRoom = _room.value
+            if (!currentMe.canPublish) {
+                unpublishAllLocalTracks(lkRoom)
+                return
+            }
+            if (lastAudioPermission && currentMe.isMicOn && !currentMe.isServerMuted) {
+                runCatching { lkRoom.localParticipant.setMicrophoneEnabled(true) }
+                    .onFailure { onServerError("فعال‌سازی میکروفون ناموفق بود.") }
+            } else {
+                runCatching { lkRoom.localParticipant.setMicrophoneEnabled(false) }
+            }
+
+            val allowCam = currentRoom.roomType == LiveRoomType.VIDEO &&
+                currentRoom.allowCamera &&
+                !currentMe.isCameraServerDisabled &&
+                currentMe.isCameraOn &&
+                lastCameraPermission &&
+                !hostPaused
+            if (allowCam) {
+                publishOrUpdateLocalCameraLocked(lkRoom, _qualityPreset.value)
+            } else {
+                disableLocalCameraLocked(lkRoom)
+            }
+        }
+    }
+
+    private suspend fun publishOrUpdateLocalCameraLocked(lkRoom: Room, preset: LiveVideoQualityPreset) {
+        val localParticipant = lkRoom.localParticipant
+        val existingTrack = currentLocalVideoTrack
+        val options = LocalVideoTrackOptions(
+            isScreencast = false,
+            position = if (_usingFrontCamera.value) CameraPosition.FRONT else CameraPosition.BACK,
+            captureParams = preset.toCaptureParams()
+        )
+        if (existingTrack != null) {
+            runCatching {
+                existingTrack.restartTrack(options)
+                existingTrack.startCapture()
+                withContext(Dispatchers.Main) {
+                    localRenderer?.let { r ->
+                        r.setMirror(_usingFrontCamera.value)
+                        existingTrack.addRenderer(r)
+                    }
+                }
+            }.onFailure {
+                Log.w(tag, "restartTrack failed: ${it.message}")
+                onServerError("تنظیم مجدد دوربین ناموفق بود.")
+            }
+            return
+        }
+
         runCatching {
-            PeerConnectionFactory.initialize(
-                PeerConnectionFactory.InitializationOptions.builder(appContext)
-                    .setEnableInternalTracer(false)
-                    .createInitializationOptions()
+            val videoTrack = localParticipant.createVideoTrack(
+                name = "mok_cam_${roomId}",
+                options = options
             )
-            audioDeviceModule = JavaAudioDeviceModule.builder(appContext).createAudioDeviceModule()
-            factory = PeerConnectionFactory.builder()
-                .setAudioDeviceModule(audioDeviceModule)
-                .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
-                .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext))
-                .createPeerConnectionFactory()
-        }.onFailure { Log.e(tag, "initWebRtcFactory failed: ${it.message}") }
+            localParticipant.publishVideoTrack(
+                track = videoTrack,
+                options = VideoTrackPublishOptions(
+                    name = "mok_cam_${roomId}",
+                    simulcast = true,
+                    videoEncoding = VideoEncoding(
+                        maxBitrate = preset.maxBitrateBps,
+                        maxFps = preset.fps
+                    )
+                )
+            )
+            currentLocalVideoTrack = videoTrack
+            withContext(Dispatchers.Main) {
+                localRenderer?.let { r ->
+                    r.setMirror(_usingFrontCamera.value)
+                    videoTrack.addRenderer(r)
+                }
+            }
+        }.onFailure {
+            Log.w(tag, "publishLocalCamera failed: ${it.message}")
+            onServerError("انتشار تصویر دوربین ناموفق بود.")
+        }
     }
 
-    private fun startLocalAudio(enabled: Boolean) {
-        val f = factory ?: return
-        if (localAudioTrack != null) {
-            localAudioTrack?.setEnabled(enabled)
-            return
-        }
-        runCatching {
-            val constraints = MediaConstraints().apply {
-                mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
-                mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
+    private suspend fun disableLocalCameraLocked(lkRoom: Room) {
+        val existing = currentLocalVideoTrack
+        if (existing != null) {
+            withContext(Dispatchers.Main) {
+                localRenderer?.let { runCatching { existing.removeRenderer(it) } }
             }
-            localAudioSource = f.createAudioSource(constraints)
-            localAudioTrack = f.createAudioTrack("mok_live_audio_${roomId}", localAudioSource)
-            localAudioTrack?.setEnabled(enabled)
-        }.onFailure { Log.e(tag, "startLocalAudio failed: ${it.message}") }
+            runCatching { existing.stopCapture() }
+            runCatching { lkRoom.localParticipant.unpublishTrack(existing, true) }
+            currentLocalVideoTrack = null
+        } else {
+            runCatching { lkRoom.localParticipant.setCameraEnabled(false) }
+        }
     }
 
-    private fun startLocalVideo(preset: LiveVideoQualityPreset, enabled: Boolean) {
-        val f = factory ?: return
-        if (localVideoTrack != null) {
-            localVideoTrack?.setEnabled(enabled)
+    private suspend fun unpublishAllLocalTracks(lkRoom: Room) {
+        runCatching { lkRoom.localParticipant.setMicrophoneEnabled(false) }
+        disableLocalCameraLocked(lkRoom)
+    }
+
+    private fun startCollectingRoomEvents(lkRoom: Room) {
+        liveKitEventsJob?.cancel()
+        liveKitEventsJob = scope.launch {
+            lkRoom.events.collect { event ->
+                if (disposed.get()) return@collect
+                when (event) {
+                    is RoomEvent.Connected -> {
+                        liveKitReconnectAttempts = 0
+                        _connectionState.value = LiveConnectionState.CONNECTED
+                        _networkQuality.value = LiveNetworkQuality.GOOD
+                    }
+                    is RoomEvent.Reconnecting -> {
+                        if (!roomEnded.get()) {
+                            _connectionState.value = LiveConnectionState.RECONNECTING
+                        }
+                    }
+                    is RoomEvent.Reconnected -> {
+                        liveKitReconnectAttempts = 0
+                        _connectionState.value = LiveConnectionState.CONNECTED
+                        rebindBestRemoteVideoTrack(lkRoom)
+                    }
+                    is RoomEvent.Disconnected -> {
+                        if (roomEnded.get()) {
+                            _connectionState.value = LiveConnectionState.ENDED
+                        } else if (!disposed.get()) {
+                            _networkQuality.value = LiveNetworkQuality.LOST
+                            scheduleLiveKitReconnect()
+                        }
+                    }
+                    is RoomEvent.FailedToConnect -> {
+                        if (!roomEnded.get() && !disposed.get()) {
+                            scheduleLiveKitReconnect()
+                        }
+                    }
+                    is RoomEvent.TrackSubscribed -> {
+                        if (event.track is VideoTrack) {
+                            attachRemoteVideoTrack(event.track as VideoTrack, event.participant.name ?: event.participant.identity?.value.orEmpty())
+                        }
+                    }
+                    is RoomEvent.TrackUnsubscribed -> {
+                        if (event.track === currentRemoteVideoTrack) {
+                            detachCurrentRemoteVideoTrack()
+                            rebindBestRemoteVideoTrack(lkRoom)
+                        }
+                    }
+                    is RoomEvent.TrackMuted -> {
+                        if (event.publication.track === currentRemoteVideoTrack && event.participant is RemoteParticipant) {
+                            detachCurrentRemoteVideoTrack()
+                            rebindBestRemoteVideoTrack(lkRoom)
+                        }
+                    }
+                    is RoomEvent.TrackUnmuted -> {
+                        if (event.publication.kind == Track.Kind.VIDEO && event.participant is RemoteParticipant) {
+                            rebindBestRemoteVideoTrack(lkRoom)
+                        }
+                    }
+                    is RoomEvent.ParticipantDisconnected -> {
+                        rebindBestRemoteVideoTrack(lkRoom)
+                    }
+                    is RoomEvent.ActiveSpeakersChanged -> {
+                        _activeSpeakerIds.value = event.speakers.mapNotNull { it.identity?.value }.toSet()
+                    }
+                    is RoomEvent.ConnectionQualityChanged -> {
+                        if (event.participant == lkRoom.localParticipant) {
+                            _networkQuality.value = when (event.quality) {
+                                ConnectionQuality.EXCELLENT -> LiveNetworkQuality.EXCELLENT
+                                ConnectionQuality.GOOD -> LiveNetworkQuality.GOOD
+                                ConnectionQuality.POOR -> LiveNetworkQuality.POOR
+                                ConnectionQuality.LOST -> LiveNetworkQuality.LOST
+                                ConnectionQuality.UNKNOWN -> _networkQuality.value
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun rebindBestRemoteVideoTrack(lkRoom: Room) {
+        val candidate = lkRoom.remoteParticipants.values.firstNotNullOfOrNull { p ->
+            p.videoTrackPublications.firstOrNull { (pub, track) ->
+                !pub.muted && track is VideoTrack
+            }?.let { (_, track) ->
+                (track as VideoTrack) to (p.name?.ifBlank { null } ?: p.identity?.value.orEmpty())
+            }
+        }
+        if (candidate != null) {
+            attachRemoteVideoTrack(candidate.first, candidate.second)
+        } else {
+            detachCurrentRemoteVideoTrack()
+        }
+    }
+
+    private fun attachRemoteVideoTrack(track: VideoTrack, displayName: String) {
+        if (currentRemoteVideoTrack === track) {
+            _remoteVideoAvailable.value = true
+            _remoteVideoParticipantName.value = displayName
             return
         }
-        runCatching {
-            val enumerator = Camera2Enumerator(appContext)
-            val deviceName = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
-                ?: enumerator.deviceNames.firstOrNull()
-                ?: return
-            _usingFrontCamera.value = enumerator.isFrontFacing(deviceName)
-            val capturer = enumerator.createCapturer(deviceName, null) ?: return
-            surfaceTextureHelper = SurfaceTextureHelper.create("MokLiveCapture", eglBase.eglBaseContext)
-            localVideoSource = f.createVideoSource(false)
-            capturer.initialize(surfaceTextureHelper, appContext, localVideoSource!!.capturerObserver)
-            capturer.startCapture(preset.width, preset.height, preset.fps)
-            videoCapturer = capturer
-            localVideoTrack = f.createVideoTrack("mok_live_video_${roomId}", localVideoSource)
-            localVideoTrack?.setEnabled(enabled)
-            localRenderer?.let { r ->
-                r.setMirror(_usingFrontCamera.value)
-                localVideoTrack?.addSink(r)
+        scope.launch(Dispatchers.Main) {
+            remoteRenderer?.let { r ->
+                currentRemoteVideoTrack?.let { old -> runCatching { old.removeRenderer(r) } }
+                runCatching { track.addRenderer(r) }
             }
-        }.onFailure { Log.e(tag, "startLocalVideo failed: ${it.message}") }
+            currentRemoteVideoTrack = track
+            _remoteVideoAvailable.value = true
+            _remoteVideoParticipantName.value = displayName
+        }
+    }
+
+    private fun detachCurrentRemoteVideoTrack() {
+        val old = currentRemoteVideoTrack ?: run {
+            _remoteVideoAvailable.value = false
+            _remoteVideoParticipantName.value = ""
+            return
+        }
+        currentRemoteVideoTrack = null
+        _remoteVideoAvailable.value = false
+        _remoteVideoParticipantName.value = ""
+        scope.launch(Dispatchers.Main) {
+            remoteRenderer?.let { r -> runCatching { old.removeRenderer(r) } }
+        }
     }
 
     fun switchCamera() {
-        val capturer = videoCapturer ?: return
-        capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
-            override fun onCameraSwitchDone(isFront: Boolean) {
-                _usingFrontCamera.value = isFront
-                localRenderer?.setMirror(isFront)
+        val track = currentLocalVideoTrack ?: return
+        val nextFront = !_usingFrontCamera.value
+        runCatching {
+            track.switchCamera(position = if (nextFront) CameraPosition.FRONT else CameraPosition.BACK)
+            _usingFrontCamera.value = nextFront
+            scope.launch(Dispatchers.Main) {
+                localRenderer?.setMirror(nextFront)
             }
-
-            override fun onCameraSwitchError(errorDescription: String?) {
-                onServerError("تغییر دوربین ناموفق بود.")
-            }
-        })
+        }.onFailure {
+            onServerError("تغییر دوربین ناموفق بود.")
+        }
     }
 
     fun setQualityPreset(preset: LiveVideoQualityPreset) {
         _qualityPreset.value = preset
-        runCatching {
-            videoCapturer?.changeCaptureFormat(preset.width, preset.height, preset.fps)
+        val lkRoom = liveKitRoom ?: return
+        if (!_me.value.canPublish || !_me.value.isCameraOn || _me.value.isCameraServerDisabled) return
+        scope.launch {
+            mediaMutex.withLock {
+                publishOrUpdateLocalCameraLocked(lkRoom, preset)
+            }
+        }
+    }
+
+    fun onHostPause() {
+        hostPaused = true
+        val current = currentLocalVideoTrack ?: return
+        cameraWantedBeforePause = _me.value.isCameraOn && !_me.value.isCameraServerDisabled
+        runCatching { current.stopCapture() }
+    }
+
+    fun onHostResume(hasCameraPermission: Boolean, hasAudioPermission: Boolean) {
+        hostPaused = false
+        lastCameraPermission = hasCameraPermission
+        lastAudioPermission = hasAudioPermission
+        val lkRoom = liveKitRoom ?: return
+        if (disposed.get() || roomEnded.get()) return
+        if (cameraWantedBeforePause &&
+            hasCameraPermission &&
+            _me.value.canPublish &&
+            _me.value.isCameraOn &&
+            !_me.value.isCameraServerDisabled
+        ) {
+            scope.launch {
+                mediaMutex.withLock {
+                    publishOrUpdateLocalCameraLocked(lkRoom, _qualityPreset.value)
+                }
+            }
+        }
+        if (!hasAudioPermission && _me.value.isMicOn) {
+            scope.launch {
+                runCatching { lkRoom.localParticipant.setMicrophoneEnabled(false) }
+                LiveVideoApiClient.updateMediaState(bearerToken, roomId, micOn = false)
+            }
+        }
+        if (!hasCameraPermission && _me.value.isCameraOn) {
+            scope.launch {
+                mediaMutex.withLock { disableLocalCameraLocked(lkRoom) }
+                LiveVideoApiClient.updateMediaState(bearerToken, roomId, cameraOn = false)
+            }
         }
     }
 
     fun toggleMic(hasAudioPermission: Boolean) {
+        lastAudioPermission = hasAudioPermission
         val current = _me.value
         val next = !current.isMicOn
         if (next && !hasAudioPermission) {
             onServerError("برای روشن کردن میکروفون، مجوز دسترسی به میکروفون لازم است.")
+            return
+        }
+        if (next && (!current.canPublish || current.isServerMuted)) {
+            onServerError("مجوز روشن کردن میکروفون برای حساب شما فعال نیست.")
             return
         }
         scope.launch {
@@ -257,17 +629,27 @@ class LiveVideoRoomManager(
                 .onSuccess { (updatedMe, updatedRoom) ->
                     _me.value = updatedMe
                     _room.value = updatedRoom
-                    startLocalAudio(updatedMe.isMicOn)
+                    val lkRoom = liveKitRoom ?: return@onSuccess
+                    runCatching {
+                        lkRoom.localParticipant.setMicrophoneEnabled(updatedMe.isMicOn && !updatedMe.isServerMuted)
+                    }.onFailure {
+                        onServerError("هماهنگی وضعیت میکروفون با سرور رسانه ناموفق بود.")
+                    }
                 }
-                .onFailure { onServerError(it.message ?: "تغییر وضعیت میکروفون ناموفق بود.") }
+                .onFailure { err -> onServerError(mapLiveApiError(err, "تغییر وضعیت میکروفون ناموفق بود.")) }
         }
     }
 
     fun toggleCamera(hasCameraPermission: Boolean) {
+        lastCameraPermission = hasCameraPermission
         val current = _me.value
         val next = !current.isCameraOn
         if (next && !hasCameraPermission) {
             onServerError("برای روشن کردن دوربین، مجوز دسترسی به دوربین لازم است.")
+            return
+        }
+        if (next && (_room.value.roomType != LiveRoomType.VIDEO || !_room.value.allowCamera || !current.canPublish || current.isCameraServerDisabled)) {
+            onServerError("دوربین در این اتاق یا برای حساب شما مجاز نیست.")
             return
         }
         scope.launch {
@@ -275,13 +657,16 @@ class LiveVideoRoomManager(
                 .onSuccess { (updatedMe, updatedRoom) ->
                     _me.value = updatedMe
                     _room.value = updatedRoom
-                    if (updatedMe.isCameraOn) {
-                        startLocalVideo(_qualityPreset.value, true)
-                    } else {
-                        localVideoTrack?.setEnabled(false)
+                    val lkRoom = liveKitRoom ?: return@onSuccess
+                    mediaMutex.withLock {
+                        if (updatedMe.isCameraOn && !updatedMe.isCameraServerDisabled) {
+                            publishOrUpdateLocalCameraLocked(lkRoom, _qualityPreset.value)
+                        } else {
+                            disableLocalCameraLocked(lkRoom)
+                        }
                     }
                 }
-                .onFailure { onServerError(it.message ?: "تغییر وضعیت دوربین ناموفق بود.") }
+                .onFailure { err -> onServerError(mapLiveApiError(err, "تغییر وضعیت دوربین ناموفق بود.")) }
         }
     }
 
@@ -293,7 +678,7 @@ class LiveVideoRoomManager(
                     _me.value = updatedMe
                     _room.value = updatedRoom
                 }
-                .onFailure { onServerError(it.message ?: "ارسال درخواست صحبت ناموفق بود.") }
+                .onFailure { err -> onServerError(mapLiveApiError(err, "ارسال درخواست صحبت ناموفق بود.")) }
         }
     }
 
@@ -304,7 +689,7 @@ class LiveVideoRoomManager(
                     _room.value = updatedRoom
                     updatedRoom.participants.firstOrNull { it.userId == _me.value.userId }?.let { _me.value = it }
                 }
-                .onFailure { onServerError(it.message ?: "عملیات مدیریتی ناموفق بود.") }
+                .onFailure { err -> onServerError(mapLiveApiError(err, "عملیات مدیریتی ناموفق بود.")) }
         }
     }
 
@@ -312,12 +697,27 @@ class LiveVideoRoomManager(
         scope.launch {
             LiveVideoApiClient.endRoom(bearerToken, roomId)
                 .onSuccess { updatedRoom ->
+                    roomEnded.set(true)
                     _room.value = updatedRoom
                     _connectionState.value = LiveConnectionState.ENDED
                     onEnded()
                 }
-                .onFailure { onServerError(it.message ?: "پایان دادن به پخش زنده ناموفق بود.") }
+                .onFailure { err -> onServerError(mapLiveApiError(err, "پایان دادن به پخش زنده ناموفق بود.")) }
         }
+    }
+
+    private fun mapLiveApiError(err: Throwable, fallback: String): String {
+        if (err is LiveVideoApiException) {
+            return when (err.errorCode.uppercase()) {
+                "FORBIDDEN" -> err.message.ifBlank { "شما مجوز انجام این عملیات را ندارید." }
+                "SECTION_FORBIDDEN" -> err.message.ifBlank { "ورود به این اتاق نیازمند عضویت فعال در بخش مربوطه است." }
+                "CAMERA_NOT_ALLOWED" -> err.message.ifBlank { "فعال‌سازی دوربین در این اتاق یا برای حساب شما مجاز نیست." }
+                "ROOM_FULL_PUBLISHERS" -> err.message.ifBlank { "ظرفیت پخش‌کنندگان هم‌زمان این اتاق تکمیل است." }
+                "INVALID_MEDIA_STATE" -> err.message.ifBlank { "وضعیت درخواستی رسانه معتبر نیست." }
+                else -> err.message.ifBlank { fallback }
+            }
+        }
+        return err.message?.takeIf { it.isNotBlank() } ?: fallback
     }
 
     private fun buildWsUrl(): String {
@@ -333,19 +733,14 @@ class LiveVideoRoomManager(
         return "$wsBase$path?roomId=$rEnc&token=$tEnc"
     }
 
-    private fun openWebSocket() {
-        if (disposed.get()) return
+    private fun openControlWebSocket() {
+        if (disposed.get() || roomEnded.get()) return
         val req = Request.Builder().url(buildWsUrl()).build()
-        _connectionState.value = if (reconnectAttempts == 0) {
-            LiveConnectionState.CONNECTING
-        } else {
-            LiveConnectionState.RECONNECTING
-        }
+        webSocket?.cancel()
         webSocket = okHttp.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                reconnectAttempts = 0
-                _connectionState.value = LiveConnectionState.CONNECTED
-                _networkQuality.value = LiveNetworkQuality.GOOD
+                wsReconnectAttempts = 0
+                _wsConnected.value = true
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -353,13 +748,14 @@ class LiveVideoRoomManager(
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                _wsConnected.value = false
                 webSocket.close(1000, null)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (!disposed.get() && _connectionState.value != LiveConnectionState.ENDED) {
-                    _networkQuality.value = LiveNetworkQuality.LOST
-                    scheduleReconnect()
+                _wsConnected.value = false
+                if (!disposed.get() && !roomEnded.get()) {
+                    scheduleWsReconnect()
                 }
             }
         })
@@ -372,73 +768,101 @@ class LiveVideoRoomManager(
                 json.optJSONObject("room")?.let { _room.value = LiveVideoApiClient.parseRoom(it) }
                 json.optJSONObject("participant")?.let { _me.value = LiveVideoApiClient.parseParticipant(it) }
                 json.optJSONObject("sfu")?.let { _sfu.value = LiveVideoApiClient.parseSfu(it) }
-                _connectionState.value = LiveConnectionState.CONNECTED
             }
             "ROOM_UPDATED", "MEDIA_STATE_UPDATED" -> {
+                val previousCanPublish = _me.value.canPublish
                 json.optJSONObject("room")?.let { rObj ->
                     val updated = LiveVideoApiClient.parseRoom(rObj)
                     _room.value = updated
                     updated.participants.firstOrNull { it.userId == _me.value.userId }?.let { latestMe ->
                         _me.value = latestMe
-                        localAudioTrack?.setEnabled(latestMe.isMicOn && !latestMe.isServerMuted)
-                        localVideoTrack?.setEnabled(latestMe.isCameraOn && !latestMe.isCameraServerDisabled)
+                        liveKitRoom?.let { lkRoom ->
+                            scope.launch {
+                                mediaMutex.withLock {
+                                    if (!latestMe.canPublish || latestMe.isServerMuted || !latestMe.isMicOn) {
+                                        runCatching { lkRoom.localParticipant.setMicrophoneEnabled(false) }
+                                    }
+                                    if (!latestMe.canPublish || latestMe.isCameraServerDisabled || !latestMe.isCameraOn) {
+                                        disableLocalCameraLocked(lkRoom)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                json.optJSONObject("sfu")?.let { _sfu.value = LiveVideoApiClient.parseSfu(it) }
+                val targetUserId = json.optString("targetUserId")
+                json.optJSONObject("sfu")?.let { sfuObj ->
+                    if (targetUserId.isBlank() || targetUserId == _me.value.userId) {
+                        val updatedSfu = LiveVideoApiClient.parseSfu(sfuObj)
+                        val tokenChanged = updatedSfu.sfuToken.isNotBlank() && updatedSfu.sfuToken != _sfu.value.sfuToken
+                        _sfu.value = updatedSfu
+                        if (tokenChanged && previousCanPublish != updatedSfu.canPublish && !roomEnded.get()) {
+                            connectLiveKitSfu(force = true)
+                        }
+                    }
+                }
             }
             "PARTICIPANT_KICKED" -> {
                 if (json.optString("targetUserId") == _me.value.userId) {
+                    roomEnded.set(true)
                     _connectionState.value = LiveConnectionState.DISCONNECTED
                     onServerError("شما توسط مدیر از این اتاق زنده اخراج شدید.")
                     disconnect()
                 }
             }
             "ROOM_ENDED" -> {
+                roomEnded.set(true)
                 json.optJSONObject("room")?.let { _room.value = LiveVideoApiClient.parseRoom(it) }
                 _connectionState.value = LiveConnectionState.ENDED
                 disconnect()
             }
-            "ICE_CANDIDATE" -> {
-                val candObj = json.optJSONObject("candidate") ?: return
-                val ice = IceCandidate(
-                    candObj.optString("sdpMid"),
-                    candObj.optInt("sdpMLineIndex"),
-                    candObj.optString("candidate")
-                )
-                peerConnection?.addIceCandidate(ice)
-            }
-            "SDP_ANSWER" -> {
-                val sdp = json.optString("sdp")
-                if (sdp.isNotBlank()) {
-                    peerConnection?.setRemoteDescription(
-                        SimpleSdpObserver(),
-                        SessionDescription(SessionDescription.Type.ANSWER, sdp)
-                    )
-                }
+        }
+    }
+
+    private fun scheduleLiveKitReconnect() {
+        if (disposed.get() || roomEnded.get() || liveKitReconnectJob?.isActive == true) return
+        if (liveKitReconnectAttempts >= maxReconnectAttempts) {
+            _connectionState.value = LiveConnectionState.ERROR
+            onServerError("اتصال به سرور رسانه زنده برقرار نشد. لطفاً اینترنت خود را بررسی کرده و دوباره تلاش کنید.")
+            return
+        }
+        _connectionState.value = LiveConnectionState.RECONNECTING
+        val delayMs = minOf(30_000L, 1_500L shl minOf(liveKitReconnectAttempts, 4))
+        liveKitReconnectAttempts += 1
+        liveKitReconnectJob = scope.launch {
+            delay(delayMs)
+            if (!disposed.get() && !roomEnded.get()) {
+                connectLiveKitSfu()
             }
         }
     }
 
-    private fun scheduleReconnect() {
-        if (disposed.get() || reconnectJob?.isActive == true) return
-        _connectionState.value = LiveConnectionState.RECONNECTING
-        val delayMs = minOf(30_000L, 1_500L shl minOf(reconnectAttempts, 4))
-        reconnectAttempts += 1
-        reconnectJob = scope.launch {
+    private fun scheduleWsReconnect() {
+        if (disposed.get() || roomEnded.get() || wsReconnectJob?.isActive == true) return
+        if (wsReconnectAttempts >= maxReconnectAttempts) return
+        val delayMs = minOf(30_000L, 1_500L shl minOf(wsReconnectAttempts, 4))
+        wsReconnectAttempts += 1
+        wsReconnectJob = scope.launch {
             delay(delayMs)
-            if (!disposed.get() && _connectionState.value != LiveConnectionState.ENDED) {
-                openWebSocket()
+            if (!disposed.get() && !roomEnded.get()) {
+                openControlWebSocket()
             }
         }
     }
 
     private fun registerNetworkMonitor() {
+        if (connectivityCallback != null) return
         val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (!disposed.get() && _connectionState.value == LiveConnectionState.RECONNECTING) {
-                    reconnectAttempts = 0
-                    openWebSocket()
+                if (disposed.get() || roomEnded.get()) return
+                if (!_wsConnected.value) {
+                    wsReconnectAttempts = 0
+                    openControlWebSocket()
+                }
+                if (_connectionState.value == LiveConnectionState.RECONNECTING) {
+                    liveKitReconnectAttempts = 0
+                    connectLiveKitSfu()
                 }
             }
 
@@ -452,7 +876,7 @@ class LiveVideoRoomManager(
             }
 
             override fun onLost(network: Network) {
-                if (!disposed.get()) {
+                if (!disposed.get() && !roomEnded.get()) {
                     _networkQuality.value = LiveNetworkQuality.LOST
                     _connectionState.value = LiveConnectionState.RECONNECTING
                 }
@@ -464,34 +888,48 @@ class LiveVideoRoomManager(
 
     fun disconnect() {
         if (!disposed.compareAndSet(false, true)) return
-        reconnectJob?.cancel()
+        liveKitReconnectJob?.cancel()
+        wsReconnectJob?.cancel()
+        liveKitEventsJob?.cancel()
         connectivityCallback?.let { cb ->
             runCatching { appContext.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
         }
+        connectivityCallback = null
+        runCatching { webSocket?.close(1000, "leave") }
+        _wsConnected.value = false
+
+        val lkRoom = liveKitRoom
+        val localTrack = currentLocalVideoTrack
+        val remoteTrack = currentRemoteVideoTrack
+        val localR = localRenderer
+        val remoteR = remoteRenderer
+        liveKitRoom = null
+        currentLocalVideoTrack = null
+        currentRemoteVideoTrack = null
+        localRenderer = null
+        remoteRenderer = null
+
         scope.launch {
             runCatching { LiveVideoApiClient.leaveRoom(bearerToken, roomId) }
+            withContext(Dispatchers.Main) {
+                runCatching { localR?.let { localTrack?.removeRenderer(it) } }
+                runCatching { remoteR?.let { remoteTrack?.removeRenderer(it) } }
+                runCatching { localTrack?.stopCapture() }
+                runCatching { localTrack?.dispose() }
+                runCatching { lkRoom?.disconnect() }
+                runCatching { lkRoom?.release() }
+                runCatching { localR?.release() }
+                runCatching { remoteR?.release() }
+            }
+            scope.cancel()
         }
-        runCatching { webSocket?.close(1000, "leave") }
-        runCatching { videoCapturer?.stopCapture() }
-        runCatching { videoCapturer?.dispose() }
-        runCatching { surfaceTextureHelper?.dispose() }
-        runCatching { localVideoTrack?.dispose() }
-        runCatching { localVideoSource?.dispose() }
-        runCatching { localAudioTrack?.dispose() }
-        runCatching { localAudioSource?.dispose() }
-        runCatching { peerConnection?.close() }
-        runCatching { peerConnection?.dispose() }
-        runCatching { factory?.dispose() }
-        runCatching { audioDeviceModule?.release() }
-        runCatching { localRenderer?.release() }
-        runCatching { remoteRenderer?.release() }
-        runCatching { eglBase.release() }
     }
 
-    private class SimpleSdpObserver : org.webrtc.SdpObserver {
-        override fun onCreateSuccess(p0: SessionDescription?) {}
-        override fun onSetSuccess() {}
-        override fun onCreateFailure(p0: String?) {}
-        override fun onSetFailure(p0: String?) {}
-    }
+    private fun LiveVideoQualityPreset.toCaptureParams(): VideoCaptureParameter =
+        VideoCaptureParameter(
+            width = width,
+            height = height,
+            maxFps = fps,
+            adaptOutputToDimensions = true
+        )
 }

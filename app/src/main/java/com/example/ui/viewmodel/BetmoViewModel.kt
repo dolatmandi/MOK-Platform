@@ -7011,7 +7011,7 @@ class BetmoViewModel(
         onUploaded: (String) -> Unit
     ) {
         uploadMediaWithResult(folder, fileName, bytes, mimeType) { result ->
-            result.onSuccess(onUploaded)
+            onUploaded(result.getOrDefault(""))
         }
     }
 

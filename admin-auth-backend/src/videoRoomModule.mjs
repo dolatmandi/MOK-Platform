@@ -6,7 +6,7 @@ import {
   resolveIceServersFromEnv,
   resolvePublicLiveKitUrl,
   syncLiveKitParticipantPermissions,
-} from "./audioRoomModule.mjs";
+} from "./liveMediaCore.mjs";
 import { hasActiveMembershipInSection, normalizeSectionType } from "./sectionMembershipModule.mjs";
 
 export const VIDEO_ROOM_TYPES = Object.freeze(["AUDIO", "VIDEO"]);
@@ -550,7 +550,12 @@ export async function moderateVideoParticipant(authService, { auth, roomId, targ
     target.handRaised = false;
     target.isServerMuted = false;
     target.canScreenShare = Boolean(room.allowScreenShare);
-    await syncLiveKitParticipantPermissions({ roomName: room.sfuRoomName, identity: target.userId, canPublish: true });
+    await syncLiveKitParticipantPermissions({
+      roomName: room.sfuRoomName,
+      identity: target.userId,
+      canPublish: true,
+      canPublishSources: resolveAllowedSources({ room, participant: target }),
+    });
   } else if (act === "DENY_SPEAK") {
     target.handRaised = false;
   } else if (act === "DEMOTE_VIEWER") {
@@ -560,17 +565,46 @@ export async function moderateVideoParticipant(authService, { auth, roomId, targ
     target.isCameraOn = false;
     target.isScreenSharing = false;
     target.roomRole = "VIEWER";
-    await syncLiveKitParticipantPermissions({ roomName: room.sfuRoomName, identity: target.userId, canPublish: false });
+    await syncLiveKitParticipantPermissions({
+      roomName: room.sfuRoomName,
+      identity: target.userId,
+      canPublish: false,
+      canPublishSources: [],
+    });
   } else if (act === "MUTE") {
     target.isServerMuted = true;
     target.isMicOn = false;
+    await syncLiveKitParticipantPermissions({
+      roomName: room.sfuRoomName,
+      identity: target.userId,
+      canPublish: target.canPublish,
+      canPublishSources: resolveAllowedSources({ room, participant: target }),
+    });
   } else if (act === "UNMUTE") {
     target.isServerMuted = false;
+    await syncLiveKitParticipantPermissions({
+      roomName: room.sfuRoomName,
+      identity: target.userId,
+      canPublish: target.canPublish,
+      canPublishSources: resolveAllowedSources({ room, participant: target }),
+    });
   } else if (act === "DISABLE_CAMERA") {
     target.isCameraServerDisabled = true;
     target.isCameraOn = false;
+    await syncLiveKitParticipantPermissions({
+      roomName: room.sfuRoomName,
+      identity: target.userId,
+      canPublish: target.canPublish,
+      canPublishSources: resolveAllowedSources({ room, participant: target }),
+    });
   } else if (act === "ALLOW_CAMERA") {
     target.isCameraServerDisabled = false;
+    await syncLiveKitParticipantPermissions({
+      roomName: room.sfuRoomName,
+      identity: target.userId,
+      canPublish: target.canPublish,
+      canPublishSources: resolveAllowedSources({ room, participant: target }),
+    });
   } else if (act === "KICK") {
     target.isKicked = true;
     target.canPublish = false;

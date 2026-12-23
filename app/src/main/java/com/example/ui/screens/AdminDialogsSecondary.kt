@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -63,86 +62,92 @@ fun ArtistEditDialog(
     var contactInfo by remember { mutableStateOf(initial?.contactInfo ?: "") }
     var active by remember { mutableStateOf(initial?.active ?: true) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن هنرمند" else "ویرایش هنرمند", color = NavyBlue) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام و نام خانوادگی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = instrument, onValueChange = { instrument = it }, label = { Text("ساز یا تخصص") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("دسته‌بندی:", style = MaterialTheme.typography.labelMedium)
-                instrumentCategories.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { cat ->
-                            FilterChip(
-                                selected = categoryId == cat.id,
-                                onClick = { categoryId = cat.id },
-                                label = { Text(cat.title, style = MaterialTheme.typography.labelSmall) }
+    MokSafeFormDialog(
+        title = if (initial == null) "افزودن هنرمند" else "ویرایش هنرمند",
+        headerColor = NavyBlue,
+        onDismiss = onDismiss,
+        dialogTestTag = "artist_edit_dialog",
+        bodyTestTag = "artist_edit_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره",
+                accentColor = NavyBlue,
+                isSubmitting = false,
+                submitEnabled = name.isNotBlank() && instrument.isNotBlank(),
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (name.isNotBlank() && instrument.isNotBlank()) {
+                        onSave(
+                            Artist(
+                                id = initial?.id ?: "",
+                                categoryId = categoryId,
+                                name = name,
+                                instrument = instrument,
+                                biography = biography,
+                                resume = resume,
+                                imageUrl = imageUrl,
+                                aparatLink = aparatLink,
+                                socialLinks = socialLinks,
+                                contactInfo = contactInfo,
+                                active = active
                             )
-                        }
+                        )
+                        onDismiss()
                     }
-                }
-                OutlinedTextField(value = biography, onValueChange = { biography = it }, label = { Text("بیوگرافی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = resume, onValueChange = { resume = it }, label = { Text("سوابق هنری و نمونه اجرا") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                UniversalMediaUploadField(
-                    label = "تصویر هنرمند",
-                    value = imageUrl,
-                    onValueChange = { imageUrl = it },
-                    kind = MediaUploadKind.IMAGE,
-                    folder = "artists",
-                    primaryButtonLabel = "بارگذاری تصویر هنرمند",
-                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "artist_image"
-                )
-                UniversalMediaUploadField(
-                    label = "ویدئوی نمونه اجرا",
-                    value = aparatLink,
-                    onValueChange = { aparatLink = it },
-                    kind = MediaUploadKind.VIDEO_OR_APARAT,
-                    folder = "artists-video",
-                    primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
-                    optionalUrlLabel = "یا لینک آپارات (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "artist_video"
-                )
-                OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("لینک شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس مجاز") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال")
+                },
+                cancelTestTag = "artist_edit_cancel_btn",
+                submitTestTag = "artist_edit_save_btn"
+            )
+        }
+    ) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام و نام خانوادگی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = instrument, onValueChange = { instrument = it }, label = { Text("ساز یا تخصص") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text("دسته‌بندی:", style = MaterialTheme.typography.labelMedium)
+        instrumentCategories.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { cat ->
+                    FilterChip(
+                        selected = categoryId == cat.id,
+                        onClick = { categoryId = cat.id },
+                        label = { Text(cat.title, style = MaterialTheme.typography.labelSmall) }
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (name.isNotBlank() && instrument.isNotBlank()) {
-                    onSave(
-                        Artist(
-                            id = initial?.id ?: "",
-                            categoryId = categoryId,
-                            name = name,
-                            instrument = instrument,
-                            biography = biography,
-                            resume = resume,
-                            imageUrl = imageUrl,
-                            aparatLink = aparatLink,
-                            socialLinks = socialLinks,
-                            contactInfo = contactInfo,
-                            active = active
-                        )
-                    )
-                    onDismiss()
-                }
-            }) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+        }
+        OutlinedTextField(value = biography, onValueChange = { biography = it }, label = { Text("بیوگرافی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = resume, onValueChange = { resume = it }, label = { Text("سوابق هنری و نمونه اجرا") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        UniversalMediaUploadField(
+            label = "تصویر هنرمند",
+            value = imageUrl,
+            onValueChange = { imageUrl = it },
+            kind = MediaUploadKind.IMAGE,
+            folder = "artists",
+            primaryButtonLabel = "بارگذاری تصویر هنرمند",
+            optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "artist_image"
+        )
+        UniversalMediaUploadField(
+            label = "ویدئوی نمونه اجرا",
+            value = aparatLink,
+            onValueChange = { aparatLink = it },
+            kind = MediaUploadKind.VIDEO_OR_APARAT,
+            folder = "artists-video",
+            primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
+            optionalUrlLabel = "یا لینک آپارات (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "artist_video"
+        )
+        OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("لینک شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس مجاز") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = active, onCheckedChange = { active = it })
+            Text("فعال")
+        }
+    }
 }
 
 @Composable
@@ -272,77 +277,83 @@ fun StoreEditDialog(
     var socialLinks by remember { mutableStateOf(initial?.socialLinks ?: "") }
     var active by remember { mutableStateOf(initial?.active ?: true) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن نمایشگاه" else "ویرایش نمایشگاه", color = NavyBlue) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام نمایشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = products, onValueChange = { products = it }, label = { Text("محصولات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                UniversalMediaUploadField(
-                    label = "لوگوی نمایشگاه",
-                    value = logoUrl,
-                    onValueChange = { logoUrl = it },
-                    kind = MediaUploadKind.IMAGE,
-                    folder = "stores-logo",
-                    primaryButtonLabel = "بارگذاری لوگو از دستگاه",
-                    optionalUrlLabel = "یا لینک لوگو (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "store_logo"
-                )
-                UniversalMediaUploadField(
-                    label = "تصویر نمایشگاه",
-                    value = imageUrl,
-                    onValueChange = { imageUrl = it },
-                    kind = MediaUploadKind.IMAGE,
-                    folder = "stores",
-                    primaryButtonLabel = "بارگذاری تصویر نمایشگاه",
-                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "store_image"
-                )
-                OutlinedTextField(value = website, onValueChange = { website = it }, label = { Text("وب‌سایت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال")
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (name.isNotBlank()) {
-                    onSave(
-                        Store(
-                            id = initial?.id ?: "",
-                            name = name,
-                            description = description,
-                            logoUrl = logoUrl,
-                            imageUrl = imageUrl,
-                            address = address,
-                            phone = phone,
-                            products = products,
-                            services = services,
-                            website = website,
-                            socialLinks = socialLinks,
-                            active = active
+    MokSafeFormDialog(
+        title = if (initial == null) "افزودن نمایشگاه" else "ویرایش نمایشگاه",
+        headerColor = NavyBlue,
+        onDismiss = onDismiss,
+        dialogTestTag = "store_edit_dialog",
+        bodyTestTag = "store_edit_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره",
+                accentColor = NavyBlue,
+                isSubmitting = false,
+                submitEnabled = name.isNotBlank(),
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (name.isNotBlank()) {
+                        onSave(
+                            Store(
+                                id = initial?.id ?: "",
+                                name = name,
+                                description = description,
+                                logoUrl = logoUrl,
+                                imageUrl = imageUrl,
+                                address = address,
+                                phone = phone,
+                                products = products,
+                                services = services,
+                                website = website,
+                                socialLinks = socialLinks,
+                                active = active
+                            )
                         )
-                    )
-                    onDismiss()
-                }
-            }) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+                        onDismiss()
+                    }
+                },
+                cancelTestTag = "store_edit_cancel_btn",
+                submitTestTag = "store_edit_save_btn"
+            )
+        }
+    ) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام نمایشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = products, onValueChange = { products = it }, label = { Text("محصولات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        UniversalMediaUploadField(
+            label = "لوگوی نمایشگاه",
+            value = logoUrl,
+            onValueChange = { logoUrl = it },
+            kind = MediaUploadKind.IMAGE,
+            folder = "stores-logo",
+            primaryButtonLabel = "بارگذاری لوگو از دستگاه",
+            optionalUrlLabel = "یا لینک لوگو (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "store_logo"
+        )
+        UniversalMediaUploadField(
+            label = "تصویر نمایشگاه",
+            value = imageUrl,
+            onValueChange = { imageUrl = it },
+            kind = MediaUploadKind.IMAGE,
+            folder = "stores",
+            primaryButtonLabel = "بارگذاری تصویر نمایشگاه",
+            optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "store_image"
+        )
+        OutlinedTextField(value = website, onValueChange = { website = it }, label = { Text("وب‌سایت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = active, onCheckedChange = { active = it })
+            Text("فعال")
+        }
+    }
 }
 
 @Composable
@@ -373,162 +384,167 @@ fun CampaignEditDialog(
     var newReqCountText by remember { mutableStateOf("1") }
     var newReqPartsText by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن پویش" else "ویرایش پویش", color = NavyBlue) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان پویش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("RED", "DARK", "BLUE", "GREEN").forEach { c ->
-                        FilterChip(selected = colorCategory == c, onClick = { colorCategory = c }, label = { Text(c) })
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = ounBaMan, onCheckedChange = { ounBaMan = it })
-                    Text("مرتبط با ساختار «اون با من»")
-                }
-                OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("معرفی کوتاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات کامل") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = goals, onValueChange = { goals = it }, label = { Text("اهداف") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { Text("شرایط مشارکت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-
-                // Dynamic Campaign Requirements Builder
-                Text("نیازمندی‌های ساز و پارت‌بندی:", style = MaterialTheme.typography.labelLarge, color = NavyBlue)
-                requirements.forEachIndexed { idx, req ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = CreamBg,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("${req.instrument} — ${req.count} نفر")
-                                if (req.parts.isNotEmpty()) {
-                                    Text(req.parts.joinToString("، "), style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                            TextButton(onClick = {
-                                requirements = requirements.filterIndexed { i, _ -> i != idx }
-                            }) { Text("حذف") }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = newReqInstrument,
-                        onValueChange = { newReqInstrument = it },
-                        label = { Text("نام ساز (مثلاً ویولن)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(2f)
-                    )
-                    OutlinedTextField(
-                        value = newReqCountText,
-                        onValueChange = { newReqCountText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("تعداد") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                OutlinedTextField(
-                    value = newReqPartsText,
-                    onValueChange = { newReqPartsText = it },
-                    label = { Text("پارت‌ها با ویرگول (مثلاً ویولن ۱، ویولن ۲، ویولن ۳)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedButton(
-                    onClick = {
-                        val inst = newReqInstrument.trim()
-                        if (inst.isNotEmpty()) {
-                            val cnt = newReqCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                            val parts = newReqPartsText.split(",", "،")
-                                .map { it.trim() }
-                                .filter { it.isNotBlank() }
-                            requirements = requirements + com.example.data.model.CampaignRequirement(
-                                id = "req_${System.currentTimeMillis()}_${requirements.size}",
-                                instrument = inst,
-                                count = cnt,
-                                parts = parts
+    MokSafeFormDialog(
+        title = if (initial == null) "افزودن پویش" else "ویرایش پویش",
+        headerColor = NavyBlue,
+        onDismiss = onDismiss,
+        dialogTestTag = "campaign_edit_dialog",
+        bodyTestTag = "campaign_edit_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره",
+                accentColor = NavyBlue,
+                isSubmitting = false,
+                submitEnabled = title.isNotBlank(),
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (title.isNotBlank()) {
+                        val venuesList = linkedVenuesText.split(",", "،")
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                        onSave(
+                            Campaign(
+                                id = initial?.id ?: "",
+                                title = title,
+                                colorCategory = colorCategory,
+                                ounBaMan = ounBaMan,
+                                summary = summary,
+                                description = description,
+                                goals = goals,
+                                conditions = conditions,
+                                imageUrl = imageUrl,
+                                startDate = startDate,
+                                endDate = endDate,
+                                registrationLink = registrationLink,
+                                participationLink = participationLink,
+                                contactInfo = contactInfo,
+                                status = if (active) "ACTIVE" else "INACTIVE",
+                                requirements = requirements,
+                                linkedVenueNames = venuesList
                             )
-                            newReqInstrument = ""
-                            newReqCountText = "1"
-                            newReqPartsText = ""
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("افزودن نیازمندی ساز") }
+                        )
+                        onDismiss()
+                    }
+                },
+                cancelTestTag = "campaign_edit_cancel_btn",
+                submitTestTag = "campaign_edit_save_btn"
+            )
+        }
+    ) {
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان پویش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("RED", "DARK", "BLUE", "GREEN").forEach { c ->
+                FilterChip(selected = colorCategory == c, onClick = { colorCategory = c }, label = { Text(c) })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = ounBaMan, onCheckedChange = { ounBaMan = it })
+            Text("مرتبط با ساختار «اون با من»")
+        }
+        OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("معرفی کوتاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات کامل") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = goals, onValueChange = { goals = it }, label = { Text("اهداف") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { Text("شرایط مشارکت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
-                OutlinedTextField(
-                    value = linkedVenuesText,
-                    onValueChange = { linkedVenuesText = it },
-                    label = { Text("تالارهای همکار (با ویرگول جدا شود)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { Text("تاریخ شروع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = endDate, onValueChange = { endDate = it }, label = { Text("تاریخ پایان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = participationLink, onValueChange = { participationLink = it }, label = { Text("لینک مشارکت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                UniversalMediaUploadField(
-                    label = "پوستر / تصویر پویش",
-                    value = imageUrl,
-                    onValueChange = { imageUrl = it },
-                    kind = MediaUploadKind.IMAGE,
-                    folder = "campaigns",
-                    primaryButtonLabel = "بارگذاری پوستر پویش",
-                    optionalUrlLabel = "یا لینک پوستر / تصویر (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "campaign_image"
-                )
-                OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال (ACTIVE) — در صورت غیرفعال بودن، کدر و مشارکت بسته می‌شود")
+        Text("نیازمندی‌های ساز و پارت‌بندی:", style = MaterialTheme.typography.labelLarge, color = NavyBlue)
+        requirements.forEachIndexed { idx, req ->
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = CreamBg,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${req.instrument} — ${req.count} نفر")
+                        if (req.parts.isNotEmpty()) {
+                            Text(req.parts.joinToString("، "), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    TextButton(onClick = {
+                        requirements = requirements.filterIndexed { i, _ -> i != idx }
+                    }) { Text("حذف") }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (title.isNotBlank()) {
-                    val venuesList = linkedVenuesText.split(",", "،")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = newReqInstrument,
+                onValueChange = { newReqInstrument = it },
+                label = { Text("نام ساز (مثلاً ویولن)") },
+                singleLine = true,
+                modifier = Modifier.weight(2f)
+            )
+            OutlinedTextField(
+                value = newReqCountText,
+                onValueChange = { newReqCountText = it.filter { ch -> ch.isDigit() } },
+                label = { Text("تعداد") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = newReqPartsText,
+            onValueChange = { newReqPartsText = it },
+            label = { Text("پارت‌ها با ویرگول (مثلاً ویولن ۱، ویولن ۲، ویولن ۳)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            onClick = {
+                val inst = newReqInstrument.trim()
+                if (inst.isNotEmpty()) {
+                    val cnt = newReqCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                    val parts = newReqPartsText.split(",", "،")
                         .map { it.trim() }
                         .filter { it.isNotBlank() }
-                    onSave(
-                        Campaign(
-                            id = initial?.id ?: "",
-                            title = title,
-                            colorCategory = colorCategory,
-                            ounBaMan = ounBaMan,
-                            summary = summary,
-                            description = description,
-                            goals = goals,
-                            conditions = conditions,
-                            imageUrl = imageUrl,
-                            startDate = startDate,
-                            endDate = endDate,
-                            registrationLink = registrationLink,
-                            participationLink = participationLink,
-                            contactInfo = contactInfo,
-                            status = if (active) "ACTIVE" else "INACTIVE",
-                            requirements = requirements,
-                            linkedVenueNames = venuesList
-                        )
+                    requirements = requirements + com.example.data.model.CampaignRequirement(
+                        id = "req_${System.currentTimeMillis()}_${requirements.size}",
+                        instrument = inst,
+                        count = cnt,
+                        parts = parts
                     )
-                    onDismiss()
+                    newReqInstrument = ""
+                    newReqCountText = "1"
+                    newReqPartsText = ""
                 }
-            }) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("افزودن نیازمندی ساز") }
+
+        OutlinedTextField(
+            value = linkedVenuesText,
+            onValueChange = { linkedVenuesText = it },
+            label = { Text("تالارهای همکار (با ویرگول جدا شود)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { Text("تاریخ شروع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = endDate, onValueChange = { endDate = it }, label = { Text("تاریخ پایان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = participationLink, onValueChange = { participationLink = it }, label = { Text("لینک مشارکت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        UniversalMediaUploadField(
+            label = "پوستر / تصویر پویش",
+            value = imageUrl,
+            onValueChange = { imageUrl = it },
+            kind = MediaUploadKind.IMAGE,
+            folder = "campaigns",
+            primaryButtonLabel = "بارگذاری پوستر پویش",
+            optionalUrlLabel = "یا لینک پوستر / تصویر (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "campaign_image"
+        )
+        OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = active, onCheckedChange = { active = it })
+            Text("فعال (ACTIVE) — در صورت غیرفعال بودن، کدر و مشارکت بسته می‌شود")
+        }
+    }
 }
 
 @Composable
@@ -549,60 +565,66 @@ fun ExternalLinkEditDialog(
 
     val types = listOf("REGISTRATION", "SURVEY", "MEMBERSHIP", "REQUEST", "APARAT", "WEBSITE", "SOCIAL", "DOCUMENT", "OTHER")
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن لینک خارجی / نظرسنجی" else "ویرایش لینک", color = NavyBlue) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان لینک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("نشانی URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                types.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { t ->
-                            FilterChip(selected = linkType == t, onClick = { linkType = t }, label = { Text(t, style = MaterialTheme.typography.labelSmall) })
-                        }
+    MokSafeFormDialog(
+        title = if (initial == null) "افزودن لینک خارجی / نظرسنجی" else "ویرایش لینک",
+        headerColor = NavyBlue,
+        onDismiss = onDismiss,
+        dialogTestTag = "external_link_edit_dialog",
+        bodyTestTag = "external_link_edit_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره",
+                accentColor = NavyBlue,
+                isSubmitting = false,
+                submitEnabled = title.isNotBlank() && url.isNotBlank(),
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (title.isNotBlank() && url.isNotBlank()) {
+                        onSave(
+                            ExternalLink(
+                                id = initial?.id ?: "",
+                                title = title,
+                                url = url,
+                                linkType = linkType,
+                                description = description,
+                                categoryId = categoryId,
+                                openMode = openMode,
+                                publishDate = publishDate,
+                                expiresAt = expiresAt,
+                                active = active
+                            )
+                        )
+                        onDismiss()
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = openMode == "IN_APP", onClick = { openMode = "IN_APP" }, label = { Text("باز شدن درون برنامه") })
-                    FilterChip(selected = openMode == "EXTERNAL", onClick = { openMode = "EXTERNAL" }, label = { Text("مرورگر اصلی") })
-                }
-                OutlinedTextField(value = categoryId, onValueChange = { categoryId = it }, label = { Text("شناسه بخش یا صفحه مرتبط") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = publishDate, onValueChange = { publishDate = it }, label = { Text("تاریخ انتشار (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = expiresAt, onValueChange = { expiresAt = it }, label = { Text("تاریخ انقضا (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال")
+                },
+                cancelTestTag = "external_link_cancel_btn",
+                submitTestTag = "external_link_save_btn"
+            )
+        }
+    ) {
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان لینک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("نشانی URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        types.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { t ->
+                    FilterChip(selected = linkType == t, onClick = { linkType = t }, label = { Text(t, style = MaterialTheme.typography.labelSmall) })
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (title.isNotBlank() && url.isNotBlank()) {
-                    onSave(
-                        ExternalLink(
-                            id = initial?.id ?: "",
-                            title = title,
-                            url = url,
-                            linkType = linkType,
-                            description = description,
-                            categoryId = categoryId,
-                            openMode = openMode,
-                            publishDate = publishDate,
-                            expiresAt = expiresAt,
-                            active = active
-                        )
-                    )
-                    onDismiss()
-                }
-            }) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = openMode == "IN_APP", onClick = { openMode = "IN_APP" }, label = { Text("باز شدن درون برنامه") })
+            FilterChip(selected = openMode == "EXTERNAL", onClick = { openMode = "EXTERNAL" }, label = { Text("مرورگر اصلی") })
+        }
+        OutlinedTextField(value = categoryId, onValueChange = { categoryId = it }, label = { Text("شناسه بخش یا صفحه مرتبط") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = publishDate, onValueChange = { publishDate = it }, label = { Text("تاریخ انتشار (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = expiresAt, onValueChange = { expiresAt = it }, label = { Text("تاریخ انقضا (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = active, onCheckedChange = { active = it })
+            Text("فعال")
+        }
+    }
 }
 
 @Composable
@@ -630,112 +652,118 @@ fun NewsPostEditDialog(
     val cats = NewsCategory.entries.filterNot { it == NewsCategory.ALL }
     val mediaTypes = listOf("TEXT", "IMAGE", "APARAT", "VIDEO")
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن خبر جدید" else "ویرایش خبر", color = NavyBlue) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان خبر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("خلاصه خبر") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن کامل خبر") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                Text("دسته‌بندی خبر:", style = MaterialTheme.typography.labelMedium)
-                cats.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { c ->
-                            FilterChip(
-                                selected = category == c.key,
-                                onClick = { category = c.key },
-                                label = { Text(c.titleFa, style = MaterialTheme.typography.labelSmall) }
+    MokSafeFormDialog(
+        title = if (initial == null) "افزودن خبر جدید" else "ویرایش خبر",
+        headerColor = NavyBlue,
+        onDismiss = onDismiss,
+        dialogTestTag = "news_post_edit_dialog",
+        bodyTestTag = "news_post_edit_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره",
+                accentColor = NavyBlue,
+                isSubmitting = false,
+                submitEnabled = title.isNotBlank(),
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (title.isNotBlank()) {
+                        onSave(
+                            NewsPost(
+                                id = initial?.id ?: "",
+                                title = title,
+                                summary = summary,
+                                body = body,
+                                category = category,
+                                publisherName = publisherName,
+                                publishedAtText = publishedAtText,
+                                mediaType = mediaType,
+                                imageUrl = imageUrl,
+                                videoUrl = videoUrl,
+                                downloadUrl = downloadUrl,
+                                externalLink = externalLink,
+                                likesCount = initial?.likesCount ?: 0,
+                                commentsCount = initial?.commentsCount ?: 0,
+                                published = published,
+                                pinned = pinned,
+                                sortOrder = initial?.sortOrder ?: 10L
                             )
-                        }
+                        )
+                        onDismiss()
                     }
-                }
-                Text("نوع رسانه:", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    mediaTypes.forEach { mt ->
-                        FilterChip(selected = mediaType == mt, onClick = { mediaType = mt }, label = { Text(mt, style = MaterialTheme.typography.labelSmall) })
-                    }
-                }
-                OutlinedTextField(value = publisherName, onValueChange = { publisherName = it }, label = { Text("منتشرکننده") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = publishedAtText, onValueChange = { publishedAtText = it }, label = { Text("تاریخ / برچسب زمان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                UniversalMediaUploadField(
-                    label = "تصویر خبر",
-                    value = imageUrl,
-                    onValueChange = { imageUrl = it },
-                    kind = MediaUploadKind.IMAGE,
-                    folder = "news-images",
-                    primaryButtonLabel = "بارگذاری تصویر خبر",
-                    optionalUrlLabel = "یا لینک تصویر خبر (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "news_image"
-                )
-                UniversalMediaUploadField(
-                    label = "ویدئوی خبر",
-                    value = videoUrl,
-                    onValueChange = { videoUrl = it },
-                    kind = MediaUploadKind.VIDEO_OR_APARAT,
-                    folder = "news-videos",
-                    primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
-                    optionalUrlLabel = "یا لینک ویدئو / آپارات (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "news_video"
-                )
-                UniversalMediaUploadField(
-                    label = "فایل پیوست / سند قابل دانلود",
-                    value = downloadUrl,
-                    onValueChange = { downloadUrl = it },
-                    kind = MediaUploadKind.DOCUMENT,
-                    folder = "news-files",
-                    primaryButtonLabel = "بارگذاری فایل پیوست از دستگاه",
-                    optionalUrlLabel = "یا لینک فایل قابل دانلود (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "news_document"
-                )
-                OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی خبر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = pinned, onCheckedChange = { pinned = it })
-                    Text("خبر برگزیده / سنجاق‌شده")
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = published, onCheckedChange = { published = it })
-                    Text("منتشر شده")
+                },
+                cancelTestTag = "news_post_cancel_btn",
+                submitTestTag = "news_post_save_btn"
+            )
+        }
+    ) {
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان خبر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("خلاصه خبر") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن کامل خبر") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        Text("دسته‌بندی خبر:", style = MaterialTheme.typography.labelMedium)
+        cats.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { c ->
+                    FilterChip(
+                        selected = category == c.key,
+                        onClick = { category = c.key },
+                        label = { Text(c.titleFa, style = MaterialTheme.typography.labelSmall) }
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (title.isNotBlank()) {
-                    onSave(
-                        NewsPost(
-                            id = initial?.id ?: "",
-                            title = title,
-                            summary = summary,
-                            body = body,
-                            category = category,
-                            publisherName = publisherName,
-                            publishedAtText = publishedAtText,
-                            mediaType = mediaType,
-                            imageUrl = imageUrl,
-                            videoUrl = videoUrl,
-                            downloadUrl = downloadUrl,
-                            externalLink = externalLink,
-                            likesCount = initial?.likesCount ?: 0,
-                            commentsCount = initial?.commentsCount ?: 0,
-                            published = published,
-                            pinned = pinned,
-                            sortOrder = initial?.sortOrder ?: 10L
-                        )
-                    )
-                    onDismiss()
-                }
-            }) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+        }
+        Text("نوع رسانه:", style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            mediaTypes.forEach { mt ->
+                FilterChip(selected = mediaType == mt, onClick = { mediaType = mt }, label = { Text(mt, style = MaterialTheme.typography.labelSmall) })
+            }
+        }
+        OutlinedTextField(value = publisherName, onValueChange = { publisherName = it }, label = { Text("منتشرکننده") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = publishedAtText, onValueChange = { publishedAtText = it }, label = { Text("تاریخ / برچسب زمان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        UniversalMediaUploadField(
+            label = "تصویر خبر",
+            value = imageUrl,
+            onValueChange = { imageUrl = it },
+            kind = MediaUploadKind.IMAGE,
+            folder = "news-images",
+            primaryButtonLabel = "بارگذاری تصویر خبر",
+            optionalUrlLabel = "یا لینک تصویر خبر (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "news_image"
+        )
+        UniversalMediaUploadField(
+            label = "ویدئوی خبر",
+            value = videoUrl,
+            onValueChange = { videoUrl = it },
+            kind = MediaUploadKind.VIDEO_OR_APARAT,
+            folder = "news-videos",
+            primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
+            optionalUrlLabel = "یا لینک ویدئو / آپارات (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "news_video"
+        )
+        UniversalMediaUploadField(
+            label = "فایل پیوست / سند قابل دانلود",
+            value = downloadUrl,
+            onValueChange = { downloadUrl = it },
+            kind = MediaUploadKind.DOCUMENT,
+            folder = "news-files",
+            primaryButtonLabel = "بارگذاری فایل پیوست از دستگاه",
+            optionalUrlLabel = "یا لینک فایل قابل دانلود (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "news_document"
+        )
+        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی خبر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = pinned, onCheckedChange = { pinned = it })
+            Text("خبر برگزیده / سنجاق‌شده")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = published, onCheckedChange = { published = it })
+            Text("منتشر شده")
+        }
+    }
 }

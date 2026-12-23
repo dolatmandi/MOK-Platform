@@ -181,7 +181,11 @@ fun AboutBtmoScreen(
     val canManageIntroVideo = isEditor || (
         portalSession.isAdminSession && (
             portalSession.isPrimaryOwner ||
+                portalSession.role == com.example.data.model.UserRole.OWNER ||
+                portalSession.role == com.example.data.model.UserRole.ADMIN ||
+                portalSession.hasPermission("PAGES") ||
                 portalSession.hasPermission("BTMO") ||
+                portalSession.hasPermission("BTMO_CONTENT") ||
                 portalSession.hasPermission("MEDIA") ||
                 portalSession.hasPermission("CONTENT")
             )
@@ -1101,11 +1105,17 @@ private fun BtmoDedicatedVideoCard(
                     } else {
                         uploadStatus = "در حال بارگذاری ویدئو..."
                         onUploadMediaFile("btmo", fname, bytes, mime) { uploadedUrl ->
-                            editableVideoUrl = uploadedUrl
-                            onSaveVideoSlot(uploadedUrl, editableCoverUrl.trim())
-                            uploadStatus = "ویدئو با موفقیت بارگذاری و ثبت شد."
+                            if (uploadedUrl.isNotBlank()) {
+                                editableVideoUrl = uploadedUrl
+                                onSaveVideoSlot(uploadedUrl, editableCoverUrl.trim())
+                                uploadStatus = "ویدئو با موفقیت بارگذاری و ثبت شد."
+                            } else {
+                                uploadStatus = "بارگذاری ویدئو ناموفق بود؛ لطفاً دوباره تلاش کنید."
+                            }
                         }
                     }
+                } else {
+                    uploadStatus = "خواندن فایل ویدئو ناموفق بود."
                 }
             }
         }
@@ -1124,11 +1134,17 @@ private fun BtmoDedicatedVideoCard(
                     } else {
                         uploadStatus = "در حال بارگذاری تصویر کاور..."
                         onUploadMediaFile("btmo", fname, bytes, mime) { uploadedUrl ->
-                            editableCoverUrl = uploadedUrl
-                            onSaveVideoSlot(editableVideoUrl.trim(), uploadedUrl)
-                            uploadStatus = "کاور با موفقیت بارگذاری و ثبت شد."
+                            if (uploadedUrl.isNotBlank()) {
+                                editableCoverUrl = uploadedUrl
+                                onSaveVideoSlot(editableVideoUrl.trim(), uploadedUrl)
+                                uploadStatus = "کاور با موفقیت بارگذاری و ثبت شد."
+                            } else {
+                                uploadStatus = "بارگذاری تصویر کاور ناموفق بود؛ لطفاً دوباره تلاش کنید."
+                            }
                         }
                     }
+                } else {
+                    uploadStatus = "خواندن تصویر کاور ناموفق بود."
                 }
             }
         }
@@ -1343,120 +1359,104 @@ private fun JoinBtmoCenterDialog(
     var details by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = {
-                Text(
-                    text = "درخواست پیوستن آموزشگاه یا مرکز به BTMO",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Normal
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "مشخصات آموزشگاه موسیقی یا مرکز آموزشی خود را برای بررسی و الحاق به شبکه BTMO ثبت کنید. اطلاعات پروفایل به‌صورت خودکار پر شده و تغییرات فقط در همین درخواست ذخیره می‌شوند.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextPrimary
-                    )
-                    OutlinedTextField(
-                        value = centerName,
-                        onValueChange = { centerName = it; errorMsg = null },
-                        label = { Text("نام آموزشگاه یا مرکز آموزشی") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("join_btmo_center_name_input")
-                    )
-                    OutlinedTextField(
-                        value = applicantName,
-                        onValueChange = { applicantName = it; errorMsg = null },
-                        label = { Text("نام و نام خانوادگی مدیر / متقاضی") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("join_btmo_applicant_name_input")
-                    )
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it; errorMsg = null },
-                        label = { Text("شماره تماس") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("join_btmo_phone_input")
-                    )
-                    OutlinedTextField(
-                        value = cityOrAddress,
-                        onValueChange = { cityOrAddress = it },
-                        label = { Text("شهر و نشانی مرکز") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("join_btmo_address_input")
-                    )
-                    OutlinedTextField(
-                        value = details,
-                        onValueChange = { details = it },
-                        label = { Text("شرح فعالیت و مجوزها (اختیاری)") },
-                        minLines = 2,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("join_btmo_details_input")
-                    )
-                    if (!isAuthenticated) {
-                        Text(
-                            text = "برای ارسال نهایی درخواست، پس از زدن دکمه ثبت به صفحه ورود هدایت می‌شوید.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ClassicalNavy
-                        )
-                    }
-                    if (errorMsg != null) {
-                        Text(
-                            text = errorMsg!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        when {
-                            centerName.trim().length < 2 -> errorMsg = "نام آموزشگاه یا مرکز معتبر وارد کنید."
-                            applicantName.trim().length < 2 -> errorMsg = "نام مدیر یا متقاضی معتبر وارد کنید."
-                            phone.trim().length < 7 -> errorMsg = "شماره تماس معتبر وارد کنید."
-                            else -> {
-                                onSubmit(
-                                    centerName.trim(),
-                                    applicantName.trim(),
-                                    phone.trim(),
-                                    cityOrAddress.trim(),
-                                    details.trim()
-                                )
-                            }
+    MokSafeFormDialog(
+        title = "درخواست پیوستن آموزشگاه یا مرکز به BTMO",
+        headerColor = ClassicalNavy,
+        onDismiss = onDismiss,
+        dialogTestTag = "join_btmo_center_dialog",
+        bodyTestTag = "join_btmo_center_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = if (isAuthenticated) "ثبت درخواست پیوستن" else "ورود و ثبت درخواست",
+                accentColor = ClassicalNavy,
+                isSubmitting = false,
+                onCancel = onDismiss,
+                onSubmit = {
+                    when {
+                        centerName.trim().length < 2 -> errorMsg = "نام آموزشگاه یا مرکز معتبر وارد کنید."
+                        applicantName.trim().length < 2 -> errorMsg = "نام مدیر یا متقاضی معتبر وارد کنید."
+                        phone.trim().length < 7 -> errorMsg = "شماره تماس معتبر وارد کنید."
+                        else -> {
+                            onSubmit(
+                                centerName.trim(),
+                                applicantName.trim(),
+                                phone.trim(),
+                                cityOrAddress.trim(),
+                                details.trim()
+                            )
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = ClassicalNavy, contentColor = GoldLight),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("join_btmo_submit_btn")
-                ) {
-                    Text(if (isAuthenticated) "ثبت درخواست پیوستن" else "ورود و ثبت درخواست", fontWeight = FontWeight.Normal)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text("انصراف", color = TextPrimary)
-                }
-            }
+                    }
+                },
+                cancelTestTag = "join_btmo_cancel_btn",
+                submitTestTag = "join_btmo_submit_btn"
+            )
+        }
+    ) {
+        Text(
+            text = "مشخصات آموزشگاه موسیقی یا مرکز آموزشی خود را برای بررسی و الحاق به شبکه BTMO ثبت کنید. اطلاعات پروفایل به‌صورت خودکار پر شده و تغییرات فقط در همین درخواست ذخیره می‌شوند.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextPrimary
         )
+        OutlinedTextField(
+            value = centerName,
+            onValueChange = { centerName = it; errorMsg = null },
+            label = { Text("نام آموزشگاه یا مرکز آموزشی") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("join_btmo_center_name_input")
+        )
+        OutlinedTextField(
+            value = applicantName,
+            onValueChange = { applicantName = it; errorMsg = null },
+            label = { Text("نام و نام خانوادگی مدیر / متقاضی") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("join_btmo_applicant_name_input")
+        )
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it; errorMsg = null },
+            label = { Text("شماره تماس") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("join_btmo_phone_input")
+        )
+        OutlinedTextField(
+            value = cityOrAddress,
+            onValueChange = { cityOrAddress = it },
+            label = { Text("شهر و نشانی مرکز") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("join_btmo_address_input")
+        )
+        OutlinedTextField(
+            value = details,
+            onValueChange = { details = it },
+            label = { Text("شرح فعالیت و مجوزها (اختیاری)") },
+            minLines = 2,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("join_btmo_details_input")
+        )
+        if (!isAuthenticated) {
+            Text(
+                text = "برای ارسال نهایی درخواست، پس از زدن دکمه ثبت به صفحه ورود هدایت می‌شوید.",
+                style = MaterialTheme.typography.labelSmall,
+                color = ClassicalNavy
+            )
+        }
+        if (errorMsg != null) {
+            Text(
+                text = errorMsg!!,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
     }
 }
 
@@ -1586,10 +1586,12 @@ private fun BtmoIntroVideoManagerDialog(
         }
     ) {
         statusMessage?.let { msg ->
+            val isErrorMsg = msg.contains("ناموفق") || msg.contains("خطا")
+            val bannerAccent = if (isErrorMsg) MaterialTheme.colorScheme.error else TraditionalJade
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = TraditionalJade.copy(alpha = 0.1f),
-                border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.4f)),
+                color = bannerAccent.copy(alpha = 0.1f),
+                border = BorderStroke(1.dp, bannerAccent.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(msg, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.padding(10.dp))

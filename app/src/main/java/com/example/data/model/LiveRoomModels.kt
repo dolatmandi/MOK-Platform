@@ -17,11 +17,12 @@ enum class LiveVideoQualityPreset(
     val labelFa: String,
     val width: Int,
     val height: Int,
-    val fps: Int
+    val fps: Int,
+    val maxBitrateBps: Int
 ) {
-    HD_720("720p30", "HD (720p)", 1280, 720, 30),
-    SD_480("480p30", "استاندارد (480p)", 854, 480, 30),
-    LOW_360("360p15", "صرفه‌جویی (360p)", 640, 360, 15);
+    HD_720("720p30", "HD (720p / 30fps)", 1280, 720, 30, 1_700_000),
+    SD_480("480p30", "استاندارد (480p / 30fps)", 854, 480, 30, 800_000),
+    LOW_360("360p15", "صرفه‌جویی (360p / 15fps)", 640, 360, 15, 350_000);
 
     companion object {
         fun fromKey(raw: String): LiveVideoQualityPreset = when (raw.trim().lowercase()) {

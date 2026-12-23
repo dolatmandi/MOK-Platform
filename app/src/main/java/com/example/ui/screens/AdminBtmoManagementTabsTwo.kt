@@ -1116,8 +1116,12 @@ private fun AdminBtmoDisplayItemEditorDialog(
                 if (loaded != null) {
                     uploadStatus = "در حال بارگذاری تصویر..."
                     onUploadMediaFile("btmo", loaded.first, loaded.second, loaded.third) { url ->
-                        imageUrl = url
-                        uploadStatus = "تصویر آیکون بارگذاری شد."
+                        if (url.isNotBlank()) {
+                            imageUrl = url
+                            uploadStatus = "تصویر آیکون بارگذاری شد."
+                        } else {
+                            uploadStatus = "بارگذاری تصویر آیکون ناموفق بود."
+                        }
                     }
                 }
             }

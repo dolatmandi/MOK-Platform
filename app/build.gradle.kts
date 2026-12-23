@@ -78,6 +78,15 @@ secrets {
     ignoreList.add("PORTAL_MEDIA_DIR")
     ignoreList.add("RECOVERY_WEBHOOK_URL")
     ignoreList.add("FCM_SERVER_KEY")
+    ignoreList.add("LIVEKIT_API_KEY")
+    ignoreList.add("LIVEKIT_API_SECRET")
+    ignoreList.add("LIVEKIT_PUBLIC_WSS_URL")
+    ignoreList.add("LIVEKIT_SFU_URL")
+    ignoreList.add("LIVEKIT_URL")
+    ignoreList.add("WEBRTC_STUN_URL")
+    ignoreList.add("WEBRTC_TURN_CREDENTIAL")
+    ignoreList.add("WEBRTC_TURN_URL")
+    ignoreList.add("WEBRTC_TURN_USERNAME")
 }
 
 dependencies {
@@ -103,6 +112,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.okhttp)
     implementation(libs.stream.webrtc)
+    implementation(libs.livekit.android)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.datasource.okhttp)

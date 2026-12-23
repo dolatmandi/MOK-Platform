@@ -133,9 +133,13 @@ fun OrganizationIntroVideoCard(
                     } else {
                         uploadStatus = "در حال بارگذاری ویدیو..."
                         onUploadMediaFile("org_intro_${category.key}", fname, bytes, mime) { uploadedUrl ->
-                            editableVideoUrl = uploadedUrl
-                            onSaveVideoSlot(uploadedUrl, editableCoverUrl.trim())
-                            uploadStatus = "ویدیوی معرفی ${category.titleFa} با موفقیت بارگذاری و ثبت شد."
+                            if (uploadedUrl.isNotBlank()) {
+                                editableVideoUrl = uploadedUrl
+                                onSaveVideoSlot(uploadedUrl, editableCoverUrl.trim())
+                                uploadStatus = "ویدیوی معرفی ${category.titleFa} با موفقیت بارگذاری و ثبت شد."
+                            } else {
+                                uploadStatus = "بارگذاری ویدیو ناموفق بود؛ لطفاً دوباره تلاش کنید."
+                            }
                         }
                     }
                 }
@@ -156,9 +160,13 @@ fun OrganizationIntroVideoCard(
                     } else {
                         uploadStatus = "در حال بارگذاری تصویر کاور..."
                         onUploadMediaFile("org_intro_${category.key}", fname, bytes, mime) { uploadedUrl ->
-                            editableCoverUrl = uploadedUrl
-                            onSaveVideoSlot(editableVideoUrl.trim(), uploadedUrl)
-                            uploadStatus = "تصویر کاور ${category.titleFa} با موفقیت بارگذاری و ثبت شد."
+                            if (uploadedUrl.isNotBlank()) {
+                                editableCoverUrl = uploadedUrl
+                                onSaveVideoSlot(editableVideoUrl.trim(), uploadedUrl)
+                                uploadStatus = "تصویر کاور ${category.titleFa} با موفقیت بارگذاری و ثبت شد."
+                            } else {
+                                uploadStatus = "بارگذاری تصویر کاور ناموفق بود؛ لطفاً دوباره تلاش کنید."
+                            }
                         }
                     }
                 }

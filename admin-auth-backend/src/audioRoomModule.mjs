@@ -1,5 +1,23 @@
-import crypto from "node:crypto";
 import { hasActiveMembershipInSection, normalizeSectionType } from "./sectionMembershipModule.mjs";
+import {
+  buildActorInfo,
+  canManageAudioRoom,
+  mapPublishSourcesToLiveKitCodes,
+  mintLiveKitAccessToken,
+  resolveIceServersFromEnv,
+  resolvePublicLiveKitUrl,
+  syncLiveKitParticipantPermissions,
+} from "./liveMediaCore.mjs";
+
+export {
+  buildActorInfo,
+  canManageAudioRoom,
+  mapPublishSourcesToLiveKitCodes,
+  mintLiveKitAccessToken,
+  resolveIceServersFromEnv,
+  resolvePublicLiveKitUrl,
+  syncLiveKitParticipantPermissions,
+};
 
 export const AUDIO_ROOM_ACCESS_LEVELS = Object.freeze(["PUBLIC", "PRIVATE", "ADMINISTRATIVE"]);
 export const AUDIO_ROOM_STATUSES = Object.freeze(["ACTIVE", "ENDED"]);
@@ -13,204 +31,6 @@ export const AUDIO_MODERATION_ACTIONS = Object.freeze([
   "KICK",
   "END_ROOM",
 ]);
-
-export function resolveIceServersFromEnv(env = process.env) {
-  const rawJson = String(env.WEBRTC_ICE_SERVERS_JSON || "").trim();
-  if (rawJson) {
-    try {
-      const parsed = JSON.parse(rawJson);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    } catch {
-      // ignore invalid override
-    }
-  }
-  const stunUrl = String(env.WEBRTC_STUN_URL || "stun:stun.l.google.com:19302").trim();
-  const servers = [{ urls: [stunUrl] }];
-  const turnUrl = String(env.WEBRTC_TURN_URL || "").trim();
-  if (turnUrl) {
-    const entry = { urls: [turnUrl] };
-    if (env.WEBRTC_TURN_USERNAME) entry.username = String(env.WEBRTC_TURN_USERNAME);
-    if (env.WEBRTC_TURN_CREDENTIAL) entry.credential = String(env.WEBRTC_TURN_CREDENTIAL);
-    servers.push(entry);
-  }
-  return servers;
-}
-
-export function resolvePublicLiveKitUrl(env = process.env) {
-  const isProd = String(env.NODE_ENV || "").trim().toLowerCase() === "production";
-  const candidates = [
-    String(env.LIVEKIT_PUBLIC_WSS_URL || "").trim(),
-    String(env.LIVEKIT_SFU_URL || "").trim(),
-    String(env.LIVEKIT_URL || "").trim(),
-  ].filter(Boolean);
-
-  for (const raw of candidates) {
-    const lower = raw.toLowerCase();
-    const isLoopback = lower.includes("127.0.0.1") || lower.includes("://localhost") || lower.includes("0.0.0.0");
-    if (isLoopback) continue;
-    if (isProd && lower.startsWith("ws://")) continue;
-    return raw.replace(/\/+$/, "");
-  }
-  return "";
-}
-
-export function mintLiveKitAccessToken({
-  apiKey,
-  apiSecret,
-  roomName,
-  identity,
-  name = "",
-  canPublish = false,
-  canSubscribe = true,
-  canPublishData = true,
-  canPublishSources = null,
-  ttlSeconds = 3600,
-  nowMs = Date.now(),
-}) {
-  if (!apiKey || !apiSecret) return "";
-  const nowSec = Math.floor(nowMs / 1000);
-  const resolvedSources = Array.isArray(canPublishSources)
-    ? canPublishSources
-    : canPublish
-      ? ["microphone"]
-      : [];
-  const payload = {
-    iss: apiKey,
-    sub: identity,
-    nbf: nowSec - 10,
-    exp: nowSec + ttlSeconds,
-    name: name || identity,
-    video: {
-      room: roomName,
-      roomJoin: true,
-      canPublish: Boolean(canPublish),
-      canSubscribe: Boolean(canSubscribe),
-      canPublishData: Boolean(canPublishData),
-      canPublishSources: resolvedSources,
-    },
-  };
-  const headerB64 = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" }), "utf8").toString("base64url");
-  const bodyB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = crypto.createHmac("sha256", apiSecret).update(`${headerB64}.${bodyB64}`).digest("base64url");
-  return `${headerB64}.${bodyB64}.${sig}`;
-}
-
-export async function syncLiveKitParticipantPermissions({
-  livekitUrl = process.env.LIVEKIT_URL || "",
-  apiKey = process.env.LIVEKIT_API_KEY || "",
-  apiSecret = process.env.LIVEKIT_API_SECRET || "",
-  roomName,
-  identity,
-  canPublish,
-  kick = false,
-  endRoom = false,
-  fetchImpl = fetch,
-}) {
-  const cleanUrl = String(livekitUrl || "").trim().replace(/^wss:/i, "https:").replace(/^ws:/i, "http:").replace(/\/+$/, "");
-  if (!cleanUrl || !apiKey || !apiSecret || !roomName) return { configured: false };
-  const token = mintLiveKitAccessToken({
-    apiKey,
-    apiSecret,
-    roomName,
-    identity: "btmo-backend-controller",
-    canPublish: false,
-    canSubscribe: false,
-  });
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
-  try {
-    if (endRoom) {
-      await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/DeleteRoom`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ room: roomName }),
-      });
-      return { configured: true, ok: true };
-    }
-    if (kick && identity) {
-      await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/RemoveParticipant`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ room: roomName, identity }),
-      });
-      return { configured: true, ok: true };
-    }
-    if (identity) {
-      await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/UpdateParticipant`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          room: roomName,
-          identity,
-          permission: {
-            canPublish: Boolean(canPublish),
-            canSubscribe: true,
-            canPublishData: true,
-            canPublishSources: canPublish ? [1] : [],
-          },
-        }),
-      });
-    }
-    return { configured: true, ok: true };
-  } catch {
-    return { configured: true, ok: false };
-  }
-}
-
-export function buildActorInfo(auth) {
-  if (!auth || !auth.ok) return null;
-  const isAdmin = auth.audience === "admin";
-  if (isAdmin && !auth.user) {
-    const admin = auth.admin;
-    if (!admin || typeof admin !== "object") return null;
-    const username = String(admin.username || admin.id || "").trim();
-    if (!username) return null;
-    const role = String(admin.role || "Admin");
-    return {
-      userId: `admin:${username}`,
-      displayName: admin.display_title || admin.displayTitle || username,
-      userRole: role,
-      isAdmin: true,
-      isOwnerOrAdmin: ["Owner", "Admin", "OWNER", "ADMIN"].includes(role) || Boolean(admin.isPrimaryOwner),
-      managedOrgId: admin.managed_organization_id ?? admin.managedOrganizationId ?? "",
-      permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
-    };
-  }
-  const u = auth.user;
-  if (!u || typeof u !== "object") return null;
-  const uid = String(u.id || u.userId || "").trim();
-  if (!uid) return null;
-  const role = String(u.role || "USER");
-  const isVerifiedStaff = isAdmin || ["Owner", "Admin", "OWNER", "ADMIN"].includes(role);
-  return {
-    userId: uid,
-    displayName: u.full_name || u.fullName || u.displayName || u.phone || uid,
-    userRole: role,
-    isAdmin: isVerifiedStaff || role === "ORG_MANAGER" || role === "Org Manager",
-    isOwnerOrAdmin: isVerifiedStaff,
-    managedOrgId: u.managed_organization_id ?? u.managedOrganizationId ?? "",
-    permissions: Array.isArray(u.permissions) ? u.permissions : [],
-  };
-}
-
-export function canManageAudioRoom(actor, room) {
-  if (!actor) return false;
-  if (actor.isOwnerOrAdmin) return true;
-  if (room && room.ownerUserId === actor.userId) return true;
-  if (
-    actor.userRole === "ORG_MANAGER" ||
-    actor.userRole === "Org Manager"
-  ) {
-    if (!actor.managedOrgId) return true;
-    return (
-      normalizeSectionType(room?.sectionType) === "ORGANIZATION" &&
-      String(room?.sectionId || "") === String(actor.managedOrgId)
-    );
-  }
-  return false;
-}
 
 export function evaluateRoomJoinAuthorization({ actor, room, sectionMemberships = [], legacyOrgMemberships = [] }) {
   if (!actor) {

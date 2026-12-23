@@ -26,3 +26,34 @@
 -keep class com.example.video.** { *; }
 -keep class com.example.data.model.LiveRoom* { *; }
 -keep class com.example.auth.LiveVideoApiClient { *; }
+
+# Official LiveKit Android SDK (io.livekit:livekit-android)
+-keepclasseswithmembernames,includedescriptorclasses class livekit.org.webrtc.** {
+    native <methods>;
+}
+-keepclasseswithmembers,includedescriptorclasses class * {
+    @livekit.**.CalledByNative <methods>;
+}
+-keepclasseswithmembers,includedescriptorclasses class * {
+    @livekit.**.CalledByNativeUnchecked <methods>;
+}
+-keep class livekit.org.webrtc.** { *; }
+-dontwarn livekit.org.webrtc.**
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keep,includedescriptorclasses class io.livekit.android.**$$serializer { *; }
+-keepclasseswithmembers class io.livekit.android.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keepclassmembers class livekit.** extends com.google.protobuf.GeneratedMessageLite {
+    <fields>;
+}
+-keepclassmembers class com.google.protobuf.** extends com.google.protobuf.GeneratedMessageLite {
+    <fields>;
+}
+-keep class android.gov.nist.javax.sdp.parser.*Parser { *; }
+-keep class android.gov.nist.javax.sdp.parser.ParserFactory { *; }
+-keep class android.gov.nist.javax.sdp.parser.SDPParser { *; }
+-keep class android.gov.nist.** { *; }
+-dontwarn com.sun.nio.sctp.*
+-dontwarn org.apache.log4j.**

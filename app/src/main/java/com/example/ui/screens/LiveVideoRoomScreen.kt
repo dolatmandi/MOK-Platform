@@ -109,7 +109,10 @@ import com.example.video.LiveVideoRoomManager
 import com.example.video.checkLiveMediaPermissions
 import com.example.video.rememberLiveMediaPermissionController
 import kotlinx.coroutines.launch
-import org.webrtc.SurfaceViewRenderer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.livekit.android.renderer.SurfaceViewRenderer
 
 /**
  * Hub screen listing active AUDIO & VIDEO live rooms with admin room creation form.
@@ -520,15 +523,32 @@ fun LiveVideoRoomScreen(
     val connState by manager.connectionState.collectAsStateWithLifecycle()
     val netQuality by manager.networkQuality.collectAsStateWithLifecycle()
     val preset by manager.qualityPreset.collectAsStateWithLifecycle()
+    val remoteVideoAvailable by manager.remoteVideoAvailable.collectAsStateWithLifecycle()
+    val remoteVideoName by manager.remoteVideoParticipantName.collectAsStateWithLifecycle()
     val canManage = payload.canManage
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(manager) {
         val perms = checkLiveMediaPermissions(context)
         manager.connect(hasCameraPermission = perms.hasCamera, hasAudioPermission = perms.hasAudio)
     }
 
-    DisposableEffect(manager) {
-        onDispose { manager.disconnect() }
+    DisposableEffect(lifecycleOwner, manager) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> manager.onHostPause()
+                Lifecycle.Event.ON_RESUME -> {
+                    val perms = checkLiveMediaPermissions(context)
+                    manager.onHostResume(hasCameraPermission = perms.hasCamera, hasAudioPermission = perms.hasAudio)
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            manager.disconnect()
+        }
     }
 
     val speakQueue = remember(room.participants) {
@@ -653,12 +673,57 @@ fun LiveVideoRoomScreen(
                             border = BorderStroke(1.2.dp, MetallicGoldBrush),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            AndroidView(
-                                factory = { ctx ->
-                                    SurfaceViewRenderer(ctx).also { manager.attachRemoteRenderer(it) }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        SurfaceViewRenderer(ctx).also { manager.attachRemoteRenderer(it) }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                if (!remoteVideoAvailable) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Brush.verticalGradient(listOf(MokRoyalNavy.copy(alpha = 0.92f), MokMidnight))),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.VideocamOff,
+                                            contentDescription = "تصویر فعال نیست",
+                                            tint = GoldLight.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(48.dp)
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            text = when (connState) {
+                                                LiveConnectionState.CONNECTING -> "در حال اتصال به سرور رسانه زنده (LiveKit)..."
+                                                LiveConnectionState.RECONNECTING -> "در حال بازیابی اتصال رسانه..."
+                                                LiveConnectionState.ERROR -> "اتصال به سرور رسانه زنده برقرار نشد"
+                                                LiveConnectionState.ENDED -> "این پخش زنده به پایان رسیده است"
+                                                else -> if (remoteVideoName.isNotBlank()) "دوربین $remoteVideoName خاموش است" else "در انتظار تصویر پخش‌کننده..."
+                                            },
+                                            color = WarmWhite,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        if (connState == LiveConnectionState.ERROR) {
+                                            Spacer(Modifier.height(12.dp))
+                                            Button(
+                                                onClick = {
+                                                    val perms = checkLiveMediaPermissions(context)
+                                                    manager.retryConnection(perms.hasCamera, perms.hasAudio)
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                                                modifier = Modifier.heightIn(min = 48.dp).testTag("live_room_retry_btn")
+                                            ) {
+                                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("تلاش مجدد")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         // Floating self-preview

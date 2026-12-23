@@ -445,42 +445,23 @@ private fun AdminNeedEditorDialog(
     var statusKey by remember(initial) { mutableStateOf(initial.parsedCampaignStatus.key) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
-        title = { Text("ثبت / ویرایش فرصت و نیازمندی پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("عنوان فرصت یا نیازمندی") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر یا محل") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("دسته‌بندی") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("شرح کامل نیاز") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = skills, onValueChange = { skills = it }, label = { Text("مهارت‌ها / توانمندی‌های مورد نیاز") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { Text("تجهیزات یا منابع مورد نیاز") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = opportunities, onValueChange = { opportunities = it }, label = { Text("فرصت‌ها و مزایای مشارکت") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = additionalInfo, onValueChange = { additionalInfo = it }, label = { Text("اطلاعات تکمیلی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("شماره تماس هماهنگی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { Text("لینک ویدیوی پشتیبان (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت کل (۰ = نامحدود)") }, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = isBand, onCheckedChange = { isBand = it })
-                    Text("مرتبط با نیازمندی گروه‌نوازی کرمانشاه", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
-                }
-                errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
+    MokSafeFormDialog(
+        title = "ثبت / ویرایش فرصت و نیازمندی پویش",
+        headerColor = TraditionalJade,
+        onDismiss = onDismiss,
+        dialogTestTag = "obm_admin_need_editor_dialog",
+        bodyTestTag = "obm_admin_need_editor_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره فرصت",
+                accentColor = TraditionalJade,
+                isSubmitting = false,
+                onCancel = onDismiss,
+                onSubmit = {
                     if (title.trim().length < 3) {
                         errorMsg = "عنوان باید حداقل ۳ کاراکتر باشد."
-                        return@Button
+                        return@MokFormActionFooter
                     }
                     onSave(
                         initial.copy(
@@ -502,14 +483,29 @@ private fun AdminNeedEditorDialog(
                         )
                     ) { ok, msg -> if (!ok) errorMsg = msg }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("ذخیره فرصت") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextSecondary) }
+                cancelTestTag = "obm_admin_need_cancel_btn",
+                submitTestTag = "obm_admin_need_save_btn"
+            )
         }
-    )
+    ) {
+        OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("عنوان فرصت یا نیازمندی") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر یا محل") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("دسته‌بندی") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("شرح کامل نیاز") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = skills, onValueChange = { skills = it }, label = { Text("مهارت‌ها / توانمندی‌های مورد نیاز") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { Text("تجهیزات یا منابع مورد نیاز") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = opportunities, onValueChange = { opportunities = it }, label = { Text("فرصت‌ها و مزایای مشارکت") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = additionalInfo, onValueChange = { additionalInfo = it }, label = { Text("اطلاعات تکمیلی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("شماره تماس هماهنگی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { Text("لینک ویدیوی پشتیبان (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت کل (۰ = نامحدود)") }, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = isBand, onCheckedChange = { isBand = it })
+            Text("مرتبط با نیازمندی گروه‌نوازی کرمانشاه", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+        }
+        errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

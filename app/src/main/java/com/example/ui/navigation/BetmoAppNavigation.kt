@@ -778,24 +778,33 @@ private fun BetmoMainPortal(
     var isSavingGlobalCms by remember { mutableStateOf(false) }
     var showUnsavedCmsExitDialog by remember { mutableStateOf(false) }
     val flushPendingCmsEdits: (Boolean) -> Unit = { exitAfterSave ->
-        val entries = pendingCmsEdits.values.toList()
+        val entries = pendingCmsEdits.entries.toList()
         if (entries.isEmpty()) {
             if (exitAfterSave) inlineCmsEditMode = false
         } else {
             isSavingGlobalCms = true
             var remaining = entries.size
             var failureCount = 0
-            entries.forEach { (t, vals, hiddenFlag) ->
+            val succeededIds = mutableSetOf<String>()
+            entries.forEach { (componentId, triple) ->
+                val (t, vals, hiddenFlag) = triple
                 viewModel.saveCmsElementServer(
                     target = t,
                     fieldValues = vals,
                     isHidden = hiddenFlag,
                     restoreAll = false,
                     onDone = { res ->
-                        if (res.isFailure) failureCount += 1
+                        if (res.isSuccess) {
+                            succeededIds.add(componentId)
+                        } else {
+                            failureCount += 1
+                        }
                         remaining -= 1
                         if (remaining == 0) {
                             isSavingGlobalCms = false
+                            if (succeededIds.isNotEmpty()) {
+                                pendingCmsEdits = pendingCmsEdits.filterKeys { it !in succeededIds }
+                            }
                             if (failureCount == 0) {
                                 pendingCmsEdits = emptyMap()
                                 android.widget.Toast.makeText(
@@ -807,7 +816,7 @@ private fun BetmoMainPortal(
                             } else {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "$failureCount تغییر در سرور ذخیره نشد؛ لطفاً اتصال را بررسی کنید.",
+                                    "$failureCount تغییر در سرور ذخیره نشد و در صف باقی ماند؛ لطفاً اتصال را بررسی کنید.",
                                     android.widget.Toast.LENGTH_LONG
                                 ).show()
                             }
@@ -6897,24 +6906,21 @@ private fun BetmoMainPortal(
             onDismiss = { activeCmsEditTarget = null },
             onSaveElementServer = { t, values, hidden, restoreAll, onDone ->
                 if (inlineCmsEditMode && !restoreAll) {
+                    // Queue changes locally during Global Edit mode until user clicks Save Changes
                     pendingCmsEdits = pendingCmsEdits + (t.componentId to Triple(t, values, hidden))
-                    viewModel.saveCmsElementServer(
-                        target = t,
-                        fieldValues = values,
-                        isHidden = hidden,
-                        restoreAll = false,
-                        onDone = { res ->
-                            if (res.isSuccess) pendingCmsEdits = pendingCmsEdits - t.componentId
-                            onDone(res)
-                        }
-                    )
+                    onDone(Result.success(Unit))
                 } else {
                     viewModel.saveCmsElementServer(
                         target = t,
                         fieldValues = values,
                         isHidden = hidden,
                         restoreAll = restoreAll,
-                        onDone = onDone
+                        onDone = { res ->
+                            if (res.isSuccess && restoreAll) {
+                                pendingCmsEdits = pendingCmsEdits - t.componentId
+                            }
+                            onDone(res)
+                        }
                     )
                 }
             },

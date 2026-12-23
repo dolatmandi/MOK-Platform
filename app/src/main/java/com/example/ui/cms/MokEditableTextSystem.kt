@@ -331,6 +331,18 @@ fun MokText(
     } else {
         text
     }
+    if (resolvedKey.isNotBlank() && MokCmsSyncDiagnostics.CMS_DEBUG_LOGGING && cmsConfig.hasTextOverride(resolvedKey)) {
+        val logSource = MokCmsSyncDiagnostics.sourceFor(cmsConfig.locale, resolvedKey)
+        val logSeq = MokCmsSyncDiagnostics.seqFor(cmsConfig.locale, resolvedKey)
+        androidx.compose.runtime.LaunchedEffect(resolvedKey, displayText, logSource, logSeq) {
+            MokCmsSyncDiagnostics.logRenderCard(
+                key = resolvedKey,
+                value = displayText,
+                source = logSource,
+                seq = logSeq
+            )
+        }
+    }
 
     val finalModifier = if (needsLookup && isEditActive) {
         val target = remember(screenId, resolvedKey, text, cmsRole, maxLines, cmsTitleFa) {

@@ -1808,6 +1808,7 @@ class BetmoViewModel(
                 if (latestCms.hasAnyCustomization || latestCms.updatedAtEpochMs > 0L) {
                     preferencesRepository?.saveCmsConfig(latestCms, latestCms.locale)
                 }
+                refreshGlobalCmsTexts(locale = cmsLocale.value, force = false)
                 val latestClef = smartTrebleClefConfig.value
                 if (latestClef.updatedAtEpochMs > 0L) {
                     preferencesRepository?.saveSmartTrebleClefConfig(latestClef)
@@ -5760,20 +5761,19 @@ class BetmoViewModel(
                         onDone(Result.failure(err))
                         return@fold
                     }
-                    val updatedCfg = if (res.cmsConfig != null) {
-                        repository.community.cmsStore.applyServerConfig(res.cmsConfig, locale = activeLoc)
-                    } else {
-                        repository.community.cmsStore.applySavedElementFallback(
-                            componentId = target.componentId,
-                            fieldValues = fieldValues,
-                            explicitRestoreKeys = explicitRestoreKeys,
-                            isHidden = isHidden,
-                            restoreAll = restoreAll,
-                            allComponentKeys = target.fields.map { it.textKey },
-                            updatedBy = res.updatedBy.ifBlank { actorLabel },
-                            locale = activeLoc
-                        )
-                    }
+                    val updatedCfg = repository.community.cmsStore.applyServerConfirmedElement(
+                        serverConfig = res.cmsConfig,
+                        componentId = target.componentId,
+                        fieldValues = fieldValues,
+                        explicitRestoreKeys = explicitRestoreKeys,
+                        isHidden = isHidden,
+                        restoreAll = restoreAll,
+                        allComponentKeys = target.fields.map { it.textKey },
+                        updatedBy = res.updatedBy.ifBlank { actorLabel },
+                        locale = activeLoc
+                    )
+                    // Cancel any stale pre-POST public texts fetch immediately.
+                    cmsFetchJobsByLocale.remove(activeLoc)?.cancel()
                     preferencesRepository?.saveCmsConfig(updatedCfg, activeLoc)
                     invalidateVideoCmsMetadataCache()
                     refreshGlobalCmsTexts(
@@ -5835,7 +5835,15 @@ class BetmoViewModel(
                 return
             }
         }
+        if (force) {
+            cmsFetchJobsByLocale.remove(loc)?.cancel()
+        }
         val expectedGen = store.nextGeneration(loc)
+        com.example.ui.cms.MokCmsSyncDiagnostics.logBeforeGet(
+            locale = loc,
+            seq = expectedGen,
+            generation = store.currentGeneration(loc)
+        )
         val job = viewModelScope.launch {
             store.markSyncStarted(loc)
             com.example.auth.MokCmsApiClient.fetchPublicTextsDetailed(locale = loc).fold(
@@ -5845,7 +5853,8 @@ class BetmoViewModel(
                         remoteTexts = remote.texts,
                         serverUpdatedAtMs = remote.updatedAtEpochMs,
                         serverUpdatedBy = remote.updatedBy,
-                        expectedGeneration = expectedGen
+                        expectedGeneration = expectedGen,
+                        loggedKeyHint = savedKeyHint
                     )
                     if (updated != null) {
                         preferencesRepository?.saveCmsConfig(updated, remote.locale)
@@ -5860,10 +5869,7 @@ class BetmoViewModel(
                 }
             )
         }
-        val previous = cmsFetchJobsByLocale.put(loc, job)
-        if (force && previous != null && previous !== job) {
-            previous.cancel()
-        }
+        cmsFetchJobsByLocale[loc] = job
     }
 
     fun retryCmsSync() {

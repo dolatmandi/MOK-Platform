@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -313,7 +315,7 @@ fun LazyListScope.performancesClubsTabContent(
                     .widthIn(max = 720.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
+                MokText(
                     text = "باشگاه‌ها",
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary,
@@ -327,7 +329,7 @@ fun LazyListScope.performancesClubsTabContent(
                         .clip(RoundedCornerShape(2.dp))
                         .background(MetallicGoldBrush)
                 )
-                Text(
+                MokText(
                     text = "دسته‌بندی مورد نظر خود را برای عضویت، مشاهده برگزیدگان یا شرکت در رویدادها انتخاب کنید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.80f)
@@ -409,14 +411,14 @@ fun LazyListScope.performancesClubsTabContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         text = "بازگشت به باشگاه‌ها",
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                 }
 
-                Text(
+                MokText(
                     text = "باشگاه تخصصی",
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary,
@@ -430,7 +432,7 @@ fun LazyListScope.performancesClubsTabContent(
                         .clip(RoundedCornerShape(2.dp))
                         .background(MetallicGoldBrush)
                 )
-                Text(
+                MokText(
                     text = "اگر سبک خاصی از موسیقی را دنبال می‌کنید، در این باشگاه عضو شوید.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBrown.copy(alpha = 0.85f)
@@ -548,7 +550,7 @@ private fun MainClubCategoryCard(
                             )
                         }
                     }
-                    Text(
+                    MokText(
                         text = spec.title,
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
@@ -566,7 +568,7 @@ private fun MainClubCategoryCard(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
+                MokText(
                     text = spec.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBrown.copy(alpha = 0.90f),
@@ -581,7 +583,7 @@ private fun MainClubCategoryCard(
                         .heightIn(min = 48.dp)
                         .testTag(spec.actionTestTag)
                 ) {
-                    Text(
+                    MokText(
                         text = spec.actionLabel,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1,
@@ -669,7 +671,7 @@ private fun SpecializedClubCard(
                             )
                         }
                     }
-                    Text(
+                    MokText(
                         text = club.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = GoldLight,
@@ -687,7 +689,7 @@ private fun SpecializedClubCard(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
+                MokText(
                     text = club.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.84f),
@@ -705,7 +707,7 @@ private fun SpecializedClubCard(
                         .heightIn(min = 48.dp)
                         .testTag(club.joinButtonTestTag)
                 ) {
-                    Text(
+                    MokText(
                         text = "درخواست عضویت",
                         fontWeight = FontWeight.Normal,
                         maxLines = 1,
@@ -808,13 +810,13 @@ fun ClubMembershipRequestDialog(
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+                        MokText(
                             text = target.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "فرم درخواست عضویت",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
@@ -853,7 +855,7 @@ fun ClubMembershipRequestDialog(
                                     tint = SuccessGreen,
                                     modifier = Modifier.size(40.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = CLUB_MEMBERSHIP_SUCCESS_MESSAGE,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextPrimary,
@@ -865,7 +867,7 @@ fun ClubMembershipRequestDialog(
                                     color = FestivalAmber.copy(alpha = 0.16f),
                                     border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.55f))
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "وضعیت درخواست: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextPrimary,
@@ -882,7 +884,7 @@ fun ClubMembershipRequestDialog(
                             border = BorderStroke(1.dp, target.accentColor.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "دسته‌بندی انتخاب‌شده: ${target.title} • وضعیت اولیه: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary,
@@ -890,7 +892,7 @@ fun ClubMembershipRequestDialog(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = if (hasAutofill) {
                                 "اطلاعات موجود از پروفایل شما به‌صورت خودکار پر شده است؛ ویرایش در این فرم فقط برای همین درخواست ثبت می‌شود."
                             } else {
@@ -909,11 +911,11 @@ fun ClubMembershipRequestDialog(
                                 submitErrorMessage = null
                             },
                             enabled = !isSubmitting,
-                            label = { Text("نام") },
-                            placeholder = { Text("نام خود را وارد کنید") },
+                            label = { MokText("نام") },
+                            placeholder = { MokText("نام خود را وارد کنید") },
                             singleLine = true,
                             isError = firstNameError != null,
-                            supportingText = firstNameError?.let { err -> { Text(err) } },
+                            supportingText = firstNameError?.let { err -> { MokText(err) } },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("club_membership_first_name_input")
@@ -927,11 +929,11 @@ fun ClubMembershipRequestDialog(
                                 submitErrorMessage = null
                             },
                             enabled = !isSubmitting,
-                            label = { Text("نام خانوادگی") },
-                            placeholder = { Text("نام خانوادگی خود را وارد کنید") },
+                            label = { MokText("نام خانوادگی") },
+                            placeholder = { MokText("نام خانوادگی خود را وارد کنید") },
                             singleLine = true,
                             isError = lastNameError != null,
-                            supportingText = lastNameError?.let { err -> { Text(err) } },
+                            supportingText = lastNameError?.let { err -> { MokText(err) } },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("club_membership_last_name_input")
@@ -945,11 +947,11 @@ fun ClubMembershipRequestDialog(
                                 submitErrorMessage = null
                             },
                             enabled = !isSubmitting,
-                            label = { Text("شماره تماس") },
-                            placeholder = { Text("۰۹۱۲۳۴۵۶۷۸۹") },
+                            label = { MokText("شماره تماس") },
+                            placeholder = { MokText("۰۹۱۲۳۴۵۶۷۸۹") },
                             singleLine = true,
                             isError = phoneError != null,
-                            supportingText = phoneError?.let { err -> { Text(err) } },
+                            supportingText = phoneError?.let { err -> { MokText(err) } },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -976,7 +978,7 @@ fun ClubMembershipRequestDialog(
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(20.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = submitErrorMessage.orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
@@ -1002,7 +1004,7 @@ fun ClubMembershipRequestDialog(
                             .heightIn(min = 48.dp)
                             .testTag("club_membership_close_btn")
                     ) {
-                        Text("بستن", fontWeight = FontWeight.Normal)
+                        MokText("بستن", fontWeight = FontWeight.Normal)
                     }
                 } else {
                     Button(
@@ -1071,9 +1073,9 @@ fun ClubMembershipRequestDialog(
                                 )
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text("در حال ارسال...", fontWeight = FontWeight.Normal)
+                            MokText("در حال ارسال...", fontWeight = FontWeight.Normal)
                         } else {
-                            Text("ارسال درخواست عضویت", fontWeight = FontWeight.Normal)
+                            MokText("ارسال درخواست عضویت", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -1087,7 +1089,7 @@ fun ClubMembershipRequestDialog(
                             .heightIn(min = 48.dp)
                             .testTag("club_membership_cancel_btn")
                     ) {
-                        Text("انصراف", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("انصراف", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
             }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -127,13 +129,13 @@ fun LazyListScope.eventsHubSectionItems(
             backgroundImageRes = R.drawable.img_hero_music_world
         ) {
             BetmoAccentBadge(text = "بخش جامع رویدادهای MOK", accentColor = FestivalAmber)
-            Text(
+            MokText(
                 text = "رویدادها و اجراهای صحنه‌ای",
                 style = MaterialTheme.typography.titleLarge,
                 color = GoldLight,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "رویدادهای تخصصی و مردمی تشکل موسیقی کرمانشاه با ثبت‌نام مجزا، تقویم شمسی و پیگیری وضعیت درخواست‌ها.",
                 style = MaterialTheme.typography.bodySmall,
                 color = WarmWhite.copy(alpha = 0.90f)
@@ -143,13 +145,13 @@ fun LazyListScope.eventsHubSectionItems(
 
     item {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
+            MokText(
                 text = "رویدادهای اصلی تشکل",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "برای مشاهده جزئیات کامل، تقویم و ثبت درخواست مشارکت، روی هر رویداد بزنید.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
@@ -234,7 +236,7 @@ fun LazyListScope.eventsHubSectionItems(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = banner?.resolvedTitle(eventKey.titleFa) ?: eventKey.titleFa,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = TextPrimary,
@@ -254,7 +256,7 @@ fun LazyListScope.eventsHubSectionItems(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Icon(Icons.Default.CalendarMonth, null, Modifier.size(12.dp), tint = accent)
-                                                Text(
+                                                MokText(
                                                     text = JalaliCalendar.toPersianDigits("$calCount تاریخ"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = accent,
@@ -268,7 +270,7 @@ fun LazyListScope.eventsHubSectionItems(
                                             shape = RoundedCornerShape(50),
                                             color = TraditionalJade.copy(alpha = 0.12f)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = JalaliCalendar.toPersianDigits("$openNeedsCount نیاز باز"),
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
@@ -282,7 +284,7 @@ fun LazyListScope.eventsHubSectionItems(
                                             shape = RoundedCornerShape(50),
                                             color = GoldAccent.copy(alpha = 0.22f)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = JalaliCalendar.toPersianDigits("$myAppCount درخواست ثبت‌شده"),
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
@@ -296,7 +298,7 @@ fun LazyListScope.eventsHubSectionItems(
                         }
                     }
 
-                    Text(
+                    MokText(
                         text = descText,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
@@ -316,7 +318,7 @@ fun LazyListScope.eventsHubSectionItems(
                             .height(48.dp)
                             .testTag("hub_open_event_btn_${eventKey.key}")
                     ) {
-                        Text(
+                        MokText(
                             text = banner?.buttonLabelOr(
                                 "primary_cta",
                                 banner.ctaText.ifBlank { "ورود به صفحه رویداد" }
@@ -344,7 +346,7 @@ fun LazyListScope.eventsHubSectionItems(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "پیگیری وضعیت درخواست‌های ثبت‌شده در رویدادها",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -367,7 +369,7 @@ fun LazyListScope.eventsHubSectionItems(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "${app.eventTitle} — ${app.participationRoleLabel}",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = TextPrimary,
@@ -375,7 +377,7 @@ fun LazyListScope.eventsHubSectionItems(
                                         modifier = Modifier.weight(1f)
                                     )
                                     Surface(shape = RoundedCornerShape(50), color = pillBg) {
-                                        Text(
+                                        MokText(
                                             text = status.labelFa,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                             style = MaterialTheme.typography.labelSmall,
@@ -385,7 +387,7 @@ fun LazyListScope.eventsHubSectionItems(
                                     }
                                 }
                                 if (app.adminNotes.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = "یادداشت مدیریت: ${app.adminNotes}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary
@@ -478,7 +480,7 @@ fun LazyListScope.eventsHubSectionItems(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = ev.title,
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = TextPrimary,
@@ -496,13 +498,13 @@ fun LazyListScope.eventsHubSectionItems(
                         val resolvedDate = ev.resolvedDateText()
                         val resolvedTime = ev.resolvedTimeText()
                         if (resolvedDate.isNotBlank() || resolvedTime.isNotBlank()) {
-                            Text("زمان: $resolvedDate $resolvedTime".trim(), style = MaterialTheme.typography.labelMedium, color = FestivalAmber, fontWeight = FontWeight.Normal)
+                            MokText("زمان: $resolvedDate $resolvedTime".trim(), style = MaterialTheme.typography.labelMedium, color = FestivalAmber, fontWeight = FontWeight.Normal)
                         }
                         if (ev.location.isNotBlank()) {
-                            Text("مکان: ${ev.location}${if (ev.city.isNotBlank()) " (${ev.city})" else ""}", style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            MokText("مکان: ${ev.location}${if (ev.city.isNotBlank()) " (${ev.city})" else ""}", style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (ev.resolvedShortSummary().isNotBlank()) {
-                            Text(ev.resolvedShortSummary(), style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            MokText(ev.resolvedShortSummary(), style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
 
                         MusicalRhythmDivider(accentColor = FestivalAmber)
@@ -516,7 +518,7 @@ fun LazyListScope.eventsHubSectionItems(
                         ) {
                             Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldAccent)
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            MokText(
                                 text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده",
                                 fontWeight = FontWeight.Normal
                             )
@@ -530,7 +532,7 @@ fun LazyListScope.eventsHubSectionItems(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(46.dp)
-                                ) { Text("لینک خارجی", color = TextPrimary) }
+                                ) { MokText("لینک خارجی", color = TextPrimary) }
                             }
                             if (ev.videoLink.isNotBlank() && UrlUtils.isSafeWebUrl(ev.videoLink)) {
                                 OutlinedButton(
@@ -542,7 +544,7 @@ fun LazyListScope.eventsHubSectionItems(
                                 ) {
                                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = DeepGold)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("ویدئوی اجرا", color = TextPrimary)
+                                    MokText("ویدئوی اجرا", color = TextPrimary)
                                 }
                             }
                         }

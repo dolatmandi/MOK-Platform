@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -123,13 +125,13 @@ fun LazyListScope.unifiedCapacityManagementSection(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Tune, contentDescription = "مدیریت یکپارچه ظرفیت‌ها", tint = GoldLight)
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "مدیریت یکپارچه ظرفیت‌ها (خانه‌ها، کلوب‌ها، تالارها و تشکل‌ها)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "ظرفیت و نمایش کلوب‌ها همگام با مرکز مدیریت MOK • ظرفیت ۰ = نامحدود • درخواست‌های در انتظار ظرفیت را اشغال نمی‌کنند",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.85f)
@@ -155,7 +157,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
-                        label = { Text("جستجوی ساختار بر اساس نام، نوع یا شهر...") },
+                        label = { MokText("جستجوی ساختار بر اساس نام، نوع یا شهر...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جستجو", tint = DeepGold) },
                         singleLine = true,
                         modifier = Modifier
@@ -173,7 +175,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             FilterChip(
                                 selected = selectedSectionFilter == type,
                                 onClick = { onSelectSectionFilter(type) },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(label, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.testTag("capacity_filter_${type?.wireValue ?: "ALL"}")
                             )
                         }
@@ -197,7 +199,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
     if (filtered.isEmpty()) {
         item(key = "capacity_empty") {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                Text(
+                MokText(
                     text = "ساختاری مطابق جستجو یا فیلتر فعلی یافت نشد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary,
@@ -228,13 +230,13 @@ fun LazyListScope.unifiedCapacityManagementSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = item.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = buildString {
                                     append(item.sectionType.persianLabel)
                                     if (item.subCategoryLabel.isNotBlank()) append(" • ${item.subCategoryLabel}")
@@ -249,7 +251,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             color = statusColor.copy(alpha = 0.14f),
                             border = BorderStroke(0.8.dp, statusColor.copy(alpha = 0.45f))
                         ) {
-                            Text(
+                            MokText(
                                 text = item.capacityStatusLabelFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = statusColor,
@@ -264,26 +266,26 @@ fun LazyListScope.unifiedCapacityManagementSection(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "ظرفیت کل: ${if (item.isUnlimited) "نامحدود" else "${JalaliCalendar.toPersianDigits(item.capacity.toString())} نفر"}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "اعضای فعال: ${JalaliCalendar.toPersianDigits(item.activeMembersCount.toString())}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TraditionalJade,
                             fontWeight = FontWeight.Normal
                         )
                         if (!item.isUnlimited) {
-                            Text(
+                            MokText(
                                 text = "باقی‌مانده: ${JalaliCalendar.toPersianDigits(item.remainingCapacity.toString())}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ClassicalNavy,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "تکمیل: ${JalaliCalendar.toPersianDigits(item.utilizationPercent.toString())}٪",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = statusColor,
@@ -291,7 +293,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             )
                         }
                         if (item.pendingRequestsCount > 0) {
-                            Text(
+                            MokText(
                                 text = "در انتظار (بدون اشغال ظرفیت): ${JalaliCalendar.toPersianDigits(item.pendingRequestsCount.toString())}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = FestivalAmber,
@@ -318,7 +320,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             border = BorderStroke(1.dp, GoldAccent),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text("جزئیات اعضا", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
+                            MokText("جزئیات اعضا", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                         }
                         if (canEditCapacity) {
                             Button(
@@ -331,7 +333,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = "ویرایش ظرفیت", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("ویرایش ظرفیت / نمایش", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                MokText("ویرایش ظرفیت / نمایش", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -359,13 +361,13 @@ private fun CapacityMetricPill(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
+            MokText(
                 text = JalaliCalendar.toPersianDigits(value.toString()) + suffix,
                 style = MaterialTheme.typography.titleSmall,
                 color = GoldLight,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = WarmWhite,
@@ -398,7 +400,7 @@ fun CapacityEditDialog(
         containerColor = WarmWhite,
         modifier = Modifier.testTag("capacity_edit_dialog_${structure.id}"),
         title = {
-            Text(
+            MokText(
                 text = if (isClubStructure) "وضعیت نمایش «${structure.title}»" else "ویرایش ظرفیت و وضعیت «${structure.title}»",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -412,13 +414,13 @@ fun CapacityEditDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
+                MokText(
                     text = "اعضای فعال فعلی: ${JalaliCalendar.toPersianDigits(structure.activeMembersCount.toString())} نفر • در انتظار: ${JalaliCalendar.toPersianDigits(structure.pendingRequestsCount.toString())}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
                 )
                 if (isClubStructure) {
-                    Text(
+                    MokText(
                         text = "عضویت در کلوب‌ها آزاد و بدون محدودیت ظرفیت است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TraditionalJade,
@@ -437,7 +439,7 @@ fun CapacityEditDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("ظرفیت نامحدود (۰)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("ظرفیت نامحدود (۰)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         Checkbox(
                             checked = isUnlimited,
                             onCheckedChange = { checked ->
@@ -451,7 +453,7 @@ fun CapacityEditDialog(
                         OutlinedTextField(
                             value = capacityText,
                             onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("ظرفیت کل (تعداد نفر)") },
+                            label = { MokText("ظرفیت کل (تعداد نفر)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("capacity_count_input")
                         )
@@ -465,7 +467,7 @@ fun CapacityEditDialog(
                     ) {
                         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.WarningAmber, contentDescription = null, tint = FestivalAmber, modifier = Modifier.size(18.dp))
-                            Text(
+                            MokText(
                                 text = "ظرفیت جدید از تعداد اعضای فعال فعلی کمتر است؛ پذیرش عضو جدید متوقف می‌شود.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary
@@ -481,7 +483,7 @@ fun CapacityEditDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
+                    MokText(
                         text = if (structure.sectionType == SectionType.CLUB) "کلوب در بخش اجراها نمایش داده شود" else "ساختار فعال و قابل نمایش باشد",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -497,7 +499,7 @@ fun CapacityEditDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("پذیرش درخواست عضویت باز باشد", style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                    MokText("پذیرش درخواست عضویت باز باشد", style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
                     Checkbox(checked = membershipEnabled, onCheckedChange = { membershipEnabled = it })
                 }
             }
@@ -525,11 +527,11 @@ fun CapacityEditDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("capacity_save_confirm_btn")
-            ) { Text("ذخیره تغییرات ظرفیت", fontWeight = FontWeight.Normal) }
+            ) { MokText("ذخیره تغییرات ظرفیت", fontWeight = FontWeight.Normal) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = TextPrimary)
+                MokText("انصراف", color = TextPrimary)
             }
         }
     )
@@ -566,31 +568,31 @@ fun ToolsClubWorkflowDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         modifier = Modifier.testTag("tools_exec_workflow_dialog"),
-        title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", color = TextPrimary, fontWeight = FontWeight.Normal) },
+        title = { MokText("مدیریت ۹ مرحله‌ای: ${req.title}", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("${req.clubTitle} • ${req.userName}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                MokText("${req.clubTitle} • ${req.userName}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                 stageChips.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         pair.forEach { (st, lbl) ->
                             FilterChip(
                                 selected = status.equals(st, ignoreCase = true),
                                 onClick = { status = st },
-                                label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(lbl, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.weight(1f).testTag("tools_exec_stage_$st")
                             )
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                OutlinedTextField(value = trainingNote, onValueChange = { trainingNote = it }, label = { Text("یادداشت آموزش و آماده‌سازی MOK") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = equipmentNeeds, onValueChange = { equipmentNeeds = it }, label = { Text("تجهیزات صوتی و فنی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = hallAssignment, onValueChange = { hallAssignment = it }, label = { Text("تالار / محل برگزاری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = scheduledDate, onValueChange = { scheduledDate = it }, label = { Text("تاریخ و ساعت اجرا") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("توضیح مدیریت و تاریخچه اقدام") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = trainingNote, onValueChange = { trainingNote = it }, label = { MokText("یادداشت آموزش و آماده‌سازی MOK") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = equipmentNeeds, onValueChange = { equipmentNeeds = it }, label = { MokText("تجهیزات صوتی و فنی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = hallAssignment, onValueChange = { hallAssignment = it }, label = { MokText("تالار / محل برگزاری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = scheduledDate, onValueChange = { scheduledDate = it }, label = { MokText("تاریخ و ساعت اجرا") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { MokText("توضیح مدیریت و تاریخچه اقدام") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -609,10 +611,10 @@ fun ToolsClubWorkflowDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("tools_exec_workflow_save_btn")
-            ) { Text("ذخیره مرحله") }
+            ) { MokText("ذخیره مرحله") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextPrimary) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { MokText("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -642,16 +644,16 @@ fun ToolsPublishArchiveVideoDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         modifier = Modifier.testTag("tools_publish_video_dialog"),
-        title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", color = TextPrimary, fontWeight = FontWeight.Normal) },
+        title = { MokText("انتشار فیلم در آرشیو ${req.clubTitle}", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = videoTitle, onValueChange = { videoTitle = it }, label = { Text("عنوان ویدئوی اجرا *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { Text("نشانی ویدئو (https://...) *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = performers, onValueChange = { performers = it }, label = { Text("اعضای اجراکننده") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات اجرا") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = videoTitle, onValueChange = { videoTitle = it }, label = { MokText("عنوان ویدئوی اجرا *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { MokText("نشانی ویدئو (https://...) *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = performers, onValueChange = { performers = it }, label = { MokText("اعضای اجراکننده") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات اجرا") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -665,10 +667,10 @@ fun ToolsPublishArchiveVideoDialog(
                 enabled = videoTitle.trim().length >= 2 && videoUrl.trim().isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("انتشار در آرشیو") }
+            ) { MokText("انتشار در آرشیو") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextPrimary) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { MokText("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -692,7 +694,7 @@ fun ToolsManagedHallBannerDialog(
         containerColor = WarmWhite,
         modifier = Modifier.testTag("tools_hall_banner_dialog"),
         title = {
-            Text(
+            MokText(
                 text = if (initial.id.isBlank()) "افزودن زیرساخت و بنر تالار" else "ویرایش زیرساخت تالار",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -703,15 +705,15 @@ fun ToolsManagedHallBannerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان تالار / برنامه *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = bannerUrl, onValueChange = { bannerUrl = it }, label = { Text("لینک تصویر بنر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { Text("تاریخ و ساعت برنامه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی تالار") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { Text("لینک تهیه بلیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("توضیحات امکانات و صحنه") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان تالار / برنامه *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = bannerUrl, onValueChange = { bannerUrl = it }, label = { MokText("لینک تصویر بنر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { MokText("تاریخ و ساعت برنامه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { MokText("نشانی تالار") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { MokText("لینک تهیه بلیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { MokText("توضیحات امکانات و صحنه") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال و قابل نمایش", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("فعال و قابل نمایش", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
             }
         },
@@ -737,10 +739,10 @@ fun ToolsManagedHallBannerDialog(
                 enabled = title.trim().isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("ذخیره") }
+            ) { MokText("ذخیره") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextPrimary) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { MokText("انصراف", color = TextPrimary) }
         }
     )
 }

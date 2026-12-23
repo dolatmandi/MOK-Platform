@@ -1,5 +1,7 @@
 package com.example.ui.halls
 
+import com.example.ui.cms.MokText
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -125,6 +127,18 @@ fun MusicHallEditorDialog(
     var fullDescription by remember(initial.hallId) { mutableStateOf(initial.fullDescription) }
     var coverImageUrl by remember(initial.hallId) { mutableStateOf(initial.coverImageUrl) }
     var galleryText by remember(initial.hallId) { mutableStateOf(initial.galleryUrls.joinToString("\n")) }
+    var galleryDrafts by remember(initial.hallId) {
+        mutableStateOf(
+            initial.galleryUrls.mapIndexed { idx, url ->
+                com.example.data.model.AlbumImageDraft(
+                    localId = "hall_gal_${idx}_${url.hashCode()}",
+                    remoteUrl = url,
+                    status = com.example.data.model.AlbumUploadStatus.UPLOADED,
+                    progress = 1f
+                )
+            }
+        )
+    }
     var status by remember(initial.hallId) { mutableStateOf(initial.status.ifBlank { "OPEN" }) }
     var closedMessage by remember(initial.hallId) { mutableStateOf(initial.closedMessage) }
     var managerName by remember(initial.hallId) { mutableStateOf(initial.managerName) }
@@ -159,7 +173,13 @@ fun MusicHallEditorDialog(
                     }
                     errorMsg = null
                     val genres = genresText.split(",", "،").map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                    val gallery = galleryText.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    val uploadedDraftUrls = galleryDrafts
+                        .filter { it.status == com.example.data.model.AlbumUploadStatus.UPLOADED && it.remoteUrl.isNotBlank() }
+                        .map { it.remoteUrl.trim() }
+                    val gallery = (if (uploadedDraftUrls.isNotEmpty()) uploadedDraftUrls else galleryText.lines())
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
                     onSave(
                         initial.copy(
                             name = name.trim(),
@@ -186,12 +206,12 @@ fun MusicHallEditorDialog(
     ) {
         val colors = lightFormColors()
         if (!errorMsg.isNullOrBlank()) {
-            Text(errorMsg.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+            MokText(errorMsg.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it; errorMsg = null },
-            label = { Text("نام تالار *") },
+            label = { MokText("نام تالار *") },
             singleLine = true,
             colors = colors,
             modifier = Modifier.fillMaxWidth().testTag("hall_name_input")
@@ -199,7 +219,7 @@ fun MusicHallEditorDialog(
         OutlinedTextField(
             value = introTitle,
             onValueChange = { introTitle = it },
-            label = { Text("عنوان معرفی") },
+            label = { MokText("عنوان معرفی") },
             singleLine = true,
             colors = colors,
             modifier = Modifier.fillMaxWidth()
@@ -208,7 +228,7 @@ fun MusicHallEditorDialog(
             OutlinedTextField(
                 value = activityType,
                 onValueChange = { activityType = it },
-                label = { Text("نوع فعالیت") },
+                label = { MokText("نوع فعالیت") },
                 singleLine = true,
                 colors = colors,
                 modifier = Modifier.weight(1.3f)
@@ -216,7 +236,7 @@ fun MusicHallEditorDialog(
             OutlinedTextField(
                 value = capacityText,
                 onValueChange = { capacityText = it },
-                label = { Text("ظرفیت") },
+                label = { MokText("ظرفیت") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 colors = colors,
@@ -226,20 +246,20 @@ fun MusicHallEditorDialog(
         OutlinedTextField(
             value = address,
             onValueChange = { address = it },
-            label = { Text("نشانی کامل") },
+            label = { MokText("نشانی کامل") },
             colors = colors,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = phone,
             onValueChange = { phone = it },
-            label = { Text("شماره تماس تالار") },
+            label = { MokText("شماره تماس تالار") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             colors = colors,
             modifier = Modifier.fillMaxWidth()
         )
-        Text("سبک‌های موسیقی", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+        MokText("سبک‌های موسیقی", style = MaterialTheme.typography.labelMedium, color = DeepGold)
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -253,7 +273,7 @@ fun MusicHallEditorDialog(
                         val updated = if (selected) currentGenres - g else currentGenres + g
                         genresText = updated.joinToString("، ")
                     },
-                    label = { Text(g) },
+                    label = { MokText(g) },
                     leadingIcon = if (selected) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MokDeepNavy,
@@ -266,7 +286,7 @@ fun MusicHallEditorDialog(
         OutlinedTextField(
             value = genresText,
             onValueChange = { genresText = it },
-            label = { Text("سبک‌ها (جدا شده با ویرگول)") },
+            label = { MokText("سبک‌ها (جدا شده با ویرگول)") },
             singleLine = true,
             colors = colors,
             modifier = Modifier.fillMaxWidth()
@@ -274,7 +294,7 @@ fun MusicHallEditorDialog(
         OutlinedTextField(
             value = history,
             onValueChange = { history = it },
-            label = { Text("تاریخچه تالار") },
+            label = { MokText("تاریخچه تالار") },
             minLines = 2,
             colors = colors,
             modifier = Modifier.fillMaxWidth()
@@ -282,7 +302,7 @@ fun MusicHallEditorDialog(
         OutlinedTextField(
             value = fullDescription,
             onValueChange = { fullDescription = it },
-            label = { Text("توضیحات کامل") },
+            label = { MokText("توضیحات کامل") },
             minLines = 3,
             colors = colors,
             modifier = Modifier.fillMaxWidth()
@@ -347,32 +367,54 @@ fun MusicHallEditorDialog(
                     .heightIn(min = 48.dp)
                     .testTag("hall_pick_cover_image_btn")
             ) {
-                Text(
+                MokText(
                     text = if (isUploadingCover) "در حال آپلود کاور..." else "انتخاب و آپلود تصویر کاور تالار",
                     color = DeepGold
                 )
             }
         }
         uploadNotice?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = DeepGold)
+            MokText(it, style = MaterialTheme.typography.bodySmall, color = DeepGold)
         }
         OutlinedTextField(
             value = coverImageUrl,
             onValueChange = { coverImageUrl = it },
-            label = { Text("نشانی تصویر کاور (URL یا پس از آپلود)") },
+            label = { MokText("نشانی تصویر کاور (URL یا پس از آپلود)") },
             singleLine = true,
             colors = colors,
             modifier = Modifier.fillMaxWidth()
         )
+        val galleryUploadAdapter: com.example.ui.components.MediaUploadHandler? = onUploadMediaFile?.let { uploader ->
+            { folder, fileName, bytes, mimeType, onResult ->
+                uploader(folder, fileName, bytes, mimeType) { url ->
+                    if (url.isNotBlank()) onResult(Result.success(url))
+                    else onResult(Result.failure(IllegalStateException("آپلود تصویر ناموفق بود.")))
+                }
+            }
+        }
+        com.example.ui.components.social.MultiImagePickerAndPreview(
+            label = "گالری تصاویر تالار",
+            folder = "halls",
+            drafts = galleryDrafts,
+            onDraftsChange = { next ->
+                galleryDrafts = next
+                galleryText = next
+                    .filter { it.status == com.example.data.model.AlbumUploadStatus.UPLOADED && it.remoteUrl.isNotBlank() }
+                    .joinToString("\n") { it.remoteUrl }
+            },
+            onUploadMedia = galleryUploadAdapter,
+            maxItems = com.example.data.model.DEFAULT_MAX_ALBUM_IMAGES,
+            testTagPrefix = "hall_gallery_picker"
+        )
         OutlinedTextField(
             value = galleryText,
             onValueChange = { galleryText = it },
-            label = { Text("گالری تصاویر (هر نشانی در یک خط)") },
+            label = { MokText("یا نشانی‌های گالری (هر نشانی در یک خط)") },
             minLines = 2,
             colors = colors,
             modifier = Modifier.fillMaxWidth()
         )
-        Text("وضعیت تالار", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+        MokText("وضعیت تالار", style = MaterialTheme.typography.labelMedium, color = DeepGold)
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -381,7 +423,7 @@ fun MusicHallEditorDialog(
                 FilterChip(
                     selected = status.equals(code, true),
                     onClick = { status = code },
-                    label = { Text(label) },
+                    label = { MokText(label) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = GoldAccent,
                         selectedLabelColor = MokMidnight
@@ -393,19 +435,19 @@ fun MusicHallEditorDialog(
             OutlinedTextField(
                 value = closedMessage,
                 onValueChange = { closedMessage = it },
-                label = { Text("پیام وضعیت / زمان بسته‌بودن") },
+                label = { MokText("پیام وضعیت / زمان بسته‌بودن") },
                 minLines = 2,
                 colors = colors,
                 modifier = Modifier.fillMaxWidth()
             )
         }
         HorizontalDivider(color = GoldHairline)
-        Text("اطلاعات مدیر / مسئول تالار", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+        MokText("اطلاعات مدیر / مسئول تالار", style = MaterialTheme.typography.labelMedium, color = DeepGold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = managerName,
                 onValueChange = { managerName = it },
-                label = { Text("نام مدیر") },
+                label = { MokText("نام مدیر") },
                 singleLine = true,
                 colors = colors,
                 modifier = Modifier.weight(1f)
@@ -413,7 +455,7 @@ fun MusicHallEditorDialog(
             OutlinedTextField(
                 value = managerPhone,
                 onValueChange = { managerPhone = it },
-                label = { Text("شماره مدیر") },
+                label = { MokText("شماره مدیر") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 colors = colors,
@@ -477,19 +519,19 @@ fun MusicHallEventEditorDialog(
         }
     ) {
         val colors = lightFormColors()
-        if (!err.isNullOrBlank()) Text(err.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = title, onValueChange = { title = it; err = null }, label = { Text("عنوان برنامه *") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = eventDate, onValueChange = { eventDate = it }, label = { Text("تاریخ (YYYY-MM-DD)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        if (!err.isNullOrBlank()) MokText(err.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = title, onValueChange = { title = it; err = null }, label = { MokText("عنوان برنامه *") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = eventDate, onValueChange = { eventDate = it }, label = { MokText("تاریخ (YYYY-MM-DD)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = startTime, onValueChange = { startTime = it }, label = { Text("ساعت شروع") }, singleLine = true, colors = colors, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = endTime, onValueChange = { endTime = it }, label = { Text("ساعت پایان") }, singleLine = true, colors = colors, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = startTime, onValueChange = { startTime = it }, label = { MokText("ساعت شروع") }, singleLine = true, colors = colors, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = endTime, onValueChange = { endTime = it }, label = { MokText("ساعت پایان") }, singleLine = true, colors = colors, modifier = Modifier.weight(1f))
         }
-        OutlinedTextField(value = eventType, onValueChange = { eventType = it }, label = { Text("نوع برنامه") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = promoImageUrl, onValueChange = { promoImageUrl = it }, label = { Text("پوستر برنامه (URL)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = eventType, onValueChange = { eventType = it }, label = { MokText("نوع برنامه") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = promoImageUrl, onValueChange = { promoImageUrl = it }, label = { MokText("پوستر برنامه (URL)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("UPCOMING" to "در پیش رو", "OPEN" to "باز", "LIVE" to "زنده", "DISABLED" to "غیرفعال", "ARCHIVED" to "آرشیو").forEach { (code, lbl) ->
-                FilterChip(selected = status == code, onClick = { status = code }, label = { Text(lbl) })
+                FilterChip(selected = status == code, onClick = { status = code }, label = { MokText(lbl) })
             }
         }
     }
@@ -542,17 +584,17 @@ fun MusicHallVideoPublishDialog(
         }
     ) {
         val colors = lightFormColors()
-        Text(
+        MokText(
             text = "این ویدیو فقط در کاتالوگ اختصاصی این تالار (mok/halls/$hallId) ثبت می‌شود و در بخش‌های دیگر نمایش داده نمی‌شود.",
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary
         )
-        if (!err.isNullOrBlank()) Text(err.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = title, onValueChange = { title = it; err = null }, label = { Text("عنوان ویدیو *") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; err = null }, label = { Text("نشانی ویدیو (MP4/HLS URL) *") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = coverUrl, onValueChange = { coverUrl = it }, label = { Text("تصویر کاور (URL)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, label = { Text("برچسب‌ها (جدا شده با ویرگول)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        if (!err.isNullOrBlank()) MokText(err.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = title, onValueChange = { title = it; err = null }, label = { MokText("عنوان ویدیو *") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; err = null }, label = { MokText("نشانی ویدیو (MP4/HLS URL) *") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = coverUrl, onValueChange = { coverUrl = it }, label = { MokText("تصویر کاور (URL)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, label = { MokText("برچسب‌ها (جدا شده با ویرگول)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -609,19 +651,19 @@ fun MusicHallScheduleDialog(
         }
     ) {
         val colors = lightFormColors()
-        if (!err.isNullOrBlank()) Text(err.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-        Text(
+        if (!err.isNullOrBlank()) MokText(err.orEmpty(), color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+        MokText(
             text = "بازگشایی تالار صرفاً بر اساس ساعت سرور انجام می‌شود و با تغییر ساعت گوشی کاربر باز نخواهد شد.",
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = openDate, onValueChange = { openDate = it; err = null }, label = { Text("تاریخ (YYYY-MM-DD)") }, singleLine = true, colors = colors, modifier = Modifier.weight(1.2f))
-            OutlinedTextField(value = openTime, onValueChange = { openTime = it; err = null }, label = { Text("ساعت (HH:MM)") }, singleLine = true, colors = colors, modifier = Modifier.weight(0.8f))
+            OutlinedTextField(value = openDate, onValueChange = { openDate = it; err = null }, label = { MokText("تاریخ (YYYY-MM-DD)") }, singleLine = true, colors = colors, modifier = Modifier.weight(1.2f))
+            OutlinedTextField(value = openTime, onValueChange = { openTime = it; err = null }, label = { MokText("ساعت (HH:MM)") }, singleLine = true, colors = colors, modifier = Modifier.weight(0.8f))
         }
-        OutlinedTextField(value = timezone, onValueChange = { timezone = it }, label = { Text("منطقه زمانی") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = preOpenMessage, onValueChange = { preOpenMessage = it }, label = { Text("پیام پیش از بازگشایی") }, minLines = 2, colors = colors, modifier = Modifier.fillMaxWidth())
-        Text("مقصد پس از اتمام شمارش معکوس", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+        OutlinedTextField(value = timezone, onValueChange = { timezone = it }, label = { MokText("منطقه زمانی") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = preOpenMessage, onValueChange = { preOpenMessage = it }, label = { MokText("پیام پیش از بازگشایی") }, minLines = 2, colors = colors, modifier = Modifier.fillMaxWidth())
+        MokText("مقصد پس از اتمام شمارش معکوس", style = MaterialTheme.typography.labelMedium, color = DeepGold)
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
                 "LIVE" to "پخش زنده",
@@ -629,11 +671,11 @@ fun MusicHallScheduleDialog(
                 "MUSIC_PAGE" to "صفحه تالار",
                 "EVENT_PAGE" to "صفحه رویداد"
             ).forEach { (code, lbl) ->
-                FilterChip(selected = destinationType == code, onClick = { destinationType = code }, label = { Text(lbl) })
+                FilterChip(selected = destinationType == code, onClick = { destinationType = code }, label = { MokText(lbl) })
             }
         }
         if (destinationType == "VIDEO" || destinationType == "EVENT_PAGE" || destinationType == "LIVE") {
-            OutlinedTextField(value = destinationId, onValueChange = { destinationId = it }, label = { Text("شناسه مقصد (اختیاری)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = destinationId, onValueChange = { destinationId = it }, label = { MokText("شناسه مقصد (اختیاری)") }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -668,7 +710,7 @@ fun MusicHallStartLiveDialog(
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("عنوان پخش زنده") },
+            label = { MokText("عنوان پخش زنده") },
             singleLine = true,
             colors = lightFormColors(),
             modifier = Modifier.fillMaxWidth()
@@ -678,14 +720,14 @@ fun MusicHallStartLiveDialog(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("فعال بودن دیدگاه‌های زنده", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+            MokText("فعال بودن دیدگاه‌های زنده", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
             Switch(
                 checked = commentsEnabled,
                 onCheckedChange = { commentsEnabled = it },
                 colors = SwitchDefaults.colors(checkedThumbColor = GoldLight, checkedTrackColor = MokDeepNavy)
             )
         }
-        Text(
+        MokText(
             text = "پس از تایید، دوربین و میکروفون شما فعال شده و تصویر زنده در صفحه تالار نمایش داده می‌شود.",
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary
@@ -708,19 +750,19 @@ fun MusicHallAnalyticsSheet(
     var activeTab by remember { mutableStateOf("STATS") }
     var searchQuery by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
+    com.example.ui.components.MokAdaptiveModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MokMidnight,
-        contentColor = CreamBg
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 380.dp, max = 660.dp)
-                    .navigationBarsPadding()
-            ) {
+        contentColor = CreamBg,
+        showDragHandle = false,
+        maxHeightFraction = 0.90f
+    ) { maxAllowed ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxAllowed)
+        ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -730,7 +772,7 @@ fun MusicHallAnalyticsSheet(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Analytics, contentDescription = null, tint = GoldLight)
-                        Text("آمار و مدیریت تعاملات • $hallName", style = MaterialTheme.typography.titleMedium, color = WarmWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        MokText("آمار و مدیریت تعاملات • $hallName", style = MaterialTheme.typography.titleMedium, color = WarmWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "بستن", tint = CreamBg) }
                 }
@@ -751,7 +793,7 @@ fun MusicHallAnalyticsSheet(
                         FilterChip(
                             selected = activeTab == id,
                             onClick = { activeTab = id },
-                            label = { Text(lbl) },
+                            label = { MokText(lbl) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = GoldAccent,
                                 selectedLabelColor = MokMidnight,
@@ -766,7 +808,7 @@ fun MusicHallAnalyticsSheet(
                 if (isLoading || analytics == null) {
                     Box(modifier = Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
                         if (isLoading) CircularProgressIndicator(color = GoldLight)
-                        else TextButton(onClick = onRefresh) { Text("بارگذاری مجدد آمار", color = GoldLight) }
+                        else TextButton(onClick = onRefresh) { MokText("بارگذاری مجدد آمار", color = GoldLight) }
                     }
                 } else {
                     when (activeTab) {
@@ -803,7 +845,7 @@ fun MusicHallAnalyticsSheet(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                label = { Text("جستجو در دیدگاه‌ها...") },
+                                label = { MokText("جستجو در دیدگاه‌ها...") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -817,8 +859,8 @@ fun MusicHallAnalyticsSheet(
                                             Icon(Icons.Outlined.ChatBubbleOutline, null, tint = GoldLight, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
                                             Column(Modifier.weight(1f)) {
-                                                Text(c.authorName, style = MaterialTheme.typography.labelMedium, color = GoldLight)
-                                                Text(c.body, style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                                MokText(c.authorName, style = MaterialTheme.typography.labelMedium, color = GoldLight)
+                                                MokText(c.body, style = MaterialTheme.typography.bodySmall, color = CreamBg)
                                             }
                                             IconButton(onClick = { onDeleteComment(c.commentId) }) {
                                                 Icon(Icons.Default.DeleteOutline, contentDescription = "حذف دیدگاه", tint = ErrorRed)
@@ -829,30 +871,30 @@ fun MusicHallAnalyticsSheet(
                             }
                         }
                         "REPORTS" -> LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (analytics.reports.isEmpty()) item { Text("گزارش تخلف بازی وجود ندارد.", color = CreamBg.copy(alpha = 0.7f)) }
+                            if (analytics.reports.isEmpty()) item { MokText("گزارش تخلف بازی وجود ندارد.", color = CreamBg.copy(alpha = 0.7f)) }
                             items(analytics.reports, key = { it.id }) { r ->
                                 Surface(color = MokRoyalNavy, shape = RoundedCornerShape(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.Flag, null, tint = GoldLight)
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text(r.reason, style = MaterialTheme.typography.labelMedium, color = GoldLight)
-                                            Text("${r.authorName}: ${r.commentExcerpt}", style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                            MokText(r.reason, style = MaterialTheme.typography.labelMedium, color = GoldLight)
+                                            MokText("${r.authorName}: ${r.commentExcerpt}", style = MaterialTheme.typography.bodySmall, color = CreamBg)
                                         }
                                     }
                                 }
                             }
                         }
                         "BLOCKS" -> LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (analytics.blocks.isEmpty()) item { Text("هیچ کاربری مسدود نشده است.", color = CreamBg.copy(alpha = 0.7f)) }
+                            if (analytics.blocks.isEmpty()) item { MokText("هیچ کاربری مسدود نشده است.", color = CreamBg.copy(alpha = 0.7f)) }
                             items(analytics.blocks, key = { it.id }) { b ->
                                 Surface(color = MokRoyalNavy, shape = RoundedCornerShape(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.Block, null, tint = ErrorRed)
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text(b.displayName.ifBlank { b.actorKey }, color = WarmWhite)
-                                            if (b.reason.isNotBlank()) Text(b.reason, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.75f))
+                                            MokText(b.displayName.ifBlank { b.actorKey }, color = WarmWhite)
+                                            if (b.reason.isNotBlank()) MokText(b.reason, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.75f))
                                         }
                                         IconButton(onClick = { onUnblockActor(b.actorKey) }) {
                                             Icon(Icons.Default.LockOpen, contentDescription = "رفع مسدودیت", tint = SuccessGreen)
@@ -862,15 +904,15 @@ fun MusicHallAnalyticsSheet(
                             }
                         }
                         "AUDIT" -> LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (analytics.auditLogs.isEmpty()) item { Text("تاریخچه‌ای ثبت نشده است.", color = CreamBg.copy(alpha = 0.7f)) }
+                            if (analytics.auditLogs.isEmpty()) item { MokText("تاریخچه‌ای ثبت نشده است.", color = CreamBg.copy(alpha = 0.7f)) }
                             items(analytics.auditLogs, key = { it.id }) { a ->
                                 Surface(color = MokRoyalNavy, shape = RoundedCornerShape(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.History, null, tint = GoldLight)
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text("${a.action} • ${a.actorDisplayName}", style = MaterialTheme.typography.labelMedium, color = GoldLight)
-                                            Text(a.summary, style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                            MokText("${a.action} • ${a.actorDisplayName}", style = MaterialTheme.typography.labelMedium, color = GoldLight)
+                                            MokText(a.summary, style = MaterialTheme.typography.bodySmall, color = CreamBg)
                                         }
                                     }
                                 }
@@ -878,7 +920,6 @@ fun MusicHallAnalyticsSheet(
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -892,8 +933,8 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
         border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Medium)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = CreamBg.copy(alpha = 0.78f))
+            MokText(value, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Medium)
+            MokText(label, style = MaterialTheme.typography.labelSmall, color = CreamBg.copy(alpha = 0.78f))
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.ui.components.socialevents
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,7 +87,7 @@ fun SocialEventEditorDialog(
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
         title = {
-            Text(
+            MokText(
                 text = if (initialEvent == null) "ایجاد رویداد اجتماعی جدید" else "ویرایش رویداد اجتماعی",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Normal
@@ -101,14 +103,14 @@ fun SocialEventEditorDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it; formError = "" },
-                    label = { Text("عنوان رویداد *") },
+                    label = { MokText("عنوان رویداد *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("event_editor_title")
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("توضیحات رویداد") },
+                    label = { MokText("توضیحات رویداد") },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth().testTag("event_editor_description")
@@ -116,46 +118,46 @@ fun SocialEventEditorDialog(
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text("محل برگزاری") },
+                    label = { MokText("محل برگزاری") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("event_editor_location")
                 )
                 OutlinedTextField(
                     value = organizer,
                     onValueChange = { organizer = it },
-                    label = { Text("نام برگزارکننده") },
+                    label = { MokText("نام برگزارکننده") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = registrationLink,
                     onValueChange = { registrationLink = it },
-                    label = { Text("لینک شرکت یا اطلاعات ثبت‌نام") },
+                    label = { MokText("لینک شرکت یا اطلاعات ثبت‌نام") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = imageUrl,
                     onValueChange = { imageUrl = it },
-                    label = { Text("نشانی تصویر رویداد (HTTPS)") },
+                    label = { MokText("نشانی تصویر رویداد (HTTPS)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = maxCapacityText,
                     onValueChange = { maxCapacityText = it.filter(Char::isDigit) },
-                    label = { Text("ظرفیت شرکت‌کنندگان (۰ = نامحدود)") },
+                    label = { MokText("ظرفیت شرکت‌کنندگان (۰ = نامحدود)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("event_editor_capacity")
                 )
 
-                Text("تاریخ و ساعت برگزاری (شمسی)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal)
+                MokText("تاریخ و ساعت برگزاری (شمسی)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = startYear,
                         onValueChange = { startYear = it.filter(Char::isDigit).take(4) },
-                        label = { Text("سال") },
+                        label = { MokText("سال") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1.3f)
@@ -163,7 +165,7 @@ fun SocialEventEditorDialog(
                     OutlinedTextField(
                         value = startMonth,
                         onValueChange = { startMonth = it.filter(Char::isDigit).take(2) },
-                        label = { Text("ماه") },
+                        label = { MokText("ماه") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -171,7 +173,7 @@ fun SocialEventEditorDialog(
                     OutlinedTextField(
                         value = startDay,
                         onValueChange = { startDay = it.filter(Char::isDigit).take(2) },
-                        label = { Text("روز") },
+                        label = { MokText("روز") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -181,7 +183,7 @@ fun SocialEventEditorDialog(
                     OutlinedTextField(
                         value = startHour,
                         onValueChange = { startHour = it.filter(Char::isDigit).take(2) },
-                        label = { Text("ساعت") },
+                        label = { MokText("ساعت") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -189,7 +191,7 @@ fun SocialEventEditorDialog(
                     OutlinedTextField(
                         value = startMinute,
                         onValueChange = { startMinute = it.filter(Char::isDigit).take(2) },
-                        label = { Text("دقیقه") },
+                        label = { MokText("دقیقه") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -202,7 +204,7 @@ fun SocialEventEditorDialog(
                             selected = timezoneId == id,
                             onClick = { timezoneId = id },
                             modifier = Modifier.heightIn(min = 48.dp),
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(label, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -212,7 +214,7 @@ fun SocialEventEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("تعیین مهلت پایان ثبت‌نام", style = MaterialTheme.typography.bodySmall)
+                    MokText("تعیین مهلت پایان ثبت‌نام", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = hasDeadline, onCheckedChange = { hasDeadline = it })
                 }
                 if (hasDeadline) {
@@ -220,28 +222,28 @@ fun SocialEventEditorDialog(
                         OutlinedTextField(
                             value = dlYear,
                             onValueChange = { dlYear = it.filter(Char::isDigit).take(4) },
-                            label = { Text("سال") },
+                            label = { MokText("سال") },
                             singleLine = true,
                             modifier = Modifier.weight(1.3f)
                         )
                         OutlinedTextField(
                             value = dlMonth,
                             onValueChange = { dlMonth = it.filter(Char::isDigit).take(2) },
-                            label = { Text("ماه") },
+                            label = { MokText("ماه") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = dlDay,
                             onValueChange = { dlDay = it.filter(Char::isDigit).take(2) },
-                            label = { Text("روز") },
+                            label = { MokText("روز") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = dlHour,
                             onValueChange = { dlHour = it.filter(Char::isDigit).take(2) },
-                            label = { Text("ساعت") },
+                            label = { MokText("ساعت") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -253,7 +255,7 @@ fun SocialEventEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("محدود به اعضای همین مجموعه", style = MaterialTheme.typography.bodySmall)
+                    MokText("محدود به اعضای همین مجموعه", style = MaterialTheme.typography.bodySmall)
                     Switch(
                         checked = membersOnly,
                         onCheckedChange = { membersOnly = it },
@@ -265,7 +267,7 @@ fun SocialEventEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("نمایش شمارنده معکوس خودکار", style = MaterialTheme.typography.bodySmall)
+                    MokText("نمایش شمارنده معکوس خودکار", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = showCountdown, onCheckedChange = { showCountdown = it })
                 }
                 if (initialEvent != null) {
@@ -274,13 +276,13 @@ fun SocialEventEditorDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("ارسال اعلان تغییر به ثبت‌نام‌شدگان", style = MaterialTheme.typography.bodySmall)
+                        MokText("ارسال اعلان تغییر به ثبت‌نام‌شدگان", style = MaterialTheme.typography.bodySmall)
                         Switch(checked = notifyRegistrants, onCheckedChange = { notifyRegistrants = it })
                     }
                 }
 
                 if (formError.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = formError,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
@@ -343,12 +345,12 @@ fun SocialEventEditorDialog(
                     )
                 }
             ) {
-                Text(if (initialEvent == null) "ثبت رویداد" else "ذخیره تغییرات")
+                MokText(if (initialEvent == null) "ثبت رویداد" else "ذخیره تغییرات")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isBusy, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف")
+                MokText("انصراف")
             }
         }
     )
@@ -366,17 +368,20 @@ fun SocialEventCancelDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
-        title = { Text("لغو رویداد", fontWeight = FontWeight.Normal) },
+        title = { MokText("لغو رویداد", fontWeight = FontWeight.Normal) },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "آیا از لغو رویداد «$eventTitle» اطمینان دارید؟ سابقه رویداد و ثبت‌نام‌ها حفظ خواهد شد.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = reason,
                     onValueChange = { reason = it },
-                    label = { Text("دلیل لغو (اختیاری)") },
+                    label = { MokText("دلیل لغو (اختیاری)") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("event_cancel_reason")
                 )
@@ -385,9 +390,10 @@ fun SocialEventCancelDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("ارسال اعلان به شرکت‌کنندگان", style = MaterialTheme.typography.bodySmall)
+                    MokText("ارسال اعلان به شرکت‌کنندگان", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = notify, onCheckedChange = { notify = it })
                 }
+            }
             }
         },
         confirmButton = {
@@ -397,12 +403,12 @@ fun SocialEventCancelDialog(
                 onClick = { onConfirm(reason.trim(), notify) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("event_cancel_confirm")
             ) {
-                Text("تأیید لغو رویداد")
+                MokText("تأیید لغو رویداد")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isBusy, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("بازگشت")
+                MokText("بازگشت")
             }
         }
     )

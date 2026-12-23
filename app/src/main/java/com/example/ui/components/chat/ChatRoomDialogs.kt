@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -89,9 +91,9 @@ fun ChatRulesGateView(
             BetmoAccentBadge(text = "تعهد اخلاقی و هنری جامعه MOK", accentColor = StageBurgundy)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Gavel, contentDescription = null, tint = GoldLight)
-                Text("منشور ۷گانه فضای گفتگوی MOK", style = MaterialTheme.typography.titleLarge, color = GoldLight, fontWeight = FontWeight.Normal)
+                MokText("منشور ۷گانه فضای گفتگوی MOK", style = MaterialTheme.typography.titleLarge, color = GoldLight, fontWeight = FontWeight.Normal)
             }
-            Text(
+            MokText(
                 text = "پیش از ورود به اتاق‌های گفتگو، پیام‌های خصوصی و هماهنگی تولید آثار، پذیرش قوانین ۷گانه زیر الزامی است.",
                 style = MaterialTheme.typography.bodySmall,
                 color = WarmWhite.copy(alpha = 0.90f)
@@ -103,7 +105,7 @@ fun ChatRulesGateView(
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SeedData.chatRules7.forEach { rule ->
-                    Text(rule, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    MokText(rule, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                 }
             }
         }
@@ -114,7 +116,7 @@ fun ChatRulesGateView(
                 onCheckedChange = { rulesChecked = it },
                 modifier = Modifier.testTag("chat_rules_checkbox")
             )
-            Text("تمامی قوانین ۷گانه را مطالعه کرده و متعهد به رعایت آن هستم.", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+            MokText("تمامی قوانین ۷گانه را مطالعه کرده و متعهد به رعایت آن هستم.", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
         }
 
         LuxuryGoldButton(
@@ -123,7 +125,7 @@ fun ChatRulesGateView(
             darkStyle = true,
             modifier = Modifier.fillMaxWidth().testTag("accept_chat_rules_btn")
         ) {
-            Text("پذیرش قوانین و ورود به گفتگو", fontWeight = FontWeight.Normal)
+            MokText("پذیرش قوانین و ورود به گفتگو", fontWeight = FontWeight.Normal)
         }
     }
 }
@@ -142,34 +144,38 @@ fun CreateChatRoomDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text("ایجاد گروه تخصصی یا گفتگوی خصوصی ۱ به ۱", color = TextPrimary, fontWeight = FontWeight.Normal) },
+        title = { MokText("ایجاد گروه تخصصی یا گفتگوی خصوصی ۱ به ۱", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = roomType == "GROUP", onClick = { roomType = "GROUP" }, label = { Text("گروه هم‌نوازی") })
-                    FilterChip(selected = roomType == "DM", onClick = { roomType = "DM" }, label = { Text("گفتگوی خصوصی ۱ به ۱") })
+                    FilterChip(selected = roomType == "GROUP", onClick = { roomType = "GROUP" }, label = { MokText("گروه هم‌نوازی") })
+                    FilterChip(selected = roomType == "DM", onClick = { roomType = "DM" }, label = { MokText("گفتگوی خصوصی ۱ به ۱") })
                 }
                 OutlinedTextField(
                     value = roomTitle,
                     onValueChange = { roomTitle = it },
-                    label = { Text(if (roomType == "DM") "نام مخاطب یا نام کاربری برای گفتگوی خصوصی" else "عنوان گروه موسیقی") },
+                    label = { MokText(if (roomType == "DM") "نام مخاطب یا نام کاربری برای گفتگوی خصوصی" else "عنوان گروه موسیقی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = roomDescription,
                     onValueChange = { roomDescription = it },
-                    label = { Text("توضیحات اتاق (اختیاری)") },
+                    label = { MokText("توضیحات اتاق (اختیاری)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = memberIdsInput,
                     onValueChange = { memberIdsInput = it },
-                    label = { Text("شناسه یا نام کاربری اعضا با کاما (اختیاری)") },
+                    label = { MokText("شناسه یا نام کاربری اعضا با کاما (اختیاری)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
             }
         },
         confirmButton = {
@@ -186,9 +192,9 @@ fun CreateChatRoomDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-            ) { Text("ایجاد") }
+            ) { MokText("ایجاد") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف", color = DeepGold) } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف", color = DeepGold) } }
     )
 }
 
@@ -204,11 +210,11 @@ fun ChatRoomMembersDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text("اعضای اتاق «${activeRoom.title}»", color = TextPrimary, fontWeight = FontWeight.Normal) },
+        title = { MokText("اعضای اتاق «${activeRoom.title}»", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (activeRoom.memberIds.isEmpty()) {
-                    Text("فهرست اعضای اختصاصی ثبت نشده یا اتاق عمومی است.", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("فهرست اعضای اختصاصی ثبت نشده یا اتاق عمومی است.", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 } else {
                     activeRoom.memberIds.forEach { memberId ->
                         val matchedUser = managedUsers.firstOrNull { it.id == memberId }
@@ -224,10 +230,10 @@ fun ChatRoomMembersDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(userName, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                            MokText(userName, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
                             if (memberId != portalSession.userId && portalSession.isAdminOrOwner) {
                                 TextButton(onClick = { onManageMembers(activeRoom.id, "", memberId) }) {
-                                    Text("حذف", color = MaterialTheme.colorScheme.error)
+                                    MokText("حذف", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -237,7 +243,7 @@ fun ChatRoomMembersDialog(
                     OutlinedTextField(
                         value = addUserIdInput,
                         onValueChange = { addUserIdInput = it },
-                        label = { Text("شناسه یا نام کاربری برای افزودن به اتاق") },
+                        label = { MokText("شناسه یا نام کاربری برای افزودن به اتاق") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -247,7 +253,7 @@ fun ChatRoomMembersDialog(
                                 val fallbackHandle = u.publicUsername.trim().removePrefix("@")
                                     .takeIf { it.isNotBlank() }?.let { "@$it" } ?: "عضو"
                                 TextButton(onClick = { onManageMembers(activeRoom.id, u.id, "") }) {
-                                    Text("افزودن ${u.name.ifBlank { fallbackHandle }}", color = DeepGold)
+                                    MokText("افزودن ${u.name.ifBlank { fallbackHandle }}", color = DeepGold)
                                 }
                             }
                         }
@@ -265,10 +271,10 @@ fun ChatRoomMembersDialog(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-                ) { Text("افزودن عضو") }
+                ) { MokText("افزودن عضو") }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("بستن") } }
     )
 }
 
@@ -282,17 +288,21 @@ fun ReportChatViolationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
-        title = { Text("گزارش تخلف از قوانین ۷گانه", color = TextPrimary, fontWeight = FontWeight.Normal) },
+        title = { MokText("گزارش تخلف از قوانین ۷گانه", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("کاربر: ${target.senderName}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+                MokText("کاربر: ${target.senderName}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
                 OutlinedTextField(
                     value = reason,
                     onValueChange = { reason = it },
-                    label = { Text("دلیل تخلف") },
+                    label = { MokText("دلیل تخلف") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
             }
         },
         confirmButton = {
@@ -310,9 +320,9 @@ fun ReportChatViolationDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) { Text("ثبت گزارش") }
+            ) { MokText("ثبت گزارش") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -337,7 +347,7 @@ fun TeamForumAccessDialog(
         },
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 text = "مدیریت دسترسی تالار هم‌اندیشی MOK",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -379,7 +389,7 @@ fun TeamForumAccessDialog(
                     onDismiss()
                 },
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("بستن", color = DeepGold) }
+            ) { MokText("بستن", color = DeepGold) }
         }
     )
 }
@@ -420,19 +430,19 @@ fun GroupProductionRequestTab(
         item {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    MokText(
                         text = "فرم درخواست تولید اثر گروهی (تحت نظارت تشکل تأییدشده)",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "تمامی تولیدات آثار گروهی و هماهنگی تمرین‌ها باید تحت نظارت یکی از تشکل‌های رسمی جامعه موسیقی کرمانشاه ثبت و تأیید شوند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold
                     )
-                    OutlinedTextField(value = title, onValueChange = { title = it; errorText = null }, label = { Text("عنوان پروژه یا اثر گروهی") }, modifier = Modifier.fillMaxWidth().testTag("gp_title_input"))
-                    OutlinedTextField(value = membersSummary, onValueChange = { membersSummary = it; errorText = null }, label = { Text("اعضای گروه / همکاران") }, modifier = Modifier.fillMaxWidth().testTag("gp_members_input"))
+                    OutlinedTextField(value = title, onValueChange = { title = it; errorText = null }, label = { MokText("عنوان پروژه یا اثر گروهی") }, modifier = Modifier.fillMaxWidth().testTag("gp_title_input"))
+                    OutlinedTextField(value = membersSummary, onValueChange = { membersSummary = it; errorText = null }, label = { MokText("اعضای گروه / همکاران") }, modifier = Modifier.fillMaxWidth().testTag("gp_members_input"))
 
                     ExposedDropdownMenuBox(
                         expanded = orgExpanded,
@@ -443,28 +453,28 @@ fun GroupProductionRequestTab(
                             value = selectedOrg?.name ?: "انتخاب تشکل ناظر",
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("تشکل مرتبط و ناظر") },
+                            label = { MokText("تشکل مرتبط و ناظر") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth()
                         )
                         ExposedDropdownMenu(expanded = orgExpanded, onDismissRequest = { orgExpanded = false }) {
                             organizations.forEach { org ->
                                 DropdownMenuItem(
-                                    text = { Text(org.name) },
+                                    text = { MokText(org.name) },
                                     onClick = { selectedOrg = org; orgExpanded = false }
                                 )
                             }
                         }
                     }
 
-                    OutlinedTextField(value = activityType, onValueChange = { activityType = it }, label = { Text("نوع فعالیت (اجرا، ضبط، تمرین گروهی)") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("سبک موسیقی") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = neededInstruments, onValueChange = { neededInstruments = it }, label = { Text("سازها و تخصص‌های مورد نیاز") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = rehearsalVenue, onValueChange = { rehearsalVenue = it }, label = { Text("محل پیشنهادی تمرین (تالار / پلاتو تشکل)") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = projectDetails, onValueChange = { projectDetails = it; errorText = null }, label = { Text("توضیحات طرح و زمان‌بندی") }, minLines = 3, modifier = Modifier.fillMaxWidth().testTag("gp_details_input"))
+                    OutlinedTextField(value = activityType, onValueChange = { activityType = it }, label = { MokText("نوع فعالیت (اجرا، ضبط، تمرین گروهی)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { MokText("سبک موسیقی") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = neededInstruments, onValueChange = { neededInstruments = it }, label = { MokText("سازها و تخصص‌های مورد نیاز") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = rehearsalVenue, onValueChange = { rehearsalVenue = it }, label = { MokText("محل پیشنهادی تمرین (تالار / پلاتو تشکل)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = projectDetails, onValueChange = { projectDetails = it; errorText = null }, label = { MokText("توضیحات طرح و زمان‌بندی") }, minLines = 3, modifier = Modifier.fillMaxWidth().testTag("gp_details_input"))
 
                     if (errorText != null) {
-                        Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        MokText(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
 
                     LuxuryGoldButton(
@@ -495,7 +505,7 @@ fun GroupProductionRequestTab(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = GoldAccent)
                         Spacer(Modifier.width(6.dp))
-                        Text("ارسال درخواست تولید گروهی", fontWeight = FontWeight.Normal)
+                        MokText("ارسال درخواست تولید گروهی", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -503,16 +513,16 @@ fun GroupProductionRequestTab(
 
         if (groupProductions.isNotEmpty()) {
             item {
-                Text("پروژه‌های ثبت‌شده شما", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("پروژه‌های ثبت‌شده شما", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             }
             items(groupProductions, key = { it.id }) { prod ->
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text("تشکل ناظر: ${prod.organizationTitle} • سبک: ${prod.genre}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                        Text(prod.projectDetails, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("تشکل ناظر: ${prod.organizationTitle} • سبک: ${prod.genre}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                        MokText(prod.projectDetails, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         if (prod.adminNote.isNotBlank()) {
-                            Text("یادداشت مدیریت: ${prod.adminNote}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            MokText("یادداشت مدیریت: ${prod.adminNote}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }
                     }
                 }

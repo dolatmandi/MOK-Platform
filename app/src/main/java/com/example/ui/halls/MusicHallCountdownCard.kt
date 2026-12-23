@@ -1,5 +1,7 @@
 package com.example.ui.halls
 
+import com.example.ui.cms.MokText
+
 import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -198,7 +200,7 @@ fun MusicHallCountdownCard(
                                 .alpha(pulse)
                                 .background(if (isOpen) Color(0xFF4ADE80) else GoldLight)
                         )
-                        Text(
+                        MokText(
                             text = if (isOpen) "بازگشایی شد • $destinationLabel" else "شمارش معکوس بازگشایی • $destinationLabel",
                             style = MaterialTheme.typography.labelMedium,
                             color = WarmWhite
@@ -207,7 +209,7 @@ fun MusicHallCountdownCard(
                 }
 
                 if (schedule.preOpenMessage.isNotBlank() && !isOpen) {
-                    Text(
+                    MokText(
                         text = schedule.preOpenMessage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = CreamBg,
@@ -222,7 +224,7 @@ fun MusicHallCountdownCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color(0xFF4ADE80))
-                        Text(
+                        MokText(
                             text = "درِ $hallName اکنون باز است",
                             style = MaterialTheme.typography.titleMedium,
                             color = WarmWhite,
@@ -243,7 +245,7 @@ fun MusicHallCountdownCard(
                                 contentDescription = null
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("ورود به $destinationLabel")
+                            MokText("ورود به $destinationLabel")
                         }
                     }
                 } else {
@@ -266,7 +268,7 @@ fun MusicHallCountdownCard(
                             tint = GoldLight.copy(alpha = 0.8f),
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
+                        MokText(
                             text = "زمان بازگشایی: ${schedule.openDate} • ساعت ${schedule.openTime} (${schedule.timezone})",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight.copy(alpha = 0.88f)
@@ -292,13 +294,13 @@ private fun CountdownDigitBox(
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
+        MokText(
             text = value.toString().padStart(2, '0'),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
             color = GoldLight
         )
         Spacer(Modifier.height(2.dp))
-        Text(
+        MokText(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = CreamBg.copy(alpha = 0.78f)

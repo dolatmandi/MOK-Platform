@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -166,7 +168,7 @@ fun MergedEnsemblePathMembershipCard(
                         tint = palette.inkColor,
                         modifier = Modifier.size(22.dp)
                     )
-                    Text(
+                    MokText(
                         text = "عضویت و تمدید گروه‌نوازی سی‌روزه",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -198,7 +200,7 @@ fun MergedEnsemblePathMembershipCard(
                 PathMetaChip(label = "رده سنی: ${path.ageGroup.titleFa}")
             }
 
-            Text(
+            MokText(
                 text = "این مسیر زیرشاخه‌ای از لایه ${path.pillarTitle} در شاخه «${path.categoryTitle}»" +
                     (if (!path.subCategoryTitle.isNullOrBlank()) " — بخش «${path.subCategoryTitle}»" else "") +
                     " برای گروه سنی «${path.ageGroup.titleFa}» است. می‌توانید درخواست عضویت اولیه یا تمدید سی‌روزه حضور، تمرین و اجرا را به‌صورت اختصاصی برای همین مسیر ثبت کنید.",
@@ -231,14 +233,14 @@ fun MergedEnsemblePathMembershipCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
+                    MokText(
                         text = if (activeRecord.startAtMs > 0L) {
                             "شروع: ${JalaliCalendar.formatEpochJalaliDate(activeRecord.startAtMs)}"
                         } else "شروع: —",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
-                    Text(
+                    MokText(
                         text = if (activeRecord.endAtMs > 0L) {
                             "پایان: ${JalaliCalendar.formatEpochJalaliDate(activeRecord.endAtMs)}"
                         } else "پایان: —",
@@ -268,7 +270,7 @@ fun MergedEnsemblePathMembershipCard(
                             tint = SuccessGreen,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
+                        MokText(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -286,7 +288,7 @@ fun MergedEnsemblePathMembershipCard(
                     border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "درخواست عضویت شما برای این مسیر ثبت شده و پس از تأیید کارشناس، اشتراک ۳۰ روزه فعال می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -300,7 +302,7 @@ fun MergedEnsemblePathMembershipCard(
                     border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "درخواست تمدید ۳۰ روزه این مسیر در صف بررسی کارشناس است؛ تا زمان تأیید، وضعیت فعلی حفظ می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -314,7 +316,7 @@ fun MergedEnsemblePathMembershipCard(
                     border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = if (activeRecord.rejectionReason.isNotBlank()) {
                             "درخواست قبلی این مسیر رد شده است: ${activeRecord.rejectionReason}"
                         } else {
@@ -357,7 +359,7 @@ fun MergedEnsemblePathMembershipCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         text = "درخواست عضویت",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Normal,
@@ -390,7 +392,7 @@ fun MergedEnsemblePathMembershipCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         text = "تمدید عضویت",
                         style = MaterialTheme.typography.labelLarge,
                         color = if (!isRenewalPending && !isInitialPending) TraditionalJade else TextSecondary,
@@ -417,7 +419,7 @@ fun MergedEnsemblePathMembershipCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         text = "ثبت درخواست معرفی یا هماهنگی مسیر",
                         color = palette.inkColor,
                         style = MaterialTheme.typography.labelLarge,
@@ -459,7 +461,7 @@ private fun PathMetaChip(label: String) {
         color = ParchmentCream,
         border = BorderStroke(0.8.dp, GoldHairline)
     ) {
-        Text(
+        MokText(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = TextPrimary,
@@ -524,8 +526,12 @@ private fun EnsemblePathMembershipDialog(
 
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = { if (!busy) onDismiss() }
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -558,13 +564,13 @@ private fun EnsemblePathMembershipDialog(
                                 tint = if (isRenewal) TraditionalJade else DeepGold
                             )
                             Column {
-                                Text(
+                                MokText(
                                     text = if (isRenewal) "تمدید عضویت سی‌روزه" else "درخواست عضویت گروه‌نوازی",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = path.rtlBreadcrumb,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary
@@ -594,7 +600,7 @@ private fun EnsemblePathMembershipDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreen)
-                                Text(
+                                MokText(
                                     text = successMsg.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary,
@@ -614,7 +620,7 @@ private fun EnsemblePathMembershipDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("ensemble_dialog_done_btn")
                         ) {
-                            Text("بستن", fontWeight = FontWeight.Normal)
+                            MokText("بستن", fontWeight = FontWeight.Normal)
                         }
                     } else {
                         Surface(
@@ -623,7 +629,7 @@ private fun EnsemblePathMembershipDialog(
                             border = BorderStroke(1.dp, GoldHairline),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = if (isRenewal) {
                                     "تمدید سی‌روزه به‌صورت مستقل فقط برای همین مسیر گروه‌نوازی ثبت و در پنل مدیریت بررسی می‌شود."
                                 } else {
@@ -640,7 +646,7 @@ private fun EnsemblePathMembershipDialog(
                                 value = firstName,
                                 onValueChange = { firstName = it; errorMsg = null },
                                 enabled = !busy,
-                                label = { Text("نام") },
+                                label = { MokText("نام") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -650,7 +656,7 @@ private fun EnsemblePathMembershipDialog(
                                 value = lastName,
                                 onValueChange = { lastName = it; errorMsg = null },
                                 enabled = !busy,
-                                label = { Text("نام خانوادگی") },
+                                label = { MokText("نام خانوادگی") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -662,7 +668,7 @@ private fun EnsemblePathMembershipDialog(
                             value = phone,
                             onValueChange = { phone = it; errorMsg = null },
                             enabled = !busy,
-                            label = { Text("شماره تماس") },
+                            label = { MokText("شماره تماس") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier
@@ -675,7 +681,7 @@ private fun EnsemblePathMembershipDialog(
                                 value = note,
                                 onValueChange = { note = it; errorMsg = null },
                                 enabled = !busy,
-                                label = { Text("توضیحات تمدید (اختیاری)") },
+                                label = { MokText("توضیحات تمدید (اختیاری)") },
                                 minLines = 2,
                                 maxLines = 4,
                                 modifier = Modifier
@@ -695,7 +701,7 @@ private fun EnsemblePathMembershipDialog(
                                     onCheckedChange = { confirmOverwrite = it; errorMsg = null },
                                     modifier = Modifier.testTag("ensemble_form_confirm_overwrite")
                                 )
-                                Text(
+                                MokText(
                                     text = "تغییر اطلاعات ثبت‌شده قبلی در پروفایل اصلی را تأیید می‌کنم.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown
@@ -723,7 +729,7 @@ private fun EnsemblePathMembershipDialog(
                                         tint = ErrorRed,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = err,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = ErrorRed,
@@ -744,7 +750,7 @@ private fun EnsemblePathMembershipDialog(
                                     .weight(0.8f)
                                     .heightIn(min = 48.dp)
                             ) {
-                                Text("انصراف", color = DeepGold, fontWeight = FontWeight.Normal)
+                                MokText("انصراف", color = DeepGold, fontWeight = FontWeight.Normal)
                             }
                             Button(
                                 onClick = {
@@ -799,7 +805,7 @@ private fun EnsemblePathMembershipDialog(
                                         color = if (isRenewal) WarmWhite else GoldLight
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("در حال ارسال...", fontWeight = FontWeight.Normal)
+                                    MokText("در حال ارسال...", fontWeight = FontWeight.Normal)
                                 } else {
                                     Icon(
                                         imageVector = if (isRenewal) Icons.Default.Autorenew else Icons.Default.PersonAdd,
@@ -807,7 +813,7 @@ private fun EnsemblePathMembershipDialog(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(
+                                    MokText(
                                         text = if (isRenewal) "ثبت درخواست تمدید" else "ثبت درخواست",
                                         fontWeight = FontWeight.Normal
                                     )
@@ -818,5 +824,6 @@ private fun EnsemblePathMembershipDialog(
                 }
             }
         }
+    }
     }
 }

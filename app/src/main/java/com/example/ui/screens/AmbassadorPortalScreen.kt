@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -256,14 +258,14 @@ fun AmbassadorPortalScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = GoldLight)
-                    Text(
+                    MokText(
                         text = "پورتال سفیران MOK و عضویت مستقیم",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
                 }
-                Text(
+                MokText(
                     text = "سفیران MOK پل ارتباطی میان آموزشگاه‌ها، مدارس، دانشگاه‌ها و تشکل‌های موسیقی کرمانشاه هستند. اعضای دارای نقش سفیر می‌توانند هنرجویان، نوازندگان و متقاضیان جدید را مستقیماً به شبکه تشکل‌ها معرفی کنند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
@@ -273,7 +275,7 @@ fun AmbassadorPortalScreen(
                     color = GoldAccent.copy(alpha = 0.2f),
                     border = BorderStroke(1.dp, GoldAccent)
                 ) {
-                    Text(
+                    MokText(
                         text = if (portalSession.isAmbassador) {
                             "نقش فعال: ${portalSession.role.persianLabel} (دسترسی معرفی و ثبت‌نام مستقیم فعال)"
                         } else {
@@ -311,13 +313,13 @@ fun AmbassadorPortalScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "عضویت و تمدید پورتال سفیران سی‌روزه",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "دسترسی سفیران و معرفی تشکل‌ها با ارتباط سی‌روزه، پس از بررسی و تأیید کارشناسان فعال می‌شود.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
@@ -361,14 +363,14 @@ fun AmbassadorPortalScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = if (ambassadorMembershipRecord.startAtMs > 0L) {
                                     "شروع: ${JalaliCalendar.formatEpochJalaliDate(ambassadorMembershipRecord.startAtMs)}"
                                 } else "شروع: —",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
-                            Text(
+                            MokText(
                                 text = if (ambassadorMembershipRecord.endAtMs > 0L) {
                                     "پایان: ${JalaliCalendar.formatEpochJalaliDate(ambassadorMembershipRecord.endAtMs)}"
                                 } else "پایان: —",
@@ -385,7 +387,7 @@ fun AmbassadorPortalScreen(
                             border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "درخواست عضویت شما ثبت شده و پس از تأیید کارشناس، اشتراک ۳۰ روزه فعال خواهد شد.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -400,7 +402,7 @@ fun AmbassadorPortalScreen(
                             border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "درخواست تمدید ۳۰ روزه شما ثبت شده و در انتظار تأیید کارشناس است؛ تا زمان تأیید، اشتراک فعلی شما معتبر می‌ماند.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -415,7 +417,7 @@ fun AmbassadorPortalScreen(
                             border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = if (ambassadorMembershipRecord.rejectionReason.isNotBlank()) {
                                     "درخواست قبلی رد شده است: ${ambassadorMembershipRecord.rejectionReason}"
                                 } else {
@@ -437,14 +439,14 @@ fun AmbassadorPortalScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.Badge, contentDescription = null, tint = ContemporaryTeal)
-                            Text(
+                            MokText(
                                 text = "درخواست عضویت در شبکه سفیران و معرفی رابطین",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                         }
-                        Text(
+                        MokText(
                             text = "اگر در مدرسه، دانشگاه، آموزشگاه یا تشکل موسیقی فعال هستید، می‌توانید اطلاعات تشکل و فهرست رابطین خود را به‌صورت یکجا ثبت کنید تا پس از بررسی مدیریت فعال شود.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary.copy(alpha = 0.88f)
@@ -464,7 +466,7 @@ fun AmbassadorPortalScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("ambassador_apply_btn")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (showLiaisonApplicationForm) "بستن فرم سفیر و رابطین" else "ثبت درخواست سفیر و معرفی رابطین",
                                 fontWeight = FontWeight.Normal
                             )
@@ -493,7 +495,7 @@ fun AmbassadorPortalScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            MokText(
                                 text = "تمدید عضویت",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (!isRenewalPending && !isInitialPending) TraditionalJade else TextSecondary,
@@ -513,7 +515,7 @@ fun AmbassadorPortalScreen(
                             HorizontalDivider(color = GoldHairline.copy(alpha = 0.6f))
 
                             // Section 1: Request details
-                            Text(
+                            MokText(
                                 text = "نوع درخواست همکاری",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DeepGold,
@@ -539,7 +541,7 @@ fun AmbassadorPortalScreen(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = intentOpt,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (selected) GoldLight else DarkBrown,
@@ -550,7 +552,7 @@ fun AmbassadorPortalScreen(
                                     }
                                 }
                             }
-                            Text(
+                            MokText(
                                 text = "انتخاب نقش (دوحالته)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DeepGold,
@@ -573,7 +575,7 @@ fun AmbassadorPortalScreen(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = "نقش: $roleOpt",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = if (selected) WarmWhite else DarkBrown,
@@ -589,7 +591,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorFullName,
                                 onValueChange = { ambassadorFullName = it; liaisonError = null },
-                                label = { Text("نام و نام خانوادگی") },
+                                label = { MokText("نام و نام خانوادگی") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -598,7 +600,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorPhone,
                                 onValueChange = { ambassadorPhone = it; liaisonError = null },
-                                label = { Text("شماره تماس") },
+                                label = { MokText("شماره تماس") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -607,7 +609,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorCity,
                                 onValueChange = { ambassadorCity = it },
-                                label = { Text("شهر") },
+                                label = { MokText("شهر") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -616,7 +618,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorHistory,
                                 onValueChange = { ambassadorHistory = it },
-                                label = { Text("سابقه فعالیت") },
+                                label = { MokText("سابقه فعالیت") },
                                 minLines = 2,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -625,7 +627,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorOrgName,
                                 onValueChange = { ambassadorOrgName = it; liaisonError = null },
-                                label = { Text("نام تشکل") },
+                                label = { MokText("نام تشکل") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -633,7 +635,7 @@ fun AmbassadorPortalScreen(
                             )
 
                             // Section 3: Organization info (separate School/Org & University fields)
-                            Text(
+                            MokText(
                                 text = "نوع تشکل",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DeepGold,
@@ -660,7 +662,7 @@ fun AmbassadorPortalScreen(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = t,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (selected) GoldLight else DarkBrown,
@@ -674,7 +676,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorSchoolOrOrg,
                                 onValueChange = { ambassadorSchoolOrOrg = it; liaisonError = null },
-                                label = { Text("نام مدرسه یا سازمان") },
+                                label = { MokText("نام مدرسه یا سازمان") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -683,7 +685,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorUniversity,
                                 onValueChange = { ambassadorUniversity = it; liaisonError = null },
-                                label = { Text("نام دانشگاه") },
+                                label = { MokText("نام دانشگاه") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -698,7 +700,7 @@ fun AmbassadorPortalScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = "رابطین معرفی‌شده (${liaisons.size})",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
@@ -713,7 +715,7 @@ fun AmbassadorPortalScreen(
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = "افزودن رابط", tint = ContemporaryTeal)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("افزودن رابط", color = ContemporaryTeal)
+                                    MokText("افزودن رابط", color = ContemporaryTeal)
                                 }
                             }
 
@@ -730,7 +732,7 @@ fun AmbassadorPortalScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = "رابط شماره ${lIdx + 1}",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = DeepGold,
@@ -748,7 +750,7 @@ fun AmbassadorPortalScreen(
                                         OutlinedTextField(
                                             value = item.fullName,
                                             onValueChange = { v -> liaisons[lIdx] = item.copy(fullName = v) },
-                                            label = { Text("نام و نام خانوادگی رابط") },
+                                            label = { MokText("نام و نام خانوادگی رابط") },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -758,7 +760,7 @@ fun AmbassadorPortalScreen(
                                             OutlinedTextField(
                                                 value = item.gradeLevel,
                                                 onValueChange = { v -> liaisons[lIdx] = item.copy(gradeLevel = v) },
-                                                label = { Text("پایه تحصیلی") },
+                                                label = { MokText("پایه تحصیلی") },
                                                 singleLine = true,
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -767,7 +769,7 @@ fun AmbassadorPortalScreen(
                                             OutlinedTextField(
                                                 value = item.className,
                                                 onValueChange = { v -> liaisons[lIdx] = item.copy(className = v) },
-                                                label = { Text("کلاس") },
+                                                label = { MokText("کلاس") },
                                                 singleLine = true,
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -777,7 +779,7 @@ fun AmbassadorPortalScreen(
                                         OutlinedTextField(
                                             value = item.responsibility,
                                             onValueChange = { v -> liaisons[lIdx] = item.copy(responsibility = v) },
-                                            label = { Text("سمت / مسئولیت") },
+                                            label = { MokText("سمت / مسئولیت") },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -791,7 +793,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = ambassadorNotes,
                                 onValueChange = { ambassadorNotes = it },
-                                label = { Text("توضیحات تکمیلی (اختیاری)") },
+                                label = { MokText("توضیحات تکمیلی (اختیاری)") },
                                 minLines = 2,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -799,7 +801,7 @@ fun AmbassadorPortalScreen(
                             )
 
                             if (liaisonError != null) {
-                                Text(
+                                MokText(
                                     text = liaisonError!!,
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall,
@@ -873,7 +875,7 @@ fun AmbassadorPortalScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("ambassador_liaison_submit_btn")
                             ) {
-                                Text(
+                                MokText(
                                     if (isSubmittingLiaisons) "در حال ارسال..." else "ارسال نهایی فرم سفیر و رابطین",
                                     fontWeight = FontWeight.Normal
                                 )
@@ -893,13 +895,13 @@ fun AmbassadorPortalScreen(
                     .testTag("ambassador_criteria_notice")
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
+                    MokText(
                         text = "وضعیت پذیرش و انتخاب دوحالته «سفیر» یا «رابط»",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "متقاضیان می‌توانند نقش خود را به‌صورت دوحالته («سفیر» یا «رابط») به همراه شهر و سابقه فعالیت ثبت کنند. ضوابط نهایی پذیرش، ارزیابی و سطح دسترسی پس از تأیید مدیریت ابلاغ می‌گردد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
@@ -933,13 +935,13 @@ fun AmbassadorPortalScreen(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "ویدئوی معرفی و آموزش سفیران و رابطین",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "آشنایی با شرح وظایف سفیر مدرسه/دانشگاه و نحوه معرفی رابطین پایه و کلاس",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.8f)
@@ -952,7 +954,7 @@ fun AmbassadorPortalScreen(
                             color = LuxuryBlack,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "جایگاه پخش ویدئوی توجیهی سفیران (در حال اتصال به آرشیو ویدئویی آپارات مدیریت): سفیر مسئول هماهنگی تشکل در مدرسه یا مرکز است و می‌تواند برای هر پایه و کلاس یک یا چند رابط معرفی کند.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = GoldLight,
@@ -974,7 +976,7 @@ fun AmbassadorPortalScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.GroupAdd, contentDescription = null, tint = ContemporaryTeal)
-                                Text(
+                                MokText(
                                     text = "فرم معرفی و ثبت عضو جدید توسط سفیر",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -985,7 +987,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = candidateName,
                                 onValueChange = { candidateName = it; validationError = null },
-                                label = { Text("نام و نام خانوادگی متقاضی") },
+                                label = { MokText("نام و نام خانوادگی متقاضی") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -995,7 +997,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = candidatePhone,
                                 onValueChange = { candidatePhone = it; validationError = null },
-                                label = { Text("شماره تماس متقاضی") },
+                                label = { MokText("شماره تماس متقاضی") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1011,7 +1013,7 @@ fun AmbassadorPortalScreen(
                                     value = selectedOrg?.name ?: "انتخاب تشکل مقصد",
                                     onValueChange = {},
                                     readOnly = true,
-                                    label = { Text("تشکل مقصد") },
+                                    label = { MokText("تشکل مقصد") },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgExpanded) },
                                     modifier = Modifier
                                         .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
@@ -1023,7 +1025,7 @@ fun AmbassadorPortalScreen(
                                 ) {
                                     activeOrgs.forEach { org ->
                                         DropdownMenuItem(
-                                            text = { Text(org.name) },
+                                            text = { MokText(org.name) },
                                             onClick = {
                                                 selectedOrg = org
                                                 orgExpanded = false
@@ -1036,7 +1038,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = instrument,
                                 onValueChange = { instrument = it },
-                                label = { Text("ساز یا تخصص موسیقایی") },
+                                label = { MokText("ساز یا تخصص موسیقایی") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1046,7 +1048,7 @@ fun AmbassadorPortalScreen(
                             OutlinedTextField(
                                 value = notes,
                                 onValueChange = { notes = it; validationError = null },
-                                label = { Text("توضیحات معرفی و پیشنهاد همکاری") },
+                                label = { MokText("توضیحات معرفی و پیشنهاد همکاری") },
                                 minLines = 3,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1054,7 +1056,7 @@ fun AmbassadorPortalScreen(
                             )
 
                             if (validationError != null) {
-                                Text(
+                                MokText(
                                     text = validationError!!,
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall
@@ -1089,7 +1091,7 @@ fun AmbassadorPortalScreen(
                                     .fillMaxWidth()
                                     .testTag("ambassador_submit_referral_btn")
                             ) {
-                                Text("ثبت معرفی از طرف سفیر", fontWeight = FontWeight.Normal)
+                                MokText("ثبت معرفی از طرف سفیر", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -1100,7 +1102,7 @@ fun AmbassadorPortalScreen(
         if (referrals.isNotEmpty()) {
             item {
                 MusicalRhythmDivider(accentColor = ContemporaryTeal)
-                Text(
+                MokText(
                     text = "سوابق معرفی و درخواست‌های سفیران",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -1111,19 +1113,19 @@ fun AmbassadorPortalScreen(
                 StaggeredLuxuryReveal(index = index) {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
+                            MokText(
                                 text = "${req.userName} (${req.phone}) — ${req.status}",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "مقصد: ${req.targetTitle}${if (req.instrument.isNotBlank()) " • مرکز: ${req.instrument}" else ""}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
                             )
                             if (req.description.isNotBlank()) {
-                                Text(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                         }
                     }

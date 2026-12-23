@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -117,9 +119,9 @@ fun AdminCentralAllRequestsScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
                     Spacer(Modifier.width(4.dp))
-                    Text("بازگشت")
+                    MokText("بازگشت")
                 }
-                Text(
+                MokText(
                     text = "مدیریت تمامی درخواست‌ها (${summary.total})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -181,7 +183,7 @@ fun AdminCentralAllRequestsScreen(
                         onValueChange = { searchQuery = it },
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        label = { Text("جست‌وجو با نام، نام خانوادگی یا شماره تماس") },
+                        label = { MokText("جست‌وجو با نام، نام خانوادگی یا شماره تماس") },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("all_requests_search_input")
@@ -193,7 +195,7 @@ fun AdminCentralAllRequestsScreen(
                             .heightIn(min = 52.dp)
                             .testTag("all_requests_search_btn")
                     ) {
-                        Text("جست‌وجو")
+                        MokText("جست‌وجو")
                     }
                 }
             }
@@ -220,7 +222,7 @@ fun AdminCentralAllRequestsScreen(
                                 sectionFilter = sec.key
                                 subBranchFilter = ""
                             },
-                            label = { Text("${sec.titleFa} ($count)", style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText("${sec.titleFa} ($count)", style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -247,7 +249,7 @@ fun AdminCentralAllRequestsScreen(
                             FilterChip(
                                 selected = statusFilter == k,
                                 onClick = { statusFilter = k },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(label, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
@@ -266,7 +268,7 @@ fun AdminCentralAllRequestsScreen(
                             FilterChip(
                                 selected = sortBy == k,
                                 onClick = { sortBy = k },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(label, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
@@ -281,7 +283,7 @@ fun AdminCentralAllRequestsScreen(
                         border = BorderStroke(1.dp, MokAdminPalette.DangerBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(errorMessage, color = MokAdminPalette.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                        MokText(errorMessage, color = MokAdminPalette.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
                     }
                 }
             }
@@ -294,7 +296,7 @@ fun AdminCentralAllRequestsScreen(
                         border = BorderStroke(0.8.dp, MokAdminPalette.Border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = "هیچ درخواستی با فیلترهای انتخاب‌شده یافت نشد.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MokAdminPalette.TextMuted,
@@ -357,8 +359,8 @@ private fun SummaryCounterChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MokAdminPalette.TextSecondary)
-            Text(count.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = accent)
+            MokText(label, style = MaterialTheme.typography.labelSmall, color = MokAdminPalette.TextSecondary)
+            MokText(count.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = accent)
         }
     }
 }
@@ -393,7 +395,7 @@ private fun CentralRequestRowCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = item.fullName.ifBlank { item.phone.ifBlank { "متقاضی" } },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -405,7 +407,7 @@ private fun CentralRequestRowCard(
                     color = MokAdminPalette.SurfaceAlt,
                     border = BorderStroke(0.8.dp, statusColor)
                 ) {
-                    Text(
+                    MokText(
                         text = FullAdminStatusLabels.toPersian(item.status),
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
@@ -414,7 +416,7 @@ private fun CentralRequestRowCard(
                     )
                 }
             }
-            Text(
+            MokText(
                 text = "${FullAdminStatusLabels.sectionLabel(item.sectionKey)} • ${item.title}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MokAdminPalette.TextPrimary,
@@ -426,7 +428,7 @@ private fun CentralRequestRowCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "${item.phone.ifBlank { "بدون شماره" }} | ${FullAdminStatusLabels.sourceLabel(item.sourceType)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MokAdminPalette.TextMuted
@@ -434,12 +436,12 @@ private fun CentralRequestRowCard(
                 if (item.isDuplicate) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         Icon(Icons.Default.Warning, contentDescription = "درخواست تکراری", tint = MokAdminPalette.Warning, modifier = Modifier.size(14.dp))
-                        Text("تکراری ×${item.duplicateCount}", style = MaterialTheme.typography.labelSmall, color = MokAdminPalette.Warning, fontWeight = FontWeight.Bold)
+                        MokText("تکراری ×${item.duplicateCount}", style = MaterialTheme.typography.labelSmall, color = MokAdminPalette.Warning, fontWeight = FontWeight.Bold)
                     }
                 }
             }
             if (item.assignedTo.isNotBlank()) {
-                Text(
+                MokText(
                     text = "ارجاع‌شده به: ${item.assignedTo}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MokAdminPalette.Info
@@ -463,7 +465,7 @@ private fun CentralRequestDetailDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
+            MokText(
                 text = item.fullName.ifBlank { "جزئیات درخواست" },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
@@ -476,19 +478,19 @@ private fun CentralRequestDetailDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("بخش: ${FullAdminStatusLabels.sectionLabel(item.sectionKey)} (${item.subBranchKey.ifBlank { "-" }})", style = MaterialTheme.typography.bodySmall)
-                Text("منبع واقعی: ${FullAdminStatusLabels.sourceLabel(item.sourceType)}", style = MaterialTheme.typography.bodySmall)
-                Text("شماره تماس: ${item.phone.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
-                Text("وضعیت فعلی: ${FullAdminStatusLabels.toPersian(item.status)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                MokText("بخش: ${FullAdminStatusLabels.sectionLabel(item.sectionKey)} (${item.subBranchKey.ifBlank { "-" }})", style = MaterialTheme.typography.bodySmall)
+                MokText("منبع واقعی: ${FullAdminStatusLabels.sourceLabel(item.sourceType)}", style = MaterialTheme.typography.bodySmall)
+                MokText("شماره تماس: ${item.phone.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                MokText("وضعیت فعلی: ${FullAdminStatusLabels.toPersian(item.status)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                 if (item.description.isNotBlank()) {
                     Surface(shape = RoundedCornerShape(8.dp), color = MokAdminPalette.SurfaceAlt, modifier = Modifier.fillMaxWidth()) {
-                        Text(item.description, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+                        MokText(item.description, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
                     }
                 }
                 OutlinedTextField(
                     value = assignedTo,
                     onValueChange = { assignedTo = it },
-                    label = { Text("ارجاع به مدیر / کارشناس") },
+                    label = { MokText("ارجاع به مدیر / کارشناس") },
                     modifier = Modifier.fillMaxWidth().testTag("central_req_assignee_input")
                 )
                 OutlinedTextField(
@@ -498,11 +500,11 @@ private fun CentralRequestDetailDialog(
                         localError = ""
                     },
                     minLines = 2,
-                    label = { Text("یادداشت بررسی / علت رد (برای رد الزامی)") },
+                    label = { MokText("یادداشت بررسی / علت رد (برای رد الزامی)") },
                     modifier = Modifier.fillMaxWidth().testTag("central_req_note_input")
                 )
                 if (localError.isNotBlank()) {
-                    Text(localError, color = MokAdminPalette.Danger, style = MaterialTheme.typography.labelSmall)
+                    MokText(localError, color = MokAdminPalette.Danger, style = MaterialTheme.typography.labelSmall)
                 }
 
                 // Action buttons
@@ -512,7 +514,7 @@ private fun CentralRequestDetailDialog(
                         enabled = !isBusy,
                         colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Success),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("central_req_approve_btn")
-                    ) { Text("تأیید") }
+                    ) { MokText("تأیید") }
                     Button(
                         onClick = {
                             if (note.isBlank()) {
@@ -524,31 +526,31 @@ private fun CentralRequestDetailDialog(
                         enabled = !isBusy,
                         colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Danger),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("central_req_reject_btn")
-                    ) { Text("رد") }
+                    ) { MokText("رد") }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = { onSubmitAction("REVIEWING", note, assignedTo) },
                         enabled = !isBusy,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) { Text("در بررسی", style = MaterialTheme.typography.labelSmall) }
+                    ) { MokText("در بررسی", style = MaterialTheme.typography.labelSmall) }
                     OutlinedButton(
                         onClick = { onSubmitAction("COMPLETE", note, assignedTo) },
                         enabled = !isBusy,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) { Text("تکمیل", style = MaterialTheme.typography.labelSmall) }
+                    ) { MokText("تکمیل", style = MaterialTheme.typography.labelSmall) }
                     OutlinedButton(
                         onClick = { onSubmitAction("ARCHIVE", note, assignedTo) },
                         enabled = !isBusy,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) { Text("بایگانی", style = MaterialTheme.typography.labelSmall) }
+                    ) { MokText("بایگانی", style = MaterialTheme.typography.labelSmall) }
                 }
 
                 if (item.history.isNotEmpty()) {
                     HorizontalDivider(color = MokAdminPalette.Border)
-                    Text("تاریخچه اقدامات:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    MokText("تاریخچه اقدامات:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     item.history.asReversed().forEach { h ->
-                        Text(
+                        MokText(
                             text = "• ${FullAdminStatusLabels.toPersian(h.newStatus)} توسط ${h.actor}${if (h.note.isNotBlank()) " — ${h.note}" else ""}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.TextSecondary
@@ -558,7 +560,7 @@ private fun CentralRequestDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("بستن") }
+            TextButton(onClick = onDismiss) { MokText("بستن") }
         }
     )
 }

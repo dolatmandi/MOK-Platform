@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -99,7 +101,7 @@ fun <T> MokStandardDropdown(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (!label.isNullOrBlank()) {
-                Text(
+                MokText(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextPrimary,
@@ -161,7 +163,7 @@ fun <T> MokStandardDropdown(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = selectedText,
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (effectiveEnabled) DarkBrown else DarkBrown.copy(alpha = 0.55f),
@@ -244,7 +246,7 @@ fun <T> MokStandardDropdown(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = opt.label,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = when {
@@ -280,7 +282,7 @@ fun <T> MokStandardDropdown(
             }
 
             if (!supportingText.isNullOrBlank()) {
-                Text(
+                MokText(
                     text = supportingText,
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
@@ -301,7 +303,7 @@ private fun DropdownCountBadge(
         color = accentColor.copy(alpha = if (highlighted) 0.16f else 0.10f),
         border = BorderStroke(0.6.dp, accentColor.copy(alpha = 0.35f))
     ) {
-        Text(
+        MokText(
             text = JalaliCalendar.toPersianDigits(count.toString()),
             style = MaterialTheme.typography.labelSmall,
             color = accentColor,

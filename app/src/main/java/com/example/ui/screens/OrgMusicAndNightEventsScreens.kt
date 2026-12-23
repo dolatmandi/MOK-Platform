@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +120,7 @@ fun OrgMusicEventsScreen(
         }
 
         item {
-            Text(
+            MokText(
                 text = "بخش اول: نوازندگان و گروه‌های اجرایی",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -176,13 +178,13 @@ fun OrgMusicEventsScreen(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = role.titleFa,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = desc,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
@@ -201,7 +203,7 @@ fun OrgMusicEventsScreen(
                                 .height(48.dp)
                                 .testTag("org_music_role_btn_${role.key}")
                         ) {
-                            Text(role.actionLabelFa, fontWeight = FontWeight.Normal)
+                            MokText(role.actionLabelFa, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -209,7 +211,7 @@ fun OrgMusicEventsScreen(
         }
 
         item {
-            Text(
+            MokText(
                 text = "بخش دوم: تماشاگران علاقه‌مند",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -248,13 +250,13 @@ fun OrgMusicEventsScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = role.titleFa,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = desc,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
@@ -273,7 +275,7 @@ fun OrgMusicEventsScreen(
                             .height(48.dp)
                             .testTag("org_music_role_btn_${role.key}")
                     ) {
-                        Text(role.actionLabelFa, fontWeight = FontWeight.Normal)
+                        MokText(role.actionLabelFa, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -394,7 +396,7 @@ fun NoWinnerContestScreen(
                         color = accent.copy(alpha = 0.12f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = "تاریخ انتخاب‌شده: $selectedDateLabel",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.labelMedium,
@@ -428,14 +430,14 @@ fun NoWinnerContestScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = banner?.buttonLabelOr("primary_cta", "ثبت‌نام مهمان در مسابقه بی‌برنده")
                                 ?: "ثبت‌نام مهمان در مسابقه بی‌برنده",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "برای ثبت درخواست در مسابقه بی‌برنده نیازی به ورود، عضویت یا پین شخصی نیست. فقط نام، نام خانوادگی و شماره تماس خود را وارد کنید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DeepGold
@@ -451,12 +453,12 @@ fun NoWinnerContestScreen(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "درخواست شما با موفقیت ثبت و برای بررسی کارشناس ارسال شد.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
                                     )
-                                    Text(
+                                    MokText(
                                         text = "کد پیگیری: $guestTrackingCode",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = accent,
@@ -468,7 +470,7 @@ fun NoWinnerContestScreen(
                         OutlinedTextField(
                             value = guestFirstName,
                             onValueChange = { guestFirstName = it; guestError = null },
-                            label = { Text("نام") },
+                            label = { MokText("نام") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -477,7 +479,7 @@ fun NoWinnerContestScreen(
                         OutlinedTextField(
                             value = guestLastName,
                             onValueChange = { guestLastName = it; guestError = null },
-                            label = { Text("نام خانوادگی") },
+                            label = { MokText("نام خانوادگی") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -486,14 +488,14 @@ fun NoWinnerContestScreen(
                         OutlinedTextField(
                             value = guestPhone,
                             onValueChange = { guestPhone = it; guestError = null },
-                            label = { Text("شماره تماس") },
+                            label = { MokText("شماره تماس") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("no_winner_phone_input")
                         )
                         if (guestError != null) {
-                            Text(
+                            MokText(
                                 text = guestError!!,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
@@ -543,7 +545,7 @@ fun NoWinnerContestScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("no_winner_guest_submit_btn")
                         ) {
-                            Text(if (guestBusy) "در حال ارسال..." else "ثبت درخواست مسابقه بی‌برنده")
+                            MokText(if (guestBusy) "در حال ارسال..." else "ثبت درخواست مسابقه بی‌برنده")
                         }
                     }
                 }
@@ -891,14 +893,14 @@ fun MusicNightsEventScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = banner?.buttonLabelOr("registration_title", "ثبت درخواست حضور در شب‌های موسیقی")
                                 ?: "ثبت درخواست حضور در شب‌های موسیقی",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "با انتخاب هر گزینه، فرم مشخصات برای تیم موک ارسال می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
@@ -975,7 +977,7 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                MokText(
                     text = "درخواست‌های ثبت‌شده شما در این رویداد",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -998,7 +1000,7 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = "${app.applicantName} • ${app.participationRoleLabel}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -1006,7 +1008,7 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(shape = RoundedCornerShape(50), color = bg) {
-                                    Text(
+                                    MokText(
                                         text = status.labelFa,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         style = MaterialTheme.typography.labelSmall,
@@ -1016,10 +1018,10 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                                 }
                             }
                             if (app.selectedDateLabel.isNotBlank()) {
-                                Text("تاریخ: ${app.selectedDateLabel}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                MokText("تاریخ: ${app.selectedDateLabel}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             }
                             if (app.adminNotes.isNotBlank()) {
-                                Text("نظر مدیریت: ${app.adminNotes}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                MokText("نظر مدیریت: ${app.adminNotes}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             }
                         }
                     }

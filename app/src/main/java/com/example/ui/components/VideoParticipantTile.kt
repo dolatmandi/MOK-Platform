@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -110,7 +112,7 @@ fun VideoParticipantTile(
                                 modifier = Modifier.size(12.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = when {
                                 participant.handRaised -> "در صف صحبت"
                                 participant.roomRole == "OWNER" -> "میزبان"
@@ -151,7 +153,7 @@ fun VideoParticipantTile(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                MokText(
                     text = if (isLocal) "${participant.displayName} (شما)" else participant.displayName.ifBlank { "شرکت‌کننده" },
                     style = MaterialTheme.typography.labelSmall,
                     color = WarmWhite,

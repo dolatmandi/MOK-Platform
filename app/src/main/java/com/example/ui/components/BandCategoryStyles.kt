@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -203,14 +205,14 @@ fun BandHeaderBanner(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "گروه‌نوازی",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = BandHeaderText,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("band_main_title")
                             )
-                            Text(
+                            MokText(
                                 text = "ساختار چهارلایه دسته‌بندی گروه‌نوازی، سبک‌ها و رده‌های سنی MOK",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BandHeaderText.copy(alpha = 0.78f)
@@ -238,12 +240,12 @@ fun BandHeaderBanner(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = "مسیر انتخاب‌شده:",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = BandHeaderText.copy(alpha = 0.7f)
                                 )
-                                Text(
+                                MokText(
                                     text = selectedPath.rtlBreadcrumb,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = BandInkDark,
@@ -256,7 +258,7 @@ fun BandHeaderBanner(
                                 color = ageColor,
                                 border = BorderStroke(1.dp, BandInkDark.copy(alpha = 0.25f))
                             ) {
-                                Text(
+                                MokText(
                                     text = selectedPath.ageGroup.titleFa,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = BandInkDark,
@@ -334,7 +336,7 @@ fun BandPillarAccordionBar(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.onPrimary,
@@ -342,7 +344,7 @@ fun BandPillarAccordionBar(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
+                                MokText(
                                     text = subtitleFa,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.onPrimary.copy(alpha = 0.90f),
@@ -423,7 +425,7 @@ fun BandCategoryRowBar(
                             tint = palette.inkColor.copy(alpha = 0.8f),
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
+                        MokText(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.inkColor,
@@ -434,7 +436,7 @@ fun BandCategoryRowBar(
                             color = Color.White.copy(alpha = 0.88f),
                             border = BorderStroke(0.8.dp, palette.borderColor.copy(alpha = 0.45f))
                         ) {
-                            Text(
+                            MokText(
                                 text = badgeText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.inkColor,
@@ -512,7 +514,7 @@ fun BandSubCategoryRowBar(
                             tint = palette.inkColor.copy(alpha = 0.72f),
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
+                        MokText(
                             text = title,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.inkColor,
@@ -595,7 +597,7 @@ fun BandAgeGroupChipRow(
                             )
                             Spacer(Modifier.width(4.dp))
                         }
-                        Text(
+                        MokText(
                             text = age.titleFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = BandInkDark,

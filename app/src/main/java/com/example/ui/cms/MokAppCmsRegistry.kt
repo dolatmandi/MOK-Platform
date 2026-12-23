@@ -256,7 +256,19 @@ object MokAppCmsRegistry {
         t("admin.tile.cms_text_visibility", "admin_tile_CMS_TEXT_VISIBILITY", "admin_panel", MENU_LABEL, "کاشی ابزار ویرایش متن‌ها و چشم", "ویرایش متن‌ها و نمایش اجزا"),
         t("admin.tile.card_color_theme", "admin_tile_CARD_COLOR_THEME", "admin_panel", MENU_LABEL, "کاشی ابزار مدیریت رنگ", "رنگ کادرها و پالت‌ها"),
         t("admin.tile.security_users", "admin_tile_SECURITY_USERS", "admin_panel", MENU_LABEL, "کاشی امنیت و مدیران", "امنیت و مدیران"),
-        t("admin.reg_form.title", "admin_reg_form_editor", "admin_panel", TITLE, "عنوان بخش فیلدهای فرم ثبت‌نام", "فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای")
+        t("admin.reg_form.title", "admin_reg_form_editor", "admin_panel", TITLE, "عنوان بخش فیلدهای فرم ثبت‌نام", "فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای"),
+
+        // 12. canonical_global_keys
+        t("home.header.title", "home_hero_card", "home_lobby", TITLE, "عنوان هدر صفحه اصلی", "مرکز هنر و موسیقی MOK"),
+        t("home.header.description", "home_hero_card", "home_lobby", DESCRIPTION, "توضیح هدر صفحه اصلی", "پلتفرم جامع موسیقی، تشکل‌ها، رویدادها و تالارهای زنده", multiline = true),
+        t("organizations.citizens.title", "org_card_org_citizens", "orgs_tracks", TITLE, "عنوان تشکل شهروندی", "تشکل شهروندان"),
+        t("organizations.citizens.description", "org_card_org_citizens", "orgs_tracks", DESCRIPTION, "توضیح تشکل شهروندی", "فضای مشارکت شهروندی، برنامه‌های عمومی و تعامل فرهنگی", multiline = true),
+        t("events.section.title", "events_hub_header", "events_programs", TITLE, "عنوان بخش رویدادها", "رویدادها و برنامه‌های MOK"),
+        t("media.catalog.description", "barg_rizan_header", "spaces_music", DESCRIPTION, "توضیح بخش رسانه و کاتالوگ", "آرشیو ویدیویی، صوتی و آلبوم‌های تصویری منتخب MOK", multiline = true),
+        t("halls.section.title", "venue_hall_list", "spaces_music", TITLE, "عنوان تالارها و پخش زنده", "تالارها و پخش زنده"),
+        t("notable.section.title", "notable_members_header", "events_programs", TITLE, "عنوان بخش برگزیدگان", "برگزیدگان و چهره‌های شاخص"),
+        t("membership.section.title", "profile_header_card", "profile_membership", TITLE, "عنوان بخش عضویت و اشتراک", "عضویت و اشتراک‌های MOK"),
+        t("forms.section.title", "forms_hub_header", "dialogs_alerts", TITLE, "عنوان بخش فرم‌ها و درخواست‌ها", "فرم‌ها و درخواست‌های رسمی")
     )
 
     val visibilityEntries: List<MokCmsVisibilityEntry> = listOf(

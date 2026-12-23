@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -227,21 +229,21 @@ fun AuthScreen(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(
+                MokText(
                     text = stringResource(R.string.btmo_english_title),
                     fontFamily = CinzelFontFamily,
                     style = MaterialTheme.typography.titleSmall,
                     color = DeepGold,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = com.example.ui.cms.mokCmsText("auth.hero.title", stringResource(R.string.btmo_signin_title)),
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center
                 )
-                Text(
+                MokText(
                     text = com.example.ui.cms.mokCmsText("auth.hero.subtitle", stringResource(R.string.btmo_signin_subtitle)),
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.78f),
@@ -284,13 +286,13 @@ fun AuthScreen(
                             )
                         }
                         Column {
-                            Text(
+                            MokText(
                                 text = "ورود و عضویت کاربران",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "احراز هویت مستقل با شماره موبایل و رمز عبور",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
@@ -305,7 +307,7 @@ fun AuthScreen(
                         FilterChip(
                             selected = !userIsRegisterMode,
                             onClick = { userIsRegisterMode = false; userError = null },
-                            label = { Text(com.example.ui.cms.mokCmsText("auth.tab.login", "ورود کاربر")) },
+                            label = { MokText(com.example.ui.cms.mokCmsText("auth.tab.login", "ورود کاربر")) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DarkBrown,
                                 selectedLabelColor = GoldLight
@@ -315,7 +317,7 @@ fun AuthScreen(
                         FilterChip(
                             selected = userIsRegisterMode,
                             onClick = { userIsRegisterMode = true; userError = null },
-                            label = { Text(com.example.ui.cms.mokCmsText("auth.tab.register", "ثبت‌نام عضو جدید")) },
+                            label = { MokText(com.example.ui.cms.mokCmsText("auth.tab.register", "ثبت‌نام عضو جدید")) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DarkBrown,
                                 selectedLabelColor = GoldLight
@@ -351,12 +353,12 @@ fun AuthScreen(
                                             3 -> showStep3Profile = true
                                         }
                                     },
-                                    label = { Text(stepTitle, style = MaterialTheme.typography.labelSmall) },
+                                    label = { MokText(stepTitle, style = MaterialTheme.typography.labelSmall) },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
-                        Text(
+                        MokText(
                             text = "ثبت‌نام سریع با شماره موبایل و رمز عبور (نام و تکمیل پروفایل کاملاً اختیاری است)",
                             style = MaterialTheme.typography.labelMedium,
                             color = DeepGold,
@@ -365,7 +367,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = firstName,
                             onValueChange = { firstName = it; userError = null },
-                            label = { Text("نام (اختیاری)") },
+                            label = { MokText("نام (اختیاری)") },
                             singleLine = true,
                             enabled = !userLoading,
                             modifier = Modifier
@@ -375,7 +377,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = lastName,
                             onValueChange = { lastName = it; userError = null },
-                            label = { Text("نام خانوادگی (اختیاری)") },
+                            label = { MokText("نام خانوادگی (اختیاری)") },
                             singleLine = true,
                             enabled = !userLoading,
                             modifier = Modifier
@@ -391,10 +393,10 @@ fun AuthScreen(
                                 registerPublicUsername = it.lowercase()
                                 userError = null
                             },
-                            label = { Text("نام کاربری عمومی (اختیاری، مثال: soheil_mok)") },
-                            prefix = { Text("@", fontWeight = FontWeight.Normal, color = DeepGold) },
+                            label = { MokText("نام کاربری عمومی (اختیاری، مثال: soheil_mok)") },
+                            prefix = { MokText("@", fontWeight = FontWeight.Normal, color = DeepGold) },
                             supportingText = {
-                                Text(
+                                MokText(
                                     text = usernameLiveError
                                         ?: "برای نمایش کنار پیام‌ها و پروفایل عمومی (حروف انگلیسی، اعداد و زیرخط)"
                                 )
@@ -411,7 +413,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = userPhone,
                         onValueChange = { userPhone = it; userError = null },
-                        label = { Text("شماره موبایل (مثال: 09123456789)") },
+                        label = { MokText("شماره موبایل (مثال: 09123456789)") },
                         singleLine = true,
                         enabled = !userLoading,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -423,7 +425,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = userPassword,
                         onValueChange = { userPassword = it; userError = null },
-                        label = { Text("رمز عبور") },
+                        label = { MokText("رمز عبور") },
                         singleLine = true,
                         enabled = !userLoading,
                         visualTransformation = if (showUserPass) VisualTransformation.None else PasswordVisualTransformation(),
@@ -465,7 +467,7 @@ fun AuthScreen(
                                 },
                                 modifier = Modifier.testTag("forgot_password_button")
                             ) {
-                                Text(
+                                MokText(
                                     text = com.example.ui.cms.mokCmsText("auth.btn.forgot_password", "بازیابی حساب / فراموشی رمز (بدون پیامک)"),
                                     color = DeepGold,
                                     fontWeight = FontWeight.Normal
@@ -478,7 +480,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = userConfirmPassword,
                             onValueChange = { userConfirmPassword = it; userError = null },
-                            label = { Text("تکرار رمز عبور") },
+                            label = { MokText("تکرار رمز عبور") },
                             singleLine = true,
                             enabled = !userLoading,
                             visualTransformation = if (showUserPass) VisualTransformation.None else PasswordVisualTransformation(),
@@ -491,7 +493,7 @@ fun AuthScreen(
                             onClick = { showOptionalOrgStep = !showOptionalOrgStep },
                             modifier = Modifier.testTag("register_optional_org_toggle")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (showOptionalOrgStep) "بستن بخش تشکل و جایگاه (اختیاری)" else "افزودن تشکل و جایگاه موسیقی (اختیاری)",
                                 color = DeepGold,
                                 fontWeight = FontWeight.Normal
@@ -510,7 +512,7 @@ fun AuthScreen(
                                         value = selectedOrgTitle,
                                         onValueChange = {},
                                         readOnly = true,
-                                        label = { Text("تشکل موسیقی (اختیاری)") },
+                                        label = { MokText("تشکل موسیقی (اختیاری)") },
                                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgExpanded) },
                                         modifier = Modifier
                                             .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
@@ -518,12 +520,12 @@ fun AuthScreen(
                                     )
                                     ExposedDropdownMenu(expanded = orgExpanded, onDismissRequest = { orgExpanded = false }) {
                                         DropdownMenuItem(
-                                            text = { Text("هنوز عضو هیچ تشکلی نیستم") },
+                                            text = { MokText("هنوز عضو هیچ تشکلی نیستم") },
                                             onClick = { selectedOrgId = ""; orgExpanded = false }
                                         )
                                         organizations.filter { it.active }.forEach { org ->
                                             DropdownMenuItem(
-                                                text = { Text(org.name) },
+                                                text = { MokText(org.name) },
                                                 onClick = { selectedOrgId = org.id; orgExpanded = false }
                                             )
                                         }
@@ -538,7 +540,7 @@ fun AuthScreen(
                                     FilterChip(
                                         selected = selectedPosition == pos,
                                         onClick = { selectedPosition = pos },
-                                        label = { Text(pos.titleFa, style = MaterialTheme.typography.labelSmall) }
+                                        label = { MokText(pos.titleFa, style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
                             }
@@ -549,8 +551,8 @@ fun AuthScreen(
                                         onValueChange = { v ->
                                             dynamicFieldValues = dynamicFieldValues + (field.id to v)
                                         },
-                                        label = { Text(field.label) },
-                                        placeholder = { Text(field.placeholder) },
+                                        label = { MokText(field.label) },
+                                        placeholder = { MokText(field.placeholder) },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -562,7 +564,7 @@ fun AuthScreen(
                             onClick = { showStep3Profile = !showStep3Profile },
                             modifier = Modifier.testTag("register_step3_profile_toggle")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (showStep3Profile) "بستن گام ۳ (ساز، رده سنی و هدف)" else "تکمیل گام ۳: رده سنی، ساز تخصصی و هدف (اختیاری)",
                                 color = DeepGold,
                                 fontWeight = FontWeight.Normal
@@ -577,21 +579,21 @@ fun AuthScreen(
                                     FilterChip(
                                         selected = ageGroup == grp,
                                         onClick = { ageGroup = if (ageGroup == grp) "" else grp },
-                                        label = { Text(grp, style = MaterialTheme.typography.labelSmall) }
+                                        label = { MokText(grp, style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
                             }
                             OutlinedTextField(
                                 value = primaryInstrument,
                                 onValueChange = { primaryInstrument = it },
-                                label = { Text("ساز تخصصی یا حوزه علاقه (اختیاری)") },
+                                label = { MokText("ساز تخصصی یا حوزه علاقه (اختیاری)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("register_instrument_input")
                             )
                             OutlinedTextField(
                                 value = goalSummary,
                                 onValueChange = { goalSummary = it },
-                                label = { Text("هدف از پیوستن به جامعه موسیقی") },
+                                label = { MokText("هدف از پیوستن به جامعه موسیقی") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("register_goal_input")
                             )
@@ -602,8 +604,8 @@ fun AuthScreen(
                                         onValueChange = { v ->
                                             dynamicFieldValues = dynamicFieldValues + (field.id to v)
                                         },
-                                        label = { Text(field.label) },
-                                        placeholder = { Text(field.placeholder) },
+                                        label = { MokText(field.label) },
+                                        placeholder = { MokText(field.placeholder) },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -615,7 +617,7 @@ fun AuthScreen(
                                     color = GoldLight.copy(alpha = 0.25f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "مسیر پیشنهادی شما پس از ورود: تشکل‌های ${ageGroup.ifBlank { "موسیقی" }} و سرای نوازندگان (${primaryInstrument.ifBlank { "انتخاب آزاد ساز" }})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextPrimary,
@@ -624,7 +626,7 @@ fun AuthScreen(
                                 }
                             }
                         }
-                        Text(
+                        MokText(
                             text = "بدون نیاز به تکمیل پروفایل می‌توانید ثبت‌نام کنید؛ سایر مشخصات در بخش پروفایل نیز قابل افزودن و ویرایش است.",
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown.copy(alpha = 0.72f)
@@ -637,7 +639,7 @@ fun AuthScreen(
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = userError!!,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall,
@@ -743,11 +745,11 @@ fun AuthScreen(
                         if (userLoading) {
                             BetmoMusicalLoader()
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال بررسی...")
+                            MokText("در حال بررسی...")
                         } else {
                             Icon(Icons.Default.Person, contentDescription = null, tint = GoldAccent)
                             Spacer(Modifier.width(8.dp))
-                            Text(
+                            MokText(
                                 text = if (userIsRegisterMode) {
                                     com.example.ui.cms.mokCmsText("auth.btn.submit_register", "ثبت‌نام و ورود کاربر")
                                 } else {
@@ -768,7 +770,7 @@ fun AuthScreen(
                                 .height(48.dp)
                                 .testTag("auth_student_onboarding_btn")
                         ) {
-                            Text(
+                            MokText(
                                 text = "دانش‌آموز هستید؟ ثبت‌نام هوشمند و مرحله‌ای",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
@@ -832,13 +834,13 @@ fun AuthScreen(
                             )
                         }
                         Column {
-                            Text(
+                            MokText(
                                 text = "ورود مدیریت MOK",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = adminTitleColor,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "مسیر اختصاصی مالک (Owner)، ادمین و مدیر محتوا",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = adminSubtitleColor
@@ -859,7 +861,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = adminUsername,
                         onValueChange = { adminUsername = it; adminError = null },
-                        label = { Text("نام کاربری مدیریت") },
+                        label = { MokText("نام کاربری مدیریت") },
                         singleLine = true,
                         enabled = !adminLoading,
                         colors = darkFieldColors,
@@ -871,7 +873,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = adminPassword,
                         onValueChange = { adminPassword = it; adminError = null },
-                        label = { Text("رمز عبور") },
+                        label = { MokText("رمز عبور") },
                         singleLine = true,
                         enabled = !adminLoading,
                         visualTransformation = if (showAdminPass) VisualTransformation.None else PasswordVisualTransformation(),
@@ -897,7 +899,7 @@ fun AuthScreen(
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = adminError!!,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall,
@@ -949,11 +951,11 @@ fun AuthScreen(
                         if (adminLoading) {
                             BetmoMusicalLoader()
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال بررسی...", color = TextPrimary)
+                            MokText("در حال بررسی...", color = TextPrimary)
                         } else {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = LuxuryBlack)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = TextPrimary)
+                            MokText("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = TextPrimary)
                         }
                     }
                 }
@@ -970,7 +972,7 @@ fun AuthScreen(
                     .height(52.dp)
                     .testTag("continue_as_visitor_button")
             ) {
-                Text(
+                MokText(
                     text = com.example.ui.cms.mokCmsText("auth.btn.guest_back", "ورود آزاد (مشاهده عمومی بدون ثبت‌نام)"),
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
@@ -986,7 +988,7 @@ fun AuthScreen(
             },
             containerColor = WarmWhite,
             title = {
-                Text(
+                MokText(
                     text = "بازیابی حساب اصلی MOK",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
@@ -1008,7 +1010,7 @@ fun AuthScreen(
                             selected = recoveryTab == "IDENTITY",
                             onClick = { recoveryTab = "IDENTITY" },
                             label = {
-                                Text(
+                                MokText(
                                     text = "شماره و نام کامل",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Normal
@@ -1026,7 +1028,7 @@ fun AuthScreen(
                             selected = recoveryTab == "CHANGE",
                             onClick = { recoveryTab = "CHANGE" },
                             label = {
-                                Text(
+                                MokText(
                                     text = "تغییر اطلاعات هویتی",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Normal
@@ -1043,7 +1045,7 @@ fun AuthScreen(
                     }
 
                     if (recoveryTab == "IDENTITY") {
-                        Text(
+                        MokText(
                             text = "برای بازیابی حساب پس از نصب مجدد یا تغییر گوشی (بدون نیاز به کد پیامکی)، شماره موبایل و نام و نام خانوادگی ثبت‌شده را وارد کنید. تمام سوابق و عضویت‌های قبلی شما روی حساب اصلی‌تان بازگردانی می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -1055,8 +1057,8 @@ fun AuthScreen(
                                 recoveryResultText = null
                                 recoveryIsError = false
                             },
-                            label = { Text("شماره موبایل ثبت‌شده") },
-                            placeholder = { Text("09123456789") },
+                            label = { MokText("شماره موبایل ثبت‌شده") },
+                            placeholder = { MokText("09123456789") },
                             singleLine = true,
                             enabled = !recoveryLoading,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -1071,7 +1073,7 @@ fun AuthScreen(
                                 recoveryResultText = null
                                 recoveryIsError = false
                             },
-                            label = { Text("نام و نام خانوادگی ثبت‌شده") },
+                            label = { MokText("نام و نام خانوادگی ثبت‌شده") },
                             singleLine = true,
                             enabled = !recoveryLoading,
                             modifier = Modifier
@@ -1086,7 +1088,7 @@ fun AuthScreen(
                                 border = BorderStroke(1.dp, GoldAccent),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = "برای محافظت بیشتر، نام و نام خانوادگی ثبت‌شده در حساب کاربری را نیز وارد کنید.",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextPrimary,
@@ -1097,7 +1099,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = recoveryStepUpFullName,
                                 onValueChange = { recoveryStepUpFullName = it; recoveryResultText = null },
-                                label = { Text("نام و نام خانوادگی کامل ثبت‌شده") },
+                                label = { MokText("نام و نام خانوادگی کامل ثبت‌شده") },
                                 singleLine = true,
                                 enabled = !recoveryLoading,
                                 modifier = Modifier
@@ -1114,7 +1116,7 @@ fun AuthScreen(
                             FilterChip(
                                 selected = recoverySetNewPassword,
                                 onClick = { recoverySetNewPassword = !recoverySetNewPassword },
-                                label = { Text("تنظیم رمز عبور جدید (اختیاری)") },
+                                label = { MokText("تنظیم رمز عبور جدید (اختیاری)") },
                                 modifier = Modifier.testTag("recovery_set_password_toggle")
                             )
                         }
@@ -1123,7 +1125,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = recoveryNewPassword,
                                 onValueChange = { recoveryNewPassword = it; recoveryResultText = null },
-                                label = { Text("رمز عبور جدید (حداقل ۸ کاراکتر)") },
+                                label = { MokText("رمز عبور جدید (حداقل ۸ کاراکتر)") },
                                 singleLine = true,
                                 enabled = !recoveryLoading,
                                 visualTransformation = PasswordVisualTransformation(),
@@ -1135,7 +1137,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = recoveryConfirmPassword,
                                 onValueChange = { recoveryConfirmPassword = it; recoveryResultText = null },
-                                label = { Text("تکرار رمز عبور جدید") },
+                                label = { MokText("تکرار رمز عبور جدید") },
                                 singleLine = true,
                                 enabled = !recoveryLoading,
                                 visualTransformation = PasswordVisualTransformation(),
@@ -1154,7 +1156,7 @@ fun AuthScreen(
                                     .fillMaxWidth()
                                     .testTag("recovery_lockout_banner")
                             ) {
-                                Text(
+                                MokText(
                                     text = "به دلیل تلاش‌های ناموفق متعدد، این بخش موقتاً مسدود شده است (حدود $recoveryRetryAfterSeconds ثانیه دیگر تلاش کنید).",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
@@ -1169,7 +1171,7 @@ fun AuthScreen(
                                 color = if (recoveryIsError) MaterialTheme.colorScheme.errorContainer else TraditionalJade.copy(alpha = 0.14f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = recoveryResultText!!,
                                     color = if (recoveryIsError) MaterialTheme.colorScheme.onErrorContainer else DarkBrown,
                                     style = MaterialTheme.typography.bodySmall,
@@ -1180,7 +1182,7 @@ fun AuthScreen(
                             }
                         }
                     } else {
-                        Text(
+                        MokText(
                             text = "اگر شماره موبایل یا مشخصات هویتی شما تغییر کرده است، فرم زیر را ثبت کنید تا تیم امنیت پس از تطبیق، دسترسی حساب اصلی شما را بدون ایجاد حساب تکراری منتقل کند.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -1188,7 +1190,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = changeOldPhone,
                             onValueChange = { changeOldPhone = it; changeResultText = null },
-                            label = { Text("شماره موبایل قبلی (اختیاری)") },
+                            label = { MokText("شماره موبایل قبلی (اختیاری)") },
                             singleLine = true,
                             enabled = !changeLoading,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -1199,7 +1201,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = changeNewPhone,
                             onValueChange = { changeNewPhone = it; changeResultText = null },
-                            label = { Text("شماره موبایل جدید (۱۱ رقمی با 09)") },
+                            label = { MokText("شماره موبایل جدید (۱۱ رقمی با 09)") },
                             singleLine = true,
                             enabled = !changeLoading,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -1211,7 +1213,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = changeFirstName,
                                 onValueChange = { changeFirstName = it; changeResultText = null },
-                                label = { Text("نام") },
+                                label = { MokText("نام") },
                                 singleLine = true,
                                 enabled = !changeLoading,
                                 modifier = Modifier
@@ -1221,7 +1223,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = changeLastName,
                                 onValueChange = { changeLastName = it; changeResultText = null },
-                                label = { Text("نام خانوادگی") },
+                                label = { MokText("نام خانوادگی") },
                                 singleLine = true,
                                 enabled = !changeLoading,
                                 modifier = Modifier
@@ -1232,7 +1234,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = changeReason,
                             onValueChange = { changeReason = it; changeResultText = null },
-                            label = { Text("علت درخواست (مثلاً تغییر شماره موبایل)") },
+                            label = { MokText("علت درخواست (مثلاً تغییر شماره موبایل)") },
                             singleLine = true,
                             enabled = !changeLoading,
                             modifier = Modifier
@@ -1242,7 +1244,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = changeNote,
                             onValueChange = { changeNote = it },
-                            label = { Text("توضیحات تکمیلی (اختیاری)") },
+                            label = { MokText("توضیحات تکمیلی (اختیاری)") },
                             minLines = 2,
                             enabled = !changeLoading,
                             modifier = Modifier
@@ -1255,7 +1257,7 @@ fun AuthScreen(
                                 color = if (changeIsError) MaterialTheme.colorScheme.errorContainer else TraditionalJade.copy(alpha = 0.14f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = changeResultText!!,
                                     color = if (changeIsError) MaterialTheme.colorScheme.onErrorContainer else DarkBrown,
                                     style = MaterialTheme.typography.bodySmall,
@@ -1348,7 +1350,7 @@ fun AuthScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                         modifier = Modifier.testTag("recovery_submit_button")
                     ) {
-                        Text(if (recoveryLoading) "در حال تطبیق هویت..." else "تأیید هویت و بازیابی حساب")
+                        MokText(if (recoveryLoading) "در حال تطبیق هویت..." else "تأیید هویت و بازیابی حساب")
                     }
                 } else {
                     Button(
@@ -1404,7 +1406,7 @@ fun AuthScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                         modifier = Modifier.testTag("identity_change_submit_button")
                     ) {
-                        Text(if (changeLoading) "در حال ثبت..." else "ثبت درخواست تغییر هویت")
+                        MokText(if (changeLoading) "در حال ثبت..." else "ثبت درخواست تغییر هویت")
                     }
                 }
             },
@@ -1413,7 +1415,7 @@ fun AuthScreen(
                     onClick = { showRecoveryDialog = false },
                     enabled = !recoveryLoading && !changeLoading
                 ) {
-                    Text("بستن", color = DeepGold)
+                    MokText("بستن", color = DeepGold)
                 }
             }
         )

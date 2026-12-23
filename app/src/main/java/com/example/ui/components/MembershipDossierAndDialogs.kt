@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -97,8 +99,12 @@ fun MembershipDossierDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = WarmWhite,
@@ -131,13 +137,13 @@ fun MembershipDossierDialog(
                                 applyDefaultTag = false
                             )
                             Column {
-                                Text(
+                                MokText(
                                     text = "پرونده عضویت • ${resolved.userName.ifBlank { resolved.userId }}",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = GoldLight,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "${resolved.sectionTitle} (${resolved.mainCategoryLabel})",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite.copy(alpha = 0.85f)
@@ -173,23 +179,23 @@ fun MembershipDossierDialog(
                     // Profile + Status summary
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                            MokText(
                                 text = "اطلاعات متقاضی و ساختار درخواستی",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             val phoneNote = if (resolved.piiMasked) "${resolved.userPhone} (محدودیت نقش)" else resolved.userPhone.ifBlank { "—" }
-                            Text("نام و نام خانوادگی: ${userSummary?.fullName?.ifBlank { resolved.userName } ?: resolved.userName}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                            Text("شماره تماس: $phoneNote", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                            Text("بخش درخواستی: ${resolved.sectionTitle}", style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                            Text("دسته اصلی و زیرمجموعه: ${resolved.mainCategoryLabel}${if (resolved.subCategoryLabel.isNotBlank()) " / ${resolved.subCategoryLabel}" else ""}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("نام و نام خانوادگی: ${userSummary?.fullName?.ifBlank { resolved.userName } ?: resolved.userName}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("شماره تماس: $phoneNote", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("بخش درخواستی: ${resolved.sectionTitle}", style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                            MokText("دسته اصلی و زیرمجموعه: ${resolved.mainCategoryLabel}${if (resolved.subCategoryLabel.isNotBlank()) " / ${resolved.subCategoryLabel}" else ""}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             if (resolved.createdAt.isNotBlank()) {
-                                Text("تاریخ و ساعت ثبت: ${JalaliCalendar.formatIsoDateTimeJalali(resolved.createdAt)} (${resolved.elapsedTimeLabel})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText("تاریخ و ساعت ثبت: ${JalaliCalendar.formatIsoDateTimeJalali(resolved.createdAt)} (${resolved.elapsedTimeLabel})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
-                            Text("وضعیت فعلی: ${resolved.status.persianLabel}", style = MaterialTheme.typography.labelLarge, color = statusAccentColor(resolved.status), fontWeight = FontWeight.Normal)
+                            MokText("وضعیت فعلی: ${resolved.status.persianLabel}", style = MaterialTheme.typography.labelLarge, color = statusAccentColor(resolved.status), fontWeight = FontWeight.Normal)
                             if (resolved.startAt.isNotBlank() || resolved.endAt.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "بازه اعتبار ۳۰ روزه: ${JalaliCalendar.formatIsoDateTimeJalali(resolved.startAt, "—")} تا ${JalaliCalendar.formatIsoDateTimeJalali(resolved.endAt, "—")} (${JalaliCalendar.toPersianDigits(resolved.daysRemaining.toString())} روز باقیمانده)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TraditionalJade,
@@ -197,13 +203,13 @@ fun MembershipDossierDialog(
                                 )
                             }
                             if (resolved.requestNote.isNotBlank()) {
-                                Text("توضیح متقاضی: ${resolved.requestNote}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText("توضیح متقاضی: ${resolved.requestNote}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             if (resolved.rejectionReason.isNotBlank()) {
-                                Text("دلیل رد: ${resolved.rejectionReason}", style = MaterialTheme.typography.bodySmall, color = ErrorRed)
+                                MokText("دلیل رد: ${resolved.rejectionReason}", style = MaterialTheme.typography.bodySmall, color = ErrorRed)
                             }
                             if (resolved.cancellationReason.isNotBlank()) {
-                                Text("دلیل لغو: ${resolved.cancellationReason}", style = MaterialTheme.typography.bodySmall, color = ErrorRed)
+                                MokText("دلیل لغو: ${resolved.cancellationReason}", style = MaterialTheme.typography.bodySmall, color = ErrorRed)
                             }
                             if (onOpenUserCrmProfile != null) {
                                 OutlinedButton(
@@ -216,7 +222,7 @@ fun MembershipDossierDialog(
                                 ) {
                                     Icon(Icons.Default.Badge, contentDescription = null, tint = ClassicalNavy)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("مشاهده پرونده کامل کاربر در CRM", color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                                    MokText("مشاهده پرونده کامل کاربر در CRM", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -225,17 +231,17 @@ fun MembershipDossierDialog(
                     // Prior & sibling memberships
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                            MokText(
                                 text = "سایر عضویت‌ها و سوابق قبلی کاربر (${JalaliCalendar.toPersianDigits(priorList.size.toString())})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             if (priorList.isEmpty()) {
-                                Text("عضویت دیگری برای این کاربر ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.75f))
+                                MokText("عضویت دیگری برای این کاربر ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.75f))
                             } else {
                                 priorList.take(8).forEach { prev ->
-                                    Text(
+                                    MokText(
                                         text = "• ${prev.sectionTitle} (${prev.mainCategoryLabel}) — ${prev.status.persianLabel}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
@@ -249,14 +255,14 @@ fun MembershipDossierDialog(
                     if (resolved.renewalHistory.isNotEmpty()) {
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
+                                MokText(
                                     text = "سوابق تمدید عضویت (${JalaliCalendar.toPersianDigits(resolved.renewalCount.toString())} بار)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
                                 resolved.renewalHistory.forEach { ren ->
-                                    Text(
+                                    MokText(
                                         text = "• ${JalaliCalendar.formatIsoDateTimeJalali(ren.renewedAt)} توسط ${ren.renewedBy.ifBlank { "مدیر" }} (+${ren.durationDays} روز${if (ren.preservedRemainingDays > 0) "، حفظ ${ren.preservedRemainingDays} روز باقیمانده" else ""})${if (ren.reason.isNotBlank()) " — ${ren.reason}" else ""}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
@@ -269,17 +275,17 @@ fun MembershipDossierDialog(
                     // Audit log
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                            MokText(
                                 text = "تاریخچه تغییرات و ممیزی (${JalaliCalendar.toPersianDigits(auditLogs.size.toString())})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             if (auditLogs.isEmpty()) {
-                                Text("هنوز رویدادی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.75f))
+                                MokText("هنوز رویدادی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.75f))
                             } else {
                                 auditLogs.take(12).forEach { log ->
-                                    Text(
+                                    MokText(
                                         text = "• ${log.action} (${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus}) توسط ${log.actorUsername} • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}${if (log.note.isNotBlank()) " | ${log.note}" else ""}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
@@ -305,7 +311,7 @@ fun MembershipDossierDialog(
                         ) {
                             Icon(Icons.Default.CheckCircle, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("تأیید ۳۰ روزه")
+                            MokText("تأیید ۳۰ روزه")
                         }
                     }
                     if (resolved.status.isPendingBucket && onReject != null) {
@@ -316,7 +322,7 @@ fun MembershipDossierDialog(
                         ) {
                             Icon(Icons.Default.Close, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("رد درخواست")
+                            MokText("رد درخواست")
                         }
                     }
                     if ((resolved.status == SectionMembershipStatus.ACTIVE || resolved.status == SectionMembershipStatus.EXPIRED) && onRenew != null) {
@@ -327,7 +333,7 @@ fun MembershipDossierDialog(
                         ) {
                             Icon(Icons.Default.Autorenew, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("تمدید ۳۰ روزه")
+                            MokText("تمدید ۳۰ روزه")
                         }
                     }
                     if (resolved.status == SectionMembershipStatus.ACTIVE && onRevoke != null) {
@@ -338,12 +344,13 @@ fun MembershipDossierDialog(
                         ) {
                             Icon(Icons.Default.Block, contentDescription = null, tint = ErrorRed)
                             Spacer(Modifier.width(4.dp))
-                            Text("لغو عضویت", color = ErrorRed)
+                            MokText("لغو عضویت", color = ErrorRed)
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -362,15 +369,18 @@ fun MembershipRejectReasonDialog(
         containerColor = WarmWhite,
         modifier = Modifier.testTag("membership_reject_reason_dialog"),
         title = {
-            Text(
+            MokText(
                 text = "رد درخواست عضویت • $userName",
                 color = ErrorRed,
                 fontWeight = FontWeight.Normal
             )
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
+                MokText(
                     text = "بخش: $sectionTitle\nبرای رد درخواست عضویت، ذکر دلیل برای ثبت در پرونده و ممیزی الزامی است.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary
@@ -382,20 +392,21 @@ fun MembershipRejectReasonDialog(
                         if (it.trim().isNotBlank()) showError = false
                     },
                     isError = showError,
-                    label = { Text("دلیل رد درخواست (الزامی)") },
+                    label = { MokText("دلیل رد درخواست (الزامی)") },
                     minLines = 2,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("membership_reject_reason_input")
                 )
                 if (showError) {
-                    Text(
+                    MokText(
                         text = "لطفاً دلیل رد درخواست را وارد کنید.",
                         style = MaterialTheme.typography.labelSmall,
                         color = ErrorRed,
                         modifier = Modifier.testTag("membership_reject_reason_error")
                     )
                 }
+            }
             }
         },
         confirmButton = {
@@ -411,11 +422,11 @@ fun MembershipRejectReasonDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White),
                 modifier = Modifier.testTag("membership_reject_confirm_btn")
             ) {
-                Text("ثبت رد درخواست", fontWeight = FontWeight.Normal)
+                MokText("ثبت رد درخواست", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
+            TextButton(onClick = onDismiss) { MokText("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -434,15 +445,18 @@ fun MembershipRevokeReasonDialog(
         containerColor = WarmWhite,
         modifier = Modifier.testTag("membership_revoke_reason_dialog"),
         title = {
-            Text(
+            MokText(
                 text = "لغو عضویت • $userName",
                 color = ErrorRed,
                 fontWeight = FontWeight.Normal
             )
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
+                MokText(
                     text = "با لغو عضویت در «$sectionTitle»، فقط دسترسی کاربر به همین ساختار قطع می‌شود و حساب کاربری یا عضویت سایر ساختارهای او بدون تغییر باقی می‌ماند.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary
@@ -450,12 +464,13 @@ fun MembershipRevokeReasonDialog(
                 OutlinedTextField(
                     value = reasonInput,
                     onValueChange = { reasonInput = it },
-                    label = { Text("دلیل لغو عضویت") },
+                    label = { MokText("دلیل لغو عضویت") },
                     minLines = 2,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("membership_revoke_reason_input")
                 )
+            }
             }
         },
         confirmButton = {
@@ -464,11 +479,11 @@ fun MembershipRevokeReasonDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White),
                 modifier = Modifier.testTag("membership_revoke_confirm_btn")
             ) {
-                Text("لغو عضویت همین بخش", fontWeight = FontWeight.Normal)
+                MokText("لغو عضویت همین بخش", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
+            TextButton(onClick = onDismiss) { MokText("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -497,15 +512,18 @@ fun MembershipRenewDialog(
         containerColor = WarmWhite,
         modifier = Modifier.testTag("membership_renew_dialog"),
         title = {
-            Text(
+            MokText(
                 text = "تمدید عضویت • ${row.userName.ifBlank { row.userId }}",
                 color = TraditionalJade,
                 fontWeight = FontWeight.Normal
             )
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "بخش: ${row.sectionTitle} (${row.mainCategoryLabel})",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary,
@@ -519,21 +537,21 @@ fun MembershipRenewDialog(
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (preservedDays > 0) {
-                            Text(
+                            MokText(
                                 text = "تمدید زودهنگام: ${JalaliCalendar.toPersianDigits(preservedDays.toString())} روز باقیمانده حفظ و به مدت جدید اضافه می‌شود.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TraditionalJade,
                                 fontWeight = FontWeight.Normal
                             )
                         } else {
-                            Text(
+                            MokText(
                                 text = "شروع دوره جدید ${JalaliCalendar.toPersianDigits(selectedDays.toString())} روزه از امروز.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                         }
-                        Text(
+                        MokText(
                             text = "شروع اعتبار: $startJalali\nپایان جدید اعتبار: $endJalali",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary
@@ -545,18 +563,19 @@ fun MembershipRenewDialog(
                         FilterChip(
                             selected = selectedDays == days,
                             onClick = { selectedDays = days },
-                            label = { Text(label) }
+                            label = { MokText(label) }
                         )
                     }
                 }
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("توضیح تمدید (اختیاری)") },
+                    label = { MokText("توضیح تمدید (اختیاری)") },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("membership_renew_reason_input")
                 )
+            }
             }
         },
         confirmButton = {
@@ -565,11 +584,11 @@ fun MembershipRenewDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = Color.White),
                 modifier = Modifier.testTag("membership_renew_confirm_btn")
             ) {
-                Text("تأیید و تمدید", fontWeight = FontWeight.Normal)
+                MokText("تأیید و تمدید", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
+            TextButton(onClick = onDismiss) { MokText("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -589,7 +608,7 @@ fun MembershipHistoryDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.History, contentDescription = null, tint = DeepGold)
-                Text("تاریخچه عضویت • ${row.userName.ifBlank { row.userId }}", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("تاریخچه عضویت • ${row.userName.ifBlank { row.userId }}", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         },
         text = {
@@ -600,17 +619,17 @@ fun MembershipHistoryDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("${row.sectionTitle} (${row.mainCategoryLabel})", style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                Text(
+                MokText("${row.sectionTitle} (${row.mainCategoryLabel})", style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                MokText(
                     text = "تعداد تمدیدها: ${JalaliCalendar.toPersianDigits(row.renewalCount.toString())} بار",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextPrimary
                 )
                 if (row.renewalHistory.isNotEmpty()) {
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                    Text("سوابق تمدید:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("سوابق تمدید:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                     row.renewalHistory.forEach { ren ->
-                        Text(
+                        MokText(
                             text = "• ${JalaliCalendar.formatIsoDateTimeJalali(ren.renewedAt)} — ${ren.renewedBy.ifBlank { "مدیر" }} (${ren.durationDays} روز) | پایان جدید: ${JalaliCalendar.formatIsoDateTimeJalali(ren.newEndAt)}${if (ren.reason.isNotBlank()) "\n  دلیل: ${ren.reason}" else ""}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -618,12 +637,12 @@ fun MembershipHistoryDialog(
                     }
                 }
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                Text("ممیزی رویدادها:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("ممیزی رویدادها:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                 if (itemLogs.isEmpty()) {
-                    Text("رویداد ممیزی جداگانه‌ای یافت نشد.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.7f))
+                    MokText("رویداد ممیزی جداگانه‌ای یافت نشد.", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.7f))
                 } else {
                     itemLogs.forEach { log ->
-                        Text(
+                        MokText(
                             text = "• ${log.action} (${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus}) • ${log.actorUsername} • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}${if (log.note.isNotBlank()) " — ${log.note}" else ""}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -633,7 +652,7 @@ fun MembershipHistoryDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("بستن", color = TextPrimary) }
+            TextButton(onClick = onDismiss) { MokText("بستن", color = TextPrimary) }
         }
     )
 }
@@ -660,13 +679,16 @@ fun BulkMembershipActionDialog(
         containerColor = WarmWhite,
         modifier = Modifier.testTag("bulk_membership_action_dialog"),
         title = {
-            Text(
+            MokText(
                 text = "عملیات گروهی: ${action.buttonLabel} (${JalaliCalendar.toPersianDigits(selectedCount.toString())} مورد)",
                 color = accent,
                 fontWeight = FontWeight.Normal
             )
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val info = when (action) {
                     SectionManagementAction.APPROVE -> "تمام درخواست‌های انتخاب‌شده با اعتبار ۳۰ روزه تأیید و فعال می‌شوند."
@@ -675,7 +697,7 @@ fun BulkMembershipActionDialog(
                     SectionManagementAction.REVOKE -> "عضویت موارد انتخاب‌شده بدون حذف حساب کاربری لغو می‌شود."
                     else -> "تغییر وضعیت برای موارد انتخاب‌شده اعمال می‌شود."
                 }
-                Text(info, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                MokText(info, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = {
@@ -683,13 +705,14 @@ fun BulkMembershipActionDialog(
                         if (it.trim().isNotBlank()) showError = false
                     },
                     isError = showError,
-                    label = { Text(if (requiresReason) "دلیل رد درخواست‌ها (الزامی)" else "یادداشت یا دلیل مدیر (اختیاری)") },
+                    label = { MokText(if (requiresReason) "دلیل رد درخواست‌ها (الزامی)" else "یادداشت یا دلیل مدیر (اختیاری)") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("bulk_membership_note_input")
                 )
                 if (showError) {
-                    Text("لطفاً دلیل رد را وارد کنید.", style = MaterialTheme.typography.labelSmall, color = ErrorRed)
+                    MokText("لطفاً دلیل رد را وارد کنید.", style = MaterialTheme.typography.labelSmall, color = ErrorRed)
                 }
+            }
             }
         },
         confirmButton = {
@@ -705,11 +728,11 @@ fun BulkMembershipActionDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                 modifier = Modifier.testTag("bulk_membership_confirm_btn")
             ) {
-                Text("اجرای عملیات گروهی", fontWeight = FontWeight.Normal)
+                MokText("اجرای عملیات گروهی", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = TextPrimary) }
+            TextButton(onClick = onDismiss) { MokText("انصراف", color = TextPrimary) }
         }
     )
 }
@@ -754,7 +777,7 @@ internal fun MembershipValidityStatusChip(
             if (isExpiringSoon) {
                 Icon(Icons.Default.WarningAmber, contentDescription = null, tint = chipColor, modifier = Modifier.size(13.dp))
             }
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = chipColor,

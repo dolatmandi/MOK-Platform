@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -123,14 +125,14 @@ fun FixedPhoneActionButtonsRow(
                         modifier = Modifier.size(18.dp)
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+                        MokText(
                             text = phoneText.ifBlank { "شماره ثبت‌نشده" },
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         if (secondarySubtitle.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = secondarySubtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.72f)
@@ -228,7 +230,7 @@ fun RequestStatusBadgePill(
         color = tint.copy(alpha = 0.14f),
         border = BorderStroke(1.dp, tint.copy(alpha = 0.55f))
     ) {
-        Text(
+        MokText(
             text = "وضعیت فعلی: $statusLabelFa",
             style = MaterialTheme.typography.labelMedium,
             color = tint,
@@ -272,7 +274,7 @@ fun ApprovalCodeAndHistoryBlock(
                             tint = ApproveGreen,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
+                        MokText(
                             text = "کد ۶ رقمی یک‌بارمصرف: $oneTimeCode" +
                                 if (codeUsedAt.isNotBlank()) " (استفاده‌شده)" else " (فعال)",
                             style = MaterialTheme.typography.labelLarge,
@@ -282,7 +284,7 @@ fun ApprovalCodeAndHistoryBlock(
                     }
                 }
             } else if (norm == "SUSPENDED") {
-                Text(
+                MokText(
                     text = "این درخواست معلق شده و بدون تولید کد است؛ در هر زمان می‌توانید آن را تأیید یا رد کنید.",
                     style = MaterialTheme.typography.labelSmall,
                     color = SuspendBlue,
@@ -295,7 +297,7 @@ fun ApprovalCodeAndHistoryBlock(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = if (reviewedByAdminId.isNotBlank()) {
                         "آخرین بررسی توسط مدیر: $reviewedByAdminId"
                     } else {
@@ -316,7 +318,7 @@ fun ApprovalCodeAndHistoryBlock(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(
+                        MokText(
                             text = if (showHistory) "بستن سوابق (${statusHistory.size})" else "سوابق (${statusHistory.size})",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
@@ -337,7 +339,7 @@ fun ApprovalCodeAndHistoryBlock(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "تاریخچه تغییرات وضعیت",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
@@ -346,7 +348,7 @@ fun ApprovalCodeAndHistoryBlock(
                         statusHistory.asReversed().forEach { entry ->
                             val fromLabel = if (entry.fromStatus.isBlank()) "ثبت اولیه" else UserRequestStatus.labelFa(entry.fromStatus)
                             val toLabel = UserRequestStatus.labelFa(entry.toStatus)
-                            Text(
+                            MokText(
                                 text = "• از «$fromLabel» به «$toLabel» | مدیر: ${entry.adminId.ifBlank { "سیستم" }}" +
                                     (if (entry.codeGenerated) " | صدور کد ۶ رقمی" else "") +
                                     (if (entry.timestamp.isNotBlank()) " | ${entry.timestamp.take(19).replace('T', ' ')}" else ""),
@@ -391,7 +393,7 @@ fun AdminOrgMembershipRequestCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    MokText(
                         text = "$orgName • ${membership.trackKey}",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -462,7 +464,7 @@ fun AdminGeneralMembershipRequestCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    MokText(
                         text = "${request.userName} (${request.phone})",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -487,24 +489,24 @@ fun AdminGeneralMembershipRequestCard(
                     onSuspendClick = onSuspend
                 )
 
-                Text(
+                MokText(
                     text = "${request.requestType} • ${request.targetTitle} • ${JalaliCalendar.formatTimestamp(request.createdAt)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
                 )
 
                 if (request.participantRole.isNotBlank() || request.instrument.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = "نقش: ${request.participantRole} • ساز: ${request.instrument}",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextPrimary
                     )
                 }
 
-                Text(request.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                MokText(request.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
 
                 if (request.reviewNotes.isNotBlank() || request.assignedTo.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = buildString {
                             if (request.assignedTo.isNotBlank()) append("مسئول بررسی: ${request.assignedTo}  ")
                             if (request.reviewNotes.isNotBlank()) append("یادداشت بررسی: ${request.reviewNotes}")
@@ -531,7 +533,7 @@ fun AdminGeneralMembershipRequestCard(
                         .height(48.dp)
                         .testTag("admin_req_review_btn_${request.id}")
                 ) {
-                    Text("ثبت یادداشت / ارجاع بررسی", color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("ثبت یادداشت / ارجاع بررسی", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -548,7 +550,7 @@ fun ConfirmRejectRequestDialog(
         AlertDialog(
             onDismissRequest = onDismiss,
             title = {
-                Text(
+                MokText(
                     text = "تأیید نهایی رد درخواست",
                     style = MaterialTheme.typography.titleMedium,
                     color = RejectRed,
@@ -557,12 +559,12 @@ fun ConfirmRejectRequestDialog(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    MokText(
                         text = "آیا از رد درخواست «${target.displayTitle}» با شماره موبایل ${target.phoneNumber} اطمینان دارید؟",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
                     )
-                    Text(
+                    MokText(
                         text = "• پس از رد، وضعیت درخواست به‌صورت دائمی در سوابق و گزارش ممیزی ثبت می‌شود (درخواست حذف نخواهد شد) و هر کد تأیید صادرشده غیرفعال می‌گردد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.8f)
@@ -575,7 +577,7 @@ fun ConfirmRejectRequestDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = RejectRed, contentColor = WarmWhite),
                     modifier = Modifier.testTag("admin_confirm_reject_btn")
                 ) {
-                    Text("تأیید نهایی و رد درخواست", fontWeight = FontWeight.Normal)
+                    MokText("تأیید نهایی و رد درخواست", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
@@ -583,7 +585,7 @@ fun ConfirmRejectRequestDialog(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("admin_cancel_reject_btn")
                 ) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )

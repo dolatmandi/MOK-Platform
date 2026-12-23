@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -519,8 +521,12 @@ fun SmartTrebleClefControlDialog(
 
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = { if (!isSaving) onDismiss() }
+        ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -561,13 +567,13 @@ fun SmartTrebleClefControlDialog(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = "کنترل کلید سل هوشمند",
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = if (config.enabled) "وضعیت فعلی: فعال و قابل مشاهده برای کاربران" else "وضعیت فعلی: مخفی برای کاربران عادی",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (config.enabled) Color(0xFF86EFAC) else WarmWhite.copy(alpha = 0.72f)
@@ -620,13 +626,13 @@ fun SmartTrebleClefControlDialog(
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = if (enabled) "فعال (نمایش درخشان برای همه کاربران)" else "غیرفعال (مخفی برای کاربران عادی)",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = WarmWhite,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "این تغییر روی سرور ثبت و برای تمام کاربران همگام می‌شود.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite.copy(alpha = 0.68f)
@@ -650,8 +656,8 @@ fun SmartTrebleClefControlDialog(
                     OutlinedTextField(
                         value = announcementText,
                         onValueChange = { if (it.length <= 240) announcementText = it },
-                        label = { Text("توضیح کوتاه اطلاع‌رسانی (اختیاری)") },
-                        placeholder = { Text("مثلاً: رویداد ویژه امشب در تالار...") },
+                        label = { MokText("توضیح کوتاه اطلاع‌رسانی (اختیاری)") },
+                        placeholder = { MokText("مثلاً: رویداد ویژه امشب در تالار...") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = GoldAccent,
@@ -667,7 +673,7 @@ fun SmartTrebleClefControlDialog(
                             .testTag("treble_clef_note_input")
                     )
 
-                    Text(
+                    MokText(
                         text = "مقصد اتصال کلید سل (۹ بخش قابل انتخاب):",
                         style = MaterialTheme.typography.labelLarge,
                         color = GoldLight,
@@ -697,7 +703,7 @@ fun SmartTrebleClefControlDialog(
                     }
 
                     if (config.updatedBy.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = "آخرین به‌روزرسانی توسط: ${config.updatedBy}",
                             style = MaterialTheme.typography.labelSmall,
                             color = WarmWhite.copy(alpha = 0.5f)
@@ -731,7 +737,7 @@ fun SmartTrebleClefControlDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(
+                            MokText(
                                 text = "مشاهده مقصد: ${selectedDestination.titleFa}",
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal,
@@ -750,7 +756,7 @@ fun SmartTrebleClefControlDialog(
                                 .fillMaxWidth()
                                 .testTag("treble_clef_error_banner")
                         ) {
-                            Text(
+                            MokText(
                                 text = errorMessage,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFFDAD6),
@@ -779,9 +785,9 @@ fun SmartTrebleClefControlDialog(
                                 color = LuxuryBlack
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال ذخیره...", fontWeight = FontWeight.Normal)
+                            MokText("در حال ذخیره...", fontWeight = FontWeight.Normal)
                         } else {
-                            Text(
+                            MokText(
                                 text = if (enabled) "ذخیره و فعال‌سازی کلید سل" else "ذخیره و غیرفعال‌سازی کلید سل",
                                 fontWeight = FontWeight.Normal
                             )
@@ -790,6 +796,7 @@ fun SmartTrebleClefControlDialog(
                 }
             }
         }
+    }
     }
 }
 
@@ -829,7 +836,7 @@ private fun TrebleClefDestinationRow(
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MokText(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (selected) GoldLight else WarmWhite,
@@ -837,7 +844,7 @@ private fun TrebleClefDestinationRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                MokText(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = WarmWhite.copy(alpha = 0.62f),
@@ -864,7 +871,13 @@ fun SmartTrebleClefNoticeDialog(
     announcementText: String,
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss,
+            outerHorizontalPadding = 16.dp,
+            outerVerticalPadding = 12.dp
+        ) {
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = WarmWhite,
@@ -893,13 +906,13 @@ fun SmartTrebleClefNoticeDialog(
                         modifier = Modifier.size(24.dp)
                     )
                 }
-                Text(
+                MokText(
                     text = "کلید سل هوشمند",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = announcementText.ifBlank {
                         "در حال حاضر مقصد مشخصی برای این دسترسی ویژه توسط مدیریت انتخاب نشده است. به‌زودی این بخش به‌روزرسانی می‌شود."
                     },
@@ -918,9 +931,10 @@ fun SmartTrebleClefNoticeDialog(
                         .heightIn(min = 48.dp)
                         .testTag("treble_clef_notice_ok_btn")
                 ) {
-                    Text("متوجه شدم", fontWeight = FontWeight.Normal)
+                    MokText("متوجه شدم", fontWeight = FontWeight.Normal)
                 }
             }
         }
+    }
     }
 }

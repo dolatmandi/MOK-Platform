@@ -292,10 +292,12 @@ object MusicHallsApiClient {
         targetType: String,
         targetId: String,
         token: String = "",
-        guestToken: String = ""
+        guestToken: String = "",
+        limit: Int = 100,
+        offset: Int = 0
     ): Result<List<MusicHallComment>> = withContext(Dispatchers.IO) {
         runCatching {
-            val q = "?target_type=${URLEncoder.encode(targetType, "UTF-8")}&target_id=${URLEncoder.encode(targetId, "UTF-8")}"
+            val q = "?target_type=${URLEncoder.encode(targetType, "UTF-8")}&target_id=${URLEncoder.encode(targetId, "UTF-8")}&limit=$limit&offset=$offset"
             val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/comments$q", "GET", token, guestToken)
             val arr = json.optJSONArray("comments") ?: JSONArray()
             (0 until arr.length()).mapNotNull { parseComment(arr.optJSONObject(it)) }
@@ -330,6 +332,18 @@ object MusicHallsApiClient {
                 Unit
             }
         }
+
+    suspend fun deleteOwnComment(
+        hallId: String,
+        commentId: String,
+        token: String = "",
+        guestToken: String = ""
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/comments/${URLEncoder.encode(commentId, "UTF-8")}", "DELETE", token, guestToken)
+            Unit
+        }
+    }
 
     suspend fun reportComment(hallId: String, commentId: String, reason: String, token: String = "", guestToken: String = ""): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -641,14 +655,17 @@ object MusicHallsApiClient {
             targetType = o.optString("target_type", "VIDEO"),
             targetId = o.optString("target_id"),
             parentCommentId = o.optString("parent_comment_id"),
+            replyToName = o.optString("reply_to_name"),
             authorName = o.optString("author_name", "کاربر"),
             authorAvatarUrl = o.optString("author_avatar_url"),
             isRegisteredUser = o.optBoolean("is_registered_user", false),
             isVerified = o.optBoolean("is_verified", false),
             isAdminReply = o.optBoolean("is_admin_reply", false),
+            isOwnComment = o.optBoolean("is_own_comment", false),
             body = o.optString("body"),
             likesCount = o.optInt("likes_count", 0),
             isLiked = o.optBoolean("is_liked", false),
+            replyCount = o.optInt("reply_count", 0),
             createdAt = o.optString("created_at"),
             createdAtEpochMs = o.optLong("created_at_epoch_ms", 0L)
         )

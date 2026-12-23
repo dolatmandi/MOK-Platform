@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.BorderStroke
@@ -235,21 +237,21 @@ fun BargRizanScreen(
                             backgroundImageRes = R.drawable.bg_autumn_forest_mok_poster
                         ) {
                             BetmoAccentBadge(text = "آرشیو ویدئویی MOK", accentColor = StageBurgundy)
-                            Text(
+                            MokText(
                                 text = "برگ\u200Cریزان",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("barg_rizan_hero_title")
                             )
-                            Text(
+                            MokText(
                                 text = "اجراهای ما در پلتفرم MOK",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("barg_rizan_hero_subtitle")
                             )
-                            Text(
+                            MokText(
                                 text = "ویدئوهای برگزیده و آرشیو اجراهای رسمی هنرمندان، گروه‌ها و برنامه‌های جامعه موسیقی کرمانشاه.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.88f)
@@ -320,7 +322,7 @@ fun BargRizanScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "ویدئویی با عبارت «${searchQuery.trim()}» در برگ\u200Cریزان یافت نشد.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = WarmWhite,
@@ -333,7 +335,7 @@ fun BargRizanScreen(
                                             .height(48.dp)
                                             .testTag("barg_rizan_search_empty_clear_btn")
                                     ) {
-                                        Text("پاک کردن جست‌وجو", color = GoldLight)
+                                        MokText("پاک کردن جست‌وجو", color = GoldLight)
                                     }
                                 }
                             }
@@ -431,7 +433,7 @@ fun BargRizanScreen(
                                 .height(48.dp)
                                 .testTag("barg_rizan_load_more_btn")
                         ) {
-                            Text("بارگذاری ویدیوهای بیشتر", color = GoldLight, fontWeight = FontWeight.Normal)
+                            MokText("بارگذاری ویدیوهای بیشتر", color = GoldLight, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -457,7 +459,13 @@ fun BargRizanScreen(
             }
         }
 
-        Dialog(onDismissRequest = { activeDirectVideoId = null }) {
+        Dialog(onDismissRequest = { activeDirectVideoId = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0.50f,
+                onDismissRequest = { activeDirectVideoId = null },
+                outerHorizontalPadding = 16.dp,
+                outerVerticalPadding = 12.dp
+            ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = LuxuryBlack,
@@ -470,7 +478,7 @@ fun BargRizanScreen(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = playing.title.ifBlank { "پخش ویدئوی برگ\u200Cریزان" },
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
@@ -514,7 +522,7 @@ fun BargRizanScreen(
                         }
                     )
                     if (playing.description.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = playing.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite.copy(alpha = 0.88f)
@@ -549,10 +557,11 @@ fun BargRizanScreen(
                         border = BorderStroke(1.dp, GoldLight),
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("بستن پخش‌کننده", color = GoldLight)
+                        MokText("بستن پخش‌کننده", color = GoldLight)
                     }
                 }
             }
+    }
         }
     }
 
@@ -638,7 +647,7 @@ private fun ArchiveVideoCard(
                         shape = RoundedCornerShape(8.dp),
                         color = GoldAccent
                     ) {
-                        Text(
+                        MokText(
                             text = "پیش‌نویس",
                             color = TextPrimary,
                             style = MaterialTheme.typography.labelSmall,
@@ -649,7 +658,7 @@ private fun ArchiveVideoCard(
                 }
             }
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
+                MokText(
                     text = video.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -658,7 +667,7 @@ private fun ArchiveVideoCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (video.description.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = video.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -733,7 +742,7 @@ private fun VideoCard(
                         shape = RoundedCornerShape(8.dp),
                         color = LuxuryBlack.copy(alpha = 0.85f)
                     ) {
-                        Text(
+                        MokText(
                             text = JalaliCalendar.toPersianDigits(media.duration),
                             color = GoldLight,
                             style = MaterialTheme.typography.labelSmall,
@@ -743,7 +752,7 @@ private fun VideoCard(
                 }
             }
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
+                MokText(
                     text = media.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -753,7 +762,7 @@ private fun VideoCard(
                 )
                 val meta = listOf(media.instrumentTag, media.genreTag).filter { it.isNotBlank() }.joinToString(" • ")
                 if (meta.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = meta,
                         style = MaterialTheme.typography.labelSmall,
                         color = TraditionalJade,
@@ -763,7 +772,7 @@ private fun VideoCard(
                     )
                 }
                 if (media.description.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = media.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -803,7 +812,7 @@ fun VideoPlayerScreen(
     val context = LocalContext.current
     if (media == null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("ویدئو یافت نشد.", style = MaterialTheme.typography.titleMedium)
+            MokText("ویدئو یافت نشد.", style = MaterialTheme.typography.titleMedium)
         }
         return
     }
@@ -876,7 +885,7 @@ fun VideoPlayerScreen(
                                         title = media.title.ifBlank { "پخش فایل صوتی" }
                                     )
                                 } else {
-                                    Text(
+                                    MokText(
                                         text = "نشانی فایل صوتی پس از بارگذاری رسمی توسط مدیریت فعال می‌شود.",
                                         color = WarmWhite,
                                         style = MaterialTheme.typography.bodyMedium
@@ -919,7 +928,7 @@ fun VideoPlayerScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(16.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "پخش داخلی این ویدئو در دسترس نیست یا توسط آپارات محدود شده است.",
                                     color = WarmWhite,
                                     style = MaterialTheme.typography.bodyMedium
@@ -928,7 +937,7 @@ fun VideoPlayerScreen(
                                     onClick = { UrlUtils.openExternalBrowser(context, watchUrl) },
                                     colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack)
                                 ) {
-                                    Text(stringResource(R.string.btmo_watch_aparat))
+                                    MokText(stringResource(R.string.btmo_watch_aparat))
                                 }
                             }
                         }
@@ -940,9 +949,9 @@ fun VideoPlayerScreen(
         item {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(media.title, style = MaterialTheme.typography.headlineSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText(media.title, style = MaterialTheme.typography.headlineSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     if (media.duration.isNotBlank()) {
-                        Text("مدت زمان: ${JalaliCalendar.toPersianDigits(media.duration)}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+                        MokText("مدت زمان: ${JalaliCalendar.toPersianDigits(media.duration)}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
                     }
                     BargRizanVideoEngagementBar(
                         viewCount = media.viewCount,
@@ -965,7 +974,7 @@ fun VideoPlayerScreen(
                         }
                     )
                     if (media.description.isNotBlank()) {
-                        Text(media.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                        MokText(media.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }
                     if (isAparat && UrlUtils.isSafeWebUrl(watchUrl)) {
                         OutlinedButton(
@@ -978,7 +987,7 @@ fun VideoPlayerScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = DeepGold)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.btmo_watch_aparat), color = TextPrimary)
+                            MokText(stringResource(R.string.btmo_watch_aparat), color = TextPrimary)
                         }
                     }
                 }
@@ -1066,8 +1075,8 @@ fun GlobalSearchScreen(
     ) {
         item {
             BetmoSectionHeroCard(accentColor = ClassicalNavy) {
-                Text("جستجوی یکپارچه در جهان موسیقی MOK", style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Normal)
-                Text("جستجو میان هنرمندان، خانه‌ها، کلوب‌ها، برنامه‌ها، تالارها و آثار برگ\u200Cریزان", style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
+                MokText("جستجوی یکپارچه در جهان موسیقی MOK", style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Normal)
+                MokText("جستجو میان هنرمندان، خانه‌ها، کلوب‌ها، برنامه‌ها، تالارها و آثار برگ\u200Cریزان", style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
             }
         }
         item {
@@ -1075,7 +1084,7 @@ fun GlobalSearchScreen(
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DeepGold) },
-                placeholder = { Text("جستجو در هنرمندان، دسته‌بندی‌ها، برنامه‌ها، کارگاه‌ها، ویدئوها، نمایشگاه‌ها و تالارها...") },
+                placeholder = { MokText("جستجو در هنرمندان، دسته‌بندی‌ها، برنامه‌ها، کارگاه‌ها، ویدئوها، نمایشگاه‌ها و تالارها...") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -1086,7 +1095,7 @@ fun GlobalSearchScreen(
 
         if (q.isBlank()) {
             item {
-                Text(
+                MokText(
                     text = "عبارت مورد نظر خود را برای جستجوی یکپارچه در تمام بخش‌های MOK وارد کنید.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1099,7 +1108,7 @@ fun GlobalSearchScreen(
                 matchedVenues.size + matchedCampaigns.size + matchedPages.size + matchedProducts.size
             if (total == 0) {
                 item {
-                    Text("نتیجه‌ای برای «$q» یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    MokText("نتیجه‌ای برای «$q» یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 }
             }
             items(matchedProducts) { p ->
@@ -1144,8 +1153,8 @@ private fun SearchResultItem(typeLabel: String, title: String, onClick: () -> Un
         onClick = onClick
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text(typeLabel, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-            Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            MokText(typeLabel, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
+            MokText(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
     }
 }

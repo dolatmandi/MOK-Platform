@@ -1,5 +1,7 @@
 package com.example.ui.components.socialspace
 
+import com.example.ui.cms.MokText
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -143,7 +145,7 @@ fun EditSocialSpaceInfoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ویرایش اطلاعات مجموعه", fontWeight = FontWeight.Normal) },
+        title = { MokText("ویرایش اطلاعات مجموعه", fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier
@@ -151,16 +153,16 @@ fun EditSocialSpaceInfoDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام مجموعه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("زیرعنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                Text("وضعیت فعالیت", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { MokText("نام مجموعه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { MokText("زیرعنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                MokText("وضعیت فعالیت", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SocialSpaceActivityStatus.entries.forEach { st ->
                         FilterChip(
                             selected = activityStatus == st,
                             onClick = { activityStatus = st },
-                            label = { Text(st.labelFa) }
+                            label = { MokText(st.labelFa) }
                         )
                     }
                 }
@@ -172,7 +174,7 @@ fun EditSocialSpaceInfoDialog(
                     ) {
                         Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (uploadingLogo) "در حال ارسال..." else "تغییر لوگو", style = MaterialTheme.typography.labelMedium)
+                        MokText(if (uploadingLogo) "در حال ارسال..." else "تغییر لوگو", style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
                         onClick = { bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -181,11 +183,11 @@ fun EditSocialSpaceInfoDialog(
                     ) {
                         Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (uploadingBanner) "در حال ارسال..." else "تغییر بنر", style = MaterialTheme.typography.labelMedium)
+                        MokText(if (uploadingBanner) "در حال ارسال..." else "تغییر بنر", style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی یا راه ارتباطی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = rulesText, onValueChange = { rulesText = it }, label = { Text("قوانین مجموعه") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { MokText("نشانی یا راه ارتباطی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = rulesText, onValueChange = { rulesText = it }, label = { MokText("قوانین مجموعه") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -207,11 +209,11 @@ fun EditSocialSpaceInfoDialog(
                 enabled = name.isNotBlank() && !uploadingLogo && !uploadingBanner,
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
             ) {
-                Text("ذخیره تغییرات", fontWeight = FontWeight.Normal)
+                MokText("ذخیره تغییرات", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
+            TextButton(onClick = onDismiss) { MokText("انصراف") }
         }
     )
 }
@@ -249,11 +251,11 @@ fun CreateAnnouncementDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("انتشار اطلاعیه جدید", fontWeight = FontWeight.Normal) },
+        title = { MokText("انتشار اطلاعیه جدید", fontWeight = FontWeight.Normal) },
         text = {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اطلاعیه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن اطلاعیه") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان اطلاعیه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = body, onValueChange = { body = it }, label = { MokText("متن اطلاعیه") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(
                     onClick = { filePicker.launch(arrayOf("*/*")) },
                     enabled = !uploading,
@@ -261,15 +263,15 @@ fun CreateAnnouncementDialog(
                 ) {
                     Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (uploading) "در حال بارگذاری..." else attachmentName.ifBlank { "افزودن پیوست (اختیاری)" })
+                    MokText(if (uploading) "در حال بارگذاری..." else attachmentName.ifBlank { "افزودن پیوست (اختیاری)" })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { isPinned = !isPinned }) {
                     Checkbox(checked = isPinned, onCheckedChange = { isPinned = it })
-                    Text("سنجاق در بالای فهرست اطلاعیه‌ها")
+                    MokText("سنجاق در بالای فهرست اطلاعیه‌ها")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { alsoPostToChat = !alsoPostToChat }) {
                     Checkbox(checked = alsoPostToChat, onCheckedChange = { alsoPostToChat = it })
-                    Text("ارسال هم‌زمان در گفتگوی عمومی")
+                    MokText("ارسال هم‌زمان در گفتگوی عمومی")
                 }
             }
         },
@@ -278,9 +280,9 @@ fun CreateAnnouncementDialog(
                 onClick = { onSubmit(title.trim(), body.trim(), attachmentUrl, attachmentName, attachmentMime, isPinned, alsoPostToChat) },
                 enabled = title.isNotBlank() && body.isNotBlank() && !uploading,
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
-            ) { Text("انتشار", fontWeight = FontWeight.Normal) }
+            ) { MokText("انتشار", fontWeight = FontWeight.Normal) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -327,14 +329,14 @@ fun CreateExclusiveContentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("افزودن محتوای اختصاصی", fontWeight = FontWeight.Normal) },
+        title = { MokText("افزودن محتوای اختصاصی", fontWeight = FontWeight.Normal) },
         text = {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("توضیحات یا متن") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = body, onValueChange = { body = it }, label = { MokText("توضیحات یا متن") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     types.forEach { (key, label) ->
-                        FilterChip(selected = contentType == key, onClick = { contentType = key }, label = { Text(label) })
+                        FilterChip(selected = contentType == key, onClick = { contentType = key }, label = { MokText(label) })
                     }
                 }
                 OutlinedButton(
@@ -344,11 +346,11 @@ fun CreateExclusiveContentDialog(
                 ) {
                     Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (uploading) "در حال بارگذاری..." else fileName.ifBlank { "انتخاب فایل یا رسانه" })
+                    MokText(if (uploading) "در حال بارگذاری..." else fileName.ifBlank { "انتخاب فایل یا رسانه" })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { membersOnly = !membersOnly }) {
                     Checkbox(checked = membersOnly, onCheckedChange = { membersOnly = it })
-                    Text("فقط قابل مشاهده برای اعضای فعال")
+                    MokText("فقط قابل مشاهده برای اعضای فعال")
                 }
             }
         },
@@ -357,9 +359,9 @@ fun CreateExclusiveContentDialog(
                 onClick = { onSubmit(title.trim(), body.trim(), contentType, mediaUrl, fileName, fileMime, membersOnly) },
                 enabled = title.isNotBlank() && !uploading,
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
-            ) { Text("ثبت محتوا", fontWeight = FontWeight.Normal) }
+            ) { MokText("ثبت محتوا", fontWeight = FontWeight.Normal) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -384,7 +386,7 @@ fun SocialSpaceRolePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تغییر نقش ${member.displayName}", fontWeight = FontWeight.Normal) },
+        title = { MokText("تغییر نقش ${member.displayName}", fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 assignable.forEach { role ->
@@ -408,9 +410,9 @@ fun SocialSpaceRolePickerDialog(
                         ) {
                             RadioButton(selected = selected == role, onClick = { selected = role })
                             Column {
-                                Text(role.labelFa, fontWeight = FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
+                                MokText(role.labelFa, fontWeight = FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
                                 if (desc.isNotBlank()) {
-                                    Text(desc, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                                    MokText(desc, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                                 }
                             }
                         }
@@ -422,9 +424,9 @@ fun SocialSpaceRolePickerDialog(
             Button(
                 onClick = { onConfirm(selected) },
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
-            ) { Text("ذخیره نقش", fontWeight = FontWeight.Normal) }
+            ) { MokText("ذخیره نقش", fontWeight = FontWeight.Normal) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -442,20 +444,24 @@ fun SocialSpaceConfirmActionDialog(
     var reason by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Normal) },
+        title = { MokText(title, fontWeight = FontWeight.Normal) },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(message, style = MaterialTheme.typography.bodyMedium)
+                MokText(message, style = MaterialTheme.typography.bodyMedium)
                 if (requireReason) {
                     OutlinedTextField(
                         value = reason,
                         onValueChange = { reason = it },
-                        label = { Text("دلیل (اختیاری)") },
+                        label = { MokText("دلیل (اختیاری)") },
                         singleLine = false,
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
             }
         },
         confirmButton = {
@@ -465,8 +471,8 @@ fun SocialSpaceConfirmActionDialog(
                     containerColor = if (isDestructive) palette.danger else palette.activeBlue,
                     contentColor = if (isDestructive) androidx.compose.ui.graphics.Color.White else palette.onActiveBlue
                 )
-            ) { Text(confirmLabel, fontWeight = FontWeight.Normal) }
+            ) { MokText(confirmLabel, fontWeight = FontWeight.Normal) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }

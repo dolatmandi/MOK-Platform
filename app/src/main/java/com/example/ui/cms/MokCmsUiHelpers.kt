@@ -288,11 +288,12 @@ fun buildSingleTextTarget(
 
 @Composable
 fun MokCmsAdminQuickHeaderTag(
-    label: String = "حالت ویرایش سراسری فعال است — روی مداد یا چشم هر بخش بزنید",
+    label: String = "حالت ویرایش سراسری فعال است — روی هر متن، مداد یا چشم بزنید",
     pendingCount: Int = 0,
     isSaving: Boolean = false,
     onSaveAll: () -> Unit = {},
     onCancel: () -> Unit = {},
+    onOpenScreenInspector: () -> Unit = {},
     onClickTurnOff: () -> Unit
 ) {
     Surface(
@@ -316,7 +317,7 @@ fun MokCmsAdminQuickHeaderTag(
             ) {
                 Text(
                     text = if (pendingCount > 0) {
-                        "$label ($pendingCount تغییر ذخیره‌نشده)"
+                        "$label ($pendingCount تغییر صف‌شده)"
                     } else {
                         label
                     },
@@ -331,23 +332,41 @@ fun MokCmsAdminQuickHeaderTag(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.Button(
-                    onClick = onSaveAll,
-                    enabled = !isSaving && pendingCount > 0,
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = com.example.ui.theme.TraditionalJade,
-                        contentColor = WarmWhite
-                    ),
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenScreenInspector,
+                    enabled = !isSaving,
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.85f)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .testTag("cms_global_edit_save_btn")
+                        .testTag("cms_global_edit_inspector_btn")
                 ) {
                     Text(
-                        text = if (isSaving) "در حال ذخیره..." else if (pendingCount > 0) "ذخیره تغییرات ($pendingCount)" else "ذخیره تغییرات",
-                        style = MaterialTheme.typography.labelMedium
+                        text = "فهرست متون صفحه",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldAccent
                     )
+                }
+                if (pendingCount > 0) {
+                    androidx.compose.material3.Button(
+                        onClick = onSaveAll,
+                        enabled = !isSaving,
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = com.example.ui.theme.TraditionalJade,
+                            contentColor = WarmWhite
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("cms_global_edit_save_btn")
+                    ) {
+                        Text(
+                            text = if (isSaving) "در حال ذخیره..." else "ذخیره صف ($pendingCount)",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
                 androidx.compose.material3.OutlinedButton(
                     onClick = if (pendingCount > 0) onCancel else onClickTurnOff,
@@ -355,7 +374,7 @@ fun MokCmsAdminQuickHeaderTag(
                     border = BorderStroke(1.dp, GoldAccent),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .weight(0.75f)
+                        .weight(0.65f)
                         .heightIn(min = 48.dp)
                         .testTag("cms_global_edit_cancel_btn")
                 ) {

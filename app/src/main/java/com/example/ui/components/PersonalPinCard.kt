@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,6 +64,8 @@ import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.WarmWhite
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 data class PersonalPinUiState(
     val hasPin: Boolean = false,
@@ -119,7 +123,7 @@ fun PersonalPinCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = "پین شخصی (اختیاری)",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -130,7 +134,7 @@ fun PersonalPinCard(
                         pinState.pinEnabled -> "فعال"
                         else -> "تنظیم‌نشده"
                     }
-                    Text(
+                    MokText(
                         text = "وضعیت: $statusText",
                         style = MaterialTheme.typography.labelMedium,
                         color = when {
@@ -163,19 +167,19 @@ fun PersonalPinCard(
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "تنظیم پین کاملاً اختیاری است و هیچ‌گاه جایگزین ورود عادی با رمز عبور نمی‌شود. در صورت قفل یا غیرفعال شدن پین، دسترسی عادی به حساب شما بدون تغییر باقی می‌ماند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
                     )
                     if (pinState.pinEnabled) {
-                        Text(
+                        MokText(
                             text = pinState.viewLimitationNote,
                             style = MaterialTheme.typography.bodySmall,
                             color = DeepGold
                         )
                         if (pinState.pinUpdatedAt.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "آخرین تغییر: ${pinState.pinUpdatedAt.take(19).replace('T', ' ')}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary.copy(alpha = 0.72f)
@@ -186,7 +190,7 @@ fun PersonalPinCard(
             }
 
             if (feedbackMessage != null) {
-                Text(
+                MokText(
                     text = feedbackMessage!!,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (feedbackError) ErrorRed else SuccessGreen,
@@ -194,7 +198,7 @@ fun PersonalPinCard(
                 )
             }
             if (pinState.errorMessage != null) {
-                Text(
+                MokText(
                     text = pinState.errorMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = ErrorRed
@@ -219,7 +223,7 @@ fun PersonalPinCard(
                     ) {
                         Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("تنظیم پین شخصی")
+                        MokText("تنظیم پین شخصی")
                     }
                 } else {
                     OutlinedButton(
@@ -233,7 +237,7 @@ fun PersonalPinCard(
                     ) {
                         Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("بررسی پین")
+                        MokText("بررسی پین")
                     }
                     Button(
                         onClick = {
@@ -247,7 +251,7 @@ fun PersonalPinCard(
                     ) {
                         Icon(Icons.Default.Password, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("تغییر پین")
+                        MokText("تغییر پین")
                     }
                     OutlinedButton(
                         onClick = {
@@ -260,7 +264,7 @@ fun PersonalPinCard(
                     ) {
                         Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = ErrorRed)
                         Spacer(Modifier.width(6.dp))
-                        Text("غیرفعال‌سازی پین", color = ErrorRed)
+                        MokText("غیرفعال‌سازی پین", color = ErrorRed)
                     }
                 }
             }
@@ -325,12 +329,15 @@ private fun PersonalPinDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = ParchmentCream,
-        title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Normal) },
+        title = { MokText(title, color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (mode == PinDialogMode.VERIFY) {
-                        Text(
+                        MokText(
                             text = "به دلیل ذخیره‌سازی امن به‌صورت هش یک‌طرفه، متن پین فعلی قابل نمایش نیست؛ با وارد کردن آن می‌توانید صحت آن را بررسی کنید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DeepGold
@@ -341,20 +348,20 @@ private fun PersonalPinDialog(
                             FilterChip(
                                 selected = !usePasswordForAuth,
                                 onClick = { usePasswordForAuth = false; currentCredential = ""; localError = null },
-                                label = { Text("با پین فعلی") },
+                                label = { MokText("با پین فعلی") },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             )
                             FilterChip(
                                 selected = usePasswordForAuth,
                                 onClick = { usePasswordForAuth = true; currentCredential = ""; localError = null },
-                                label = { Text("با رمز عبور حساب") },
+                                label = { MokText("با رمز عبور حساب") },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                         OutlinedTextField(
                             value = currentCredential,
                             onValueChange = { currentCredential = it; localError = null },
-                            label = { Text(if (usePasswordForAuth) "رمز عبور فعلی حساب" else "پین فعلی") },
+                            label = { MokText(if (usePasswordForAuth) "رمز عبور فعلی حساب" else "پین فعلی") },
                             singleLine = true,
                             visualTransformation = if (showSecrets) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
@@ -375,7 +382,7 @@ private fun PersonalPinDialog(
                         OutlinedTextField(
                             value = newPin,
                             onValueChange = { newPin = it.filter { ch -> ch.isDigit() || ch in '۰'..'۹' || ch in '٠'..'٩' }.take(8); localError = null },
-                            label = { Text(if (mode == PinDialogMode.VERIFY) "پین شخصی (۴ تا ۸ رقم)" else "پین جدید (۴ تا ۸ رقم)") },
+                            label = { MokText(if (mode == PinDialogMode.VERIFY) "پین شخصی (۴ تا ۸ رقم)" else "پین جدید (۴ تا ۸ رقم)") },
                             singleLine = true,
                             visualTransformation = if (showSecrets) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -394,7 +401,7 @@ private fun PersonalPinDialog(
                         OutlinedTextField(
                             value = confirmPin,
                             onValueChange = { confirmPin = it.filter { ch -> ch.isDigit() || ch in '۰'..'۹' || ch in '٠'..'٩' }.take(8); localError = null },
-                            label = { Text("تکرار پین جدید") },
+                            label = { MokText("تکرار پین جدید") },
                             singleLine = true,
                             visualTransformation = if (showSecrets) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -402,9 +409,10 @@ private fun PersonalPinDialog(
                         )
                     }
                     if (localError != null) {
-                        Text(localError!!, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+                        MokText(localError!!, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+            }
             }
         },
         confirmButton = {
@@ -474,7 +482,7 @@ private fun PersonalPinDialog(
                 } else {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         when (mode) {
                             PinDialogMode.SET -> "فعال‌سازی"
                             PinDialogMode.VERIFY -> "بررسی"
@@ -487,7 +495,7 @@ private fun PersonalPinDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = DarkBrown)
+                MokText("انصراف", color = DarkBrown)
             }
         }
     )

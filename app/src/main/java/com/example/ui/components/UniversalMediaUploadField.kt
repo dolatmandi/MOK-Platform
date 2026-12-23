@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -402,7 +404,7 @@ fun UniversalMediaUploadField(
                         tint = MokRoyalNavy,
                         modifier = Modifier.size(18.dp)
                     )
-                    Text(
+                    MokText(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Normal,
@@ -425,7 +427,7 @@ fun UniversalMediaUploadField(
                                 tint = SuccessGreen,
                                 modifier = Modifier.size(14.dp)
                             )
-                            Text(
+                            MokText(
                                 text = if (isServerUploadedMediaUrl(value)) "بارگذاری شد" else "لینک متصل شد",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SuccessGreen,
@@ -437,7 +439,7 @@ fun UniversalMediaUploadField(
             }
 
             if (!supportingHint.isNullOrBlank()) {
-                Text(
+                MokText(
                     text = supportingHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -465,7 +467,7 @@ fun UniversalMediaUploadField(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
+                MokText(
                     text = if (isUploading) "در حال بارگذاری..." else if (value.isNotBlank()) "تغییر / $primaryButtonLabel" else primaryButtonLabel,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
@@ -488,7 +490,7 @@ fun UniversalMediaUploadField(
                         color = GoldAccent,
                         trackColor = GoldHairline
                     )
-                    Text(
+                    MokText(
                         text = "در حال انتقال امن فایل به سرور MOK...",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
@@ -519,7 +521,7 @@ fun UniversalMediaUploadField(
                             tint = ErrorRed,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
+                        MokText(
                             text = errorMessage.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = ErrorRed,
@@ -538,7 +540,7 @@ fun UniversalMediaUploadField(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("تلاش مجدد", fontWeight = FontWeight.Normal)
+                                MokText("تلاش مجدد", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -596,14 +598,14 @@ fun UniversalMediaUploadField(
                                         modifier = Modifier.size(22.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
+                                        MokText(
                                             text = if (isAparat) "لینک آپارات آماده پخش" else "ویدئو آماده پخش در برنامه",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Normal,
                                             color = TextPrimary
                                         )
                                         uploadedSummary?.let {
-                                            Text(
+                                            MokText(
                                                 text = it,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TextSecondary,
@@ -626,7 +628,7 @@ fun UniversalMediaUploadField(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("پیش‌نمایش")
+                                            MokText("پیش‌نمایش")
                                         }
                                     }
                                 }
@@ -645,7 +647,7 @@ fun UniversalMediaUploadField(
                                         tint = MokRoyalNavy,
                                         modifier = Modifier.size(22.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = uploadedSummary ?: "فایل پیوست آماده انتشار است",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Normal,
@@ -684,7 +686,7 @@ fun UniversalMediaUploadField(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("حذف رسانه", fontWeight = FontWeight.Normal)
+                                MokText("حذف رسانه", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -706,7 +708,7 @@ fun UniversalMediaUploadField(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
+                MokText(
                     text = optionalUrlLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary,
@@ -727,9 +729,9 @@ fun UniversalMediaUploadField(
                         uploadedSummary = null
                         onValueChange(next)
                     },
-                    label = { Text(optionalUrlLabel) },
+                    label = { MokText(optionalUrlLabel) },
                     placeholder = {
-                        Text(
+                        MokText(
                             if (kind == MediaUploadKind.VIDEO_OR_APARAT) "https://www.aparat.com/v/..." else "https://..."
                         )
                     },
@@ -745,8 +747,12 @@ fun UniversalMediaUploadField(
     if (showVideoPreviewDialog && value.isNotBlank()) {
         Dialog(
             onDismissRequest = { showVideoPreviewDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0.50f,
+                onDismissRequest = { showVideoPreviewDialog = false }
+            ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -761,7 +767,7 @@ fun UniversalMediaUploadField(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        MokText(
                             text = "پیش‌نمایش ویدئو",
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
@@ -784,6 +790,7 @@ fun UniversalMediaUploadField(
                     )
                 }
             }
+    }
         }
     }
 }

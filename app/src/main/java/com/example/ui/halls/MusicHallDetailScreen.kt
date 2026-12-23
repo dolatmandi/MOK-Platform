@@ -1,5 +1,7 @@
 package com.example.ui.halls
 
+import com.example.ui.cms.MokText
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -222,8 +224,8 @@ fun MusicHallDetailScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(errorMsg.orEmpty(), color = WarmWhite)
-                            Button(onClick = { reload(false) }) { Text("تلاش مجدد") }
+                            MokText(errorMsg.orEmpty(), color = WarmWhite)
+                            Button(onClick = { reload(false) }) { MokText("تلاش مجدد") }
                         }
                     }
                     detail != null -> {
@@ -317,7 +319,7 @@ fun MusicHallDetailScreen(
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(
+                                            MokText(
                                                 text = hall.name,
                                                 style = MaterialTheme.typography.headlineSmall,
                                                 color = WarmWhite,
@@ -335,13 +337,13 @@ fun MusicHallDetailScreen(
                                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
                                                         Icon(Icons.Default.RadioButtonChecked, null, tint = WarmWhite, modifier = Modifier.size(14.dp))
-                                                        Text("LIVE", style = MaterialTheme.typography.labelSmall, color = WarmWhite)
+                                                        MokText("LIVE", style = MaterialTheme.typography.labelSmall, color = WarmWhite)
                                                     }
                                                 }
                                             }
                                         }
                                         if (hall.introTitle.isNotBlank()) {
-                                            Text(hall.introTitle, style = MaterialTheme.typography.bodyMedium, color = GoldLight)
+                                            MokText(hall.introTitle, style = MaterialTheme.typography.bodyMedium, color = GoldLight)
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -351,11 +353,11 @@ fun MusicHallDetailScreen(
                                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Icon(Icons.Default.Visibility, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                                    Text(formatCompactCount(hall.viewsCount), color = CreamBg, style = MaterialTheme.typography.labelMedium)
+                                                    MokText(formatCompactCount(hall.viewsCount), color = CreamBg, style = MaterialTheme.typography.labelMedium)
                                                 }
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Icon(Icons.Default.Groups, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                                    Text("${hall.followersCount} دنبال‌کننده", color = CreamBg, style = MaterialTheme.typography.labelMedium)
+                                                    MokText("${hall.followersCount} دنبال‌کننده", color = CreamBg, style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
                                             Button(
@@ -382,7 +384,7 @@ fun MusicHallDetailScreen(
                                             ) {
                                                 Icon(Icons.Default.NotificationsActive, null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text(if (hall.isFollowing) "دنبال می‌کنید" else "دنبال کردن")
+                                                MokText(if (hall.isFollowing) "دنبال می‌کنید" else "دنبال کردن")
                                             }
                                         }
                                     }
@@ -420,11 +422,11 @@ fun MusicHallDetailScreen(
                                                 Icon(Icons.Default.Videocam, null, tint = WarmWhite)
                                             }
                                             Column(Modifier.weight(1f)) {
-                                                Text("هم‌اکنون در حال پخش زنده", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF8A80))
-                                                Text(activeLive.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite)
-                                                Text("${activeLive.viewerCount} بیننده آنلاین", style = MaterialTheme.typography.labelSmall, color = CreamBg.copy(alpha = 0.78f))
+                                                MokText("هم‌اکنون در حال پخش زنده", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF8A80))
+                                                MokText(activeLive.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite)
+                                                MokText("${activeLive.viewerCount} بیننده آنلاین", style = MaterialTheme.typography.labelSmall, color = CreamBg.copy(alpha = 0.78f))
                                             }
-                                            Text("ورود", color = GoldLight, style = MaterialTheme.typography.labelLarge)
+                                            MokText("ورود", color = GoldLight, style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
                                 }
@@ -478,10 +480,10 @@ fun MusicHallDetailScreen(
                                 }
                             }
 
-                            // Gallery Strip
+                            // Gallery Carousel (swipeable album with fullscreen viewer; hides counter on single image)
                             if (hall.galleryUrls.isNotEmpty()) {
                                 item {
-                                    Text(
+                                    MokText(
                                         text = "گالری تصاویر",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = GoldLight,
@@ -489,25 +491,14 @@ fun MusicHallDetailScreen(
                                     )
                                 }
                                 item {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        items(hall.galleryUrls) { url ->
-                                            Surface(
-                                                modifier = Modifier.size(width = 168.dp, height = 112.dp),
-                                                shape = RoundedCornerShape(16.dp),
-                                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f))
-                                            ) {
-                                                AsyncImage(
-                                                    model = url,
-                                                    contentDescription = hall.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            }
-                                        }
-                                    }
+                                    com.example.ui.components.social.AlbumCarousel(
+                                        imageUrls = hall.galleryUrls,
+                                        contentDescription = hall.name,
+                                        aspectRatio = 16f / 10f,
+                                        cornerRadius = 18.dp,
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        testTagPrefix = "hall_gallery_carousel"
+                                    )
                                 }
                             }
 
@@ -522,13 +513,13 @@ fun MusicHallDetailScreen(
                                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.3f))
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("معرفی و مشخصات تالار", style = MaterialTheme.typography.titleMedium, color = GoldLight)
+                                        MokText("معرفی و مشخصات تالار", style = MaterialTheme.typography.titleMedium, color = GoldLight)
                                         if (hall.fullDescription.isNotBlank()) {
-                                            Text(hall.fullDescription, style = MaterialTheme.typography.bodyMedium, color = CreamBg, lineHeight = 22.sp)
+                                            MokText(hall.fullDescription, style = MaterialTheme.typography.bodyMedium, color = CreamBg, lineHeight = 22.sp)
                                         }
                                         if (hall.history.isNotBlank()) {
-                                            Text("تاریخچه", style = MaterialTheme.typography.labelLarge, color = GoldLight)
-                                            Text(hall.history, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.85f), lineHeight = 20.sp)
+                                            MokText("تاریخچه", style = MaterialTheme.typography.labelLarge, color = GoldLight)
+                                            MokText(hall.history, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.85f), lineHeight = 20.sp)
                                         }
                                         if (hall.musicGenres.isNotEmpty()) {
                                             Row(
@@ -539,7 +530,7 @@ fun MusicHallDetailScreen(
                                                     FilterChip(
                                                         selected = true,
                                                         onClick = {},
-                                                        label = { Text(g) },
+                                                        label = { MokText(g) },
                                                         colors = FilterChipDefaults.filterChipColors(
                                                             selectedContainerColor = MokRoyalNavy,
                                                             selectedLabelColor = GoldLight
@@ -551,7 +542,7 @@ fun MusicHallDetailScreen(
                                         if (hall.address.isNotBlank()) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Icon(Icons.Default.LocationOn, null, tint = GoldLight, modifier = Modifier.size(18.dp))
-                                                Text(hall.address, style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                                MokText(hall.address, style = MaterialTheme.typography.bodySmall, color = CreamBg)
                                             }
                                         }
                                         if (hall.phone.isNotBlank() || hall.capacity > 0) {
@@ -559,13 +550,13 @@ fun MusicHallDetailScreen(
                                                 if (hall.phone.isNotBlank()) {
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                                         Icon(Icons.Default.Phone, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                                        Text(hall.phone, style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                                        MokText(hall.phone, style = MaterialTheme.typography.bodySmall, color = CreamBg)
                                                     }
                                                 }
                                                 if (hall.capacity > 0) {
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                                         Icon(Icons.Default.Groups, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                                        Text("ظرفیت ${hall.capacity} نفر", style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                                        MokText("ظرفیت ${hall.capacity} نفر", style = MaterialTheme.typography.bodySmall, color = CreamBg)
                                                     }
                                                 }
                                             }
@@ -577,7 +568,7 @@ fun MusicHallDetailScreen(
                             // Upcoming Events
                             if (d.events.isNotEmpty()) {
                                 item {
-                                    Text(
+                                    MokText(
                                         text = "برنامه‌ها و رویدادهای آینده",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = GoldLight,
@@ -606,9 +597,9 @@ fun MusicHallDetailScreen(
                                                 }
                                             }
                                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(ev.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite)
-                                                Text("${ev.eventDate} • ${ev.startTime}${if (ev.endTime.isNotBlank()) " تا ${ev.endTime}" else ""}", style = MaterialTheme.typography.labelSmall, color = GoldLight)
-                                                if (ev.description.isNotBlank()) Text(ev.description, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                MokText(ev.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite)
+                                                MokText("${ev.eventDate} • ${ev.startTime}${if (ev.endTime.isNotBlank()) " تا ${ev.endTime}" else ""}", style = MaterialTheme.typography.labelSmall, color = GoldLight)
+                                                if (ev.description.isNotBlank()) MokText(ev.description, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -617,7 +608,7 @@ fun MusicHallDetailScreen(
 
                             // Published Videos (Instagram-Reels style interactions)
                             item {
-                                Text(
+                                MokText(
                                     text = "ویدیوهای منتشرشده (${d.videos.size})",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = GoldLight,
@@ -626,7 +617,7 @@ fun MusicHallDetailScreen(
                             }
                             if (d.videos.isEmpty()) {
                                 item {
-                                    Text(
+                                    MokText(
                                         text = "هنوز ویدیویی برای این تالار منتشر نشده است.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = CreamBg.copy(alpha = 0.65f),
@@ -729,10 +720,20 @@ fun MusicHallDetailScreen(
             },
             onDeleteComment = { c ->
                 scope.launch {
-                    MusicHallsApiClient.deleteComment(bearerToken, hallId, c.commentId)
-                        .onSuccess { commentsList = commentsList.filterNot { it.commentId == c.commentId } }
+                    val isMod = detail?.canManage == true || (portalSession.isAdminSession && portalSession.hasPermission("VENUES"))
+                    val res = if (isMod) {
+                        MusicHallsApiClient.deleteComment(bearerToken, hallId, c.commentId)
+                    } else {
+                        MusicHallsApiClient.deleteOwnComment(hallId, c.commentId, bearerToken, activeGuestToken)
+                    }
+                    res.onSuccess {
+                        commentsList = commentsList.filterNot { it.commentId == c.commentId }
+                    }.onFailure {
+                        snackbarHostState.showSnackbar(it.message ?: "حذف دیدگاه ناموفق بود.")
+                    }
                 }
             },
+            currentAvatarUrl = if (portalSession.authenticated) portalSession.avatarUrl else "",
             onReportComment = { c ->
                 scope.launch {
                     MusicHallsApiClient.reportComment(hallId, c.commentId, "محتوای نامناسب", bearerToken, activeGuestToken)
@@ -890,7 +891,7 @@ private fun AdminPillButton(
     ) {
         Icon(icon, null, modifier = Modifier.size(17.dp), tint = GoldLight)
         Spacer(Modifier.width(5.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        MokText(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -966,9 +967,9 @@ private fun HallVideoSocialCard(
                 }
             }
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(video.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite, fontWeight = FontWeight.Medium)
+                MokText(video.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite, fontWeight = FontWeight.Medium)
                 if (video.description.isNotBlank()) {
-                    Text(video.description, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    MokText(video.description, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             MokSocialActionBar(

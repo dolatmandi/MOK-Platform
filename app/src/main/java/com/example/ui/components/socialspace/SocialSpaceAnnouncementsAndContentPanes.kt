@@ -1,5 +1,7 @@
 package com.example.ui.components.socialspace
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,7 +88,7 @@ fun SocialSpaceAnnouncementsPane(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("انتشار اطلاعیه جدید", fontWeight = FontWeight.Normal)
+                MokText("انتشار اطلاعیه جدید", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -145,7 +147,7 @@ fun SocialSpaceAnnouncementsPane(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = ann.authorName.ifBlank { "مدیریت مجموعه" },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = palette.textPrimary,
@@ -155,7 +157,7 @@ fun SocialSpaceAnnouncementsPane(
                                     )
                                     if (ann.authorRoleLabelFa.isNotBlank()) {
                                         Surface(shape = RoundedCornerShape(6.dp), color = badgeBg) {
-                                            Text(
+                                            MokText(
                                                 text = ann.authorRoleLabelFa,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = badgeFg,
@@ -166,7 +168,7 @@ fun SocialSpaceAnnouncementsPane(
                                 }
                                 val ts = formatShortTimestampFa(ann.createdAtEpochMs, ann.createdAt)
                                 if (ts.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = ts,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textMuted
@@ -184,19 +186,19 @@ fun SocialSpaceAnnouncementsPane(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Icon(Icons.Default.PushPin, contentDescription = "سنجاق‌شده", tint = palette.activeBlue, modifier = Modifier.size(13.dp))
-                                        Text("سنجاق‌شده", style = MaterialTheme.typography.labelSmall, color = palette.activeBlue, fontWeight = FontWeight.Normal)
+                                        MokText("سنجاق‌شده", style = MaterialTheme.typography.labelSmall, color = palette.activeBlue, fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = ann.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = ann.body,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary
@@ -232,7 +234,7 @@ fun SocialSpaceAnnouncementsPane(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(Icons.Default.AttachFile, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(18.dp))
-                                        Text(
+                                        MokText(
                                             text = ann.attachmentName.ifBlank { "مشاهده فایل پیوست" },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = palette.activeBlue,
@@ -321,7 +323,7 @@ fun SocialSpaceExclusivePane(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("افزودن محتوای اختصاصی", fontWeight = FontWeight.Normal)
+                MokText("افزودن محتوای اختصاصی", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -342,13 +344,13 @@ fun SocialSpaceExclusivePane(
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(22.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = "${formatPersianNumber(lockedCount)} محتوای ویژه اعضا",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.textPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "برای دسترسی به منابع و محتوای اختصاصی، عضو این مجموعه شوید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
@@ -391,7 +393,7 @@ fun SocialSpaceExclusivePane(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Surface(shape = RoundedCornerShape(8.dp), color = palette.activeBlueContainer) {
-                                Text(
+                                MokText(
                                     text = typeLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.activeBlue,
@@ -401,7 +403,7 @@ fun SocialSpaceExclusivePane(
                             }
                             if (item.membersOnly) {
                                 Surface(shape = RoundedCornerShape(8.dp), color = palette.subtleSurface) {
-                                    Text(
+                                    MokText(
                                         text = "ویژه اعضا",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textSecondary,
@@ -419,14 +421,14 @@ fun SocialSpaceExclusivePane(
                                 }
                             }
                         }
-                        Text(
+                        MokText(
                             text = item.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         if (item.body.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = item.body,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textSecondary
@@ -448,7 +450,7 @@ fun SocialSpaceExclusivePane(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(18.dp))
-                                    Text(
+                                    MokText(
                                         text = item.fileName.ifBlank { "مشاهده منبع پیوست" },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = palette.activeBlue,
@@ -493,22 +495,22 @@ fun SocialSpaceAboutPane(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Info, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(20.dp))
-                        Text("درباره ${overview.name}", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+                        MokText("درباره ${overview.name}", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                     }
                     if (overview.description.isNotBlank()) {
-                        Text(overview.description, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        MokText(overview.description, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                     }
                     if (overview.activitiesSummary.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = "فعالیت‌ها و برنامه‌ها",
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.textPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(overview.activitiesSummary, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        MokText(overview.activitiesSummary, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                     }
                     if (overview.aboutExtra.isNotBlank()) {
-                        Text(overview.aboutExtra, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        MokText(overview.aboutExtra, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                     }
                 }
             }
@@ -529,11 +531,11 @@ fun SocialSpaceAboutPane(
                     if (overview.address.isNotBlank()) {
                         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.LocationOn, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(19.dp))
-                            Text(overview.address, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                            MokText(overview.address, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                         }
                     }
                     if (showCapacity) {
-                        Text(
+                        MokText(
                             text = "ظرفیت مجموعه: ${formatPersianNumber(overview.capacityCount)} نفر",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
@@ -556,9 +558,9 @@ fun SocialSpaceAboutPane(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Gavel, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(19.dp))
-                        Text("قوانین و ضوابط مجموعه", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+                        MokText("قوانین و ضوابط مجموعه", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                     }
-                    Text(overview.rulesText, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                    MokText(overview.rulesText, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                 }
             }
         }
@@ -599,8 +601,8 @@ fun SocialSpaceEmptyCard(
             ) {
                 Icon(icon, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(26.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+            MokText(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+            MokText(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
         }
     }
 }

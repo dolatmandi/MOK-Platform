@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,12 +127,12 @@ fun HierarchicalCategoryDropdown(
                 ) {
                     Icon(Icons.Default.FilterList, contentDescription = null, tint = DeepGold)
                     Column {
-                        Text(
+                        MokText(
                             text = "دسته‌بندی سلسله‌مراتبی عضویت‌ها",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
                         )
-                        Text(
+                        MokText(
                             text = selectedLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
@@ -215,7 +217,7 @@ private fun HierarchicalFilterMenuBranch(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
+            MokText(
                 text = node.label,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isSelected) GoldLight else DarkBrown,
@@ -229,7 +231,7 @@ private fun HierarchicalFilterMenuBranch(
                     shape = RoundedCornerShape(999.dp),
                     color = FestivalAmber.copy(alpha = 0.2f)
                 ) {
-                    Text(
+                    MokText(
                         text = "${JalaliCalendar.toPersianDigits(node.pendingCount.toString())} در انتظار",
                         style = MaterialTheme.typography.labelSmall,
                         color = FestivalAmber,
@@ -242,7 +244,7 @@ private fun HierarchicalFilterMenuBranch(
                     shape = RoundedCornerShape(999.dp),
                     color = (if (isSelected) GoldLight else DeepGold).copy(alpha = 0.16f)
                 ) {
-                    Text(
+                    MokText(
                         text = JalaliCalendar.toPersianDigits(node.totalCount.toString()),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isSelected) GoldLight else DeepGold,
@@ -330,7 +332,7 @@ fun MembershipRequestsCrmTable(
                     selected = active,
                     onClick = { onChangeSort(key) },
                     label = {
-                        Text(
+                        MokText(
                             text = if (active) "$label ${if (sortDir == "asc") "↑" else "↓"}" else label,
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -355,7 +357,7 @@ fun MembershipRequestsCrmTable(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "${JalaliCalendar.toPersianDigits(selectedIds.size.toString())} مورد انتخاب‌شده",
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
@@ -367,20 +369,20 @@ fun MembershipRequestsCrmTable(
                         colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color.White),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("bulk_approve_btn")
                     ) {
-                        Text("تأیید گروهی (۳۰ روزه)")
+                        MokText("تأیید گروهی (۳۰ روزه)")
                     }
                     Button(
                         onClick = { onBulkAction(SectionManagementAction.REJECT) },
                         colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("bulk_reject_btn")
                     ) {
-                        Text("رد گروهی")
+                        MokText("رد گروهی")
                     }
                     OutlinedButton(
                         onClick = { onSelectAll(false) },
                         border = BorderStroke(1.dp, GoldLight)
                     ) {
-                        Text("لغو انتخاب", color = GoldLight)
+                        MokText("لغو انتخاب", color = GoldLight)
                     }
                 }
             }
@@ -480,7 +482,7 @@ fun MembershipRequestsCrmTable(
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = "تأیید عضویت", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("تأیید", style = MaterialTheme.typography.labelSmall)
+                                MokText("تأیید", style = MaterialTheme.typography.labelSmall)
                             }
                             Button(
                                 onClick = { onReject(row) },
@@ -489,7 +491,7 @@ fun MembershipRequestsCrmTable(
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = "رد درخواست", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("رد", style = MaterialTheme.typography.labelSmall)
+                                MokText("رد", style = MaterialTheme.typography.labelSmall)
                             }
                             IconButton(
                                 onClick = { onReview(row) },
@@ -536,7 +538,7 @@ fun ActiveMembersValidityTable(
                 leadingIcon = { Icon(Icons.Default.WarningAmber, contentDescription = null) },
                 label = {
                     val suffix = if (expiringSoonCount > 0) " (${JalaliCalendar.toPersianDigits(expiringSoonCount.toString())})" else ""
-                    Text("نزدیک انقضا (≤ ۵ روز)$suffix")
+                    MokText("نزدیک انقضا (≤ ۵ روز)$suffix")
                 },
                 modifier = Modifier.testTag("active_expiring_soon_filter_chip")
             )
@@ -549,7 +551,7 @@ fun ActiveMembersValidityTable(
             ) {
                 Icon(Icons.Default.TableView, contentDescription = "خروجی اکسل", tint = TraditionalJade)
                 Spacer(Modifier.width(4.dp))
-                Text("خروجی Excel", color = TraditionalJade, fontWeight = FontWeight.Normal)
+                MokText("خروجی Excel", color = TraditionalJade, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -602,7 +604,7 @@ fun ActiveMembersValidityTable(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = JalaliCalendar.toPersianDigits((idx + 1).toString()),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextPrimary,
@@ -644,7 +646,7 @@ fun ActiveMembersValidityTable(
                             ) {
                                 Icon(Icons.Default.Autorenew, contentDescription = "تمدید عضویت", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("تمدید ۳۰ روز", style = MaterialTheme.typography.labelSmall)
+                                MokText("تمدید ۳۰ روز", style = MaterialTheme.typography.labelSmall)
                             }
                             IconButton(
                                 onClick = { onShowHistory(row) },
@@ -669,7 +671,7 @@ fun ActiveMembersValidityTable(
 
 @Composable
 private fun TableHeaderCell(text: String, width: Dp) {
-    Text(
+    MokText(
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = GoldLight,
@@ -689,7 +691,7 @@ private fun TableBodyCell(
     color: Color = DarkBrown,
     bold: Boolean = false
 ) {
-    Text(
+    MokText(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = color,

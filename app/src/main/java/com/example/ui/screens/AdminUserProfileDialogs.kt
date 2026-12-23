@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -126,8 +128,12 @@ fun AdminCreateUserProfileDialog(
 
     Dialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = { if (!isSubmitting) onDismiss() }
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -159,13 +165,13 @@ fun AdminCreateUserProfileDialog(
                                     tint = MokAdminPalette.TextOnNavy
                                 )
                                 Column {
-                                    Text(
+                                    MokText(
                                         text = "ایجاد کاربر و تشکیل پروفایل",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MokAdminPalette.TextOnNavy,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = "پروفایل اختیاری و تدریجی برای ثبت و تکمیل اطلاعات عضو",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MokAdminPalette.TextOnNavyMuted,
@@ -194,7 +200,7 @@ fun AdminCreateUserProfileDialog(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "حالت ثبت:",
                             style = MokTypography.adminLabel,
                             color = MokAdminPalette.Navy900,
@@ -212,7 +218,7 @@ fun AdminCreateUserProfileDialog(
                                         errorMsg = null
                                     }
                                 },
-                                label = { Text("کاربر جدید + پروفایل", style = MokTypography.chipLabel) },
+                                label = { MokText("کاربر جدید + پروفایل", style = MokTypography.chipLabel) },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("admin_create_mode_new_user")
@@ -225,14 +231,14 @@ fun AdminCreateUserProfileDialog(
                                         errorMsg = null
                                     }
                                 },
-                                label = { Text("ثبت پروفایل روی کاربر موجود", style = MokTypography.chipLabel) },
+                                label = { MokText("ثبت پروفایل روی کاربر موجود", style = MokTypography.chipLabel) },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("admin_create_mode_attach_existing")
                             )
                         }
 
-                        Text(
+                        MokText(
                             text = if (attachToExisting) {
                                 "شماره موبایل کاربر موجود بدون پروفایل را وارد کنید تا پروفایل برای او تشکیل و با حساب کاربری‌اش همگام شود."
                             } else {
@@ -246,7 +252,7 @@ fun AdminCreateUserProfileDialog(
                             value = phone,
                             onValueChange = { phone = it; errorMsg = null },
                             enabled = !isSubmitting,
-                            label = { Text("شماره موبایل (الزامی، مثال: 09123456789)") },
+                            label = { MokText("شماره موبایل (الزامی، مثال: 09123456789)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier
@@ -262,7 +268,7 @@ fun AdminCreateUserProfileDialog(
                                 value = firstName,
                                 onValueChange = { firstName = it; errorMsg = null },
                                 enabled = !isSubmitting,
-                                label = { Text("نام (اختیاری)") },
+                                label = { MokText("نام (اختیاری)") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -272,7 +278,7 @@ fun AdminCreateUserProfileDialog(
                                 value = lastName,
                                 onValueChange = { lastName = it; errorMsg = null },
                                 enabled = !isSubmitting,
-                                label = { Text("نام خانوادگی (اختیاری)") },
+                                label = { MokText("نام خانوادگی (اختیاری)") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -284,7 +290,7 @@ fun AdminCreateUserProfileDialog(
                             value = publicUsername,
                             onValueChange = { publicUsername = it; errorMsg = null },
                             enabled = !isSubmitting,
-                            label = { Text("نام کاربری عمومی @ (اختیاری)") },
+                            label = { MokText("نام کاربری عمومی @ (اختیاری)") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -296,7 +302,7 @@ fun AdminCreateUserProfileDialog(
                                 value = password,
                                 onValueChange = { password = it; errorMsg = null },
                                 enabled = !isSubmitting,
-                                label = { Text("رمز عبور اولیه (اختیاری، در صورت ورود حداقل ۸ کاراکتر)") },
+                                label = { MokText("رمز عبور اولیه (اختیاری، در صورت ورود حداقل ۸ کاراکتر)") },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
                                 modifier = Modifier
@@ -313,7 +319,7 @@ fun AdminCreateUserProfileDialog(
                                 value = city,
                                 onValueChange = { city = it },
                                 enabled = !isSubmitting,
-                                label = { Text("شهر / محل سکونت (اختیاری)") },
+                                label = { MokText("شهر / محل سکونت (اختیاری)") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -323,7 +329,7 @@ fun AdminCreateUserProfileDialog(
                                 value = specialty,
                                 onValueChange = { specialty = it },
                                 enabled = !isSubmitting,
-                                label = { Text("تخصص / زمینه هنری (اختیاری)") },
+                                label = { MokText("تخصص / زمینه هنری (اختیاری)") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -335,7 +341,7 @@ fun AdminCreateUserProfileDialog(
                             value = primaryInstrument,
                             onValueChange = { primaryInstrument = it },
                             enabled = !isSubmitting,
-                            label = { Text("ساز اصلی (اختیاری)") },
+                            label = { MokText("ساز اصلی (اختیاری)") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -346,7 +352,7 @@ fun AdminCreateUserProfileDialog(
                             value = bio,
                             onValueChange = { bio = it },
                             enabled = !isSubmitting,
-                            label = { Text("معرفی کوتاه / بیوگرافی (اختیاری)") },
+                            label = { MokText("معرفی کوتاه / بیوگرافی (اختیاری)") },
                             minLines = 2,
                             maxLines = 4,
                             modifier = Modifier
@@ -355,7 +361,7 @@ fun AdminCreateUserProfileDialog(
                         )
 
                         if (!attachToExisting) {
-                            Text(
+                            MokText(
                                 text = "نقش کاربری:",
                                 style = MokTypography.adminLabel,
                                 color = MokAdminPalette.Navy900
@@ -368,14 +374,14 @@ fun AdminCreateUserProfileDialog(
                                     FilterChip(
                                         selected = selectedRole == r,
                                         onClick = { if (!isSubmitting) selectedRole = r },
-                                        label = { Text(r.persianLabel, style = MokTypography.chipLabel) },
+                                        label = { MokText(r.persianLabel, style = MokTypography.chipLabel) },
                                         modifier = Modifier.heightIn(min = 48.dp)
                                     )
                                 }
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = "جایگاه / سطح عضویت:",
                             style = MokTypography.adminLabel,
                             color = MokAdminPalette.Navy900
@@ -388,13 +394,13 @@ fun AdminCreateUserProfileDialog(
                                 FilterChip(
                                     selected = selectedPosition == pos,
                                     onClick = { if (!isSubmitting) selectedPosition = pos },
-                                    label = { Text(pos.titleFa, style = MokTypography.chipLabel) },
+                                    label = { MokText(pos.titleFa, style = MokTypography.chipLabel) },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = "وضعیت انجلس:",
                             style = MokTypography.adminLabel,
                             color = MokAdminPalette.Navy900
@@ -407,7 +413,7 @@ fun AdminCreateUserProfileDialog(
                                 FilterChip(
                                     selected = selectedAngels == st,
                                     onClick = { if (!isSubmitting) selectedAngels = st },
-                                    label = { Text(st.titleFa, style = MokTypography.chipLabel) },
+                                    label = { MokText(st.titleFa, style = MokTypography.chipLabel) },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
@@ -422,7 +428,7 @@ fun AdminCreateUserProfileDialog(
                                     .fillMaxWidth()
                                     .testTag("admin_create_profile_error")
                             ) {
-                                Text(
+                                MokText(
                                     text = errorMsg.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MokAdminPalette.Danger,
@@ -446,7 +452,7 @@ fun AdminCreateUserProfileDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("admin_create_profile_cancel_btn")
                         ) {
-                            Text("انصراف", color = MokAdminPalette.TextSecondary, fontWeight = FontWeight.Normal)
+                            MokText("انصراف", color = MokAdminPalette.TextSecondary, fontWeight = FontWeight.Normal)
                         }
                         Button(
                             onClick = {
@@ -507,7 +513,7 @@ fun AdminCreateUserProfileDialog(
                                 )
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text(
+                            MokText(
                                 text = if (attachToExisting) "ثبت پروفایل روی کاربر" else "ایجاد کاربر و پروفایل",
                                 fontWeight = FontWeight.Normal
                             )
@@ -516,6 +522,7 @@ fun AdminCreateUserProfileDialog(
                 }
             }
         }
+    }
     }
 }
 
@@ -544,8 +551,12 @@ fun AdminEditUserProfileDialog(
 
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = { if (!isSaving) onDismiss() }
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -577,13 +588,13 @@ fun AdminEditUserProfileDialog(
                                     tint = MokAdminPalette.TextOnNavy
                                 )
                                 Column {
-                                    Text(
+                                    MokText(
                                         text = if (member.isProfileCreated) "ویرایش پروفایل کاربر" else "تشکیل پروفایل برای کاربر",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MokAdminPalette.TextOnNavy,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = member.fullName.ifBlank { member.phone.ifBlank { member.userId } },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MokAdminPalette.TextOnNavyMuted,
@@ -620,7 +631,7 @@ fun AdminEditUserProfileDialog(
                                 value = firstName,
                                 onValueChange = { firstName = it; errorMsg = null },
                                 enabled = !isSaving,
-                                label = { Text("نام") },
+                                label = { MokText("نام") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -630,7 +641,7 @@ fun AdminEditUserProfileDialog(
                                 value = lastName,
                                 onValueChange = { lastName = it; errorMsg = null },
                                 enabled = !isSaving,
-                                label = { Text("نام خانوادگی") },
+                                label = { MokText("نام خانوادگی") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -642,7 +653,7 @@ fun AdminEditUserProfileDialog(
                             value = phone,
                             onValueChange = { phone = it; errorMsg = null },
                             enabled = !isSaving && !member.isAdminAccount,
-                            label = { Text("شماره تماس") },
+                            label = { MokText("شماره تماس") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier
@@ -654,7 +665,7 @@ fun AdminEditUserProfileDialog(
                             value = publicUsername,
                             onValueChange = { publicUsername = it; errorMsg = null },
                             enabled = !isSaving,
-                            label = { Text("نام کاربری عمومی @ (اختیاری)") },
+                            label = { MokText("نام کاربری عمومی @ (اختیاری)") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -669,7 +680,7 @@ fun AdminEditUserProfileDialog(
                                 value = city,
                                 onValueChange = { city = it },
                                 enabled = !isSaving,
-                                label = { Text("شهر") },
+                                label = { MokText("شهر") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -679,7 +690,7 @@ fun AdminEditUserProfileDialog(
                                 value = specialty,
                                 onValueChange = { specialty = it },
                                 enabled = !isSaving,
-                                label = { Text("تخصص") },
+                                label = { MokText("تخصص") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -691,7 +702,7 @@ fun AdminEditUserProfileDialog(
                             value = primaryInstrument,
                             onValueChange = { primaryInstrument = it },
                             enabled = !isSaving,
-                            label = { Text("ساز اصلی") },
+                            label = { MokText("ساز اصلی") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -702,7 +713,7 @@ fun AdminEditUserProfileDialog(
                             value = bio,
                             onValueChange = { bio = it },
                             enabled = !isSaving,
-                            label = { Text("معرفی / بیوگرافی") },
+                            label = { MokText("معرفی / بیوگرافی") },
                             minLines = 2,
                             maxLines = 4,
                             modifier = Modifier
@@ -710,7 +721,7 @@ fun AdminEditUserProfileDialog(
                                 .testTag("admin_edit_profile_bio_input")
                         )
 
-                        Text(
+                        MokText(
                             text = "جایگاه عضویت:",
                             style = MokTypography.adminLabel,
                             color = MokAdminPalette.Navy900
@@ -723,13 +734,13 @@ fun AdminEditUserProfileDialog(
                                 FilterChip(
                                     selected = selectedPosition == pos,
                                     onClick = { if (!isSaving) selectedPosition = pos },
-                                    label = { Text(pos.titleFa, style = MokTypography.chipLabel) },
+                                    label = { MokText(pos.titleFa, style = MokTypography.chipLabel) },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = "وضعیت انجلس:",
                             style = MokTypography.adminLabel,
                             color = MokAdminPalette.Navy900
@@ -742,7 +753,7 @@ fun AdminEditUserProfileDialog(
                                 FilterChip(
                                     selected = selectedAngels == st,
                                     onClick = { if (!isSaving) selectedAngels = st },
-                                    label = { Text(st.titleFa, style = MokTypography.chipLabel) },
+                                    label = { MokText(st.titleFa, style = MokTypography.chipLabel) },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
@@ -755,7 +766,7 @@ fun AdminEditUserProfileDialog(
                                 border = BorderStroke(1.dp, MokAdminPalette.Danger.copy(alpha = 0.45f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = errorMsg.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MokAdminPalette.Danger,
@@ -779,7 +790,7 @@ fun AdminEditUserProfileDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("admin_edit_profile_cancel_btn")
                         ) {
-                            Text("انصراف", color = MokAdminPalette.TextSecondary, fontWeight = FontWeight.Normal)
+                            MokText("انصراف", color = MokAdminPalette.TextSecondary, fontWeight = FontWeight.Normal)
                         }
                         Button(
                             onClick = {
@@ -839,11 +850,12 @@ fun AdminEditUserProfileDialog(
                                 )
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text("ذخیره پروفایل", fontWeight = FontWeight.Normal)
+                            MokText("ذخیره پروفایل", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
             }
         }
+    }
     }
 }

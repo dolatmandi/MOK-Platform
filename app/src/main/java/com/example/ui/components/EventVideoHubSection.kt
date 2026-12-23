@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -514,7 +516,7 @@ fun EventVideoHubSection(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             if (showPublishTypeFilter) {
-                                Text(
+                                MokText(
                                     text = "نوع انتشار محتوا",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = GoldLight,
@@ -539,7 +541,7 @@ fun EventVideoHubSection(
                                 )
                             }
 
-                            Text(
+                            MokText(
                                 text = if (showStyleFilter) "سبک ویدیو" else "دسته‌بندی",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = GoldLight,
@@ -645,7 +647,7 @@ fun EventVideoHubSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                MokText(
                     text = "نتیجه‌ای یافت نشد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -658,7 +660,7 @@ fun EventVideoHubSection(
                     },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("پاک کردن فیلتر", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText("پاک کردن فیلتر", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
             }
         }
@@ -703,7 +705,7 @@ private fun CompactFilterMenuRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (selected) GoldLight else WarmWhite,
@@ -795,7 +797,7 @@ private fun EventVideoCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = item.title,
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -804,7 +806,7 @@ private fun EventVideoCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (item.description.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = item.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
@@ -817,7 +819,7 @@ private fun EventVideoCard(
                             shape = RoundedCornerShape(6.dp),
                             color = TraditionalJade.copy(alpha = 0.14f)
                         ) {
-                            Text(
+                            MokText(
                                 text = item.genreTag,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TraditionalJade,
@@ -938,7 +940,7 @@ private fun EventVideoUploadDialog(
             value = title,
             onValueChange = { title = it; errorMsg = null },
             enabled = !isSubmitting,
-            label = { Text("عنوان ویدیو") },
+            label = { MokText("عنوان ویدیو") },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -948,7 +950,7 @@ private fun EventVideoUploadDialog(
             value = description,
             onValueChange = { description = it },
             enabled = !isSubmitting,
-            label = { Text("توضیحات") },
+            label = { MokText("توضیحات") },
             minLines = 2,
             maxLines = 4,
             modifier = Modifier.fillMaxWidth()
@@ -957,7 +959,7 @@ private fun EventVideoUploadDialog(
             value = tagsText,
             onValueChange = { tagsText = it },
             enabled = !isSubmitting,
-            label = { Text("برچسب / ساز (اختیاری)") },
+            label = { MokText("برچسب / ساز (اختیاری)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -966,7 +968,7 @@ private fun EventVideoUploadDialog(
                 FilterChip(
                     selected = category == key,
                     onClick = { if (!isSubmitting) category = key },
-                    label = { Text(label) },
+                    label = { MokText(label) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
@@ -995,7 +997,7 @@ private fun EventVideoUploadDialog(
                 value = sourceUrl,
                 onValueChange = { sourceUrl = it; errorMsg = null },
                 enabled = !isSubmitting,
-                label = { Text("لینک ویدیو یا آپارات") },
+                label = { MokText("لینک ویدیو یا آپارات") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1007,7 +1009,7 @@ private fun EventVideoUploadDialog(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = msg,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall,

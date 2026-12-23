@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -220,7 +222,7 @@ fun BetmoTopBar(
                             )
                         }
                         Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(
+                            MokText(
                                 text = title,
                                 style = if (isCompactBar) {
                                     com.example.ui.theme.MokTypography.topBarTitleCompact
@@ -231,7 +233,7 @@ fun BetmoTopBar(
                                 overflow = TextOverflow.Ellipsis,
                                 color = barTitleColor
                             )
-                            Text(
+                            MokText(
                                 text = mokCmsText(
                                     "chrome.topbar.brand_subtitle",
                                     if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه"
@@ -313,7 +315,7 @@ fun BetmoTopBar(
                                     tint = chipInk,
                                     modifier = Modifier.size(if (isCompactBar) 15.dp else 18.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = stringResource(R.string.top_bar_floors_elevator),
                                     style = com.example.ui.theme.MokTypography.badge,
                                     fontWeight = FontWeight.Normal,
@@ -339,7 +341,7 @@ fun BetmoTopBar(
                                             contentColor = WarmWhite,
                                             modifier = Modifier.testTag("top_bar_notifications_badge")
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = if (unreadNotificationsCount > 99) "99+" else unreadNotificationsCount.toString(),
                                                 fontWeight = FontWeight.Normal
                                             )
@@ -378,6 +380,7 @@ fun BetmoTopBar(
                     isSaving = bannerCmsEditor.isSavingBatch,
                     onSaveAll = bannerCmsEditor.onSaveAllPending,
                     onCancel = bannerCmsEditor.onCancelPending,
+                    onOpenScreenInspector = bannerCmsEditor.onOpenScreenInspector,
                     onClickTurnOff = { bannerCmsEditor.onToggleInlineEditMode() }
                 )
             }
@@ -425,7 +428,7 @@ fun BackendConnectionStatusBar(
         shadowElevation = 0.dp,
         modifier = modifier.testTag("backend_sync_status_bar")
     ) {
-        Text(
+        MokText(
             text = label,
             style = com.example.ui.theme.MokTypography.badge,
             fontWeight = FontWeight.Normal,
@@ -478,7 +481,7 @@ fun GlobalAdminStatusPill(
                 tint = iconTint,
                 modifier = Modifier.size(13.dp)
             )
-            Text(
+            MokText(
                 text = "حالت مدیریت • $roleLabel",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Normal,
@@ -541,7 +544,7 @@ fun GlobalAdminAddButton(
                     tint = iconTint,
                     modifier = Modifier.size(18.dp)
                 )
-                Text(
+                MokText(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     color = fg,
@@ -564,7 +567,7 @@ fun GlobalAdminAddButton(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("افزودن", fontWeight = FontWeight.Normal)
+                MokText("افزودن", fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -610,7 +613,7 @@ fun GlobalAdminCardActionsRow(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("متن", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("متن", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
         TextButton(
@@ -626,7 +629,7 @@ fun GlobalAdminCardActionsRow(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(4.dp))
-            Text("ویرایش", color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText("ویرایش", color = TextPrimary, fontWeight = FontWeight.Normal)
         }
         if (supportsVisEye) {
             TextButton(
@@ -642,7 +645,7 @@ fun GlobalAdminCardActionsRow(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(
+                MokText(
                     text = if (isHidden) "مخفی (بازگردانی)" else "مخفی کردن",
                     color = if (isHidden) ErrorRed else DarkBrown,
                     fontWeight = FontWeight.Normal
@@ -662,7 +665,7 @@ fun GlobalAdminCardActionsRow(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("حذف", color = ErrorRed, fontWeight = FontWeight.Normal)
+                MokText("حذف", color = ErrorRed, fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -693,20 +696,20 @@ fun GlobalAdminDeleteConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
-        title = { Text(mokCmsText("dialog.delete_confirm.title", "تأیید حذف"), color = titleFg, fontWeight = FontWeight.Normal) },
-        text = { Text("آیا از حذف «$itemTitle» اطمینان دارید؟", color = bodyFg) },
+        title = { MokText(mokCmsText("dialog.delete_confirm.title", "تأیید حذف"), color = titleFg, fontWeight = FontWeight.Normal) },
+        text = { MokText("آیا از حذف «$itemTitle» اطمینان دارید؟", color = bodyFg) },
         confirmButton = {
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = confirmBg, contentColor = confirmFg),
                 modifier = Modifier.heightIn(min = 48.dp).testTag(confirmTag)
-            ) { Text("حذف") }
+            ) { MokText("حذف") }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = bodyFg) }
+            ) { MokText(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = bodyFg) }
         }
     )
 }
@@ -784,7 +787,7 @@ fun PersistentSupportFab(
                 tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
-            Text(
+            MokText(
                 text = fabLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = fg,
@@ -855,7 +858,7 @@ fun QuickAccessFloatingButton(
                 tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
-            Text(
+            MokText(
                 text = "دسترسی",
                 style = com.example.ui.theme.MokTypography.badge,
                 color = fg,
@@ -900,7 +903,7 @@ fun SupportHelpDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Default.SupportAgent, contentDescription = null, tint = iconColor)
-                Text(
+                MokText(
                     text = mokCmsText("support.dialog.title", "پشتیبانی و راهنمایی MOK"),
                     style = MaterialTheme.typography.titleLarge,
                     color = titleColor,
@@ -911,13 +914,13 @@ fun SupportHelpDialog(
         text = {
             CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
+                    MokText(
                         text = "برای دریافت راهنمایی و پشتیبانی می‌توانید از بخش تیکت پشتیبانی یا تماس مستقیم زیر استفاده کنید.",
                         style = MaterialTheme.typography.titleSmall,
                         color = subtitleColor,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = contactSettings.supportText.ifBlank {
                             "هرجا سؤال یا مشکلی داشتید، با ما تماس بگیرید."
                         },
@@ -936,7 +939,7 @@ fun SupportHelpDialog(
                                 .height(48.dp)
                                 .testTag("support_dialog_tickets_btn")
                         ) {
-                            Text("ارسال و پیگیری تیکت پشتیبانی", color = bodyColor, fontWeight = FontWeight.Normal)
+                            MokText("ارسال و پیگیری تیکت پشتیبانی", color = bodyColor, fontWeight = FontWeight.Normal)
                         }
                     }
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
@@ -950,7 +953,7 @@ fun SupportHelpDialog(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "شماره تماس مستقیم پشتیبانی تشکل‌های موسیقی کرمانشاه",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = GoldLight
@@ -966,7 +969,7 @@ fun SupportHelpDialog(
                                 Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Text(contactSettings.primaryPhone, fontWeight = FontWeight.Normal)
+                                    MokText(contactSettings.primaryPhone, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -986,12 +989,12 @@ fun SupportHelpDialog(
                 ),
                 modifier = Modifier.testTag("support_dialog_contact_page_btn")
             ) {
-                Text("صفحه ارتباط با ما و پیام")
+                MokText("صفحه ارتباط با ما و پیام")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("بستن", color = subtitleColor)
+                MokText("بستن", color = subtitleColor)
             }
         }
     )
@@ -1026,7 +1029,7 @@ fun GuestAuthPromptDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Default.Lock, contentDescription = null, tint = iconFg)
-                Text(
+                MokText(
                     text = mokCmsText("dialog.guest.title", "نیاز به حساب کاربری"),
                     style = MaterialTheme.typography.titleLarge,
                     color = titleFg,
@@ -1040,7 +1043,7 @@ fun GuestAuthPromptDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.testTag("guest_auth_prompt_dialog")
                 ) {
-                    Text(
+                    MokText(
                         text = mokCmsText("dialog.guest.body", "برای استفاده از این امکان، لطفاً حساب کاربری خود را ایجاد کنید."),
                         style = MaterialTheme.typography.bodyLarge,
                         color = bodyFg,
@@ -1054,7 +1057,7 @@ fun GuestAuthPromptDialog(
                         darkStyle = true,
                         modifier = Modifier.fillMaxWidth().testTag("guest_prompt_register_btn")
                     ) {
-                        Text(mokCmsText("dialog.guest.btn_login", "ثبت‌نام و عضویت"), fontWeight = FontWeight.Normal)
+                        MokText(mokCmsText("dialog.guest.btn_login", "ثبت‌نام و عضویت"), fontWeight = FontWeight.Normal)
                     }
                     LuxuryGoldButton(
                         onClick = {
@@ -1064,7 +1067,7 @@ fun GuestAuthPromptDialog(
                         darkStyle = false,
                         modifier = Modifier.fillMaxWidth().testTag("guest_prompt_login_btn")
                     ) {
-                        Text("ورود کاربران", fontWeight = FontWeight.Normal)
+                        MokText("ورود کاربران", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -1075,7 +1078,7 @@ fun GuestAuthPromptDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("guest_prompt_cancel_btn")
             ) {
-                Text(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold)
+                MokText(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold)
             }
         }
     )
@@ -1107,7 +1110,7 @@ fun PublicSpecializedRedirectDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
         title = {
-            Text(
+            MokText(
                 text = "پیشنهاد مسیر مناسب‌تر",
                 style = MaterialTheme.typography.titleLarge,
                 color = titleFg,
@@ -1120,7 +1123,7 @@ fun PublicSpecializedRedirectDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.testTag("public_redirect_dialog")
                 ) {
-                    Text(
+                    MokText(
                         text = "به نظر می‌رسد بخش اجراها و رویدادها برای آشنایی شما با فعالیت‌های موسیقی مناسب‌تر باشد.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = bodyFg
@@ -1130,40 +1133,40 @@ fun PublicSpecializedRedirectDialog(
                         darkStyle = true,
                         modifier = Modifier.fillMaxWidth().testTag("redirect_performances_btn")
                     ) {
-                        Text("مشاهده اجراها", fontWeight = FontWeight.Normal)
+                        MokText("مشاهده اجراها", fontWeight = FontWeight.Normal)
                     }
                     LuxuryGoldButton(
                         onClick = { onDismiss(); onGoEvents() },
                         darkStyle = false,
                         modifier = Modifier.fillMaxWidth().testTag("redirect_events_btn")
                     ) {
-                        Text("رویدادها", fontWeight = FontWeight.Normal)
+                        MokText("رویدادها", fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { onDismiss(); onGoBargRizan() },
                         border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_barg_rizan_btn")
                     ) {
-                        Text("برگ\u200Cریزان", color = bodyFg, fontWeight = FontWeight.Normal)
+                        MokText("برگ\u200Cریزان", color = bodyFg, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { onDismiss(); onGoContact() },
                         border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_contact_btn")
                     ) {
-                        Text("راه‌های ارتباطی", color = bodyFg, fontWeight = FontWeight.Normal)
+                        MokText("راه‌های ارتباطی", color = bodyFg, fontWeight = FontWeight.Normal)
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onChangePosition() }) {
-                Text("تغییر جایگاه به تخصصی", color = accentFg, fontWeight = FontWeight.Normal)
+                MokText("تغییر جایگاه به تخصصی", color = accentFg, fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("بستن", color = bodyFg)
+                MokText("بستن", color = bodyFg)
             }
         }
     )
@@ -1279,7 +1282,7 @@ fun BetmoContactFooter(
                     )
                 }
 
-                Text(
+                MokText(
                     text = "اخبار MOK",
                     style = MaterialTheme.typography.titleLarge,
                     color = bannerTitleFg,
@@ -1358,7 +1361,7 @@ fun BetmoContactFooter(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = "اخبار MOK",
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
@@ -1367,7 +1370,7 @@ fun BetmoContactFooter(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("global_mok_news_banner_title")
                     )
-                    Text(
+                    MokText(
                         text = "اطلاعیه‌ها و خبرها",
                         style = MaterialTheme.typography.labelSmall,
                         color = WarmWhite.copy(alpha = 0.78f),
@@ -1405,7 +1408,7 @@ fun BetmoContactFooter(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = eventTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = WarmWhite,
@@ -1421,7 +1424,7 @@ fun BetmoContactFooter(
                         color = GoldAccent.copy(alpha = 0.22f),
                         border = BorderStroke(0.7.dp, GoldAccent.copy(alpha = 0.65f))
                     ) {
-                        Text(
+                        MokText(
                             text = "${(activeBannerIdx % activeTimers.size) + 1}/${activeTimers.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight,
@@ -1437,7 +1440,7 @@ fun BetmoContactFooter(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
+                    MokText(
                         text = currentTimer.eventDateText.ifBlank { "شمارش معکوس رویداد" },
                         style = MaterialTheme.typography.labelSmall,
                         color = GoldLight.copy(alpha = 0.85f),
@@ -1451,7 +1454,7 @@ fun BetmoContactFooter(
                             color = GoldAccent.copy(alpha = 0.16f),
                             border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.72f))
                         ) {
-                            Text(
+                            MokText(
                                 text = formatCompactClock(remaining),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = GoldLight,
@@ -1507,27 +1510,27 @@ fun BetmoEmptyStateCard(
                     modifier = Modifier.size(28.dp)
                 )
             }
-            Text(
+            MokText(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = titleFg,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = subFg
             )
             if (isEditor) {
                 LuxuryGoldButton(onClick = onOpenAdmin, darkStyle = true) {
-                    Text("افزودن از پنل مدیریت")
+                    MokText("افزودن از پنل مدیریت")
                 }
             } else {
                 TextButton(
                     onClick = onContactSupport,
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("ارتباط و راهنمایی از پشتیبانی", color = iconFg, fontWeight = FontWeight.Normal)
+                    MokText("ارتباط و راهنمایی از پشتیبانی", color = iconFg, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -1573,14 +1576,14 @@ fun BetmoLinkActionCard(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MokText(
                     text = link.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = titleFg,
                     fontWeight = FontWeight.Normal
                 )
                 if (link.description.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = link.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = subFg,
@@ -1639,18 +1642,21 @@ fun RequestSubmissionDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
         title = {
-            Text(text = title, style = MaterialTheme.typography.titleLarge, color = titleFg, fontWeight = FontWeight.Normal)
+            MokText(text = title, style = MaterialTheme.typography.titleLarge, color = titleFg, fontWeight = FontWeight.Normal)
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "بخش مرتبط: $targetTitle",
                     style = MaterialTheme.typography.labelMedium,
                     color = subFg,
                     fontWeight = FontWeight.Normal
                 )
                 if (initialName.isNotBlank() || initialPhone.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = "اطلاعات موجود از پروفایل مرکزی پیش‌پر شد؛ فیلدهای ناقص پروفایل پس از ثبت تکمیل می‌شوند.",
                         style = MaterialTheme.typography.labelSmall,
                         color = subFg.copy(alpha = 0.85f),
@@ -1660,14 +1666,14 @@ fun RequestSubmissionDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; validationError = null },
-                    label = { Text("نام و نام خانوادگی") },
+                    label = { MokText("نام و نام خانوادگی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("request_dialog_name")
                 )
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it; validationError = null },
-                    label = { Text("شماره تماس") },
+                    label = { MokText("شماره تماس") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier.fillMaxWidth().testTag("request_dialog_phone")
@@ -1675,18 +1681,19 @@ fun RequestSubmissionDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it; validationError = null },
-                    label = { Text("توضیحات / پیام") },
+                    label = { MokText("توضیحات / پیام") },
                     minLines = 3,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth().testTag("request_dialog_description")
                 )
                 if (validationError != null) {
-                    Text(
+                    MokText(
                         text = validationError!!,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+            }
             }
         },
         confirmButton = {
@@ -1708,12 +1715,12 @@ fun RequestSubmissionDialog(
                 ),
                 modifier = Modifier.testTag("submit_request_confirm")
             ) {
-                Text("ثبت درخواست")
+                MokText("ثبت درخواست")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = subFg)
+                MokText("انصراف", color = subFg)
             }
         }
     )
@@ -1808,14 +1815,14 @@ fun InternalBannerStrip(
                         }
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
+                        MokText(
                             text = banner.title,
                             style = MaterialTheme.typography.titleSmall,
                             color = stripTitle,
                             fontWeight = FontWeight.Normal
                         )
                         if (banner.subtitle.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = banner.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = stripSub,
@@ -1829,7 +1836,7 @@ fun InternalBannerStrip(
                         color = GoldAccent,
                         modifier = Modifier.padding(start = 2.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = banner.ctaLabel.ifBlank { "مشاهده" },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary,
@@ -1942,8 +1949,12 @@ fun PositionApplicationDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -1965,13 +1976,13 @@ fun PositionApplicationDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = "فرم درخواست عضویت: ${position.titleFa}",
                             style = MaterialTheme.typography.titleMedium,
                             color = dlgTitleFg,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "ثبت فرم به‌معنای ارسال درخواست جهت بررسی است و تأیید نهایی توسط مدیریت انجام می‌شود.",
                             style = MaterialTheme.typography.labelSmall,
                             color = dlgSubFg
@@ -1988,14 +1999,14 @@ fun PositionApplicationDialog(
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it; validationError = null },
-                        label = { Text("نام") },
+                        label = { MokText("نام") },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("pos_form_first_name")
                     )
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it; validationError = null },
-                        label = { Text("نام خانوادگی") },
+                        label = { MokText("نام خانوادگی") },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("pos_form_last_name")
                     )
@@ -2005,14 +2016,14 @@ fun PositionApplicationDialog(
                     OutlinedTextField(
                         value = age,
                         onValueChange = { age = it; validationError = null },
-                        label = { Text("سن") },
+                        label = { MokText("سن") },
                         singleLine = true,
                         modifier = Modifier.weight(0.7f).testTag("pos_form_age")
                     )
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it; validationError = null },
-                        label = { Text("شماره تماس") },
+                        label = { MokText("شماره تماس") },
                         singleLine = true,
                         modifier = Modifier.weight(1.3f).testTag("pos_form_phone")
                     )
@@ -2027,7 +2038,7 @@ fun PositionApplicationDialog(
                         value = selectedOrgTitle,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("تشکل / سازمان وابسته") },
+                        label = { MokText("تشکل / سازمان وابسته") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgDropdownExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
@@ -2039,7 +2050,7 @@ fun PositionApplicationDialog(
                     ) {
                         organizations.filter { it.active }.forEach { org ->
                             DropdownMenuItem(
-                                text = { Text(org.name) },
+                                text = { MokText(org.name) },
                                 onClick = {
                                     selectedOrgTitle = org.name
                                     orgDropdownExpanded = false
@@ -2051,7 +2062,7 @@ fun PositionApplicationDialog(
 
                 when (position) {
                     UserPosition.SPECIALIZED -> {
-                        Text(
+                        MokText(
                             text = "مشخصات دانش‌آموزی (ویژه جامعه اختصاصی)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
@@ -2068,7 +2079,7 @@ fun PositionApplicationDialog(
                                         .weight(1f)
                                         .clickable { eduLevel = lvl }
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = lvl,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (selected) GoldLight else DarkBrown,
@@ -2082,14 +2093,14 @@ fun PositionApplicationDialog(
                             OutlinedTextField(
                                 value = gradeLevel,
                                 onValueChange = { gradeLevel = it; validationError = null },
-                                label = { Text("پایه تحصیلی") },
+                                label = { MokText("پایه تحصیلی") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f).testTag("pos_spec_grade")
                             )
                             OutlinedTextField(
                                 value = studyCity,
                                 onValueChange = { studyCity = it; validationError = null },
-                                label = { Text("شهر محل تحصیل") },
+                                label = { MokText("شهر محل تحصیل") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f).testTag("pos_spec_city")
                             )
@@ -2097,21 +2108,21 @@ fun PositionApplicationDialog(
                         OutlinedTextField(
                             value = schoolName,
                             onValueChange = { schoolName = it; validationError = null },
-                            label = { Text("نام مدرسه") },
+                            label = { MokText("نام مدرسه") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("pos_spec_school")
                         )
                         OutlinedTextField(
                             value = schoolType,
                             onValueChange = { schoolType = it },
-                            label = { Text("نوع مدرسه / دوره") },
+                            label = { MokText("نوع مدرسه / دوره") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
 
                     UserPosition.ATLAS -> {
-                        Text(
+                        MokText(
                             text = "مشخصات آموزشی خارج از بتمو (اطلس هنرمندان)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
@@ -2120,14 +2131,14 @@ fun PositionApplicationDialog(
                         OutlinedTextField(
                             value = primaryInstrument,
                             onValueChange = { primaryInstrument = it; validationError = null },
-                            label = { Text("ساز تخصصی") },
+                            label = { MokText("ساز تخصصی") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("pos_atlas_instrument")
                         )
                         OutlinedTextField(
                             value = otherInstruments,
                             onValueChange = { otherInstruments = it },
-                            label = { Text("سازهای دیگر (اختیاری)") },
+                            label = { MokText("سازهای دیگر (اختیاری)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2135,14 +2146,14 @@ fun PositionApplicationDialog(
                             OutlinedTextField(
                                 value = trainingDuration,
                                 onValueChange = { trainingDuration = it; validationError = null },
-                                label = { Text("مدت زمان آموزش") },
+                                label = { MokText("مدت زمان آموزش") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f).testTag("pos_atlas_duration")
                             )
                             OutlinedTextField(
                                 value = trainingPlace,
                                 onValueChange = { trainingPlace = it; validationError = null },
-                                label = { Text("محل آموزش") },
+                                label = { MokText("محل آموزش") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f).testTag("pos_atlas_place")
                             )
@@ -2150,21 +2161,21 @@ fun PositionApplicationDialog(
                         OutlinedTextField(
                             value = teacherOrCenter,
                             onValueChange = { teacherOrCenter = it },
-                            label = { Text("نام استاد یا مرکز آموزشی (اختیاری)") },
+                            label = { MokText("نام استاد یا مرکز آموزشی (اختیاری)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = destinationGroup,
                             onValueChange = { destinationGroup = it },
-                            label = { Text("تشکل یا مجموعه مقصد") },
+                            label = { MokText("تشکل یا مجموعه مقصد") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
 
                     UserPosition.ANGELS -> {
-                        Text(
+                        MokText(
                             text = "پرونده تأیید و دسته‌بندی رنگی انجلسها (Angels)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
@@ -2173,28 +2184,28 @@ fun PositionApplicationDialog(
                         OutlinedTextField(
                             value = primaryInstrument,
                             onValueChange = { primaryInstrument = it; validationError = null },
-                            label = { Text("ساز تخصصی") },
+                            label = { MokText("ساز تخصصی") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("pos_angels_instrument")
                         )
                         OutlinedTextField(
                             value = musicHistory,
                             onValueChange = { musicHistory = it; validationError = null },
-                            label = { Text("سابقه موسیقی و سوابق اجرایی در بتمو / تشکل‌ها") },
+                            label = { MokText("سابقه موسیقی و سوابق اجرایی در بتمو / تشکل‌ها") },
                             minLines = 2,
                             modifier = Modifier.fillMaxWidth().testTag("pos_angels_history")
                         )
                         OutlinedTextField(
                             value = angelsReviewInfo,
                             onValueChange = { angelsReviewInfo = it },
-                            label = { Text("اطلاعات بررسی و تأیید انجلس") },
+                            label = { MokText("اطلاعات بررسی و تأیید انجلس") },
                             minLines = 2,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = colorPreferenceNote,
                             onValueChange = { colorPreferenceNote = it },
-                            label = { Text("اطلاعات تعیین دسته رنگی (طلایی، قرمز، آبی، سبز، تیره)") },
+                            label = { MokText("اطلاعات تعیین دسته رنگی (طلایی، قرمز، آبی، سبز، تیره)") },
                             minLines = 2,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2204,7 +2215,7 @@ fun PositionApplicationDialog(
                         OutlinedTextField(
                             value = primaryInstrument,
                             onValueChange = { primaryInstrument = it },
-                            label = { Text("علاقه‌مندی یا ساز (اختیاری)") },
+                            label = { MokText("علاقه‌مندی یا ساز (اختیاری)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2221,7 +2232,7 @@ fun PositionApplicationDialog(
                             onCheckedChange = { confirmOverwrite = it; validationError = null },
                             modifier = Modifier.testTag("pos_confirm_overwrite_checkbox")
                         )
-                        Text(
+                        MokText(
                             text = "تغییر اطلاعات ثبت‌شده قبلی در پروفایل اصلی را تأیید می‌کنم.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown,
@@ -2231,7 +2242,7 @@ fun PositionApplicationDialog(
                 }
 
                 if (validationError != null) {
-                    Text(
+                    MokText(
                         text = validationError!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
@@ -2243,7 +2254,7 @@ fun PositionApplicationDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     TextButton(onClick = onDismiss, modifier = Modifier.weight(0.8f)) {
-                        Text("انصراف", color = DeepGold)
+                        MokText("انصراف", color = DeepGold)
                     }
                     Button(
                         onClick = {
@@ -2314,10 +2325,11 @@ fun PositionApplicationDialog(
                             .height(48.dp)
                             .testTag("submit_position_application_btn")
                     ) {
-                        Text("ارسال درخواست برای بررسی", fontWeight = FontWeight.Normal)
+                        MokText("ارسال درخواست برای بررسی", fontWeight = FontWeight.Normal)
                     }
                 }
             }
         }
+    }
     }
 }

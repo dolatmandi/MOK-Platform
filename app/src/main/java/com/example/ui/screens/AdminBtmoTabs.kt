@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -132,7 +134,7 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
             Spacer(Modifier.width(6.dp))
-            Text("افزودن تشکل موسیقی جدید (منوی انتخاب اولیه)", fontWeight = FontWeight.Normal)
+            MokText("افزودن تشکل موسیقی جدید (منوی انتخاب اولیه)", fontWeight = FontWeight.Normal)
         }
     }
     items(organizations, key = { "org_${it.id}" }) { org ->
@@ -146,8 +148,8 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(org.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text(
+                    MokText(org.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText(
                         text = "${org.categoryType} • ${if (isOrgHidden) "مخفی از کاربران" else if (org.active) "فعال" else "غیرفعال"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isOrgHidden) MaterialTheme.colorScheme.error else DeepGold
@@ -177,15 +179,15 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
             Spacer(Modifier.width(6.dp))
-            Text("افزودن / ویرایش طبقات آسانسور", fontWeight = FontWeight.Normal)
+            MokText("افزودن / ویرایش طبقات آسانسور", fontWeight = FontWeight.Normal)
         }
     }
     items(floors, key = { "floor_${it.id}" }) { fl ->
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("طبقه ${fl.floorNumber}: ${fl.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("بخش: ${fl.sectionName} | مسیر: ${fl.routeKey}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText("طبقه ${fl.floorNumber}: ${fl.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("بخش: ${fl.sectionName} | مسیر: ${fl.routeKey}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditFloor(fl) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
             }
@@ -194,14 +196,14 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-        Text("تنظیمات ۴ دسته‌بندی اصلی (عمومی، تخصصی، اطلس، انجلس)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+        MokText("تنظیمات ۴ دسته‌بندی اصلی (عمومی، تخصصی، اطلس، انجلس)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     items(positions, key = { "pos_${it.id}" }) { pos ->
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(pos.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text(pos.subtitle, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText(pos.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText(pos.subtitle, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditPosition(pos) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
             }
@@ -217,15 +219,15 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
             Spacer(Modifier.width(6.dp))
-            Text("افزودن لینک «ما را دنبال کنید» (شبکه‌های اجتماعی)", fontWeight = FontWeight.Normal)
+            MokText("افزودن لینک «ما را دنبال کنید» (شبکه‌های اجتماعی)", fontWeight = FontWeight.Normal)
         }
     }
     items(socialLinks, key = { "soc_${it.id}" }) { link ->
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${link.platform}: ${link.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text(link.url, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText("${link.platform}: ${link.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText(link.url, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditSocial(link) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
                 IconButton(onClick = { onDeleteSocial(link.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
@@ -364,7 +366,7 @@ private fun BtmoShowcaseAdminCard(
         modifier = Modifier.testTag("admin_btmo_showcase_card")
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
+            MokText(
                 text = "مدیریت محتوا و ویدئوهای صفحه BTMO | آموزش موسیقی",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -373,14 +375,14 @@ private fun BtmoShowcaseAdminCard(
             OutlinedTextField(
                 value = goalsAndStructureText,
                 onValueChange = { goalsAndStructureText = it },
-                label = { Text("اهداف و ساختار تکمیلی BTMO") },
+                label = { MokText("اهداف و ساختار تکمیلی BTMO") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = introVideoTitle,
                 onValueChange = { introVideoTitle = it },
-                label = { Text("عنوان ویدئوی معرفی رسمی BTMO") },
+                label = { MokText("عنوان ویدئوی معرفی رسمی BTMO") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -460,7 +462,7 @@ private fun BtmoShowcaseAdminCard(
                 }
             )
             if (uploadFeedback.isNotBlank()) {
-                Text(uploadFeedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                MokText(uploadFeedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
             }
             Button(
                 onClick = {
@@ -487,7 +489,7 @@ private fun BtmoShowcaseAdminCard(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_btmo_showcase_save_btn")
             ) {
-                Text("ذخیره محتوا و ویدئوهای BTMO", fontWeight = FontWeight.Normal)
+                MokText("ذخیره محتوا و ویدئوهای BTMO", fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -603,13 +605,13 @@ private fun OrgIntroVideosAdminCard(
         modifier = Modifier.testTag("admin_org_intro_videos_card")
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
+            MokText(
                 text = "مدیریت ویدیوهای معرفی ۴ دسته تشکل‌ها",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "هر یک از ۴ دسته‌بندی اصلی تشکل‌ها دارای ویدیو و تصویر کاور کاملاً مستقل است؛ بارگذاری، جایگزینی یا حذف هر دسته بدون اثر بر سایر دسته‌ها ذخیره می‌شود.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DeepGold
@@ -651,7 +653,7 @@ private fun OrgIntroVideosAdminCard(
                 )
             }
             if (uploadFeedback.isNotBlank()) {
-                Text(uploadFeedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                MokText(uploadFeedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
             }
             Button(
                 onClick = {
@@ -664,7 +666,7 @@ private fun OrgIntroVideosAdminCard(
                     .height(48.dp)
                     .testTag("admin_org_intro_videos_save_btn")
             ) {
-                Text("ذخیره ویدیوهای معرفی تشکل‌ها", fontWeight = FontWeight.Normal)
+                MokText("ذخیره ویدیوهای معرفی تشکل‌ها", fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -696,7 +698,7 @@ private fun BtmoVideoSlotEditor(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                MokText(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -710,14 +712,14 @@ private fun BtmoVideoSlotEditor(
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = "حذف ویدیو", tint = ErrorRed)
                         Spacer(Modifier.width(4.dp))
-                        Text("حذف ویدیو", color = ErrorRed, fontWeight = FontWeight.Normal)
+                        MokText("حذف ویدیو", color = ErrorRed, fontWeight = FontWeight.Normal)
                     }
                 }
             }
             OutlinedTextField(
                 value = videoUrlValue,
                 onValueChange = onVideoUrlChange,
-                label = { Text("نشانی ویدئو ($title)") },
+                label = { MokText("نشانی ویدئو ($title)") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -726,7 +728,7 @@ private fun BtmoVideoSlotEditor(
             OutlinedTextField(
                 value = coverUrlValue,
                 onValueChange = onCoverUrlChange,
-                label = { Text("نشانی تصویر کاور ($title)") },
+                label = { MokText("نشانی تصویر کاور ($title)") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -743,7 +745,7 @@ private fun BtmoVideoSlotEditor(
                 ) {
                     Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
                     Spacer(Modifier.width(4.dp))
-                    Text(if (videoUrlValue.isBlank()) "آپلود ویدئو" else "جایگزینی ویدئو", color = TextPrimary)
+                    MokText(if (videoUrlValue.isBlank()) "آپلود ویدئو" else "جایگزینی ویدئو", color = TextPrimary)
                 }
                 OutlinedButton(
                     onClick = onUploadCoverClick,
@@ -755,7 +757,7 @@ private fun BtmoVideoSlotEditor(
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
                     Spacer(Modifier.width(4.dp))
-                    Text("آپلود کاور", color = TextPrimary)
+                    MokText("آپلود کاور", color = TextPrimary)
                 }
             }
         }
@@ -789,12 +791,12 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                 onClick = onAddHouse,
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
                 modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text("افزودن خانه ساز") }
+            ) { MokText("افزودن خانه ساز") }
             Button(
                 onClick = onAddClub,
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
                 modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text("افزودن کلوب موسیقی") }
+            ) { MokText("افزودن کلوب موسیقی") }
         }
     }
     items(houses, key = { "house_${it.id}" }) { house ->
@@ -808,8 +810,8 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${house.name} (${if (!isHouseHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("ساز: ${house.instrumentName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText("${house.name} (${if (!isHouseHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("ساز: ${house.instrumentName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditHouse(house) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
                 IconButton(
@@ -836,8 +838,8 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${club.name} (${if (!isClubHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText("${club.name} (${if (!isClubHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditClub(club) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
                 IconButton(
@@ -856,7 +858,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-        Text(
+        MokText(
             text = "برنامه‌های عمومی باشگاه‌ها (۱. کلوب‌ها)",
             style = MaterialTheme.typography.titleMedium,
             color = TextPrimary,
@@ -870,12 +872,12 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
             Spacer(Modifier.width(6.dp))
-            Text("افزودن برنامه عمومی باشگاه", fontWeight = FontWeight.Normal)
+            MokText("افزودن برنامه عمومی باشگاه", fontWeight = FontWeight.Normal)
         }
     }
     if (clubPublicPrograms.isEmpty()) {
         item {
-            Text(
+            MokText(
                 text = "هنوز برنامه عمومی‌ای برای بخش باشگاه‌ها ثبت نشده است.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DeepGold
@@ -886,7 +888,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = "${prog.title} (${if (prog.active) "فعال" else "غیرفعال"})",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
@@ -894,7 +896,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                         )
                         val meta = listOf(prog.dateTimeText, prog.location).filter { it.isNotBlank() }.joinToString(" • ")
                         if (meta.isNotBlank()) {
-                            Text(meta, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            MokText(meta, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }
                     }
                     IconButton(onClick = { onEditClubPublicProgram(prog) }) {
@@ -910,19 +912,19 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-        Text("مدیریت کاربران، سفیران و تأییدیه انجلز (Angels)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+        MokText("مدیریت کاربران، سفیران و تأییدیه انجلز (Angels)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     if (managedUsers.isEmpty()) {
         item {
-            Text("فهرست کاربران ثبت‌شده پس از ورود یا ثبت درخواست در اینجا نمایش داده می‌شود.", style = MaterialTheme.typography.bodySmall)
+            MokText("فهرست کاربران ثبت‌شده پس از ورود یا ثبت درخواست در اینجا نمایش داده می‌شود.", style = MaterialTheme.typography.bodySmall)
         }
     } else {
         items(managedUsers, key = { "user_${it.id}" }) { u ->
             val currentColor = AngelsColorGroup.fromRaw(u.angelsColorGroup)
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp), borderStroke = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${u.name.ifBlank { u.userId }} (${u.phone})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text(
+                    MokText("${u.name.ifBlank { u.userId }} (${u.phone})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText(
                         "نقش: ${u.role} • وضعیت انجلز: ${u.angelsStatus} • رنگ انجلز: ${currentColor.titleFa}",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
@@ -934,21 +936,21 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                                 val next = if (u.role.equals("AMBASSADOR", true)) UserRole.USER else UserRole.AMBASSADOR
                                 onSetUserRole(u.id, next)
                             },
-                            label = { Text(if (u.role.equals("AMBASSADOR", true)) "سفیر فعال" else "ارتقا به سفیر") }
+                            label = { MokText(if (u.role.equals("AMBASSADOR", true)) "سفیر فعال" else "ارتقا به سفیر") }
                         )
                         FilterChip(
                             selected = u.angelsStatus == "APPROVED",
                             onClick = { onSetAngelsColorGroup(u.id, AngelsStatus.APPROVED, currentColor) },
-                            label = { Text("تأیید انجلز") },
+                            label = { MokText("تأیید انجلز") },
                             modifier = Modifier.testTag("approve_angels_${u.id}")
                         )
                         FilterChip(
                             selected = u.angelsStatus == "REJECTED",
                             onClick = { onSetAngelsColorGroup(u.id, AngelsStatus.REJECTED, AngelsColorGroup.NONE) },
-                            label = { Text("رد انجلز") }
+                            label = { MokText("رد انجلز") }
                         )
                     }
-                    Text("تعیین گروه رنگی انجلسها:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("تعیین گروه رنگی انجلسها:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     AngelsColorGroup.entries.chunked(3).forEach { rowColors ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             rowColors.forEach { cg ->
@@ -958,7 +960,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                                         val nextStatus = if (cg == AngelsColorGroup.NONE) u.parsedAngelsStatus else AngelsStatus.APPROVED
                                         onSetAngelsColorGroup(u.id, nextStatus, cg)
                                     },
-                                    label = { Text(cg.titleFa, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                    label = { MokText(cg.titleFa, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                     modifier = Modifier.weight(1f).testTag("angels_color_${u.id}_${cg.key}")
                                 )
                             }
@@ -1003,13 +1005,13 @@ private fun AdminUserPinControls(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
+            MokText(
                 text = "پین شخصی: $pinLabel",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (effectiveHasPin) TraditionalJade else DeepGold
             )
             if (user.pinUpdatedAt.isNotBlank()) {
-                Text(
+                MokText(
                     text = "آخرین تغییر: ${user.pinUpdatedAt.take(19).replace('T', ' ')}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextPrimary.copy(alpha = 0.65f)
@@ -1025,7 +1027,7 @@ private fun AdminUserPinControls(
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .testTag("admin_user_pin_reset_${user.id}")
-        ) { Text(if (effectiveHasPin) "بازنشانی پین" else "تخصیص پین") }
+        ) { MokText(if (effectiveHasPin) "بازنشانی پین" else "تخصیص پین") }
         if (effectiveHasPin) {
             OutlinedButton(
                 onClick = {
@@ -1036,17 +1038,20 @@ private fun AdminUserPinControls(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("admin_user_pin_disable_${user.id}")
-            ) { Text("غیرفعال", color = MaterialTheme.colorScheme.error) }
+            ) { MokText("غیرفعال", color = MaterialTheme.colorScheme.error) }
         }
     }
 
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { if (!pinDialogBusy) showResetDialog = false },
-            title = { Text("تخصیص / بازنشانی پین برای ${user.name.ifBlank { user.phone }}") },
+            title = { MokText("تخصیص / بازنشانی پین برای ${user.name.ifBlank { user.phone }}") },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    MokText(
                         text = "پین به‌صورت یک‌طرفه (هش bcrypt) ذخیره می‌شود و بعد از بستن این پنجره دیگر قابل مشاهده نخواهد بود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold
@@ -1057,15 +1062,16 @@ private fun AdminUserPinControls(
                             pinInput = it.filter { ch -> ch.isDigit() || ch in '۰'..'۹' || ch in '٠'..'٩' }.take(8)
                             pinDialogError = null
                         },
-                        label = { Text("پین جدید (۴ تا ۸ رقم)") },
+                        label = { MokText("پین جدید (۴ تا ۸ رقم)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("admin_pin_dialog_input")
                     )
                     if (pinDialogError != null) {
-                        Text(pinDialogError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        MokText(pinDialogError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
+                }
                 }
             },
             confirmButton = {
@@ -1086,14 +1092,14 @@ private fun AdminUserPinControls(
                         }
                     },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_pin_dialog_confirm")
-                ) { Text("ثبت پین") }
+                ) { MokText("ثبت پین") }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showResetDialog = false },
                     enabled = !pinDialogBusy,
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("انصراف") }
+                ) { MokText("انصراف") }
             }
         )
     }
@@ -1101,24 +1107,24 @@ private fun AdminUserPinControls(
     assignedPinOnce?.let { oncePin ->
         AlertDialog(
             onDismissRequest = { assignedPinOnce = null },
-            title = { Text("پین جدید تنظیم شد (نمایش یک‌باره)") },
+            title = { MokText("پین جدید تنظیم شد (نمایش یک‌باره)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("پین تخصیص‌یافته برای ${user.name.ifBlank { user.phone }}:")
+                    MokText("پین تخصیص‌یافته برای ${user.name.ifBlank { user.phone }}:")
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = CreamBg,
                         border = BorderStroke(1.dp, GoldAccent),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = oncePin,
                             style = MaterialTheme.typography.headlineSmall,
                             color = DarkBrown,
                             modifier = Modifier.padding(12.dp).testTag("admin_pin_once_value")
                         )
                     }
-                    Text(
+                    MokText(
                         text = "این مقدار فقط هم‌اکنون نمایش داده می‌شود و در سرور به‌صورت هش یک‌طرفه ذخیره شده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold
@@ -1129,7 +1135,7 @@ private fun AdminUserPinControls(
                 Button(
                     onClick = { assignedPinOnce = null },
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("متوجه شدم") }
+                ) { MokText("متوجه شدم") }
             }
         )
     }
@@ -1142,19 +1148,19 @@ fun LazyListScope.adminModerationAndProductionsSection(
     onUpdateProductionStatus: (prodId: String, status: String, adminNote: String) -> Unit
 ) {
     item {
-        Text("گزارش‌های تخلف قوانین ۷گانه گفتگو", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+        MokText("گزارش‌های تخلف قوانین ۷گانه گفتگو", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     if (chatReports.isEmpty()) {
-        item { Text("گزارش تخلفی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+        item { MokText("گزارش تخلفی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
     } else {
         items(chatReports, key = { "rep_${it.id}" }) { rep ->
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("گزارش علیه ${rep.reportedUserName} (${rep.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("گزارش‌دهنده: ${rep.reporterName} • دلیل: ${rep.reason}", style = MaterialTheme.typography.bodySmall)
+                    MokText("گزارش علیه ${rep.reportedUserName} (${rep.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("گزارش‌دهنده: ${rep.reporterName} • دلیل: ${rep.reason}", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("NEW", "REVIEWED", "RESOLVED", "DISMISSED").forEach { st ->
-                            FilterChip(selected = rep.status == st, onClick = { onUpdateReportStatus(rep.id, st) }, label = { Text(st, style = MaterialTheme.typography.labelSmall) })
+                            FilterChip(selected = rep.status == st, onClick = { onUpdateReportStatus(rep.id, st) }, label = { MokText(st, style = MaterialTheme.typography.labelSmall) })
                         }
                     }
                 }
@@ -1164,24 +1170,24 @@ fun LazyListScope.adminModerationAndProductionsSection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-        Text("درخواست‌های تولید آثار گروهی تحت نظارت تشکل‌ها", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+        MokText("درخواست‌های تولید آثار گروهی تحت نظارت تشکل‌ها", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
     if (groupProductions.isEmpty()) {
-        item { Text("هنوز پروژه گروهی‌ای ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+        item { MokText("هنوز پروژه گروهی‌ای ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
     } else {
         items(groupProductions, key = { "gp_${it.id}" }) { prod ->
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("اعضا: ${prod.membersSummary.ifBlank { prod.userId }} • تشکل ناظر: ${prod.organizationTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                    Text("اعضا: ${prod.membersSummary} • سبک: ${prod.genre}", style = MaterialTheme.typography.bodySmall)
-                    Text(prod.projectDetails, style = MaterialTheme.typography.bodySmall)
+                    MokText("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("اعضا: ${prod.membersSummary.ifBlank { prod.userId }} • تشکل ناظر: ${prod.organizationTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText("اعضا: ${prod.membersSummary} • سبک: ${prod.genre}", style = MaterialTheme.typography.bodySmall)
+                    MokText(prod.projectDetails, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("PENDING", "APPROVED", "REJECTED", "COMPLETED").forEach { st ->
                             FilterChip(
                                 selected = prod.status == st,
                                 onClick = { onUpdateProductionStatus(prod.id, st, "به‌روزرسانی توسط مدیریت") },
-                                label = { Text(st, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(st, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
@@ -1213,29 +1219,29 @@ fun OrganizationEditDialog(initial: OrganizationItem?, onDismiss: () -> Unit, on
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن تشکل موسیقی" else "ویرایش تشکل", color = NavyBlue) },
+        title = { MokText(if (initial == null) "افزودن تشکل موسیقی" else "ویرایش تشکل", color = NavyBlue) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام تشکل") }, modifier = Modifier.fillMaxWidth().testTag("org_edit_name_input"))
-                OutlinedTextField(value = shortTitle, onValueChange = { shortTitle = it }, label = { Text("عنوان کوتاه") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = categoryType, onValueChange = { categoryType = it }, label = { Text("نوع (انجمن / آموزشگاه / دانشگاه)") }, modifier = Modifier.fillMaxWidth())
-                Text("بخش ۴گانه تشکل:", style = MaterialTheme.typography.labelMedium, color = NavyBlue, fontWeight = FontWeight.Normal)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { MokText("نام تشکل") }, modifier = Modifier.fillMaxWidth().testTag("org_edit_name_input"))
+                OutlinedTextField(value = shortTitle, onValueChange = { shortTitle = it }, label = { MokText("عنوان کوتاه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = categoryType, onValueChange = { categoryType = it }, label = { MokText("نوع (انجمن / آموزشگاه / دانشگاه)") }, modifier = Modifier.fillMaxWidth())
+                MokText("بخش ۴گانه تشکل:", style = MaterialTheme.typography.labelMedium, color = NavyBlue, fontWeight = FontWeight.Normal)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     sectors.take(2).forEach { (key, label) ->
-                        FilterChip(selected = sectorKey == key, onClick = { sectorKey = key }, label = { Text(label) })
+                        FilterChip(selected = sectorKey == key, onClick = { sectorKey = key }, label = { MokText(label) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     sectors.drop(2).forEach { (key, label) ->
-                        FilterChip(selected = sectorKey == key, onClick = { sectorKey = key }, label = { Text(label) })
+                        FilterChip(selected = sectorKey == key, onClick = { sectorKey = key }, label = { MokText(label) })
                     }
                 }
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = activities, onValueChange = { activities = it }, label = { Text("فعالیت‌ها") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { Text("ترتیب") }, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال در لیست انتخاب") }
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = services, onValueChange = { services = it }, label = { MokText("خدمات") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = activities, onValueChange = { activities = it }, label = { MokText("فعالیت‌ها") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { MokText("اطلاعات تماس") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { MokText("ترتیب") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); MokText("فعال در لیست انتخاب") }
             }
         },
         confirmButton = {
@@ -1258,9 +1264,9 @@ fun OrganizationEditDialog(initial: OrganizationItem?, onDismiss: () -> Unit, on
                     )
                     onDismiss()
                 }
-            }) { Text("ذخیره") }
+            }) { MokText("ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -1277,17 +1283,17 @@ fun FloorEditDialog(initial: ElevatorFloor?, onDismiss: () -> Unit, onSave: (Ele
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ویرایش طبقه آسانسور", color = NavyBlue) },
+        title = { MokText("ویرایش طبقه آسانسور", color = NavyBlue) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = floorNum, onValueChange = { floorNum = it }, label = { Text("شماره طبقه") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان طبقه") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sectionName, onValueChange = { sectionName = it }, label = { Text("نام بخش") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = intro, onValueChange = { intro = it }, label = { Text("معرفی کوتاه") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = audience, onValueChange = { audience = it }, label = { Text("مخاطب هدف") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = routeKey, onValueChange = { routeKey = it }, label = { Text("کلید مسیر (مثلاً PERFORMANCES یا BARG_RIZAN)") }, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال") }
+                OutlinedTextField(value = floorNum, onValueChange = { floorNum = it }, label = { MokText("شماره طبقه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان طبقه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = sectionName, onValueChange = { sectionName = it }, label = { MokText("نام بخش") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = intro, onValueChange = { intro = it }, label = { MokText("معرفی کوتاه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = services, onValueChange = { services = it }, label = { MokText("خدمات") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = audience, onValueChange = { audience = it }, label = { MokText("مخاطب هدف") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = routeKey, onValueChange = { routeKey = it }, label = { MokText("کلید مسیر (مثلاً PERFORMANCES یا BARG_RIZAN)") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); MokText("فعال") }
             }
         },
         confirmButton = {
@@ -1297,9 +1303,9 @@ fun FloorEditDialog(initial: ElevatorFloor?, onDismiss: () -> Unit, onSave: (Ele
                     onSave(ElevatorFloor(initial?.id ?: "", f, title, sectionName, intro, services, audience, routeKey, f, active))
                     onDismiss()
                 }
-            }) { Text("ذخیره") }
+            }) { MokText("ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -1313,23 +1319,23 @@ fun PositionEditDialog(initial: PositionConfig, onDismiss: () -> Unit, onSave: (
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ویرایش جایگاه ${initial.positionKey}", color = NavyBlue) },
+        title = { MokText("ویرایش جایگاه ${initial.positionKey}", color = NavyBlue) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("زیرعنوان") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = intro, onValueChange = { intro = it }, label = { Text("معرفی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { Text("شرایط") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { MokText("زیرعنوان") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = intro, onValueChange = { intro = it }, label = { MokText("معرفی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { MokText("شرایط") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = services, onValueChange = { services = it }, label = { MokText("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
             Button(onClick = {
                 onSave(initial.copy(title = title, subtitle = subtitle, intro = intro, conditions = conditions, services = services))
                 onDismiss()
-            }) { Text("ذخیره") }
+            }) { MokText("ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -1342,13 +1348,17 @@ fun SocialLinkEditDialog(initial: SocialLinkItem?, onDismiss: () -> Unit, onSave
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("افزودن / ویرایش لینک شبکه اجتماعی", color = NavyBlue) },
+        title = { MokText("افزودن / ویرایش لینک شبکه اجتماعی", color = NavyBlue) },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = platform, onValueChange = { platform = it }, label = { Text("پلتفرم (اینستاگرام، تلگرام، آپارات...)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان نمایشی") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("نشانی URL (https://...)") }, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال") }
+                OutlinedTextField(value = platform, onValueChange = { platform = it }, label = { MokText("پلتفرم (اینستاگرام، تلگرام، آپارات...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان نمایشی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = url, onValueChange = { url = it }, label = { MokText("نشانی URL (https://...)") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); MokText("فعال") }
+            }
             }
         },
         confirmButton = {
@@ -1357,9 +1367,9 @@ fun SocialLinkEditDialog(initial: SocialLinkItem?, onDismiss: () -> Unit, onSave
                     onSave(SocialLinkItem(id = initial?.id ?: "", platform = platform, title = title, url = url, iconKey = initial?.iconKey ?: "link", sortOrder = initial?.sortOrder ?: 1L, active = active))
                     onDismiss()
                 }
-            }) { Text("ذخیره") }
+            }) { MokText("ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -1381,15 +1391,15 @@ fun HouseOrClubEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isHouse) "خانه تخصصی ساز" else "کلوب و باشگاه موسیقی", color = NavyBlue) },
+        title = { MokText(if (isHouse) "خانه تخصصی ساز" else "کلوب و باشگاه موسیقی", color = NavyBlue) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { Text(if (isHouse) "نام ساز" else "سبک موسیقی") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("معرفی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("توضیحات فضای داخلی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("نشانی تصویر شاخص اختصاصی (https://...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال و قابل نمایش") }
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { MokText(if (isHouse) "نام ساز" else "سبک موسیقی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { MokText("معرفی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { MokText("توضیحات فضای داخلی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { MokText("نشانی تصویر شاخص اختصاصی (https://...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); MokText("فعال و قابل نمایش") }
             }
         },
         confirmButton = {
@@ -1402,9 +1412,9 @@ fun HouseOrClubEditDialog(
                     }
                     onDismiss()
                 }
-            }) { Text("ذخیره") }
+            }) { MokText("ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 
@@ -1425,7 +1435,7 @@ fun ClubPublicProgramEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
+            MokText(
                 text = if (initial == null) "افزودن برنامه عمومی باشگاه" else "ویرایش برنامه باشگاه",
                 color = NavyBlue
             )
@@ -1438,48 +1448,48 @@ fun ClubPublicProgramEditDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("عنوان برنامه") },
+                    label = { MokText("عنوان برنامه") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("club_program_title_input")
                 )
                 OutlinedTextField(
                     value = dateTimeText,
                     onValueChange = { dateTimeText = it },
-                    label = { Text("زمان برگزاری") },
+                    label = { MokText("زمان برگزاری") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text("مکان برگزاری") },
+                    label = { MokText("مکان برگزاری") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("معرفی کوتاه") },
+                    label = { MokText("معرفی کوتاه") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = details,
                     onValueChange = { details = it },
-                    label = { Text("جزئیات و شرایط حضور") },
+                    label = { MokText("جزئیات و شرایط حضور") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = sortOrderText,
                     onValueChange = { sortOrderText = it },
-                    label = { Text("ترتیب نمایش") },
+                    label = { MokText("ترتیب نمایش") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال در تب باشگاه‌ها")
+                    MokText("فعال در تب باشگاه‌ها")
                 }
             }
         },
@@ -1503,9 +1513,9 @@ fun ClubPublicProgramEditDialog(
                     }
                 },
                 modifier = Modifier.testTag("club_program_save_btn")
-            ) { Text("ذخیره") }
+            ) { MokText("ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MokText("انصراف") } }
     )
 }
 

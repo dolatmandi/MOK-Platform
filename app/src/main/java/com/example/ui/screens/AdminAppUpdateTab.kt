@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -295,7 +297,7 @@ fun MokUpdateCenterPanel(
                 border = BorderStroke(0.8.dp, MokAdminPalette.Danger.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = localError.orEmpty(),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
@@ -370,7 +372,7 @@ fun MokUpdateCenterPanel(
             ) {
                 Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("پیش‌نمایش صفحه به‌روزرسانی", fontSize = 13.5.sp, fontWeight = FontWeight.Normal)
+                MokText("پیش‌نمایش صفحه به‌روزرسانی", fontSize = 13.5.sp, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -384,14 +386,14 @@ fun MokUpdateCenterPanel(
                 OutlinedTextField(
                     value = draft.latestVersionName,
                     onValueChange = { draft = draft.copy(latestVersionName = it) },
-                    label = { Text("نام نسخه جدید (مثلاً 1.3)", fontWeight = FontWeight.Normal) },
+                    label = { MokText("نام نسخه جدید (مثلاً 1.3)", fontWeight = FontWeight.Normal) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("update_version_name_input")
                 )
                 OutlinedTextField(
                     value = latestCodeText,
                     onValueChange = { latestCodeText = it.filter(Char::isDigit) },
-                    label = { Text("کد نسخه", fontWeight = FontWeight.Normal) },
+                    label = { MokText("کد نسخه", fontWeight = FontWeight.Normal) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.weight(0.75f).testTag("update_version_code_input")
@@ -401,14 +403,14 @@ fun MokUpdateCenterPanel(
                 OutlinedTextField(
                     value = draft.minSupportedVersionName,
                     onValueChange = { draft = draft.copy(minSupportedVersionName = it) },
-                    label = { Text("حداقل نسخه مجاز", fontWeight = FontWeight.Normal) },
+                    label = { MokText("حداقل نسخه مجاز", fontWeight = FontWeight.Normal) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = minCodeText,
                     onValueChange = { minCodeText = it.filter(Char::isDigit) },
-                    label = { Text("کد حداقل نسخه", fontWeight = FontWeight.Normal) },
+                    label = { MokText("کد حداقل نسخه", fontWeight = FontWeight.Normal) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.weight(0.75f)
@@ -417,25 +419,25 @@ fun MokUpdateCenterPanel(
             OutlinedTextField(
                 value = draft.downloadUrl,
                 onValueChange = { draft = draft.copy(downloadUrl = it); localError = null },
-                label = { Text("نشانی امن دانلود نسخه جدید (HTTPS)", fontWeight = FontWeight.Normal) },
+                label = { MokText("نشانی امن دانلود نسخه جدید (HTTPS)", fontWeight = FontWeight.Normal) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = draft.releaseNotes,
                 onValueChange = { draft = draft.copy(releaseNotes = it) },
-                label = { Text("توضیحات تغییرات نسخه (Changelog)", fontWeight = FontWeight.Normal) },
+                label = { MokText("توضیحات تغییرات نسخه (Changelog)", fontWeight = FontWeight.Normal) },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text("نوع به‌روزرسانی:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+            MokText("نوع به‌روزرسانی:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppUpdateMode.entries.forEach { mode ->
                     FilterChip(
                         selected = draft.parsedMode == mode,
                         onClick = { draft = draft.copy(updateMode = mode.key) },
-                        label = { Text(mode.labelFa, fontSize = 12.sp, fontWeight = FontWeight.Normal) },
+                        label = { MokText(mode.labelFa, fontSize = 12.sp, fontWeight = FontWeight.Normal) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MokDeepNavy,
                             selectedLabelColor = GoldLight
@@ -445,13 +447,13 @@ fun MokUpdateCenterPanel(
                 }
             }
 
-            Text("حالت زمان‌بندی انتشار:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+            MokText("حالت زمان‌بندی انتشار:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppUpdateScheduleMode.entries.forEach { sMode ->
                     FilterChip(
                         selected = draft.parsedScheduleMode == sMode,
                         onClick = { draft = draft.copy(scheduleMode = sMode.key) },
-                        label = { Text(sMode.labelFa, fontSize = 12.sp, fontWeight = FontWeight.Normal) },
+                        label = { MokText(sMode.labelFa, fontSize = 12.sp, fontWeight = FontWeight.Normal) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = GoldAccent,
                             selectedLabelColor = MokMidnight
@@ -465,7 +467,7 @@ fun MokUpdateCenterPanel(
                 OutlinedTextField(
                     value = scheduleMinutesText,
                     onValueChange = { scheduleMinutesText = it.filter(Char::isDigit) },
-                    label = { Text("زمان فعال‌سازی از الان (به دقیقه، مطابق ساعت سرور)", fontWeight = FontWeight.Normal) },
+                    label = { MokText("زمان فعال‌سازی از الان (به دقیقه، مطابق ساعت سرور)", fontWeight = FontWeight.Normal) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -496,7 +498,7 @@ fun MokUpdateCenterPanel(
                 ) {
                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("ذخیره پیش‌نویس", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                    MokText("ذخیره پیش‌نویس", fontSize = 12.sp, fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = {
@@ -514,7 +516,7 @@ fun MokUpdateCenterPanel(
                 ) {
                     Icon(Icons.Default.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("انتشار تنظیمات", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                    MokText("انتشار تنظیمات", fontSize = 12.sp, fontWeight = FontWeight.Normal)
                 }
             }
 
@@ -550,7 +552,7 @@ fun MokUpdateCenterPanel(
             ) {
                 Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("شروع به‌روزرسانی برنامه", fontSize = 14.5.sp, fontWeight = FontWeight.Normal)
+                MokText("شروع به‌روزرسانی برنامه", fontSize = 14.5.sp, fontWeight = FontWeight.Normal)
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -562,7 +564,7 @@ fun MokUpdateCenterPanel(
                 ) {
                     Icon(Icons.Default.PauseCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("توقف موقت", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                    MokText("توقف موقت", fontSize = 12.sp, fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = { showCancelConfirmDialog = true },
@@ -573,7 +575,7 @@ fun MokUpdateCenterPanel(
                 ) {
                     Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("لغو / عادی‌سازی", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                    MokText("لغو / عادی‌سازی", fontSize = 12.sp, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -605,16 +607,21 @@ fun MokUpdateCenterPanel(
         val current = buildCurrentDraft()
         Dialog(
             onDismissRequest = { showPreviewDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)
         ) {
-            MokUpdateLivePreviewOverlay(
-                video = current.video,
-                audio = current.audio,
-                copy = current.copy,
-                versionLabel = current.latestVersionName.ifBlank { current.latestVersionCode.takeIf { it > 0 }?.toString().orEmpty() },
-                downloadUrl = current.downloadUrl,
-                onClose = { showPreviewDialog = false }
-            )
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0f,
+                backdropColor = androidx.compose.ui.graphics.Color(0xFF0A0D12)
+            ) {
+                MokUpdateLivePreviewOverlay(
+                    video = current.video,
+                    audio = current.audio,
+                    copy = current.copy,
+                    versionLabel = current.latestVersionName.ifBlank { current.latestVersionCode.takeIf { it > 0 }?.toString().orEmpty() },
+                    downloadUrl = current.downloadUrl,
+                    onClose = { showPreviewDialog = false }
+                )
+            }
         }
     }
 
@@ -624,9 +631,9 @@ fun MokUpdateCenterPanel(
         val schedMs = resolveScheduledEpochMs(current)
         AlertDialog(
             onDismissRequest = { showStartConfirmDialog = false },
-            title = { Text("تأیید شروع به‌روزرسانی برنامه", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
+            title = { MokText("تأیید شروع به‌روزرسانی برنامه", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
             text = {
-                Text(
+                MokText(
                     text = if (current.parsedScheduleMode == AppUpdateScheduleMode.SCHEDULED) {
                         "نسخه ${current.latestVersionName.ifBlank { current.latestVersionCode.toString() }} برای انتشار خودکار زمان‌بندی شود؟"
                     } else {
@@ -645,12 +652,12 @@ fun MokUpdateCenterPanel(
                     colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_start_update_button")
                 ) {
-                    Text("تأیید و شروع", fontWeight = FontWeight.Normal)
+                    MokText("تأیید و شروع", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showStartConfirmDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -660,9 +667,9 @@ fun MokUpdateCenterPanel(
     if (showCancelConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showCancelConfirmDialog = false },
-            title = { Text("بازگردانی برنامه به حالت عادی", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
+            title = { MokText("بازگردانی برنامه به حالت عادی", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
             text = {
-                Text(
+                MokText(
                     text = "فرآیند به‌روزرسانی متوقف و برنامه به حالت عادی بازمی‌گردد. دانلودهای جاری کاربران مختل نمی‌شود.",
                     fontWeight = FontWeight.Normal,
                     fontSize = 13.sp
@@ -679,12 +686,12 @@ fun MokUpdateCenterPanel(
                 ) {
                     Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("بازگردانی حالت عادی", fontWeight = FontWeight.Normal)
+                    MokText("بازگردانی حالت عادی", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCancelConfirmDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -694,10 +701,10 @@ fun MokUpdateCenterPanel(
     pendingRemoveCustomVideo?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingRemoveCustomVideo = null },
-            title = { Text("حذف ویدئو از فهرست", fontWeight = FontWeight.Normal) },
+            title = { MokText("حذف ویدئو از فهرست", fontWeight = FontWeight.Normal) },
             text = {
                 val isCurrentlyActive = draft.video.parsedSourceType == UpdateVideoSourceType.UPLOADED_URL && draft.video.url == target.url
-                Text(
+                MokText(
                     text = if (isCurrentlyActive) {
                         "«${target.label}» از فهرست حذف شده و ویدئوی پیش‌فرض پیانو به عنوان پس‌زمینه فعال انتخاب شود؟"
                     } else {
@@ -728,11 +735,11 @@ fun MokUpdateCenterPanel(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Danger, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("حذف", fontWeight = FontWeight.Normal) }
+                ) { MokText("حذف", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRemoveCustomVideo = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -742,8 +749,8 @@ fun MokUpdateCenterPanel(
     if (showDeleteAudioConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteAudioConfirm = false },
-            title = { Text("حذف موسیقی پس‌زمینه", fontWeight = FontWeight.Normal) },
-            text = { Text("آیا از حذف فایل موسیقی پس‌زمینه اطمینان دارید؟", fontWeight = FontWeight.Normal, fontSize = 13.sp) },
+            title = { MokText("حذف موسیقی پس‌زمینه", fontWeight = FontWeight.Normal) },
+            text = { MokText("آیا از حذف فایل موسیقی پس‌زمینه اطمینان دارید؟", fontWeight = FontWeight.Normal, fontSize = 13.sp) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -752,11 +759,11 @@ fun MokUpdateCenterPanel(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Danger, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("حذف", fontWeight = FontWeight.Normal) }
+                ) { MokText("حذف", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteAudioConfirm = false }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -766,9 +773,9 @@ fun MokUpdateCenterPanel(
     pendingRollbackEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { pendingRollbackEntry = null },
-            title = { Text("تأیید بازگشت به نسخه قبلی", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
+            title = { MokText("تأیید بازگشت به نسخه قبلی", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
             text = {
-                Text(
+                MokText(
                     text = "آیا مطمئن هستید که تنظیمات انتشار به نسخه سالم ${entry.versionName.ifBlank { entry.versionCode.toString() }} بازگردانده شود؟",
                     fontWeight = FontWeight.Normal,
                     fontSize = 13.sp
@@ -783,11 +790,11 @@ fun MokUpdateCenterPanel(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("تأیید بازگشت", fontWeight = FontWeight.Normal) }
+                ) { MokText("تأیید بازگشت", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRollbackEntry = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -821,7 +828,7 @@ fun AdminAppUpdateManagementContent(
         OutlinedTextField(
             value = latestCodeText,
             onValueChange = { latestCodeText = it.filter(Char::isDigit) },
-            label = { Text("کد نسخه جدید", fontWeight = FontWeight.Normal) },
+            label = { MokText("کد نسخه جدید", fontWeight = FontWeight.Normal) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier
@@ -847,7 +854,7 @@ fun AdminAppUpdateManagementContent(
                 .heightIn(min = 48.dp)
                 .testTag("app_update_admin_save_btn")
         ) {
-            Text("ذخیره تنظیمات نسخه", fontWeight = FontWeight.Normal)
+            MokText("ذخیره تنظیمات نسخه", fontWeight = FontWeight.Normal)
         }
         MokUpdateCenterPanel(
             fallbackConfig = config,
@@ -892,14 +899,14 @@ fun AdminAppUpdateManagementContent(
         AlertDialog(
             onDismissRequest = { pendingRollbackConfig = null },
             title = {
-                Text(
+                MokText(
                     "تأیید بازگشت به نسخه قبلی",
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("app_update_admin_rollback_dialog")
                 )
             },
             text = {
-                Text(
+                MokText(
                     "کد نسخه جدید پایین‌تر از آخرین نسخه منتشرشده است. آیا بازگشت تأیید می‌شود؟",
                     fontWeight = FontWeight.Normal
                 )
@@ -914,12 +921,12 @@ fun AdminAppUpdateManagementContent(
                         .heightIn(min = 48.dp)
                         .testTag("app_update_admin_rollback_confirm_btn")
                 ) {
-                    Text("تأیید بازگشت", fontWeight = FontWeight.Normal)
+                    MokText("تأیید بازگشت", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRollbackConfig = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )

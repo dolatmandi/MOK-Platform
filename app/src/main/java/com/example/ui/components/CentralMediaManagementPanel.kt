@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -182,7 +184,7 @@ fun CentralMediaManagementCard(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
                     Spacer(Modifier.width(8.dp))
-                    Text(
+                    MokText(
                         text = "مدیریت متمرکز رسانه‌های MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = MokAdminPalette.TextOnNavy,
@@ -193,7 +195,7 @@ fun CentralMediaManagementCard(
                         Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی", tint = MokAdminPalette.TextOnNavy)
                     }
                 }
-                Text(
+                MokText(
                     text = "ایزوله‌سازی دائمی رسانه بر اساس ماژول/بخش/زیربخش با تفکیک مرحلهٔ «تأیید» و «انتشار»، ثبت دلیل رد و تاریخچهٔ تغییرات.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MokAdminPalette.TextOnNavyMuted
@@ -204,7 +206,7 @@ fun CentralMediaManagementCard(
                         FilterChip(
                             selected = selectedStatus == key,
                             onClick = { selectedStatus = key },
-                            label = { Text("${StatusLabelsFa[key]} ($count)") },
+                            label = { MokText("${StatusLabelsFa[key]} ($count)") },
                             modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
@@ -217,14 +219,14 @@ fun CentralMediaManagementCard(
                 FilterChip(
                     selected = selectedSection.isBlank(),
                     onClick = { selectedSection = "" },
-                    label = { Text("همه بخش‌ها") },
+                    label = { MokText("همه بخش‌ها") },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
                 modules.distinctBy { it.sectionId }.forEach { spec ->
                     FilterChip(
                         selected = selectedSection == spec.sectionId,
                         onClick = { selectedSection = spec.sectionId },
-                        label = { Text(spec.labelFa.ifBlank { spec.sectionId }) },
+                        label = { MokText(spec.labelFa.ifBlank { spec.sectionId }) },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
@@ -235,24 +237,24 @@ fun CentralMediaManagementCard(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("جست‌وجو در عنوان، برچسب یا نام آپلودکننده") },
+                label = { MokText("جست‌وجو در عنوان، برچسب یا نام آپلودکننده") },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 modifier = Modifier.weight(1f)
             )
             Button(onClick = ::reload, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("اعمال")
+                MokText("اعمال")
             }
         }
 
         feedbackMsg?.let { msg ->
             Surface(shape = RoundedCornerShape(10.dp), color = TraditionalJade.copy(alpha = 0.12f), modifier = Modifier.fillMaxWidth()) {
-                Text(msg, color = TraditionalJade, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                MokText(msg, color = TraditionalJade, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
             }
         }
         errorMsg?.let { msg ->
             Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(msg, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                MokText(msg, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
             }
         }
 
@@ -260,7 +262,7 @@ fun CentralMediaManagementCard(
             CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
         } else if (items.isEmpty()) {
             Surface(shape = RoundedCornerShape(12.dp), color = WarmWhite, modifier = Modifier.fillMaxWidth()) {
-                Text("رسانه‌ای با این فیلتر یافت نشد.", color = TextSecondary, modifier = Modifier.padding(16.dp))
+                MokText("رسانه‌ای با این فیلتر یافت نشد.", color = TextSecondary, modifier = Modifier.padding(16.dp))
             }
         } else {
             items.forEach { item ->
@@ -275,8 +277,8 @@ fun CentralMediaManagementCard(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(item.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
+                                MokText(item.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                MokText(
                                     text = "${item.moduleId}/${item.sectionId}/${item.subsectionId} • آپلود: ${item.uploaderName.ifBlank { item.uploaderId }}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary
@@ -286,7 +288,7 @@ fun CentralMediaManagementCard(
                                 shape = RoundedCornerShape(50.dp),
                                 color = statusColor(item.status).copy(alpha = 0.14f)
                             ) {
-                                Text(
+                                MokText(
                                     text = StatusLabelsFa[item.status] ?: item.status,
                                     color = statusColor(item.status),
                                     style = MaterialTheme.typography.labelSmall,
@@ -295,17 +297,17 @@ fun CentralMediaManagementCard(
                             }
                         }
                         if (item.description.isNotBlank()) {
-                            Text(item.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            MokText(item.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (item.rejectionReason.isNotBlank()) {
-                            Text("دلیل رد: ${item.rejectionReason}", style = MaterialTheme.typography.labelSmall, color = ErrorRed)
+                            MokText("دلیل رد: ${item.rejectionReason}", style = MaterialTheme.typography.labelSmall, color = ErrorRed)
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (item.status == "pending" || item.status == "rejected") {
                                 OutlinedButton(onClick = { act(item, "APPROVE") }, modifier = Modifier.heightIn(min = 48.dp)) {
                                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("تأیید")
+                                    MokText("تأیید")
                                 }
                             }
                             if (item.status == "approved" || (isSuperAdmin && item.status == "pending")) {
@@ -316,21 +318,21 @@ fun CentralMediaManagementCard(
                                 ) {
                                     Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("انتشار")
+                                    MokText("انتشار")
                                 }
                             }
                             if (item.status == "published") {
                                 OutlinedButton(onClick = { act(item, "UNPUBLISH") }, modifier = Modifier.heightIn(min = 48.dp)) {
                                     Icon(Icons.Default.PublicOff, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("عدم انتشار")
+                                    MokText("عدم انتشار")
                                 }
                             }
                             if (item.status != "rejected") {
                                 OutlinedButton(onClick = { rejectingTarget = item }, modifier = Modifier.heightIn(min = 48.dp)) {
                                     Icon(Icons.Default.Close, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("رد با دلیل", color = ErrorRed)
+                                    MokText("رد با دلیل", color = ErrorRed)
                                 }
                             }
                             IconButton(onClick = { editingTarget = item }) {
@@ -389,11 +391,11 @@ fun CentralMediaManagementCard(
             OutlinedTextField(
                 value = reason,
                 onValueChange = { reason = it; err = null },
-                label = { Text("دلیل رد (الزامی)") },
+                label = { MokText("دلیل رد (الزامی)") },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
-            err?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+            err?.let { MokText(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
         }
     }
 
@@ -434,9 +436,9 @@ fun CentralMediaManagementCard(
                 )
             }
         ) {
-            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("توضیحات") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, label = { Text("برچسب‌ها (با کاما)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { MokText("توضیحات") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, label = { MokText("برچسب‌ها (با کاما)") }, modifier = Modifier.fillMaxWidth())
         }
     }
 
@@ -447,18 +449,18 @@ fun CentralMediaManagementCard(
             onDismiss = { historyTarget = null },
             footerContent = {
                 Button(onClick = { historyTarget = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("بستن")
+                    MokText("بستن")
                 }
             }
         ) {
             if (logs.isEmpty()) {
-                Text("تاریخچه‌ای ثبت نشده است.", color = TextSecondary)
+                MokText("تاریخچه‌ای ثبت نشده است.", color = TextSecondary)
             } else {
                 logs.forEach { l ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("${l.action} • ${l.actorUsername}", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
-                        Text("${l.previousStatus} → ${l.newStatus} • ${l.createdAt}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        if (l.note.isNotBlank()) Text(l.note, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        MokText("${l.action} • ${l.actorUsername}", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        MokText("${l.previousStatus} → ${l.newStatus} • ${l.createdAt}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        if (l.note.isNotBlank()) MokText(l.note, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }

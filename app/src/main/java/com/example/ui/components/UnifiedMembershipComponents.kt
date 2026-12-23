@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -153,7 +155,7 @@ fun SubscriptionCountdownBadge(
                 tint = fg,
                 modifier = Modifier.size(if (compact) 11.dp else 13.dp)
             )
-            Text(
+            MokText(
                 text = snapshot.labelFa,
                 style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 color = fg,
@@ -229,7 +231,7 @@ fun ProfileUnifiedMembershipCard(
                         tint = DeepGold,
                         modifier = Modifier.size(19.dp)
                     )
-                    Text(
+                    MokText(
                         text = "وضعیت عضویت و اشتراک ۳۰ روزه",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -275,7 +277,7 @@ fun ProfileUnifiedMembershipCard(
                                 tint = FestivalAmber,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(
+                            MokText(
                                 text = overview.warningText.ifBlank { SUBSCRIPTION_EXPIRY_WARNING_TEXT },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -296,7 +298,7 @@ fun ProfileUnifiedMembershipCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("ثبت تیکت پشتیبانی برای تمدید", color = FestivalAmber)
+                            MokText("ثبت تیکت پشتیبانی برای تمدید", color = FestivalAmber)
                         }
                     }
                 }
@@ -310,7 +312,7 @@ fun ProfileUnifiedMembershipCard(
             }
 
             if (subscriptionRecords.isEmpty() && permanentRecords.isEmpty()) {
-                Text(
+                MokText(
                     text = "هنوز عضویت اختصاصی یا اشتراک فعالی برای حساب شما ثبت نشده است. دسترسی‌های آزاد مانند باشگاه عمومی، برگ‌ریزان، نمایشگاه موسیقی، تالار و تماشای رویدادها بدون محدودیت برای شما باز است.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -318,7 +320,7 @@ fun ProfileUnifiedMembershipCard(
             }
 
             if (subscriptionRecords.isNotEmpty()) {
-                Text(
+                MokText(
                     text = "اشتراک‌های ۳۰ روزه",
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary,
@@ -331,7 +333,7 @@ fun ProfileUnifiedMembershipCard(
 
             if (permanentRecords.isNotEmpty()) {
                 HorizontalDivider(color = GoldHairline.copy(alpha = 0.7f))
-                Text(
+                MokText(
                     text = "عضویت‌های دائمی و در انتظار تأیید کارشناس",
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary,
@@ -344,13 +346,13 @@ fun ProfileUnifiedMembershipCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = rec.entitlementTitleFa,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = rec.categoryFa.ifBlank { rec.tier.labelFa },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
@@ -389,7 +391,7 @@ fun ProfileUnifiedMembershipCard(
             }
             if (quickOptions.isNotEmpty()) {
                 HorizontalDivider(color = GoldHairline.copy(alpha = 0.7f))
-                Text(
+                MokText(
                     text = "ارسال درخواست جدید عضویت یا اشتراک:",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary
@@ -407,7 +409,7 @@ fun ProfileUnifiedMembershipCard(
                             border = BorderStroke(1.dp, GoldHairline),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                            MokText(label, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                         }
                     }
                 }
@@ -452,7 +454,7 @@ private fun ProfileSubscriptionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = record.entitlementTitleFa,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary,
@@ -483,7 +485,7 @@ private fun ProfileSubscriptionRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
+                    MokText(
                         text = if (record.startAtMs > 0L) {
                             "شروع: ${JalaliCalendar.formatEpochJalaliDate(record.startAtMs)}"
                         } else {
@@ -492,7 +494,7 @@ private fun ProfileSubscriptionRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
-                    Text(
+                    MokText(
                         text = if (record.endAtMs > 0L) {
                             "پایان: ${JalaliCalendar.formatEpochJalaliDate(record.endAtMs)}"
                         } else {
@@ -507,7 +509,7 @@ private fun ProfileSubscriptionRow(
             val hasPendingRenewal = record.effectiveUiStatus.equals("RENEWAL_PENDING", ignoreCase = true) ||
                 (record.status == "PENDING" && record.requestKind.equals("RENEWAL", ignoreCase = true))
             if (hasPendingRenewal) {
-                Text(
+                MokText(
                     text = "درخواست تمدید ۳۰ روزه ثبت شده و در انتظار تأیید کارشناس است (اعتبار فعلی حفظ می‌شود).",
                     style = MaterialTheme.typography.labelSmall,
                     color = FestivalAmber,
@@ -520,7 +522,7 @@ private fun ProfileSubscriptionRow(
                     color = TraditionalJade.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.45f))
                 ) {
-                    Text(
+                    MokText(
                         text = record.btmoStatusLabelFa.ifBlank { "مجاز برای BTMO" },
                         style = MaterialTheme.typography.labelSmall,
                         color = TraditionalJade,
@@ -530,7 +532,7 @@ private fun ProfileSubscriptionRow(
                 }
             }
             if (record.status == "REJECTED" && record.rejectionReason.isNotBlank()) {
-                Text(
+                MokText(
                     text = "علت رد کارشناس: ${record.rejectionReason}",
                     style = MaterialTheme.typography.labelSmall,
                     color = ErrorRed,
@@ -567,13 +569,13 @@ fun MusicClinicMembershipRequestsCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Text(
+            MokText(
                 text = "درخواست‌های رسمی کلینیک موسیقی",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "درخواست‌های زیر پس از ثبت، به‌صورت متمرکز در پنل مدیریت (مدیریت شماره‌ها) بررسی و توسط کارشناس تأیید یا فعال‌سازی می‌شوند.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
@@ -606,13 +608,13 @@ fun MusicClinicMembershipRequestsCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = title,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
@@ -633,7 +635,7 @@ fun MusicClinicMembershipRequestsCard(
                             OutlinedTextField(
                                 value = noteDraft,
                                 onValueChange = { noteDraft = it },
-                                label = { Text("توضیحات تکمیلی برای کارشناس (اختیاری)") },
+                                label = { MokText("توضیحات تکمیلی برای کارشناس (اختیاری)") },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("clinic_request_note_$clinicKey"),
@@ -665,7 +667,7 @@ fun MusicClinicMembershipRequestsCard(
                                 if (isBusy && selectedKey == clinicKey) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = WarmWhite)
                                 } else {
-                                    Text(
+                                    MokText(
                                         text = when {
                                             !isAuthenticated -> "ورود به حساب و ثبت درخواست"
                                             selectedKey == clinicKey -> "تأیید و ارسال درخواست به کارشناس"
@@ -685,7 +687,7 @@ fun MusicClinicMembershipRequestsCard(
                                     tint = if (existing?.status == "ACTIVE") SuccessGreen else DeepGold,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = if (existing?.status == "ACTIVE") "این بخش برای حساب شما فعال است." else "درخواست شما در صف بررسی کارشناس قرار دارد.",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (existing?.status == "ACTIVE") SuccessGreen else DeepGold
@@ -772,13 +774,13 @@ fun UnifiedTwoIconMembershipCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    MokText(
                         text = sectionTitleFa,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = sectionSubtitleFa,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
@@ -815,7 +817,7 @@ fun UnifiedTwoIconMembershipCard(
                             tint = TraditionalJade,
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
+                        MokText(
                             text = record?.btmoStatusLabelFa?.ifBlank { "مجاز برای BTMO" } ?: "مجاز برای BTMO",
                             style = MaterialTheme.typography.labelMedium,
                             color = TraditionalJade,
@@ -834,7 +836,7 @@ fun UnifiedTwoIconMembershipCard(
                         .fillMaxWidth()
                         .testTag("${tagPrefix}_btmo_required_notice")
                 ) {
-                    Text(
+                    MokText(
                         text = "عضویت و تمدید این بخش ویژه اعضای دارای عضویت و اشتراک معتبر BTMO است. لطفاً ابتدا اشتراک BTMO خود را فعال کنید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ErrorRed,
@@ -869,12 +871,12 @@ fun UnifiedTwoIconMembershipCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
+                    MokText(
                         text = if (record.startAtMs > 0L) "شروع: ${JalaliCalendar.formatEpochJalaliDate(record.startAtMs)}" else "شروع: —",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
-                    Text(
+                    MokText(
                         text = if (record.endAtMs > 0L) "پایان: ${JalaliCalendar.formatEpochJalaliDate(record.endAtMs)}" else "پایان: —",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
@@ -889,7 +891,7 @@ fun UnifiedTwoIconMembershipCard(
                     border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "درخواست عضویت شما ثبت شده و پس از تأیید کارشناس، اشتراک ۳۰ روزه فعال خواهد شد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -904,7 +906,7 @@ fun UnifiedTwoIconMembershipCard(
                     border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "درخواست تمدید ۳۰ روزه شما ثبت شده و در انتظار تأیید کارشناس است؛ تا زمان تأیید، اشتراک فعلی شما معتبر می‌ماند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -919,7 +921,7 @@ fun UnifiedTwoIconMembershipCard(
                     border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = if (record.rejectionReason.isNotBlank()) {
                             "درخواست قبلی رد شده است: ${record.rejectionReason}"
                         } else {
@@ -962,7 +964,7 @@ fun UnifiedTwoIconMembershipCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         text = "درخواست عضویت",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Normal,
@@ -994,7 +996,7 @@ fun UnifiedTwoIconMembershipCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         text = "تمدید عضویت",
                         style = MaterialTheme.typography.labelLarge,
                         color = if (!isRenewalPending && !isInitialPending) TraditionalJade else TextSecondary,
@@ -1083,7 +1085,7 @@ fun CompactTwoIconMembershipRow(
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(5.dp))
-            Text(
+            MokText(
                 text = "درخواست عضویت",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextPrimary,
@@ -1112,7 +1114,7 @@ fun CompactTwoIconMembershipRow(
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(5.dp))
-            Text(
+            MokText(
                 text = "تمدید عضویت",
                 style = MaterialTheme.typography.labelMedium,
                 color = TraditionalJade,
@@ -1188,8 +1190,12 @@ fun UnifiedMembershipIdentityDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -1222,13 +1228,13 @@ fun UnifiedMembershipIdentityDialog(
                                 tint = if (isRenewal) TraditionalJade else DeepGold
                             )
                             Column {
-                                Text(
+                                MokText(
                                     text = if (isRenewal) "تمدید عضویت — $sectionTitleFa" else "درخواست عضویت — $sectionTitleFa",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "اشتراک ۳۰ روزه پس از بررسی و تأیید کارشناس فعال می‌گردد.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
@@ -1247,7 +1253,7 @@ fun UnifiedMembershipIdentityDialog(
                         border = BorderStroke(1.dp, GoldHairline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = if (baselineFirst.isNotBlank() && baselineLast.isNotBlank() && baselinePhone.isNotBlank()) {
                                 "اطلاعات هویتی به‌صورت خودکار از پروفایل اصلی حساب شما دریافت شد."
                             } else {
@@ -1264,7 +1270,7 @@ fun UnifiedMembershipIdentityDialog(
                         OutlinedTextField(
                             value = firstName,
                             onValueChange = { firstName = it; validationError = null },
-                            label = { Text("نام") },
+                            label = { MokText("نام") },
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -1273,7 +1279,7 @@ fun UnifiedMembershipIdentityDialog(
                         OutlinedTextField(
                             value = lastName,
                             onValueChange = { lastName = it; validationError = null },
-                            label = { Text("نام خانوادگی") },
+                            label = { MokText("نام خانوادگی") },
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -1284,7 +1290,7 @@ fun UnifiedMembershipIdentityDialog(
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it; validationError = null },
-                        label = { Text("شماره تماس") },
+                        label = { MokText("شماره تماس") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier
@@ -1295,7 +1301,7 @@ fun UnifiedMembershipIdentityDialog(
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it; validationError = null },
-                        label = { Text("توضیحات تکمیلی برای کارشناس (اختیاری)") },
+                        label = { MokText("توضیحات تکمیلی برای کارشناس (اختیاری)") },
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier
@@ -1313,7 +1319,7 @@ fun UnifiedMembershipIdentityDialog(
                                 onCheckedChange = { confirmOverwrite = it; validationError = null },
                                 modifier = Modifier.testTag("unified_identity_confirm_overwrite")
                             )
-                            Text(
+                            MokText(
                                 text = "تغییر اطلاعات ثبت‌شده قبلی در پروفایل اصلی را تأیید می‌کنم.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown,
@@ -1323,7 +1329,7 @@ fun UnifiedMembershipIdentityDialog(
                     }
 
                     if (validationError != null) {
-                        Text(
+                        MokText(
                             text = validationError.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = ErrorRed,
@@ -1341,7 +1347,7 @@ fun UnifiedMembershipIdentityDialog(
                                 .weight(0.8f)
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text("انصراف", color = DeepGold, fontWeight = FontWeight.Normal)
+                            MokText("انصراف", color = DeepGold, fontWeight = FontWeight.Normal)
                         }
                         Button(
                             onClick = {
@@ -1375,7 +1381,7 @@ fun UnifiedMembershipIdentityDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            MokText(
                                 text = if (isRenewal) "ارسال درخواست تمدید" else "ارسال درخواست عضویت",
                                 fontWeight = FontWeight.Normal
                             )
@@ -1384,5 +1390,6 @@ fun UnifiedMembershipIdentityDialog(
                 }
             }
         }
+    }
     }
 }

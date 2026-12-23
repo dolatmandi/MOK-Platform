@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -220,7 +222,7 @@ fun MokVideoSearchBar(
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = {
-                    Text(
+                    MokText(
                         text = placeholder,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (darkSurface) WarmWhite.copy(alpha = 0.6f) else TextSecondary,
@@ -338,7 +340,7 @@ fun BargRizanSortFilterButton(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
+                MokText(
                     text = "مرتب‌سازی ویدیوها",
                     style = MaterialTheme.typography.labelLarge,
                     color = GoldLight,
@@ -376,7 +378,7 @@ fun BargRizanSortFilterButton(
                                 modifier = Modifier.size(18.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = option.labelFa,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (selected) GoldLight else WarmWhite,
@@ -384,7 +386,7 @@ fun BargRizanSortFilterButton(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
+                                MokText(
                                     text = option.subtitleFa,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite.copy(alpha = 0.60f),
@@ -466,7 +468,7 @@ private fun StatChip(
             tint = tint,
             modifier = Modifier.size(13.dp)
         )
-        Text(
+        MokText(
             text = value,
             style = MaterialTheme.typography.labelSmall,
             color = tint,
@@ -555,7 +557,7 @@ fun BargRizanVideoEngagementBar(
                     )
                     if (likesCount > 0) {
                         Spacer(Modifier.width(5.dp))
-                        Text(
+                        MokText(
                             text = JalaliCalendar.toPersianDigits(likesCount.coerceAtLeast(0).toString()),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (likedByMe) heartTint else primaryInk,
@@ -586,7 +588,7 @@ fun BargRizanVideoEngagementBar(
                     )
                     if (commentsCount > 0) {
                         Spacer(Modifier.width(5.dp))
-                        Text(
+                        MokText(
                             text = JalaliCalendar.toPersianDigits(commentsCount.coerceAtLeast(0).toString()),
                             style = MaterialTheme.typography.labelLarge,
                             color = primaryInk,
@@ -615,7 +617,7 @@ fun BargRizanVideoEngagementBar(
                         )
                         if (sharesCount > 0) {
                             Spacer(Modifier.width(5.dp))
-                            Text(
+                            MokText(
                                 text = JalaliCalendar.toPersianDigits(sharesCount.coerceAtLeast(0).toString()),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = primaryInk,
@@ -639,7 +641,7 @@ fun BargRizanVideoEngagementBar(
                         .testTag("barg_video_save_button")
                 ) {
                     if (savesCount > 0) {
-                        Text(
+                        MokText(
                             text = JalaliCalendar.toPersianDigits(savesCount.toString()),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (savedByMe) accentGold else subtleInk,
@@ -668,14 +670,14 @@ fun BargRizanVideoEngagementBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
+            MokText(
                 text = "${JalaliCalendar.toPersianDigits(viewCount.coerceAtLeast(0L).toString())} بازدید",
                 style = MaterialTheme.typography.labelSmall,
                 color = subtleInk,
                 maxLines = 1
             )
             if (likesCount > 0) {
-                Text(
+                MokText(
                     text = "•  ${JalaliCalendar.toPersianDigits(likesCount.toString())} پسند",
                     style = MaterialTheme.typography.labelSmall,
                     color = subtleInk,
@@ -723,7 +725,7 @@ fun BargRizanVideoCommentsSection(
             .testTag("barg_video_comments_section"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
+        MokText(
             text = "دیدگاه‌ها (${JalaliCalendar.toPersianDigits(comments.size.toString())})",
             style = MaterialTheme.typography.titleSmall,
             color = if (darkSurface) GoldLight else DarkBrown,
@@ -743,7 +745,7 @@ fun BargRizanVideoCommentsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        MokText(
                             text = "پاسخ به ${target.userName}: ${target.body}",
                             style = MaterialTheme.typography.labelSmall,
                             color = primaryInk,
@@ -774,7 +776,7 @@ fun BargRizanVideoCommentsSection(
                     value = draft,
                     onValueChange = { if (it.length <= 1000) draft = it },
                     placeholder = {
-                        Text(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود را درباره این اجرا بنویسید...")
+                        MokText(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود را درباره این اجرا بنویسید...")
                     },
                     maxLines = 3,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -849,7 +851,7 @@ fun BargRizanVideoCommentsSection(
                             tint = if (darkSurface) GoldLight else DeepGold,
                             modifier = Modifier.size(20.dp)
                         )
-                        Text(
+                        MokText(
                             text = BargRizanVideoSorter.COMMENT_PROFILE_INCOMPLETE_MESSAGE,
                             style = MaterialTheme.typography.bodySmall,
                             color = primaryInk,
@@ -868,7 +870,7 @@ fun BargRizanVideoCommentsSection(
                             .heightIn(min = 48.dp)
                             .testTag("barg_video_complete_profile_btn")
                     ) {
-                        Text(
+                        MokText(
                             text = "تکمیل پروفایل",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Normal
@@ -888,7 +890,7 @@ fun BargRizanVideoCommentsSection(
                 CircularProgressIndicator(color = GoldAccent, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             }
         } else if (comments.isEmpty()) {
-            Text(
+            MokText(
                 text = "هنوز دیدگاهی ثبت نشده است. نخستین نفر باشید!",
                 style = MaterialTheme.typography.bodySmall,
                 color = subtleInk
@@ -923,21 +925,21 @@ fun BargRizanVideoCommentsSection(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = comment.userName.ifBlank { "عضو MOK" },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (darkSurface) GoldLight else DeepGold,
                                             fontWeight = FontWeight.Normal
                                         )
                                         if (comment.createdAtMs > 0L) {
-                                            Text(
+                                            MokText(
                                                 text = JalaliCalendar.formatEpochJalaliDate(comment.createdAtMs),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = subtleInk
                                             )
                                         }
                                     }
-                                    Text(
+                                    MokText(
                                         text = comment.body,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = primaryInk
@@ -971,7 +973,7 @@ fun BargRizanVideoCommentsSection(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text(
+                                    MokText(
                                         text = "پاسخ",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (darkSurface) GoldLight else DeepGold
@@ -1001,21 +1003,21 @@ fun BargRizanVideoCommentsSection(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                     ) {
-                                                        Text(
+                                                        MokText(
                                                             text = reply.userName.ifBlank { "عضو MOK" },
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = if (darkSurface) GoldLight else TraditionalJade,
                                                             fontWeight = FontWeight.Normal
                                                         )
                                                         if (reply.createdAtMs > 0L) {
-                                                            Text(
+                                                            MokText(
                                                                 text = JalaliCalendar.formatEpochJalaliDate(reply.createdAtMs),
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = subtleInk
                                                             )
                                                         }
                                                     }
-                                                    Text(
+                                                    MokText(
                                                         text = reply.body,
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = primaryInk

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -207,7 +209,7 @@ fun BandExplorerScreen(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = {
-                            Text(
+                            MokText(
                                 text = "جستجو در ساختار گروه‌نوازی (نام سبک، زیرشاخه یا رده سنی)...",
                                 color = TextSecondary
                             )
@@ -253,14 +255,14 @@ fun BandExplorerScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "موردی مطابق جستجوی شما در ساختار گروه‌نوازی یافت نشد.",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
                                 OutlinedButton(onClick = { searchQuery = "" }) {
-                                    Text("نمایش همه دسته‌بندی‌ها")
+                                    MokText("نمایش همه دسته‌بندی‌ها")
                                 }
                             }
                         }
@@ -502,14 +504,14 @@ fun BandPathDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = palette.onPrimary)
-                                Text(
+                                MokText(
                                     text = "مسیر تخصصی گروه‌نوازی • ${path.pillarTitle}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.onPrimary.copy(alpha = 0.9f),
                                     fontWeight = FontWeight.Normal
                                 )
                             }
-                            Text(
+                            MokText(
                                 text = path.rtlBreadcrumb,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = palette.onPrimary,
@@ -521,7 +523,7 @@ fun BandPathDetailScreen(
                                 color = ageColor,
                                 border = BorderStroke(1.dp, BandInkDark.copy(alpha = 0.3f))
                             ) {
-                                Text(
+                                MokText(
                                     text = "رده سنی انتخابی: ${path.ageGroup.titleFa}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = BandInkDark,
@@ -548,14 +550,14 @@ fun BandPathDetailScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "برنامه‌ها، کلوب‌ها و آثار هم‌راستا",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         if (matchingClubs.isEmpty() && matchingEvents.isEmpty() && matchingWorkshops.isEmpty() && matchingMedia.isEmpty()) {
-                            Text(
+                            MokText(
                                 text = "در حال حاضر برنامه یا کلوب اختصاصی با کلیدواژه «$hint» در این بخش ثبت نشده است؛ می‌توانید از بخش برنامه‌ها همه رویدادها را ببینید یا درخواست خود را برای این مسیر ثبت کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
@@ -575,8 +577,8 @@ fun BandPathDetailScreen(
                                 ) {
                                     Icon(Icons.Default.Groups, contentDescription = null, tint = palette.inkColor)
                                     Column(Modifier.weight(1f)) {
-                                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                        Text(club.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
+                                        MokText(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                        MokText(club.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                                     }
                                 }
                             }
@@ -595,14 +597,14 @@ fun BandPathDetailScreen(
                                 ) {
                                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = palette.inkColor)
                                     Column(Modifier.weight(1f)) {
-                                        Text(ev.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                        Text("${ev.dateText} • ${ev.location}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                        MokText(ev.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                        MokText("${ev.dateText} • ${ev.location}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                     }
                                 }
                             }
                         }
                         matchingWorkshops.take(3).forEach { ws ->
-                            Text(
+                            MokText(
                                 text = "• کارگاه: ${ws.title} (${ws.instructor})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
@@ -616,7 +618,7 @@ fun BandPathDetailScreen(
                             ) {
                                 Icon(Icons.Default.PlayCircle, contentDescription = null, tint = palette.inkColor)
                                 Spacer(Modifier.width(8.dp))
-                                Text("مشاهده اثر: ${item.title}", color = TextPrimary)
+                                MokText("مشاهده اثر: ${item.title}", color = TextPrimary)
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -625,7 +627,7 @@ fun BandPathDetailScreen(
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.weight(1f).height(48.dp)
                             ) {
-                                Text("همه برنامه‌ها", color = TextPrimary)
+                                MokText("همه برنامه‌ها", color = TextPrimary)
                             }
                             organizations.firstOrNull { it.active }?.let { firstOrg ->
                                 OutlinedButton(
@@ -633,7 +635,7 @@ fun BandPathDetailScreen(
                                     border = BorderStroke(1.dp, palette.borderColor),
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Text(firstOrg.shortTitle.ifBlank { firstOrg.name }, color = TextPrimary, maxLines = 1)
+                                    MokText(firstOrg.shortTitle.ifBlank { firstOrg.name }, color = TextPrimary, maxLines = 1)
                                     Spacer(Modifier.width(4.dp))
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                                 }

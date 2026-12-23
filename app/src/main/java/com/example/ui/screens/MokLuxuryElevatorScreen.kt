@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -426,7 +428,7 @@ fun GoldenElevatorModal(
             ObsidianMarbleBrush
         }
 
-    ModalBottomSheet(
+    com.example.ui.components.MokAdaptiveModalBottomSheet(
         onDismissRequest = {
             if (activeRide != null) {
                 val pending = activeRide!!
@@ -438,14 +440,14 @@ fun GoldenElevatorModal(
         },
         sheetState = sheetState,
         containerColor = sheetBg,
-        dragHandle = null,
+        showDragHandle = false,
+        maxHeightFraction = 0.94f,
         modifier = Modifier.testTag("golden_elevator_sheet")
-    ) {
+    ) { _ ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(sheetBrush)
-                .navigationBarsPadding(),
+                .background(sheetBrush),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -680,7 +682,7 @@ private fun ElevatorDigitalTransomBar(
                         transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(110)) },
                         label = "digital_floor_digit"
                     ) { num ->
-                        Text(
+                        MokText(
                             text = JalaliCalendar.toPersianDigits(num.toString()),
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
@@ -704,7 +706,7 @@ private fun ElevatorDigitalTransomBar(
                         tint = GoldAccent,
                         modifier = Modifier.size(15.dp)
                     )
-                    Text(
+                    MokText(
                         text = "آسانسور لوکس ۵ طبقه MOK",
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
@@ -713,7 +715,7 @@ private fun ElevatorDigitalTransomBar(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
+                MokText(
                     text = "$statusText • $currentSectionName",
                     style = MaterialTheme.typography.labelSmall,
                     color = WarmWhite.copy(alpha = 0.85f),
@@ -1043,7 +1045,7 @@ private fun LuxuryElevatorCabinViewport(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
-                                    Text(
+                                    MokText(
                                         text = if (ridePhase == ElevatorRidePhase.ARRIVED_DOORS_OPENING) {
                                             "ورود به ${activeRide.floorTitle}"
                                         } else {
@@ -1056,7 +1058,7 @@ private fun LuxuryElevatorCabinViewport(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     if (!activeRide.corridorTitle.isNullOrBlank()) {
-                                        Text(
+                                        MokText(
                                             text = "راهرو: ${activeRide.corridorTitle}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = GoldLight
@@ -1069,7 +1071,7 @@ private fun LuxuryElevatorCabinViewport(
                                 onClick = onSkipTransit,
                                 modifier = Modifier.testTag("elevator_skip_ride_btn")
                             ) {
-                                Text(
+                                MokText(
                                     text = "ورود سریع",
                                     color = GoldAccent,
                                     fontWeight = FontWeight.Normal
@@ -1089,7 +1091,7 @@ private fun LuxuryElevatorCabinViewport(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = "طبقه یا راهروی داخلی موردنظر خود را از پنل برنز و سنگ انتخاب کنید.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.92f),
@@ -1176,7 +1178,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                     modifier = Modifier.size(24.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text(
+                                        MokText(
                                             text = JalaliCalendar.toPersianDigits("${floor.floorNumber}"),
                                             color = if (isCurrentFloor) LuxuryBlack else GoldLight,
                                             fontWeight = FontWeight.Normal,
@@ -1198,7 +1200,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = floor.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = WarmWhite,
@@ -1214,7 +1216,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                         )
                                     }
                                 }
-                                Text(
+                                MokText(
                                     text = floor.intro,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = CreamBg.copy(alpha = 0.80f),
@@ -1239,7 +1241,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                     .heightIn(min = 48.dp)
                                     .testTag("elevator_enter_${floor.routeKey}")
                             ) {
-                                Text("ورود", fontWeight = FontWeight.Normal)
+                                MokText("ورود", fontWeight = FontWeight.Normal)
                             }
                         }
 
@@ -1254,7 +1256,7 @@ private fun LuxuryElevatorFloorControlPanel(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            MokText(
                                 text = if (isExpanded) {
                                     "بستن راهروهای داخلی"
                                 } else {
@@ -1290,7 +1292,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                             )
                                         },
                                         label = {
-                                            Text(
+                                            MokText(
                                                 text = corridor.title,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Normal,
@@ -1315,7 +1317,7 @@ private fun LuxuryElevatorFloorControlPanel(
 
         if (extraAdminFloors.isNotEmpty()) {
             item {
-                Text(
+                MokText(
                     text = "سایر طبقات ثبت‌شده در مدیریت",
                     style = MaterialTheme.typography.labelLarge,
                     color = GoldLight,
@@ -1340,14 +1342,14 @@ private fun LuxuryElevatorFloorControlPanel(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = customFloor.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = WarmWhite,
                                 fontWeight = FontWeight.Normal
                             )
                             if (customFloor.intro.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = customFloor.intro,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = CreamBg.copy(alpha = 0.78f)
@@ -1366,7 +1368,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                 .heightIn(min = 48.dp)
                                 .testTag("elevator_enter_${customFloor.routeKey}")
                         ) {
-                            Text("ورود", fontWeight = FontWeight.Normal)
+                            MokText("ورود", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

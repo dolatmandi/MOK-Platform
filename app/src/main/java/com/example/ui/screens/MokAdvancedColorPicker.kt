@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -200,13 +202,13 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                     ) {
                         Icon(Icons.Default.Colorize, contentDescription = null, tint = DeepGold, modifier = Modifier.size(19.dp))
                         Column {
-                            Text(
+                            MokText(
                                 text = "انتخابگر پیشرفته رنگ (دایره رنگ، HSV و HEX)",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "هدف: $targetTitleFa • ویژگی: ${activeRole.titleFa}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
@@ -227,7 +229,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("بازنشانی ویژگی", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                            MokText("بازنشانی ویژگی", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -240,7 +242,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         selected = !pickerState.isGradientMode,
                         onClick = { pickerState.isGradientMode = false },
                         leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("رنگ ثابت (Solid)", fontWeight = FontWeight.Normal) },
+                        label = { MokText("رنگ ثابت (Solid)", fontWeight = FontWeight.Normal) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -250,7 +252,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         selected = pickerState.isGradientMode,
                         onClick = { pickerState.isGradientMode = true },
                         leadingIcon = { Icon(Icons.Default.Gradient, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("گرادیانت (Gradient)", fontWeight = FontWeight.Normal) },
+                        label = { MokText("گرادیانت (Gradient)", fontWeight = FontWeight.Normal) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -284,7 +286,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                             .border(1.dp, DarkBrown.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
                             .testTag("theme_gradient_preview_strip")
                     )
-                    Text(
+                    MokText(
                         text = "نقاط رنگ گرادیانت (یک نقطه را انتخاب کنید و از دایره/پالت رنگ بدهید):",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextPrimary,
@@ -316,7 +318,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                                             .border(1.dp, DarkBrown.copy(alpha = 0.5f), CircleShape)
                                     )
                                 },
-                                label = { Text("رنگ ${idx + 1} ($stopHex)", style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText("رنگ ${idx + 1} ($stopHex)", style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("theme_gradient_stop_$idx")
@@ -335,7 +337,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                                     .testTag("theme_gradient_add_stop_btn")
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text("افزودن رنگ ۳", style = MaterialTheme.typography.labelSmall)
+                                MokText("افزودن رنگ ۳", style = MaterialTheme.typography.labelSmall)
                             }
                         } else {
                             OutlinedButton(
@@ -350,7 +352,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                                     .testTag("theme_gradient_remove_stop_btn")
                             ) {
                                 Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text("۲ رنگه", style = MaterialTheme.typography.labelSmall)
+                                MokText("۲ رنگه", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -371,7 +373,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                                     pickerState.gradientAngleDeg = deg
                                     onApplyGradient(pickerState.gradientStops, deg)
                                 },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(label, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("theme_gradient_angle_$deg")
@@ -394,7 +396,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("اعمال گرادیانت", fontWeight = FontWeight.Normal)
+                            MokText("اعمال گرادیانت", fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(
                             onClick = onClearGradient,
@@ -402,7 +404,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                                 .heightIn(min = 48.dp)
                                 .testTag("theme_gradient_clear_btn")
                         ) {
-                            Text("حذف گرادیانت", color = ErrorRed)
+                            MokText("حذف گرادیانت", color = ErrorRed)
                         }
                     }
                 }
@@ -452,13 +454,13 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                             .border(1.5.dp, DarkBrown.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                             .testTag("theme_wheel_active_swatch")
                     )
-                    Text(
+                    MokText(
                         text = "کد فعال: ${pickerState.currentHex}",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "Hue: ${pickerState.hue.toInt()}° | Sat: ${(pickerState.saturation * 100).toInt()}% | Val: ${(pickerState.valueBrightness * 100).toInt()}%",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
@@ -474,7 +476,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         if (!wcagOk) {
                             Icon(Icons.Default.WarningAmber, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(14.dp))
                         }
-                        Text(
+                        MokText(
                             text = String.format(Locale.US, "کنتراست WCAG: %.1f:1 (%s)", best, if (wcagOk) "عالی" else "نیاز به بررسی"),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (wcagOk) TraditionalJade else ErrorRed,
@@ -498,7 +500,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
+                MokText(
                     text = "فام رنگ (Hue: ${pickerState.hue.toInt()}°)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextPrimary,
@@ -540,7 +542,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         .testTag("theme_hsv_hue_slider")
                 )
 
-                Text(
+                MokText(
                     text = "اشباع رنگ (Saturation: ${(pickerState.saturation * 100).toInt()}٪)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextPrimary,
@@ -563,7 +565,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         .testTag("theme_hsv_sat_slider")
                 )
 
-                Text(
+                MokText(
                     text = "روشنایی (Brightness / Value: ${(pickerState.valueBrightness * 100).toInt()}٪)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextPrimary,
@@ -626,7 +628,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                                 pickerState.valueBrightness = hsv.third
                             }
                         },
-                        label = { Text("کد رنگ HEX (مثلاً #E25454)") },
+                        label = { MokText("کد رنگ HEX (مثلاً #E25454)") },
                         singleLine = true,
                         isError = hexValidationError != null,
                         modifier = Modifier
@@ -641,11 +643,11 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                             .heightIn(min = 48.dp)
                             .testTag("theme_apply_custom_hex_btn")
                     ) {
-                        Text("اعمال", fontWeight = FontWeight.Normal)
+                        MokText("اعمال", fontWeight = FontWeight.Normal)
                     }
                 }
                 if (!hexValidationError.isNullOrBlank()) {
-                    Text(
+                    MokText(
                         text = hexValidationError,
                         style = MaterialTheme.typography.bodySmall,
                         color = ErrorRed

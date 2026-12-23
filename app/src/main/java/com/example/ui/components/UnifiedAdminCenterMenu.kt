@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -769,13 +771,13 @@ fun UnifiedAdminMenuPanel(
             ) {
                 Icon(Icons.Default.MenuOpen, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = "ابزارهای مدیریت",
                         style = MaterialTheme.typography.titleSmall,
                         color = MokAdminPalette.TextOnNavy,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "مرکز مدیریت ساختارها و اعضای MOK",
                         style = MaterialTheme.typography.labelSmall,
                         color = MokAdminPalette.TextOnNavyMuted,
@@ -824,7 +826,7 @@ fun UnifiedAdminMenuPanel(
                                 modifier = Modifier.size(14.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = cat.category.titleFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = MokAdminPalette.Navy900,
@@ -916,7 +918,7 @@ private fun MenuLeafRow(
                 tint = if (selected) MokAdminPalette.TextOnNavy else accentColor,
                 modifier = Modifier.size(14.dp)
             )
-            Text(
+            MokText(
                 text = item.title,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (selected) MokAdminPalette.TextOnNavy else MokAdminPalette.TextPrimary,
@@ -970,7 +972,7 @@ private fun CountBadgePill(
         color = color.copy(alpha = 0.12f),
         border = BorderStroke(0.7.dp, color.copy(alpha = 0.35f))
     ) {
-        Text(
+        MokText(
             text = prefix + JalaliCalendar.toPersianDigits(count.toString()),
             style = MaterialTheme.typography.labelSmall,
             color = color,
@@ -1031,7 +1033,7 @@ fun UnifiedAdminBreadcrumbBar(
                                     tint = MokAdminPalette.TextOnNavy,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "ابزارهای مدیریت",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MokAdminPalette.TextOnNavy,
@@ -1053,7 +1055,7 @@ fun UnifiedAdminBreadcrumbBar(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("بازگشت", color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
+                        MokText("بازگشت", color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
                     }
                 }
                 TextButton(
@@ -1062,7 +1064,7 @@ fun UnifiedAdminBreadcrumbBar(
                         .heightIn(min = 48.dp)
                         .testTag("unified_center_home_btn")
                 ) {
-                    Text(
+                    MokText(
                         text = "نمای مرکز",
                         style = MaterialTheme.typography.labelMedium,
                         color = MokAdminPalette.Navy700,
@@ -1081,7 +1083,7 @@ fun UnifiedAdminBreadcrumbBar(
                 val crumbs = destination.breadcrumbs
                 crumbs.forEachIndexed { idx, label ->
                     if (idx > 0) {
-                        Text(
+                        MokText(
                             text = ">",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.TextMuted,
@@ -1090,7 +1092,7 @@ fun UnifiedAdminBreadcrumbBar(
                     }
                     val isLast = idx == crumbs.lastIndex
                     val crumbTagMod = Modifier.testTag("unified_breadcrumb_item_$idx")
-                    Text(
+                    MokText(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isLast) MokAdminPalette.Navy900 else MokAdminPalette.TextSecondary,

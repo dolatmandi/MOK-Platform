@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -137,7 +139,7 @@ fun ForceChangePasswordScreen(
                     )
                 }
 
-                Text(
+                MokText(
                     text = "به امنیت حساب مدیریت خود خوش آمدید",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
@@ -151,7 +153,7 @@ fun ForceChangePasswordScreen(
                         color = GoldLight.copy(alpha = 0.25f),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "حساب مدیریت: $username",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
@@ -161,7 +163,7 @@ fun ForceChangePasswordScreen(
                     }
                 }
 
-                Text(
+                MokText(
                     text = "برای محافظت از اطلاعات و تنظیمات MOK، لطفاً رمز اولیه را با یک رمز اختصاصی و امن جایگزین کنید.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -171,7 +173,7 @@ fun ForceChangePasswordScreen(
                 OutlinedTextField(
                     value = newPassword,
                     onValueChange = { newPassword = it },
-                    label = { Text("۱. رمز جدید") },
+                    label = { MokText("۱. رمز جدید") },
                     singleLine = true,
                     enabled = !isLoading,
                     visualTransformation = if (showNew) VisualTransformation.None else PasswordVisualTransformation(),
@@ -192,7 +194,7 @@ fun ForceChangePasswordScreen(
                 OutlinedTextField(
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it },
-                    label = { Text("۲. تکرار رمز جدید") },
+                    label = { MokText("۲. تکرار رمز جدید") },
                     singleLine = true,
                     enabled = !isLoading,
                     visualTransformation = if (showConfirm) VisualTransformation.None else PasswordVisualTransformation(),
@@ -237,7 +239,7 @@ fun ForceChangePasswordScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = errorMessage,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.bodySmall,
@@ -258,9 +260,9 @@ fun ForceChangePasswordScreen(
                     if (isLoading) {
                         BetmoMusicalLoader()
                         Spacer(Modifier.width(8.dp))
-                        Text("در حال ثبت رمز جدید...")
+                        MokText("در حال ثبت رمز جدید...")
                     } else {
-                        Text("ثبت رمز جدید و ادامه", fontWeight = FontWeight.Normal)
+                        MokText("ثبت رمز جدید و ادامه", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -283,7 +285,7 @@ private fun PasswordRuleRow(
             tint = if (satisfied) SuccessGreen else DeepGold.copy(alpha = 0.7f),
             modifier = Modifier.size(18.dp)
         )
-        Text(
+        MokText(
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = if (satisfied) SuccessGreen else DarkBrown.copy(alpha = 0.8f)

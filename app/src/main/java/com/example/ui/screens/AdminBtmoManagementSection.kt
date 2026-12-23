@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -222,13 +224,13 @@ private fun AdminBtmoManagementContent(
                     ) {
                         Icon(Icons.Default.Hub, contentDescription = null, tint = MokAdminPalette.Navy800)
                         Column {
-                            Text(
+                            MokText(
                                 text = "مرکز مدیریت یکپارچه شبکه BTMO",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.Navy900,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "آموزشگاه‌ها، هنرجویان و متقاضیان، درخواست‌ها، اشتراک‌های ۳۰ روزه و آیکون‌های نمایش",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MokAdminPalette.Navy700
@@ -274,7 +276,7 @@ private fun AdminBtmoManagementContent(
                 FilterChip(
                     selected = activeTab == key,
                     onClick = { activeTab = key },
-                    label = { Text(title, fontWeight = FontWeight.Normal) },
+                    label = { MokText(title, fontWeight = FontWeight.Normal) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btmo_admin_tab_$key")
@@ -350,13 +352,13 @@ private fun BtmoKpiChip(label: String, value: String, modifier: Modifier = Modif
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
+            MokText(
                 text = JalaliCalendar.toPersianDigits(value),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Normal,
                 color = MokAdminPalette.Navy900
             )
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MokAdminPalette.Navy700
@@ -407,7 +409,7 @@ private fun AdminBtmoCentersTab(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("افزودن آموزشگاه یا مرکز آموزشی جدید", fontWeight = FontWeight.Normal)
+                MokText("افزودن آموزشگاه یا مرکز آموزشی جدید", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -442,7 +444,7 @@ private fun AdminBtmoCentersTab(
                             Icon(Icons.Default.School, contentDescription = null, tint = MokAdminPalette.Navy800)
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "${center.name} ${center.certNote}".trim(),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
@@ -454,7 +456,7 @@ private fun AdminBtmoCentersTab(
                                 center.phone.takeIf { it.isNotBlank() }
                             ).joinToString(" • ")
                             if (subInfo.isNotBlank()) {
-                                Text(text = subInfo, style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.Navy700)
+                                MokText(text = subInfo, style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.Navy700)
                             }
                         }
                         MokAdminStatusBadge(
@@ -464,7 +466,7 @@ private fun AdminBtmoCentersTab(
                     }
 
                     if (center.description.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = center.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = MokAdminPalette.Navy700
@@ -510,7 +512,7 @@ private fun AdminBtmoCentersTab(
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("ویرایش")
+                                MokText("ویرایش")
                             }
                             IconButton(
                                 onClick = { deleteStep1 = center },
@@ -543,9 +545,9 @@ private fun AdminBtmoCentersTab(
     if (del1 != null) {
         AlertDialog(
             onDismissRequest = { deleteStep1 = null },
-            title = { Text("تأیید مرحله اول حذف مرکز") },
+            title = { MokText("تأیید مرحله اول حذف مرکز") },
             text = {
-                Text("آیا مطمئن هستید که می‌خواهید مرکز «${del1.name}» از فهرست نمایش BTMO حذف شود؟ تمام سوابق درخواست‌ها و اشتراک‌های مرتبط با این مرکز در سیستم حفظ خواهد شد.")
+                MokText("آیا مطمئن هستید که می‌خواهید مرکز «${del1.name}» از فهرست نمایش BTMO حذف شود؟ تمام سوابق درخواست‌ها و اشتراک‌های مرتبط با این مرکز در سیستم حفظ خواهد شد.")
             },
             confirmButton = {
                 Button(
@@ -559,12 +561,12 @@ private fun AdminBtmoCentersTab(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("btmo_admin_center_del_step1_confirm")
                 ) {
-                    Text("مرحله بعد (تأیید نهایی)")
+                    MokText("مرحله بعد (تأیید نهایی)")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteStep1 = null }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                    Text("انصراف")
+                    MokText("انصراف")
                 }
             }
         )
@@ -574,16 +576,20 @@ private fun AdminBtmoCentersTab(
     if (del2 != null) {
         AlertDialog(
             onDismissRequest = { deleteStep2 = null },
-            title = { Text("تأیید مجدد و نهایی حذف نرم", fontWeight = FontWeight.Normal) },
+            title = { MokText("تأیید مجدد و نهایی حذف نرم", fontWeight = FontWeight.Normal) },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("با تأیید نهایی، مرکز «${del2.name}» با حذف نرم از فهرست عمومی خارج می‌شود اما تاریخچه مالی و درخواست‌های آن محفوظ می‌ماند.")
+                    MokText("با تأیید نهایی، مرکز «${del2.name}» با حذف نرم از فهرست عمومی خارج می‌شود اما تاریخچه مالی و درخواست‌های آن محفوظ می‌ماند.")
                     OutlinedTextField(
                         value = deleteReason,
                         onValueChange = { deleteReason = it },
-                        label = { Text("علت حذف (اختیاری)") },
+                        label = { MokText("علت حذف (اختیاری)") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
                 }
             },
             confirmButton = {
@@ -597,12 +603,12 @@ private fun AdminBtmoCentersTab(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("btmo_admin_center_del_step2_confirm")
                 ) {
-                    Text("حذف نهایی مرکز")
+                    MokText("حذف نهایی مرکز")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteStep2 = null }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                    Text("لغو")
+                    MokText("لغو")
                 }
             }
         )
@@ -663,7 +669,13 @@ private fun AdminBtmoCenterEditorDialog(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Dialog(onDismissRequest = onDismiss) {
+        Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0.50f,
+                onDismissRequest = onDismiss,
+                outerHorizontalPadding = 16.dp,
+                outerVerticalPadding = 12.dp
+            ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = WarmWhite,
@@ -675,7 +687,7 @@ private fun AdminBtmoCenterEditorDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = if (initial.id.isBlank()) "افزودن آموزشگاه/مرکز BTMO" else "ویرایش مشخصات مرکز BTMO",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Normal
@@ -683,7 +695,7 @@ private fun AdminBtmoCenterEditorDialog(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("نام آموزشگاه یا مرکز *") },
+                        label = { MokText("نام آموزشگاه یا مرکز *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -692,42 +704,42 @@ private fun AdminBtmoCenterEditorDialog(
                     OutlinedTextField(
                         value = city,
                         onValueChange = { city = it },
-                        label = { Text("شهر") },
+                        label = { MokText("شهر") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = address,
                         onValueChange = { address = it },
-                        label = { Text("نشانی") },
+                        label = { MokText("نشانی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("شماره تماس") },
+                        label = { MokText("شماره تماس") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = managerName,
                         onValueChange = { managerName = it },
-                        label = { Text("نام مدیر / مسئول") },
+                        label = { MokText("نام مدیر / مسئول") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = certNote,
                         onValueChange = { certNote = it },
-                        label = { Text("یادداشت مدرک (مثلاً ایتای مدرک / صدور مدرک دیپلم)") },
+                        label = { MokText("یادداشت مدرک (مثلاً ایتای مدرک / صدور مدرک دیپلم)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("توضیحات مرکز") },
+                        label = { MokText("توضیحات مرکز") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -739,7 +751,7 @@ private fun AdminBtmoCenterEditorDialog(
                         OutlinedTextField(
                             value = logoUrl,
                             onValueChange = { logoUrl = it },
-                            label = { Text("نشانی تصویر / لوگو") },
+                            label = { MokText("نشانی تصویر / لوگو") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -753,14 +765,14 @@ private fun AdminBtmoCenterEditorDialog(
                         }
                     }
                     if (uploadStatus.isNotBlank()) {
-                        Text(uploadStatus, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                        MokText(uploadStatus, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("نشان دیپلم (سبز)")
+                        MokText("نشان دیپلم (سبز)")
                         Switch(checked = noteIsDiploma, onCheckedChange = { noteIsDiploma = it })
                     }
                     Row(
@@ -768,7 +780,7 @@ private fun AdminBtmoCenterEditorDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("مخفی‌سازی از نمایش عمومی")
+                        MokText("مخفی‌سازی از نمایش عمومی")
                         Switch(checked = hidden, onCheckedChange = { hidden = it })
                     }
                     Row(
@@ -781,7 +793,7 @@ private fun AdminBtmoCenterEditorDialog(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("انصراف")
+                            MokText("انصراف")
                         }
                         Button(
                             onClick = {
@@ -808,11 +820,12 @@ private fun AdminBtmoCenterEditorDialog(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("btmo_admin_center_save_btn")
                         ) {
-                            Text("ذخیره مرکز", fontWeight = FontWeight.Normal)
+                            MokText("ذخیره مرکز", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
             }
+    }
         }
     }
 }
@@ -843,7 +856,7 @@ private fun AdminBtmoIndividualsTab(
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            label = { Text("جست‌وجوی هنرجو / متقاضی فردی (نام، شماره، رشته)") },
+            label = { MokText("جست‌وجوی هنرجو / متقاضی فردی (نام، شماره، رشته)") },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -860,7 +873,7 @@ private fun AdminBtmoIndividualsTab(
             ) {
                 Icon(Icons.Default.PersonAdd, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("افزودن عضو فردی / هنرجو", fontWeight = FontWeight.Normal)
+                MokText("افزودن عضو فردی / هنرجو", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -871,7 +884,7 @@ private fun AdminBtmoIndividualsTab(
                 border = BorderStroke(1.dp, MokAdminPalette.Navy100),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "عضو فردی ثبت نشده است.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MokAdminPalette.Navy700,
@@ -902,13 +915,13 @@ private fun AdminBtmoIndividualsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = member.resolvedName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = listOfNotNull(
                                     member.roleTitle.takeIf { it.isNotBlank() },
                                     member.instrumentOrField.takeIf { it.isNotBlank() },
@@ -928,7 +941,7 @@ private fun AdminBtmoIndividualsTab(
                         )
                     }
                     if (linkedSub != null) {
-                        Text(
+                        MokText(
                             text = "وضعیت اشتراک: ${linkedSub.status.titleFa}" +
                                 if (linkedSub.status == BtmoSubscriptionStatus.ACTIVE) {
                                     " (${JalaliCalendar.toPersianDigits(linkedSub.daysRemaining.toString())} روز باقی‌مانده)"
@@ -945,7 +958,7 @@ private fun AdminBtmoIndividualsTab(
                             color = StageBurgundy.copy(alpha = 0.12f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "درخواست حذف عضویت توسط متقاضی: ${member.deleteRequestReason}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StageBurgundy,
@@ -966,21 +979,21 @@ private fun AdminBtmoIndividualsTab(
                                 onClick = { editingMember = member },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text("ویرایش")
+                                MokText("ویرایش")
                             }
                             OutlinedButton(
                                 onClick = { onSaveIndividual(member.copy(active = !member.active), false) },
                                 enabled = !isSubmitting,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text(if (member.active) "غیرفعال کردن" else "فعال کردن")
+                                MokText(if (member.active) "غیرفعال کردن" else "فعال کردن")
                             }
                             OutlinedButton(
                                 onClick = { onSaveIndividual(member.copy(hidden = !member.hidden), false) },
                                 enabled = !isSubmitting,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text(if (member.hidden) "نمایش" else "مخفی‌سازی")
+                                MokText(if (member.hidden) "نمایش" else "مخفی‌سازی")
                             }
                             if (member.deleteRequested) {
                                 OutlinedButton(
@@ -988,7 +1001,7 @@ private fun AdminBtmoIndividualsTab(
                                     enabled = !isSubmitting,
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 ) {
-                                    Text("رد درخواست حذف")
+                                    MokText("رد درخواست حذف")
                                 }
                             }
                             OutlinedButton(
@@ -997,7 +1010,7 @@ private fun AdminBtmoIndividualsTab(
                                 border = BorderStroke(1.dp, StageBurgundy),
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text("حذف عضو", color = StageBurgundy)
+                                MokText("حذف عضو", color = StageBurgundy)
                             }
                         }
                     }
@@ -1017,7 +1030,13 @@ private fun AdminBtmoIndividualsTab(
         var notes by remember { mutableStateOf(draftMember.notes) }
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Dialog(onDismissRequest = { editingMember = null }) {
+            Dialog(onDismissRequest = { editingMember = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                com.example.ui.components.MokSafeDialogInsetsFrame(
+                    scrimAlpha = 0.50f,
+                    onDismissRequest = { editingMember = null },
+                    outerHorizontalPadding = 16.dp,
+                    outerVerticalPadding = 12.dp
+                ) {
                 Surface(shape = RoundedCornerShape(18.dp), color = WarmWhite, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -1025,21 +1044,21 @@ private fun AdminBtmoIndividualsTab(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = if (draftMember.id.isBlank()) "افزودن عضو فردی" else "ویرایش عضو فردی",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Normal
                         )
-                        OutlinedTextField(value = firstName, onValueChange = { firstName = it }, label = { Text("نام *") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { Text("نام خانوادگی") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = roleTitle, onValueChange = { roleTitle = it }, label = { Text("جایگاه / نقش") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = field, onValueChange = { field = it }, label = { Text("ساز / رشته") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("یادداشت مدیریتی") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = firstName, onValueChange = { firstName = it }, label = { MokText("نام *") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { MokText("نام خانوادگی") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { MokText("شماره تماس") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = roleTitle, onValueChange = { roleTitle = it }, label = { MokText("جایگاه / نقش") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = field, onValueChange = { field = it }, label = { MokText("ساز / رشته") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = city, onValueChange = { city = it }, label = { MokText("شهر") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { MokText("یادداشت مدیریتی") }, modifier = Modifier.fillMaxWidth())
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { editingMember = null }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
-                                Text("انصراف")
+                                MokText("انصراف")
                             }
                             Button(
                                 onClick = {
@@ -1063,11 +1082,12 @@ private fun AdminBtmoIndividualsTab(
                                 enabled = firstName.trim().length >= 2,
                                 modifier = Modifier.weight(1.3f).defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text("ذخیره")
+                                MokText("ذخیره")
                             }
                         }
                     }
                 }
+    }
             }
         }
     }
@@ -1076,8 +1096,8 @@ private fun AdminBtmoIndividualsTab(
     if (delMember != null) {
         AlertDialog(
             onDismissRequest = { deleteConfirmMember = null },
-            title = { Text("تأیید حذف نرم عضو فردی") },
-            text = { Text("عضو «${delMember.resolvedName}» حذف نرم می‌شود و سوابق اشتراک قبلی او محفوظ خواهد ماند.") },
+            title = { MokText("تأیید حذف نرم عضو فردی") },
+            text = { MokText("عضو «${delMember.resolvedName}» حذف نرم می‌شود و سوابق اشتراک قبلی او محفوظ خواهد ماند.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1087,12 +1107,12 @@ private fun AdminBtmoIndividualsTab(
                     colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("حذف نهایی")
+                    MokText("حذف نهایی")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteConfirmMember = null }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                    Text("انصراف")
+                    MokText("انصراف")
                 }
             }
         )

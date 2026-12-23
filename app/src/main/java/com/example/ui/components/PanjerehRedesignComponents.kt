@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,8 +157,12 @@ fun PanjerehPerformerApplicationDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -183,14 +189,14 @@ fun PanjerehPerformerApplicationDialog(
                             modifier = Modifier.size(22.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "فرم درخواست اجراکننده — رویداد پنجره",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
                             if (selectedDateLabel.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "تاریخ انتخابی: $selectedDateLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite.copy(alpha = 0.85f)
@@ -223,7 +229,7 @@ fun PanjerehPerformerApplicationDialog(
                                     .fillMaxWidth()
                                     .testTag("panjereh_btmo_verified_banner")
                             ) {
-                                Text(
+                                MokText(
                                     text = "اطلاعات هویتی شما به‌صورت خودکار از عضویت تأییدشده BTMO تکمیل شده است.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = com.example.ui.theme.TraditionalJade,
@@ -235,7 +241,7 @@ fun PanjerehPerformerApplicationDialog(
                             value = firstName,
                             onValueChange = { if (!(hasVerified && verifiedBtmoProfile?.firstName?.isNotBlank() == true)) { firstName = it; errorMsg = null } },
                             readOnly = hasVerified && verifiedBtmoProfile?.firstName?.isNotBlank() == true,
-                            label = { Text(if (hasVerified && verifiedBtmoProfile?.firstName?.isNotBlank() == true) "نام (تأییدشده در BTMO)" else "نام") },
+                            label = { MokText(if (hasVerified && verifiedBtmoProfile?.firstName?.isNotBlank() == true) "نام (تأییدشده در BTMO)" else "نام") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -245,7 +251,7 @@ fun PanjerehPerformerApplicationDialog(
                             value = lastName,
                             onValueChange = { if (!(hasVerified && verifiedBtmoProfile?.lastName?.isNotBlank() == true)) { lastName = it; errorMsg = null } },
                             readOnly = hasVerified && verifiedBtmoProfile?.lastName?.isNotBlank() == true,
-                            label = { Text(if (hasVerified && verifiedBtmoProfile?.lastName?.isNotBlank() == true) "نام خانوادگی (تأییدشده در BTMO)" else "نام خانوادگی") },
+                            label = { MokText(if (hasVerified && verifiedBtmoProfile?.lastName?.isNotBlank() == true) "نام خانوادگی (تأییدشده در BTMO)" else "نام خانوادگی") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -255,7 +261,7 @@ fun PanjerehPerformerApplicationDialog(
                             value = phone,
                             onValueChange = { if (!(hasVerified && verifiedBtmoProfile?.phone?.isNotBlank() == true)) { phone = it; errorMsg = null } },
                             readOnly = hasVerified && verifiedBtmoProfile?.phone?.isNotBlank() == true,
-                            label = { Text(if (hasVerified && verifiedBtmoProfile?.phone?.isNotBlank() == true) "شماره تماس (تأییدشده در BTMO)" else "شماره تماس") },
+                            label = { MokText(if (hasVerified && verifiedBtmoProfile?.phone?.isNotBlank() == true) "شماره تماس (تأییدشده در BTMO)" else "شماره تماس") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier
@@ -265,7 +271,7 @@ fun PanjerehPerformerApplicationDialog(
                         OutlinedTextField(
                             value = city,
                             onValueChange = { city = it; errorMsg = null },
-                            label = { Text("شهر") },
+                            label = { MokText("شهر") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -274,7 +280,7 @@ fun PanjerehPerformerApplicationDialog(
                         OutlinedTextField(
                             value = experience,
                             onValueChange = { experience = it; errorMsg = null },
-                            label = { Text("سوابق و توضیحات / پیام") },
+                            label = { MokText("سوابق و توضیحات / پیام") },
                             minLines = 3,
                             maxLines = 5,
                             modifier = Modifier
@@ -282,7 +288,7 @@ fun PanjerehPerformerApplicationDialog(
                                 .testTag("panjereh_experience_input")
                         )
                         if (errorMsg != null) {
-                            Text(
+                            MokText(
                                 text = errorMsg.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
@@ -298,7 +304,7 @@ fun PanjerehPerformerApplicationDialog(
                                     .weight(0.7f)
                                     .heightIn(min = 48.dp)
                             ) {
-                                Text("انصراف", color = DeepGold)
+                                MokText("انصراف", color = DeepGold)
                             }
                             Button(
                                 onClick = {
@@ -325,13 +331,14 @@ fun PanjerehPerformerApplicationDialog(
                                     .heightIn(min = 48.dp)
                                     .testTag("panjereh_submit_performer_btn")
                             ) {
-                                Text("ارسال درخواست اجراکننده")
+                                MokText("ارسال درخواست اجراکننده")
                             }
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 

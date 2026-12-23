@@ -1,5 +1,7 @@
 package com.example.ui.components.socialspace
 
+import com.example.ui.cms.MokText
+
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -170,7 +172,7 @@ fun SocialSpaceHeader(
                         color = Color.Black.copy(alpha = 0.48f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
                     ) {
-                        Text(
+                        MokText(
                             text = overview.categoryLabelFa,
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
@@ -201,7 +203,7 @@ fun SocialSpaceHeader(
                         ) {
                             if (overview.permissions.canManageInfo) {
                                 DropdownMenuItem(
-                                    text = { Text("ویرایش اطلاعات مجموعه") },
+                                    text = { MokText("ویرایش اطلاعات مجموعه") },
                                     leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -210,7 +212,7 @@ fun SocialSpaceHeader(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("به‌روزرسانی اطلاعات") },
+                                text = { MokText("به‌روزرسانی اطلاعات") },
                                 leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -218,7 +220,7 @@ fun SocialSpaceHeader(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("اشتراک‌گذاری مشخصات") },
+                                text = { MokText("اشتراک‌گذاری مشخصات") },
                                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -226,7 +228,7 @@ fun SocialSpaceHeader(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("باز کردن گفتگو تمام‌صفحه") },
+                                text = { MokText("باز کردن گفتگو تمام‌صفحه") },
                                 leadingIcon = { Icon(Icons.Default.Forum, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -234,7 +236,7 @@ fun SocialSpaceHeader(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("قوانین مجموعه") },
+                                text = { MokText("قوانین مجموعه") },
                                 leadingIcon = { Icon(Icons.Default.Gavel, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -242,7 +244,7 @@ fun SocialSpaceHeader(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("تماس و پشتیبانی") },
+                                text = { MokText("تماس و پشتیبانی") },
                                 leadingIcon = { Icon(Icons.Default.SupportAgent, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -251,7 +253,7 @@ fun SocialSpaceHeader(
                             )
                             if (isActiveMember || isPending) {
                                 DropdownMenuItem(
-                                    text = { Text(if (isPending) "لغو درخواست عضویت" else "خروج از مجموعه", color = palette.danger) },
+                                    text = { MokText(if (isPending) "لغو درخواست عضویت" else "خروج از مجموعه", color = palette.danger) },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = palette.danger) },
                                     onClick = {
                                         menuExpanded = false
@@ -300,7 +302,7 @@ fun SocialSpaceHeader(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = overview.name.ifBlank { "مجموعه اجتماعی" },
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
@@ -329,7 +331,7 @@ fun SocialSpaceHeader(
                                             .clip(CircleShape)
                                             .background(statusColor)
                                     )
-                                    Text(
+                                    MokText(
                                         text = overview.activityStatusLabelFa,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
@@ -338,7 +340,7 @@ fun SocialSpaceHeader(
                                 }
                             }
                             if (overview.subtitle.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = overview.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.88f),
@@ -364,7 +366,7 @@ fun SocialSpaceHeader(
                             .fillMaxWidth()
                             .clickable { descriptionExpanded = !descriptionExpanded }
                     ) {
-                        Text(
+                        MokText(
                             text = overview.description,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary,
@@ -372,7 +374,7 @@ fun SocialSpaceHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                         if (overview.description.length > 110) {
-                            Text(
+                            MokText(
                                 text = if (descriptionExpanded) "نمایش کمتر" else "مشاهده بیشتر...",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.activeBlue,
@@ -425,7 +427,7 @@ fun SocialSpaceHeader(
                                     tint = fg,
                                     modifier = Modifier.size(14.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "نقش شما: ${overview.permissions.roleLabelFa}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = fg,
@@ -493,14 +495,14 @@ fun SocialSpaceHeader(
                                     tint = lockedAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "ورود و عضویت (قفل‌شده)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = palette.textPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
                             }
-                            Text(
+                            MokText(
                                 text = lockedDetailText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
@@ -523,7 +525,7 @@ fun SocialSpaceHeader(
                                 ) {
                                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(lockedBtnLabel, fontWeight = FontWeight.Normal)
+                                    MokText(lockedBtnLabel, fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = onRefreshBtmoGate,
@@ -567,7 +569,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("ورود برای عضویت", fontWeight = FontWeight.Normal)
+                                MokText("ورود برای عضویت", fontWeight = FontWeight.Normal)
                             }
                         }
                         isBlocked -> {
@@ -580,7 +582,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.Block, contentDescription = null, tint = palette.danger, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("مسدودشده", color = palette.danger, fontWeight = FontWeight.Normal)
+                                MokText("مسدودشده", color = palette.danger, fontWeight = FontWeight.Normal)
                             }
                         }
                         isActiveMember -> {
@@ -594,7 +596,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("خروج از مجموعه", fontWeight = FontWeight.Normal)
+                                MokText("خروج از مجموعه", fontWeight = FontWeight.Normal)
                             }
                         }
                         isPending -> {
@@ -608,7 +610,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.HourglassTop, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("در انتظار تأیید", fontWeight = FontWeight.Normal)
+                                MokText("در انتظار تأیید", fontWeight = FontWeight.Normal)
                             }
                         }
                         canResubmit -> {
@@ -624,7 +626,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("درخواست مجدد", fontWeight = FontWeight.Normal)
+                                MokText("درخواست مجدد", fontWeight = FontWeight.Normal)
                             }
                         }
                         overview.permissions.role.rank >= 40 -> {
@@ -640,7 +642,7 @@ fun SocialSpaceHeader(
                                 ) {
                                     Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
+                                    MokText(
                                         text = overview.permissions.roleLabelFa,
                                         color = palette.activeBlue,
                                         fontWeight = FontWeight.Normal,
@@ -662,7 +664,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("عضویت در مجموعه", fontWeight = FontWeight.Normal)
+                                MokText("عضویت در مجموعه", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -684,7 +686,7 @@ fun SocialSpaceHeader(
                 // Managers & Responsible Staff strip
                 if (overview.managers.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
+                        MokText(
                             text = "مدیران و مسئولان مجموعه",
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.textMuted,
@@ -723,7 +725,7 @@ fun SocialSpaceHeader(
                                                     applyDefaultTag = false
                                                 )
                                             } else {
-                                                Text(
+                                                MokText(
                                                     text = staff.displayName.take(1).ifBlank { "م" },
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = badgeFg,
@@ -732,7 +734,7 @@ fun SocialSpaceHeader(
                                             }
                                         }
                                         Column {
-                                            Text(
+                                            MokText(
                                                 text = staff.displayName.ifBlank { "مدیر" },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = palette.textPrimary,
@@ -740,7 +742,7 @@ fun SocialSpaceHeader(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            Text(
+                                            MokText(
                                                 text = staff.customTitle.ifBlank { staff.roleLabelFa },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = badgeFg,
@@ -791,7 +793,7 @@ private fun HeaderStatChip(
                         .background(dotColor)
                 )
             }
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (highlighted) palette.activeBlue else palette.textPrimary,

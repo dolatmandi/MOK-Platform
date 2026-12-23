@@ -700,6 +700,7 @@ class LiveVideoRoomManager(
                     roomEnded.set(true)
                     _room.value = updatedRoom
                     _connectionState.value = LiveConnectionState.ENDED
+                    disconnect()
                     onEnded()
                 }
                 .onFailure { err -> onServerError(mapLiveApiError(err, "پایان دادن به پخش زنده ناموفق بود.")) }
@@ -910,7 +911,9 @@ class LiveVideoRoomManager(
         remoteRenderer = null
 
         scope.launch {
-            runCatching { LiveVideoApiClient.leaveRoom(bearerToken, roomId) }
+            if (!roomEnded.get()) {
+                runCatching { LiveVideoApiClient.leaveRoom(bearerToken, roomId) }
+            }
             withContext(Dispatchers.Main) {
                 runCatching { localR?.let { localTrack?.removeRenderer(it) } }
                 runCatching { remoteR?.let { remoteTrack?.removeRenderer(it) } }

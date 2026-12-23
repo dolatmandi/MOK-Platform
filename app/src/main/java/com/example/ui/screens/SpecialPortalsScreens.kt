@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -91,7 +93,7 @@ private fun PortalFamiliarityGateCard(
         borderStroke = BorderStroke(1.3.dp, accent.copy(alpha = 0.55f))
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
+            MokText(
                 text = question,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -108,7 +110,7 @@ private fun PortalFamiliarityGateCard(
                         .weight(1f)
                         .testTag(yesButtonTag)
                 ) {
-                    Text("بله، آشنایی دارم", fontWeight = FontWeight.Normal)
+                    MokText("بله، آشنایی دارم", fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = { onSelectFamiliar(false) },
@@ -119,7 +121,7 @@ private fun PortalFamiliarityGateCard(
                         .height(48.dp)
                         .testTag(noButtonTag)
                 ) {
-                    Text("خیر، معرفی را ببینم", color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("خیر، معرفی را ببینم", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -142,13 +144,13 @@ private fun PortalVideoAndBtmoIntroCard(
         borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.65f))
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
+            MokText(
                 text = videoTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = introSummary,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary
@@ -169,13 +171,13 @@ private fun PortalVideoAndBtmoIntroCard(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = GoldLight, modifier = Modifier.size(32.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("جایگاه ویدئوی معرفی رسمی", style = MaterialTheme.typography.labelLarge, color = GoldLight, fontWeight = FontWeight.Normal)
-                        Text(videoNote, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
+                        MokText("جایگاه ویدئوی معرفی رسمی", style = MaterialTheme.typography.labelLarge, color = GoldLight, fontWeight = FontWeight.Normal)
+                        MokText(videoNote, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
                     }
                 }
             }
             AnimatedVisibility(visible = showVideoPreview) {
-                Text(
+                MokText(
                     text = "این جایگاه برای پخش مستقیم ویدئوی معرفی از آپارات یا رسانه بارگذاری‌شده توسط مدیریت آماده است.",
                     style = MaterialTheme.typography.bodySmall,
                     color = DeepGold
@@ -192,7 +194,7 @@ private fun PortalVideoAndBtmoIntroCard(
             ) {
                 Icon(Icons.Default.Info, contentDescription = null, tint = DeepGold)
                 Spacer(Modifier.width(8.dp))
-                Text("آشنایی با بتمو و مراکز تخصصی همکار", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("آشنایی با بتمو و مراکز تخصصی همکار", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -268,14 +270,14 @@ fun AtlasPortalScreen(
                 BetmoAccentBadge(text = "پورتال ویژه هنرجویان خارج از بتمو", accentColor = ClassicalNavy)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Explore, contentDescription = null, tint = GoldLight)
-                    Text(
+                    MokText(
                         text = "پورتال اطلس هنرمندان",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
                 }
-                Text(
+                MokText(
                     text = "اطلس‌ها بستری برای معرفی و مشارکت خوانندگان، موزیسین‌ها و هنرمندانی هستند که خارج از مجموعه موک آموزش دیده‌اند و می‌توانند با تکیه بر مهارت‌ها و تجربیات هنری خود، در فعالیت‌ها و برنامه‌های موسیقی موک حضور داشته باشند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
@@ -307,13 +309,13 @@ fun AtlasPortalScreen(
                 borderStroke = BorderStroke(1.2.dp, ClassicalNavy.copy(alpha = 0.45f))
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
+                    MokText(
                         text = "معرفی و استقلال بخش اطلس‌ها",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "اطلس‌ها بستری مستقل برای خوانندگان، موزیسین‌ها و هنرمندانی است که خارج از مجموعه موک آموزش دیده‌اند تا با تکیه بر مهارت‌ها و تجربیات هنری خود در برنامه‌ها، فضاهای اجرا، کلوب‌ها و رویدادهای موسیقی موک حضور و مشارکت داشته باشند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
@@ -351,13 +353,13 @@ fun AtlasPortalScreen(
         item {
             BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    MokText(
                         text = "ورود و ثبت درخواست در اطلس هنرمندان",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "برای بررسی عضویت اطلس، مشخصات ساز تخصصی، مدت آموزش، محل آموزش و تشکل مقصد خود را تکمیل کنید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
@@ -369,14 +371,14 @@ fun AtlasPortalScreen(
                             .fillMaxWidth()
                             .testTag("atlas_portal_open_form_btn")
                     ) {
-                        Text("تکمیل فرم درخواست اطلس هنرمندان", fontWeight = FontWeight.Normal)
+                        MokText("تکمیل فرم درخواست اطلس هنرمندان", fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = onOpenClubs,
                         border = BorderStroke(1.dp, DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("مشاهده کلوب‌ها و فضاهای اجرا", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("مشاهده کلوب‌ها و فضاهای اجرا", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -415,7 +417,7 @@ fun AtlasPortalScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "سایر اعضای شاخص و منتخب تشکل‌ها (${additionalHonorMembers.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
@@ -437,13 +439,13 @@ fun AtlasPortalScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(
+                                            MokText(
                                                 text = member.fullName,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = TextPrimary,
                                                 fontWeight = FontWeight.Normal
                                             )
-                                            Text(
+                                            MokText(
                                                 text = listOfNotNull(
                                                     member.instrumentOrSpecialty.takeIf { it.isNotBlank() },
                                                     member.organizationOrGroup.takeIf { it.isNotBlank() }
@@ -520,14 +522,14 @@ fun ColorfulAssociationsPortalScreen(
                 BetmoAccentBadge(text = "شبکه تشکل‌های رنگی MOK", accentColor = TraditionalJade)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Palette, contentDescription = null, tint = GoldLight)
-                    Text(
+                    MokText(
                         text = "پورتال Golden Angels",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
                 }
-                Text(
+                MokText(
                     text = "این شاخه ویژه افرادی است که به‌صورت حرفه‌ای در حوزه موسیقی فعالیت ندارند، اما می‌توانند در تیم موک و جامعه موسیقی کرمانشاه نقش مؤثری داشته باشند و از طریق توانمندی‌ها، تخصص‌ها و فعالیت‌های خود در پیشبرد اهداف موک مشارکت کنند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
@@ -561,7 +563,7 @@ fun ColorfulAssociationsPortalScreen(
         item {
             BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    MokText(
                         text = "انتخاب تشکل و ثبت درخواست پیوند / عضویت کالرفول",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -576,7 +578,7 @@ fun ColorfulAssociationsPortalScreen(
                             value = selectedOrg?.name ?: "انتخاب تشکل",
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("تشکل مورد نظر") },
+                            label = { MokText("تشکل مورد نظر") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgExpanded) },
                             modifier = Modifier
                                 .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
@@ -585,7 +587,7 @@ fun ColorfulAssociationsPortalScreen(
                         ExposedDropdownMenu(expanded = orgExpanded, onDismissRequest = { orgExpanded = false }) {
                             activeOrgs.forEach { org ->
                                 DropdownMenuItem(
-                                    text = { Text(org.name) },
+                                    text = { MokText(org.name) },
                                     onClick = {
                                         selectedOrg = org
                                         orgExpanded = false
@@ -595,7 +597,7 @@ fun ColorfulAssociationsPortalScreen(
                         }
                     }
 
-                    Text("انتخاب شاخه رنگی:", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
+                    MokText("انتخاب شاخه رنگی:", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AngelsColorGroup.entries.filter { it != AngelsColorGroup.NONE }.forEach { colorGrp ->
                             val selected = selectedColorTrack == colorGrp
@@ -611,7 +613,7 @@ fun ColorfulAssociationsPortalScreen(
                                     .clickable { selectedColorTrack = colorGrp }
                                     .testTag("colorful_track_${colorGrp.key}")
                             ) {
-                                Text(
+                                MokText(
                                     text = colorGrp.titleFa,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextPrimary,
@@ -625,21 +627,21 @@ fun ColorfulAssociationsPortalScreen(
                     OutlinedTextField(
                         value = guestName,
                         onValueChange = { guestName = it },
-                        label = { Text("نام و نام خانوادگی") },
+                        label = { MokText("نام و نام خانوادگی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = guestPhone,
                         onValueChange = { guestPhone = it },
-                        label = { Text("شماره تماس") },
+                        label = { MokText("شماره تماس") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = userNote,
                         onValueChange = { userNote = it },
-                        label = { Text("توضیحات همکاری / پیوند تشکل") },
+                        label = { MokText("توضیحات همکاری / پیوند تشکل") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -665,7 +667,7 @@ fun ColorfulAssociationsPortalScreen(
                             .fillMaxWidth()
                             .testTag("colorful_submit_btn")
                     ) {
-                        Text("ثبت درخواست همکاری در Golden Angels", fontWeight = FontWeight.Normal)
+                        MokText("ثبت درخواست همکاری در Golden Angels", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -726,14 +728,14 @@ fun GoldenAngelsPortalScreen(
                 BetmoAccentBadge(text = "اعضای طلایی و تأییدشده MOK", accentColor = StageBurgundy)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = GoldLight)
-                    Text(
+                    MokText(
                         text = "پورتال Golden Angels",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
                 }
-                Text(
+                MokText(
                     text = "این شاخه ویژه افرادی است که به‌صورت حرفه‌ای در حوزه موسیقی فعالیت ندارند، اما می‌توانند در تیم موک و جامعه موسیقی کرمانشاه نقش مؤثری داشته باشند و از طریق توانمندی‌ها، تخصص‌ها و فعالیت‌های خود در پیشبرد اهداف موک مشارکت کنند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
@@ -788,7 +790,7 @@ fun GoldenAngelsPortalScreen(
                 borderStroke = BorderStroke(1.3.dp, GoldAccent)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    MokText(
                         text = "وضعیت فعلی شما: ${portalSession.angelsStatus.titleFa} • رنگ: ${portalSession.angelsColorGroup.titleFa}",
                         style = MaterialTheme.typography.labelLarge,
                         color = DeepGold,
@@ -802,7 +804,7 @@ fun GoldenAngelsPortalScreen(
                         ) {
                             Icon(Icons.Default.Verified, contentDescription = null, tint = GoldAccent)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به مرکز مهارت‌آموزی Golden Angels", fontWeight = FontWeight.Normal)
+                            MokText("ورود به مرکز مهارت‌آموزی Golden Angels", fontWeight = FontWeight.Normal)
                         }
                     } else {
                         LuxuryGoldButton(
@@ -812,7 +814,7 @@ fun GoldenAngelsPortalScreen(
                                 .fillMaxWidth()
                                 .testTag("golden_angels_open_form_btn")
                         ) {
-                            Text("ثبت درخواست عضویت و بررسی Golden Angels", fontWeight = FontWeight.Normal)
+                            MokText("ثبت درخواست عضویت و بررسی Golden Angels", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

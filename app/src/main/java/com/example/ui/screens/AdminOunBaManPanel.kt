@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -115,8 +117,12 @@ fun AdminOunBaManManagementDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = WarmWhite,
@@ -134,7 +140,7 @@ fun AdminOunBaManManagementDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    MokText(
                         text = "مدیریت جامع پویش «اون با من»",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -150,7 +156,7 @@ fun AdminOunBaManManagementDialog(
                         Tab(
                             selected = selectedTab == idx,
                             onClick = { selectedTab = idx },
-                            text = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                            text = { MokText(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
                         )
                     }
                 }
@@ -172,7 +178,7 @@ fun AdminOunBaManManagementDialog(
                             ) {
                                 Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("ثبت فرصت / نیازمندی جدید", fontWeight = FontWeight.Normal)
+                                MokText("ثبت فرصت / نیازمندی جدید", fontWeight = FontWeight.Normal)
                             }
                             needs.forEach { need ->
                                 AdminNeedRow(
@@ -191,7 +197,7 @@ fun AdminOunBaManManagementDialog(
                             ) {
                                 Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("انتشار ویدیوی جدید در پویش", fontWeight = FontWeight.Normal)
+                                MokText("انتشار ویدیوی جدید در پویش", fontWeight = FontWeight.Normal)
                             }
                             videos.forEach { video ->
                                 AdminVideoRow(
@@ -211,7 +217,7 @@ fun AdminOunBaManManagementDialog(
                         }
                         3 -> {
                             if (participations.isEmpty()) {
-                                Text("هنوز درخواست مشارکتی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                MokText("هنوز درخواست مشارکتی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             }
                             participations.forEach { part ->
                                 AdminParticipationRow(
@@ -225,6 +231,7 @@ fun AdminOunBaManManagementDialog(
                 }
             }
         }
+    }
     }
 
     editingNeed?.let { base ->
@@ -260,15 +267,19 @@ fun AdminOunBaManManagementDialog(
         AlertDialog(
             onDismissRequest = { replyingComment = null },
             containerColor = WarmWhite,
-            title = { Text("پاسخ مدیر به دیدگاه ${comment.authorName}", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            title = { MokText("پاسخ مدیر به دیدگاه ${comment.authorName}", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 OutlinedTextField(
                     value = replyText,
                     onValueChange = { replyText = it },
-                    label = { Text("متن پاسخ مدیریت") },
+                    label = { MokText("متن پاسخ مدیریت") },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
+                }
             },
             confirmButton = {
                 Button(
@@ -281,11 +292,11 @@ fun AdminOunBaManManagementDialog(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("ذخیره پاسخ") }
+                ) { MokText("ذخیره پاسخ") }
             },
             dismissButton = {
                 TextButton(onClick = { replyingComment = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", color = TextSecondary)
+                    MokText("انصراف", color = TextSecondary)
                 }
             }
         )
@@ -312,7 +323,7 @@ private fun AdminNeedRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(need.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                MokText(need.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = MokDeepNavy) }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = ErrorRed) }
             }
@@ -321,18 +332,18 @@ private fun AdminNeedRow(
                 OutlinedButton(
                     onClick = { onPatch(null, (need.totalCapacity + 1).coerceAtLeast(1)) },
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("+۱ ظرفیت", style = MaterialTheme.typography.labelSmall) }
+                ) { MokText("+۱ ظرفیت", style = MaterialTheme.typography.labelSmall) }
                 OutlinedButton(
                     onClick = { onPatch(null, (need.totalCapacity - 1).coerceAtLeast(0)) },
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("-۱ ظرفیت", style = MaterialTheme.typography.labelSmall) }
+                ) { MokText("-۱ ظرفیت", style = MaterialTheme.typography.labelSmall) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OunBaManCampaignStatus.entries.forEach { st ->
                     FilterChip(
                         selected = need.parsedCampaignStatus == st,
                         onClick = { onPatch(st.key, null) },
-                        label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                        label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
@@ -360,7 +371,7 @@ private fun AdminVideoRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(video.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                MokText(video.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش ویدیو", tint = MokDeepNavy) }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف ویدیو", tint = ErrorRed) }
             }
@@ -370,7 +381,7 @@ private fun AdminVideoRow(
                     FilterChip(
                         selected = video.parsedStatus == st,
                         onClick = { onPatch(st.key, null) },
-                        label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                        label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
@@ -397,7 +408,7 @@ private fun AdminParticipationRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     "${part.applicantName} (${JalaliCalendar.toPersianDigits(part.phone)})",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -405,17 +416,17 @@ private fun AdminParticipationRow(
                 )
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف درخواست", tint = ErrorRed) }
             }
-            if (part.videoTitle.isNotBlank()) Text("ویدیو: ${part.videoTitle}", style = MaterialTheme.typography.labelSmall, color = MokDeepNavy)
-            if (part.needTitle.isNotBlank()) Text("نیازمندی: ${part.needTitle}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
-            if (part.skillOrPlan.isNotBlank()) Text("توانمندی: ${part.skillOrPlan}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-            if (part.message.isNotBlank()) Text(part.message, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            if (part.videoTitle.isNotBlank()) MokText("ویدیو: ${part.videoTitle}", style = MaterialTheme.typography.labelSmall, color = MokDeepNavy)
+            if (part.needTitle.isNotBlank()) MokText("نیازمندی: ${part.needTitle}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+            if (part.skillOrPlan.isNotBlank()) MokText("توانمندی: ${part.skillOrPlan}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+            if (part.message.isNotBlank()) MokText(part.message, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             HorizontalDivider(color = GoldHairline.copy(alpha = 0.6f))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OunBaManParticipationStatus.entries.forEach { st ->
                     FilterChip(
                         selected = part.parsedStatus == st,
                         onClick = { onStatusChange(st.key) },
-                        label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                        label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
@@ -488,23 +499,23 @@ private fun AdminNeedEditorDialog(
             )
         }
     ) {
-        OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("عنوان فرصت یا نیازمندی") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر یا محل") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("دسته‌بندی") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("شرح کامل نیاز") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = skills, onValueChange = { skills = it }, label = { Text("مهارت‌ها / توانمندی‌های مورد نیاز") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { Text("تجهیزات یا منابع مورد نیاز") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = opportunities, onValueChange = { opportunities = it }, label = { Text("فرصت‌ها و مزایای مشارکت") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = additionalInfo, onValueChange = { additionalInfo = it }, label = { Text("اطلاعات تکمیلی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("شماره تماس هماهنگی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { Text("لینک ویدیوی پشتیبان (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت کل (۰ = نامحدود)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { MokText("عنوان فرصت یا نیازمندی") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = city, onValueChange = { city = it }, label = { MokText("شهر یا محل") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = category, onValueChange = { category = it }, label = { MokText("دسته‌بندی") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("شرح کامل نیاز") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = skills, onValueChange = { skills = it }, label = { MokText("مهارت‌ها / توانمندی‌های مورد نیاز") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { MokText("تجهیزات یا منابع مورد نیاز") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = opportunities, onValueChange = { opportunities = it }, label = { MokText("فرصت‌ها و مزایای مشارکت") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = additionalInfo, onValueChange = { additionalInfo = it }, label = { MokText("اطلاعات تکمیلی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { MokText("شماره تماس هماهنگی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { MokText("لینک خارجی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { MokText("لینک ویدیوی پشتیبان (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { MokText("ظرفیت کل (۰ = نامحدود)") }, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = isBand, onCheckedChange = { isBand = it })
-            Text("مرتبط با نیازمندی گروه‌نوازی کرمانشاه", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+            MokText("مرتبط با نیازمندی گروه‌نوازی کرمانشاه", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
         }
-        errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+        errorMsg?.let { MokText(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -624,7 +635,7 @@ private fun AdminVideoEditorDialog(
             )
         }
     ) {
-        OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, enabled = !isSubmitting, label = { Text("عنوان ویدیو") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, enabled = !isSubmitting, label = { MokText("عنوان ویدیو") }, modifier = Modifier.fillMaxWidth())
         if (onUploadMediaBytes != null) {
             OutlinedButton(
                 onClick = { videoPicker.launch("video/*") },
@@ -634,26 +645,26 @@ private fun AdminVideoEditorDialog(
             ) {
                 Icon(Icons.Default.VideoFile, null, tint = DeepGold, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("انتخاب و بارگذاری ویدیو از دستگاه", color = DeepGold)
+                MokText("انتخاب و بارگذاری ویدیو از دستگاه", color = DeepGold)
             }
         }
-        if (statusText.isNotBlank()) Text(statusText, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
-        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; errorMsg = null }, enabled = !isSubmitting, label = { Text("نشانی ویدیو (URL)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, enabled = !isSubmitting, label = { Text("توضیحات کامل فارسی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = explanatoryText, onValueChange = { explanatoryText = it }, enabled = !isSubmitting, label = { Text("متن توضیحی زیر ویدیو") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = promoText, onValueChange = { promoText = it }, enabled = !isSubmitting, label = { Text("متن تبلیغاتی / معرفی فرصت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, enabled = !isSubmitting, label = { Text("شماره تماس (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, enabled = !isSubmitting, label = { Text("لینک مرتبط (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, enabled = !isSubmitting, label = { Text("ظرفیت اختصاصی ویدیو (۰ = نامحدود یا پیرو نیازمندی)") }, modifier = Modifier.fillMaxWidth())
+        if (statusText.isNotBlank()) MokText(statusText, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; errorMsg = null }, enabled = !isSubmitting, label = { MokText("نشانی ویدیو (URL)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, enabled = !isSubmitting, label = { MokText("توضیحات کامل فارسی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = explanatoryText, onValueChange = { explanatoryText = it }, enabled = !isSubmitting, label = { MokText("متن توضیحی زیر ویدیو") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = promoText, onValueChange = { promoText = it }, enabled = !isSubmitting, label = { MokText("متن تبلیغاتی / معرفی فرصت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, enabled = !isSubmitting, label = { MokText("شماره تماس (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, enabled = !isSubmitting, label = { MokText("لینک مرتبط (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, enabled = !isSubmitting, label = { MokText("ظرفیت اختصاصی ویدیو (۰ = نامحدود یا پیرو نیازمندی)") }, modifier = Modifier.fillMaxWidth())
         if (needs.isNotEmpty()) {
-            Text("اتصال به نیازمندی (اختیاری):", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            MokText("اتصال به نیازمندی (اختیاری):", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected = linkedNeedId.isBlank(), onClick = { if (!isSubmitting) linkedNeedId = "" }, label = { Text("بدون اتصال") }, modifier = Modifier.heightIn(min = 48.dp))
+                FilterChip(selected = linkedNeedId.isBlank(), onClick = { if (!isSubmitting) linkedNeedId = "" }, label = { MokText("بدون اتصال") }, modifier = Modifier.heightIn(min = 48.dp))
                 needs.forEach { n ->
-                    FilterChip(selected = linkedNeedId == n.id, onClick = { if (!isSubmitting) linkedNeedId = n.id }, label = { Text(n.title) }, modifier = Modifier.heightIn(min = 48.dp))
+                    FilterChip(selected = linkedNeedId == n.id, onClick = { if (!isSubmitting) linkedNeedId = n.id }, label = { MokText(n.title) }, modifier = Modifier.heightIn(min = 48.dp))
                 }
             }
         }
-        errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+        errorMsg?.let { MokText(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
     }
 }

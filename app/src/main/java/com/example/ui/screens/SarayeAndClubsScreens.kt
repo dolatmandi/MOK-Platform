@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -126,21 +128,21 @@ fun HouseVsClubDistinctionCard(modifier: Modifier = Modifier) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BetmoAccentBadge(text = "سرای نوازندگان", accentColor = TraditionalJade)
-                Text("در برابر", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                MokText("در برابر", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 BetmoAccentBadge(text = "کلوب‌ها و باشگاه‌ها", accentColor = ContemporaryTeal)
             }
-            Text(
+            MokText(
                 text = "تفاوت «سرای نوازندگان (خانه ساز)» و «کلوب‌ها و باشگاه‌های موسیقی»",
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "• خانه ساز (بر اساس ساز): هر نوازنده حداکثر یک خانه ساز اصلی را برای فعالیت تخصصی انتخاب می‌کند (دارای فضای داخلی گفتگو/تولید اثر و ویترین عمومی برگ\u200Cریزان).",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextPrimary
             )
-            Text(
+            MokText(
                 text = "• کلوب‌ها و باشگاه‌ها (سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی): مشاهده فضا و برنامه‌های کلوب برای اعضا آزاد است، اما ورود به اتاق گفتگوی کلوب منحصراً ویژه اعضای تأییدشده جایگاه «انجلسها» است.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextPrimary
@@ -192,13 +194,13 @@ fun SarayeNavazandeganScreen(
                 backgroundImageRes = R.drawable.img_inst_tar_setar
             ) {
                 BetmoAccentBadge(text = "۹ خانه تخصصی ساز", accentColor = TraditionalJade)
-                Text(
+                MokText(
                     text = "سرای نوازندگان (خانه‌های تخصصی ساز)",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "شاخه‌های تخصصی ۹ ساز برای گردهمایی، گفتگو، تولید آثار گروهی و معرفی آثار برگزیده به برگ\u200Cریزان. هر نوازنده یک خانه ساز اصلی انتخاب می‌کند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.90f)
@@ -304,7 +306,7 @@ fun SarayeNavazandeganScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LuxuryBlack, modifier = Modifier.size(14.dp))
-                                            Text("خانه اصلی من", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                            MokText("خانه اصلی من", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                         }
                                     }
                                 }
@@ -328,7 +330,7 @@ fun SarayeNavazandeganScreen(
                                         modifier = Modifier.padding(6.dp).size(18.dp)
                                     )
                                 }
-                                Text(
+                                MokText(
                                     text = house.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = WarmWhite,
@@ -341,7 +343,7 @@ fun SarayeNavazandeganScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(house.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText(house.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
 
                             // Dual-Space Callout (Internal vs Public Showcase)
                             Row(
@@ -353,7 +355,7 @@ fun SarayeNavazandeganScreen(
                                     color = ParchmentCream,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "فضای داخلی: هم‌نوازی و گفتگو",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextPrimary,
@@ -367,7 +369,7 @@ fun SarayeNavazandeganScreen(
                                     color = TraditionalJade.copy(alpha = 0.12f),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "ویترین عمومی: برگ\u200Cریزان",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TraditionalJade,
@@ -379,7 +381,7 @@ fun SarayeNavazandeganScreen(
                             }
 
                             if (house.internalSpaceNote.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = house.internalSpaceNote,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -395,7 +397,7 @@ fun SarayeNavazandeganScreen(
                                         border = BorderStroke(1.dp, TraditionalJade),
                                         modifier = Modifier.weight(1f).height(46.dp)
                                     ) {
-                                        Text("آشنایی و تماشای خانه ساز", color = TraditionalJade, maxLines = 1)
+                                        MokText("آشنایی و تماشای خانه ساز", color = TraditionalJade, maxLines = 1)
                                     }
                                     Button(
                                         onClick = onOpenPublicBargRizan,
@@ -404,7 +406,7 @@ fun SarayeNavazandeganScreen(
                                     ) {
                                         Icon(Icons.Default.VideoLibrary, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("تماشا در برگ\u200Cریزان", maxLines = 1)
+                                        MokText("تماشا در برگ\u200Cریزان", maxLines = 1)
                                     }
                                 }
                             } else {
@@ -420,7 +422,7 @@ fun SarayeNavazandeganScreen(
                                             .height(46.dp)
                                             .testTag("select_primary_house_${house.id}")
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = if (isPrimary) "انتخاب‌شده (اصلی)" else "انتخاب به عنوان خانه اصلی",
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -436,7 +438,7 @@ fun SarayeNavazandeganScreen(
                                     ) {
                                         Icon(Icons.Default.Forum, contentDescription = null, tint = DeepGold)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("فضای داخلی", color = TextPrimary, maxLines = 1)
+                                        MokText("فضای داخلی", color = TextPrimary, maxLines = 1)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -447,7 +449,7 @@ fun SarayeNavazandeganScreen(
                                             .weight(1f)
                                             .height(44.dp)
                                     ) {
-                                        Text("صفحه خانه ساز", color = TraditionalJade, maxLines = 1)
+                                        MokText("صفحه خانه ساز", color = TraditionalJade, maxLines = 1)
                                     }
                                     OutlinedButton(
                                         onClick = onOpenPublicBargRizan,
@@ -458,7 +460,7 @@ fun SarayeNavazandeganScreen(
                                     ) {
                                         Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("برگ\u200Cریزان", color = TextPrimary, maxLines = 1)
+                                        MokText("برگ\u200Cریزان", color = TextPrimary, maxLines = 1)
                                     }
                                 }
                             }
@@ -592,7 +594,7 @@ fun ClubsScreen(
                     accentColor = ContemporaryTeal,
                     backgroundImageRes = R.drawable.img_hero_music_world
                 ) {
-                    Text(
+                    MokText(
                         text = "باشگاه‌ها؛ به تولیدات موسیقی کرمانشاه گوش بسپارید",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
@@ -648,7 +650,7 @@ fun ClubsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
+                            MokText(
                                 text = "موردی با عبارت «${searchQuery.trim()}» در باشگاه‌ها یافت نشد.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary,
@@ -661,7 +663,7 @@ fun ClubsScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("clubs_search_empty_clear_btn")
                             ) {
-                                Text("پاک کردن جست‌وجو", color = ContemporaryTeal)
+                                MokText("پاک کردن جست‌وجو", color = ContemporaryTeal)
                             }
                         }
                     }
@@ -669,7 +671,7 @@ fun ClubsScreen(
             } else {
                 if (matchingClubVideos.isNotEmpty()) {
                     item(key = "clubs_search_videos_header") {
-                        Text(
+                        MokText(
                             text = "ویدئوهای مرتبط (${JalaliCalendar.toPersianDigits(matchingClubVideos.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
@@ -689,14 +691,14 @@ fun ClubsScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = media.title,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
                                 if (media.description.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = media.description,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DarkBrown.copy(alpha = 0.82f),
@@ -729,7 +731,7 @@ fun ClubsScreen(
                                             .heightIn(min = 48.dp)
                                             .testTag("clubs_video_share_${media.id}")
                                     ) {
-                                        Text("اشتراک", style = MaterialTheme.typography.labelSmall, color = ContemporaryTeal)
+                                        MokText("اشتراک", style = MaterialTheme.typography.labelSmall, color = ContemporaryTeal)
                                     }
                                 }
                             }
@@ -738,7 +740,7 @@ fun ClubsScreen(
                 }
                 if (matchingClubs.isNotEmpty()) {
                     item(key = "clubs_search_clubs_header") {
-                        Text(
+                        MokText(
                             text = "باشگاه‌های مرتبط (${JalaliCalendar.toPersianDigits(matchingClubs.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
@@ -758,9 +760,9 @@ fun ClubsScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 if (club.description.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = club.description,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DarkBrown.copy(alpha = 0.82f),
@@ -837,7 +839,7 @@ fun ClubsScreen(
                                 modifier = Modifier.padding(8.dp).size(22.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = label,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -886,7 +888,7 @@ fun ClubsScreen(
                             )
                         }
                     }
-                    Text(
+                    MokText(
                         text = "ورود به BTMO",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -924,9 +926,9 @@ fun ClubsScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                         if (club.description.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = club.description,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.78f),
@@ -983,7 +985,7 @@ internal fun DualAudienceModeCard(
         borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
+            MokText(
                 text = sectionTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
@@ -996,17 +998,17 @@ internal fun DualAudienceModeCard(
                 FilterChip(
                     selected = selectedMode == "WATCH",
                     onClick = { onSelectMode("WATCH") },
-                    label = { Text("۱. مشاهده و تماشا", maxLines = 1) },
+                    label = { MokText("۱. مشاهده و تماشا", maxLines = 1) },
                     modifier = Modifier.weight(1f).testTag("${testTagPrefix}_mode_watch")
                 )
                 FilterChip(
                     selected = selectedMode == "PRODUCE",
                     onClick = { onSelectMode("PRODUCE") },
-                    label = { Text("۲. ورود و مشارکت تولید", maxLines = 1) },
+                    label = { MokText("۲. ورود و مشارکت تولید", maxLines = 1) },
                     modifier = Modifier.weight(1f).testTag("${testTagPrefix}_mode_produce")
                 )
             }
-            Text(
+            MokText(
                 text = if (selectedMode == "WATCH") watchSummary else produceSummary,
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.88f)

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -159,14 +161,14 @@ fun SmartMembershipResultsSection(
                         )
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+                        MokText(
                             text = "دسترسی‌های فعال‌شده شما",
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("smart_results_title")
                         )
-                        Text(
+                        MokText(
                             text = "${submission.category.titleFa} • ${evaluation.activatedSections.size} بخش فعال",
                             style = MaterialTheme.typography.labelLarge,
                             color = accent,
@@ -185,19 +187,19 @@ fun SmartMembershipResultsSection(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "نام و نام خانوادگی: ${submission.demographics.fullName}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "شماره تماس: ${submission.demographics.normalizedPhone()} | سن: ${submission.demographics.normalizedAge()} | جنسیت: ${submission.demographics.gender}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
                         if (submission.instrumentAndStyleSummary.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = submission.instrumentAndStyleSummary,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ClassicalNavy,
@@ -205,7 +207,7 @@ fun SmartMembershipResultsSection(
                             )
                         }
                         if (submission.submittedAtText.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "تاریخ ثبت و همگام‌سازی: ${submission.submittedAtText}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
@@ -214,7 +216,7 @@ fun SmartMembershipResultsSection(
                     }
                 }
 
-                Text(
+                MokText(
                     text = "توجه: فعال‌سازی دسترسی به معنای امکان ورود مستقیم به بخش‌های زیر است و عضویت خودکار در باشگاه‌ها، پورتال‌ها یا خرید خدمات را انجام نمی‌دهد.",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
@@ -234,7 +236,7 @@ fun SmartMembershipResultsSection(
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("ویرایش پاسخ‌ها", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("ویرایش پاسخ‌ها", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = onEditCategoryOrInfo,
@@ -243,7 +245,7 @@ fun SmartMembershipResultsSection(
                             .heightIn(min = 48.dp)
                             .testTag("smart_results_edit_profile_btn")
                     ) {
-                        Text("تغییر تشکل / مشخصات", color = accent, fontWeight = FontWeight.Normal)
+                        MokText("تغییر تشکل / مشخصات", color = accent, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -261,13 +263,13 @@ fun SmartMembershipResultsSection(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "هنوز هیچ دسترسی فعالی انتخاب نشده است",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "بر اساس پاسخ‌های «خیر» شما در پرسشنامه، بخشی فعال نشده است. هر زمان که مایل باشید می‌توانید پاسخ‌های خود را ویرایش کنید تا بخش‌های مرتبط با علاقه‌مندی شما فعال شوند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
@@ -279,7 +281,7 @@ fun SmartMembershipResultsSection(
                             .fillMaxWidth()
                             .testTag("smart_results_empty_edit_btn")
                     ) {
-                        Text("ویرایش پاسخ‌های پرسشنامه", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("ویرایش پاسخ‌های پرسشنامه", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -336,13 +338,13 @@ private fun SmartAccessSectionCard(
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    MokText(
                         text = section.titleFa,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = section.destinationPathFa,
                         style = MaterialTheme.typography.labelSmall,
                         color = accent,
@@ -365,7 +367,7 @@ private fun SmartAccessSectionCard(
                             tint = SuccessGreen,
                             modifier = Modifier.size(14.dp)
                         )
-                        Text(
+                        MokText(
                             text = "فعال",
                             style = MaterialTheme.typography.labelSmall,
                             color = SuccessGreen,
@@ -375,14 +377,14 @@ private fun SmartAccessSectionCard(
                 }
             }
 
-            Text(
+            MokText(
                 text = section.shortDescriptionFa,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextPrimary
             )
 
             if (grantingQuestionNumbers.isNotEmpty()) {
-                Text(
+                MokText(
                     text = "فعال‌شده بر اساس پاسخ مثبت به سوال ${grantingQuestionNumbers.joinToString(" و ")}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
@@ -397,7 +399,7 @@ private fun SmartAccessSectionCard(
                     .heightIn(min = 48.dp)
                     .testTag("smart_access_enter_btn_${section.key}")
             ) {
-                Text("ورود به بخش", fontWeight = FontWeight.Normal, color = GoldLight)
+                MokText("ورود به بخش", fontWeight = FontWeight.Normal, color = GoldLight)
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -455,7 +457,7 @@ fun SmartMembershipEntryCard(
                         accentColor = accent
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(
+                    MokText(
                         text = "پروفایل هوشمند عضویت در تشکل‌های MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -464,7 +466,7 @@ fun SmartMembershipEntryCard(
                 }
             }
 
-            Text(
+            MokText(
                 text = if (savedProfile != null) {
                     "پروفایل هوشمند شما در «${savedProfile.category.titleFa}» ثبت شده و ${savedProfile.activatedSections.size} دسترسی مرتبط فعال است."
                 } else {
@@ -486,7 +488,7 @@ fun SmartMembershipEntryCard(
                         .heightIn(min = 48.dp)
                         .testTag("${testTagPrefix}_open_wizard_btn")
                 ) {
-                    Text(
+                    MokText(
                         text = if (savedProfile != null) "تکمیل / ویرایش پرسشنامه" else "شروع پروفایل هوشمند",
                         fontWeight = FontWeight.Normal,
                         color = TextPrimary
@@ -501,7 +503,7 @@ fun SmartMembershipEntryCard(
                             .heightIn(min = 48.dp)
                             .testTag("${testTagPrefix}_open_results_btn")
                     ) {
-                        Text("دسترسی‌های من (${savedProfile.activatedSections.size})", fontWeight = FontWeight.Normal)
+                        MokText("دسترسی‌های من (${savedProfile.activatedSections.size})", fontWeight = FontWeight.Normal)
                     }
                 }
             }

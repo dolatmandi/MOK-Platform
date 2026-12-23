@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,8 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
@@ -66,24 +70,26 @@ fun ChatAttachmentPickerSheet(
     onAttachManualLink: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    com.example.ui.components.MokAdaptiveModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = palette.surfaceCard
-    ) {
+        containerColor = palette.surfaceCard,
+        maxHeightFraction = 0.85f
+    ) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 12.dp)
                 .testTag("chat_attachment_picker_sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
+            MokText(
                 text = "ارسال پیوست و چندرسانه‌ای",
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.headerContent,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "حداکثر حجم مجاز: تصویر ${formatBubbleFileSize(uploadConfig.maxImageBytes)} • ویدئو ${formatBubbleFileSize(uploadConfig.maxVideoBytes)} • فایل ${formatBubbleFileSize(uploadConfig.maxFileBytes)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.headerSubtext
@@ -196,7 +202,7 @@ private fun AttachmentOptionTile(
             ) {
                 Icon(icon, contentDescription = title, tint = tint, modifier = Modifier.size(22.dp))
             }
-            Text(
+            MokText(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.headerContent,
@@ -242,7 +248,7 @@ fun ChatUploadQueuePanel(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        MokText(
                             text = if (task.status == ChatUploadTaskStatus.FAILED) {
                                 "خطا در «${task.fileName}»: ${task.errorMessage}"
                             } else {
@@ -258,7 +264,7 @@ fun ChatUploadQueuePanel(
                             TextButton(onClick = { onRetryTask(task.id) }) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(2.dp))
-                                Text("تلاش مجدد", color = palette.accent)
+                                MokText("تلاش مجدد", color = palette.accent)
                             }
                         }
                         IconButton(
@@ -290,7 +296,7 @@ fun ChatUploadQueuePanel(
                     .testTag("chat_staged_attachments_tray")
             ) {
                 Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
+                    MokText(
                         text = "پیش‌نمایش تصاویر آماده ارسال (${JalaliCalendar.toPersianDigits(stagedAttachments.size.toString())} مورد)",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accent,

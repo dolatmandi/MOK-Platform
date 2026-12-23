@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.WebResourceError
@@ -77,8 +79,9 @@ fun InAppBrowserDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(scrimAlpha = 0f, backdropColor = topBarContainer) {
         Scaffold(
             containerColor = bodyBg,
             topBar = {
@@ -95,7 +98,7 @@ fun InAppBrowserDialog(
                         }
                     },
                     title = {
-                        Text(
+                        MokText(
                             text = title,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -135,12 +138,12 @@ fun InAppBrowserDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "امکان نمایش مستقیم این صفحه در محیط داخلی وجود ندارد.",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = NavyBlue
                             )
-                            Text(
+                            MokText(
                                 text = "برخی سامانه‌ها یا ویدئوها نمایش داخلی را محدود می‌کنند. می‌توانید صفحه را در مرورگر اصلی باز کنید.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -150,7 +153,7 @@ fun InAppBrowserDialog(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.btmo_open_browser))
+                                MokText(stringResource(R.string.btmo_open_browser))
                             }
                         }
                     }
@@ -164,6 +167,7 @@ fun InAppBrowserDialog(
                     )
                 }
             }
+        }
         }
     }
 }

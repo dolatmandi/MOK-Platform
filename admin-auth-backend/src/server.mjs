@@ -18,6 +18,11 @@ import {
   patchCmsElement,
   listCmsElements,
   getCmsAuditHistory,
+  getPublicCmsTexts,
+  getPublicCmsTextByKey,
+  listAdminCmsTexts,
+  upsertCmsTexts,
+  rollbackCmsText,
 } from "./cmsElementModule.mjs";
 import { HallLiveWsCoordinator } from "./hallLiveWsServer.mjs";
 import {
@@ -45,6 +50,16 @@ import {
   upsertHallSchedule,
   getHallAnalytics,
 } from "./musicHallsModule.mjs";
+import {
+  getContentEngagementSummary,
+  listContentComments,
+  postContentComment,
+  deleteContentComment,
+  toggleContentLike,
+  toggleContentReaction,
+  saveContentAlbum,
+  getContentAlbum,
+} from "./socialInteractionsModule.mjs";
 import {
   createVideoRoom,
   listVideoRooms,
@@ -4904,6 +4919,59 @@ export function createBetmoHttpServer(
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
+      if (req.method === "GET" && url.pathname === "/api/public/cms/texts") {
+        const keysParam = url.searchParams.get("keys") || "";
+        const keys = keysParam ? keysParam.split(",").map((s) => s.trim()).filter(Boolean) : [];
+        const result = getPublicCmsTexts(authService, {
+          locale: url.searchParams.get("locale") || "fa",
+          keys,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      {
+        const mPubTxt = url.pathname.match(/^\/api\/public\/cms\/texts\/([^/]+)$/);
+        if (req.method === "GET" && mPubTxt) {
+          const result = getPublicCmsTextByKey(authService, {
+            contentKey: decodeURIComponent(mPubTxt[1]),
+            locale: url.searchParams.get("locale") || "fa",
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/cms/texts") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const result = listAdminCmsTexts(authService, {
+          auth,
+          locale: url.searchParams.get("locale") || "fa",
+          screenId: url.searchParams.get("screen_id") || url.searchParams.get("screenId") || "",
+          sectionId: url.searchParams.get("section_id") || url.searchParams.get("sectionId") || "",
+          q: url.searchParams.get("q") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "POST" || req.method === "PUT" || req.method === "PATCH") && url.pathname === "/api/admin/cms/texts") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req);
+        const result = upsertCmsTexts(authService, { auth, payload: body, nowMs: nowMs() });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      {
+        const mTxtRollback = url.pathname.match(/^\/api\/admin\/cms\/texts\/([^/]+)\/rollback$/);
+        if (req.method === "POST" && mTxtRollback) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = rollbackCmsText(authService, {
+            auth,
+            contentKey: decodeURIComponent(mTxtRollback[1]),
+            locale: body.locale || url.searchParams.get("locale") || "fa",
+            nowMs: nowMs(),
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
       // --- MUSIC HALLS & LIVE EXPERIENCE APIs ---
       const extractHallGuestToken = () => String(req.headers["x-mok-guest-token"] || url.searchParams.get("guestToken") || "").trim();
       const tryUserAuth = () => {
@@ -5045,6 +5113,8 @@ export function createBetmoHttpServer(
             userAuth: tryUserAuth(),
             guestToken: extractHallGuestToken(),
             q: url.searchParams.get("q") || "",
+            limit: Number(url.searchParams.get("limit")) || 100,
+            offset: Number(url.searchParams.get("offset")) || 0,
           });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
@@ -5064,6 +5134,20 @@ export function createBetmoHttpServer(
           });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
+        const mHallPortalCmtDel = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/comments\/([^/]+)$/);
+        if (req.method === "DELETE" && mHallPortalCmtDel) {
+          const adminCheck = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          const result = deleteHallCommentSoft(authService, {
+            auth: adminCheck?.ok ? adminCheck : null,
+            userAuth: tryUserAuth(),
+            guestToken: extractHallGuestToken(),
+            hallId: decodeURIComponent(mHallPortalCmtDel[1]),
+            commentId: decodeURIComponent(mHallPortalCmtDel[2]),
+            nowMs: nowMs(),
+            liveBroadcaster: hallLiveBroadcaster,
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
         const mHallCmtDel = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/comments\/([^/]+)$/);
         if (req.method === "DELETE" && mHallCmtDel) {
           const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
@@ -5076,6 +5160,110 @@ export function createBetmoHttpServer(
           const body = await readJsonBody(req);
           const result = reportHallComment(authService, { hallId: decodeURIComponent(mHallCmtRpt[1]), commentId: decodeURIComponent(mHallCmtRpt[2]), reason: body.reason || "", userAuth: tryUserAuth(), guestToken: body.guestToken || extractHallGuestToken(), nowMs: nowMs() });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+
+        // --- Unified Social Interactions (Comments, Replies, Likes, Quick Reactions, Albums) ---
+        if (url.pathname.startsWith("/api/portal/social/")) {
+          const resolveSocialAuth = async () => {
+            const b = extractBearer(req);
+            if (!b) return null;
+            const adm = authService.requireActiveAdmin(b, { allowWhenPasswordChangeRequired: false });
+            if (adm?.ok) return adm;
+            if (typeof authService.verifyToken === "function") {
+              const usr = await authService.verifyToken(b);
+              if (usr?.ok) return usr;
+            }
+            return null;
+          };
+          if (req.method === "GET" && url.pathname === "/api/portal/social/engagement") {
+            const userAuth = await resolveSocialAuth();
+            const result = getContentEngagementSummary(authService, {
+              contentType: url.searchParams.get("content_type") || url.searchParams.get("contentType") || "",
+              contentId: url.searchParams.get("content_id") || url.searchParams.get("contentId") || "",
+              userAuth,
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          if (req.method === "GET" && url.pathname === "/api/portal/social/comments") {
+            const userAuth = await resolveSocialAuth();
+            const result = listContentComments(authService, {
+              contentType: url.searchParams.get("content_type") || url.searchParams.get("contentType") || "",
+              contentId: url.searchParams.get("content_id") || url.searchParams.get("contentId") || "",
+              parentCommentId: url.searchParams.get("parent_comment_id") || url.searchParams.get("parentCommentId") || "",
+              limit: Number(url.searchParams.get("limit")) || 30,
+              offset: Number(url.searchParams.get("offset")) || 0,
+              userAuth,
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          if (req.method === "POST" && url.pathname === "/api/portal/social/comments") {
+            const userAuth = await resolveSocialAuth();
+            const body = await readJsonBody(req);
+            const result = postContentComment(authService, {
+              contentType: body.content_type || body.contentType || "",
+              contentId: body.content_id || body.contentId || "",
+              parentCommentId: body.parent_comment_id || body.parentCommentId || "",
+              body: body.body || "",
+              userAuth,
+              nowMs: nowMs(),
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          const mSocialCmtDel = url.pathname.match(/^\/api\/portal\/social\/comments\/([^/]+)$/);
+          if (req.method === "DELETE" && mSocialCmtDel) {
+            const userAuth = await resolveSocialAuth();
+            const result = deleteContentComment(authService, {
+              contentType: url.searchParams.get("content_type") || url.searchParams.get("contentType") || "",
+              contentId: url.searchParams.get("content_id") || url.searchParams.get("contentId") || "",
+              commentId: decodeURIComponent(mSocialCmtDel[1]),
+              userAuth,
+              nowMs: nowMs(),
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          if (req.method === "POST" && url.pathname === "/api/portal/social/likes") {
+            const userAuth = await resolveSocialAuth();
+            const body = await readJsonBody(req);
+            const result = toggleContentLike(authService, {
+              contentType: body.content_type || body.contentType || "",
+              contentId: body.content_id || body.contentId || "",
+              action: body.action || "toggle",
+              userAuth,
+              nowMs: nowMs(),
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          if (req.method === "POST" && url.pathname === "/api/portal/social/reactions") {
+            const userAuth = await resolveSocialAuth();
+            const body = await readJsonBody(req);
+            const result = toggleContentReaction(authService, {
+              contentType: body.content_type || body.contentType || "",
+              contentId: body.content_id || body.contentId || "",
+              emoji: body.emoji || "",
+              userAuth,
+              nowMs: nowMs(),
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          if (req.method === "GET" && url.pathname === "/api/portal/social/albums") {
+            const result = getContentAlbum(authService, {
+              contentType: url.searchParams.get("content_type") || url.searchParams.get("contentType") || "",
+              contentId: url.searchParams.get("content_id") || url.searchParams.get("contentId") || "",
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          if (req.method === "POST" && url.pathname === "/api/portal/social/albums") {
+            const userAuth = await resolveSocialAuth();
+            const body = await readJsonBody(req);
+            const result = saveContentAlbum(authService, {
+              contentType: body.content_type || body.contentType || "",
+              contentId: body.content_id || body.contentId || "",
+              items: body.items || [],
+              userAuth,
+              nowMs: nowMs(),
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
         }
         const mHallBlock = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/blocks$/);
         if (req.method === "POST" && mHallBlock) {

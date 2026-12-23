@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -119,7 +121,7 @@ internal fun SectorIntroGuideCard(
         borderStroke = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
+            MokText(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -138,13 +140,13 @@ internal fun SectorIntroGuideCard(
 @Composable
 internal fun SectorGuideRow(question: String, answer: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
+        MokText(
             text = question,
             style = MaterialTheme.typography.labelMedium,
             color = DeepGold,
             fontWeight = FontWeight.Normal
         )
-        Text(
+        MokText(
             text = answer,
             style = MaterialTheme.typography.bodySmall,
             color = TextPrimary
@@ -168,7 +170,7 @@ internal fun BackToOrgTracksButton(
     ) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent)
         Spacer(Modifier.width(8.dp))
-        Text("بازگشت به صفحه انتخاب تشکل", color = TextPrimary, fontWeight = FontWeight.Normal)
+        MokText("بازگشت به صفحه انتخاب تشکل", color = TextPrimary, fontWeight = FontWeight.Normal)
     }
 }
 
@@ -185,7 +187,7 @@ internal fun MembershipBadgesSummary(
                 color = accent.copy(alpha = 0.25f),
                 border = BorderStroke(1.dp, GoldLight)
             ) {
-                Text(
+                MokText(
                     text = "عضویت ثبت‌شده: ${trackTitleFa(mem.trackKey)}${if (mem.subUnit.isNotBlank()) " (${mem.subUnit})" else ""} • ${membershipStatusFa(mem.status)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = GoldLight,
@@ -258,7 +260,7 @@ internal fun SpecializedVerificationCard(
                     contentDescription = null,
                     tint = statusColor
                 )
-                Text(
+                MokText(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -274,7 +276,7 @@ internal fun SpecializedVerificationCard(
                 border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "۴. وضعیت عضویت شما در این بخش: $statusText",
                     style = MaterialTheme.typography.labelMedium,
                     color = statusColor,
@@ -290,7 +292,7 @@ internal fun SpecializedVerificationCard(
                 ) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("ورود به فضای تخصصی و خانه‌های ساز", fontWeight = FontWeight.Normal)
+                    MokText("ورود به فضای تخصصی و خانه‌های ساز", fontWeight = FontWeight.Normal)
                 }
             } else {
                 OutlinedButton(
@@ -303,7 +305,7 @@ internal fun SpecializedVerificationCard(
                         .height(48.dp)
                         .testTag(buttonTag)
                 ) {
-                    Text(
+                    MokText(
                         text = if (specMembership?.status.equals("PENDING", ignoreCase = true)) {
                             "درخواست تخصصی ثبت شده است (به‌روزرسانی)"
                         } else {
@@ -340,8 +342,8 @@ internal fun CentralCatalogFeedCard(
 
     BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-            Text(
+            MokText(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText(
                 text = "داده‌های زنده از بخش‌های مرکزی: اجراها و رویدادها (${activeEvents.size}) • کارگاه‌ها (${activeWorkshops.size}) • تالارها و باشگاه‌ها (${activeVenues.size}) • نمایشگاه‌ها (${activeStores.size}) • ویدئوهای آپارات (${approvedVideos.size})",
                 style = MaterialTheme.typography.labelMedium,
                 color = DeepGold
@@ -349,24 +351,24 @@ internal fun CentralCatalogFeedCard(
 
             if (activeEvents.isNotEmpty()) {
                 MusicalRhythmDivider(accentColor = accent)
-                Text("اجراها و برنامه‌های جاری", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
+                MokText("اجراها و برنامه‌های جاری", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
                 activeEvents.take(2).forEach { ev ->
-                    Text("• ${ev.title} — ${ev.dateText} (${ev.location})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("• ${ev.title} — ${ev.dateText} (${ev.location})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
             }
 
             if (activeWorkshops.isNotEmpty()) {
-                Text("کارگاه‌های آموزشی متصل", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
+                MokText("کارگاه‌های آموزشی متصل", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
                 activeWorkshops.take(2).forEach { ws ->
-                    Text("• ${ws.title} • استاد: ${ws.instructor} (${ws.displayTypeOrPriceLabel()})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("• ${ws.title} • استاد: ${ws.instructor} (${ws.displayTypeOrPriceLabel()})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
             }
 
             if (activeStores.isNotEmpty()) {
-                Text("نمایشگاه‌ها و آثار همکار", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
+                MokText("نمایشگاه‌ها و آثار همکار", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
                 activeStores.take(2).forEach { st ->
                     val prod = st.products.ifBlank { st.services }
-                    Text(
+                    MokText(
                         text = "• ${st.name}${if (prod.isNotBlank()) " — محصولات: $prod" else ""}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
@@ -375,9 +377,9 @@ internal fun CentralCatalogFeedCard(
             }
 
             if (activeVenues.isNotEmpty()) {
-                Text("فضاهای اجرا (تالارها، کلوب‌ها، باشگاه‌ها و خانه‌ها)", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
+                MokText("فضاهای اجرا (تالارها، کلوب‌ها، باشگاه‌ها و خانه‌ها)", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Normal)
                 activeVenues.take(2).forEach { v ->
-                    Text("• ${v.name} (${v.address.ifBlank { v.activityType }})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("• ${v.name} (${v.address.ifBlank { v.activityType }})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
             }
 
@@ -386,17 +388,17 @@ internal fun CentralCatalogFeedCard(
                     onClick = onOpenPerformances,
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
                     modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("اجراها و فضاها", color = TextPrimary, maxLines = 1) }
+                ) { MokText("اجراها و فضاها", color = TextPrimary, maxLines = 1) }
                 OutlinedButton(
                     onClick = onOpenPrograms,
                     border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.6f)),
                     modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("برنامه‌ها و کارگاه‌ها", color = TextPrimary, maxLines = 1) }
+                ) { MokText("برنامه‌ها و کارگاه‌ها", color = TextPrimary, maxLines = 1) }
                 OutlinedButton(
                     onClick = onOpenStores,
                     border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.6f)),
                     modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("نمایشگاه موسیقی", color = TextPrimary, maxLines = 1) }
+                ) { MokText("نمایشگاه موسیقی", color = TextPrimary, maxLines = 1) }
             }
 
             approvedVideos.firstOrNull()?.let { video ->
@@ -407,7 +409,7 @@ internal fun CentralCatalogFeedCard(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = GoldAccent)
                     Spacer(Modifier.width(8.dp))
-                    Text("تماشای ویدئوی آپارات: ${video.title}", fontWeight = FontWeight.Normal, maxLines = 1)
+                    MokText("تماشای ویدئوی آپارات: ${video.title}", fontWeight = FontWeight.Normal, maxLines = 1)
                 }
             }
         }
@@ -429,13 +431,13 @@ internal fun CrossSectorLinksCard(
 ) {
     BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
+            MokText(
                 text = "پیوند طبیعی با سایر بخش‌های جامعه موسیقی",
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "بدون محدودیت می‌توانید میان تشکل‌های دیگر، اطلس موسیقی، بخش انجلز و معرفی MOK جابه‌جا شوید.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
@@ -445,28 +447,28 @@ internal fun CrossSectorLinksCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (currentSectorKey != "STUDENT_SCHOOL" && onOpenStudentSector != null) {
-                    AssistChip(onClick = onOpenStudentSector, label = { Text("تشکل دانش‌آموزی") })
+                    AssistChip(onClick = onOpenStudentSector, label = { MokText("تشکل دانش‌آموزی") })
                 }
                 if (currentSectorKey != "UNIVERSITY" && onOpenUniversitySector != null) {
-                    AssistChip(onClick = onOpenUniversitySector, label = { Text("تشکل‌های دانشجویی") })
+                    AssistChip(onClick = onOpenUniversitySector, label = { MokText("تشکل‌های دانشجویی") })
                 }
                 if (currentSectorKey != "CIVIC" && onOpenCivicSector != null) {
-                    AssistChip(onClick = onOpenCivicSector, label = { Text("تشکل شهروندی") })
+                    AssistChip(onClick = onOpenCivicSector, label = { MokText("تشکل شهروندی") })
                 }
                 if (currentSectorKey != "MUSICIANS" && onOpenMusiciansSector != null) {
-                    AssistChip(onClick = onOpenMusiciansSector, label = { Text("تشکل نوازندگان و موزیسین‌های خارج از مجموعه") })
+                    AssistChip(onClick = onOpenMusiciansSector, label = { MokText("تشکل نوازندگان و موزیسین‌های خارج از مجموعه") })
                 }
                 AssistChip(
                     onClick = { onOpenPosition(UserPosition.ATLAS) },
                     leadingIcon = { Icon(Icons.Default.Explore, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp)) },
-                    label = { Text("اطلس موسیقی") }
+                    label = { MokText("اطلس موسیقی") }
                 )
                 AssistChip(
                     onClick = { onOpenPosition(UserPosition.ANGELS) },
-                    label = { Text("بخش انجلز") }
+                    label = { MokText("بخش انجلز") }
                 )
                 if (onOpenAboutBtmo != null) {
-                    AssistChip(onClick = onOpenAboutBtmo, label = { Text("آشنایی با MOK") })
+                    AssistChip(onClick = onOpenAboutBtmo, label = { MokText("آشنایی با MOK") })
                 }
             }
         }
@@ -562,14 +564,14 @@ fun OrganizationCategoryHubScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
+                    MokText(
                         text = com.example.ui.cms.mokCmsText("orgs.hub.title", "تشکل مناسب خود را انتخاب کنید"),
                         style = MaterialTheme.typography.headlineSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("org_tracks_title")
                     )
-                    Text(
+                    MokText(
                         text = com.example.ui.cms.mokCmsText("orgs.hub.subtitle", "می‌توانید هم‌زمان در چند تشکل یا مسیر مختلف عضو شوید."),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
@@ -580,7 +582,7 @@ fun OrganizationCategoryHubScreen(
                             color = GoldAccent.copy(alpha = 0.22f),
                             border = BorderStroke(1.dp, GoldAccent)
                         ) {
-                            Text(
+                            MokText(
                                 text = "تعداد عضویت‌ها / درخواست‌های فعال شما: ${memberships.size} مورد",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextPrimary,
@@ -620,16 +622,16 @@ fun OrganizationCategoryHubScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(track.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text("تشکل‌های ثبت‌شده در این بخش: $countInSector", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText(track.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("تشکل‌های ثبت‌شده در این بخش: $countInSector", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                             }
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = track.accent)
                         }
-                        Text("مخاطب: ${track.audience}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                        Text("شرایط عضویت: ${track.eligibility}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                        Text("فعالیت‌ها و خدمات: ${track.activities}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                        Text("مزایا: ${track.benefits}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                        Text("تفاوت کلیدی: ${track.difference}", style = MaterialTheme.typography.labelMedium, color = track.accent, fontWeight = FontWeight.Normal)
+                        MokText("مخاطب: ${track.audience}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("شرایط عضویت: ${track.eligibility}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        MokText("فعالیت‌ها و خدمات: ${track.activities}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        MokText("مزایا: ${track.benefits}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("تفاوت کلیدی: ${track.difference}", style = MaterialTheme.typography.labelMedium, color = track.accent, fontWeight = FontWeight.Normal)
                         Button(
                             onClick = { openAction(track.key) },
                             colors = ButtonDefaults.buttonColors(containerColor = track.accent, contentColor = WarmWhite),
@@ -638,7 +640,7 @@ fun OrganizationCategoryHubScreen(
                                 .height(48.dp)
                                 .testTag("open_sector_btn_${track.key}")
                         ) {
-                            Text("ورود به ${track.title}", fontWeight = FontWeight.Normal)
+                            MokText("ورود به ${track.title}", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

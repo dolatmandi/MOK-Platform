@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,7 +75,7 @@ fun ChatLivePreviewCard(
                 // Date chip preview
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(12.dp), color = previewPalette.dateChipBg) {
-                        Text(
+                        MokText(
                             text = "امروز",
                             style = MaterialTheme.typography.labelSmall,
                             color = previewPalette.dateChipText,
@@ -91,18 +93,18 @@ fun ChatLivePreviewCard(
                         modifier = Modifier.widthIn(max = 260.dp)
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
+                            MokText(
                                 text = "استاد کمانچه",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = senderColorFor("preview_sender", previewPalette.isDark),
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "سلام! تمرین قطعات امروز ساعت ۱۷ شروع می‌شود 🎻",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = previewPalette.incomingText
                             )
-                            Text(
+                            MokText(
                                 text = JalaliCalendar.toPersianDigits("16:45"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = previewPalette.incomingSubtext,
@@ -121,7 +123,7 @@ fun ChatLivePreviewCard(
                         modifier = Modifier.widthIn(max = 260.dp)
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
+                            MokText(
                                 text = "بسیار عالی، من هم با نت‌های جدید آماده‌ام!",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = previewPalette.outgoingText
@@ -131,7 +133,7 @@ fun ChatLivePreviewCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = JalaliCalendar.toPersianDigits("16:46"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = previewPalette.outgoingSubtext
@@ -162,7 +164,7 @@ fun ChatThemeModeSection(
     onDimChange: (Float) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
+        MokText(
             text = "حالت نمایش گفتگو",
             style = MaterialTheme.typography.titleSmall,
             color = palette.headerContent,
@@ -206,13 +208,13 @@ fun ChatThemeModeSection(
                         Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = mode.labelFa,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.headerContent,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = mode.subtitleFa,
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.headerSubtext
@@ -245,13 +247,13 @@ fun ChatThemeModeSection(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = "طرح‌های ظریف روی پس‌زمینه",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.headerContent,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "نمایش نت‌های موسیقی و نقوش هندسی روی رنگ‌های ساده",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.headerSubtext
@@ -272,13 +274,13 @@ fun ChatThemeModeSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    MokText(
                         text = "لایه تیرگی پس‌زمینه (خوانایی متن)",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.headerContent,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = pct,
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.accent,

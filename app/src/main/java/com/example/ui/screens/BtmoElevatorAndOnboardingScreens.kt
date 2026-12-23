@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -227,7 +229,7 @@ fun KermanshahLandingScreen(
                                 color = GoldAccent,
                                 modifier = Modifier.goldShimmerSweep()
                             ) {
-                                Text(
+                                MokText(
                                     text = "موسیقی کرمانشاه",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextPrimary,
@@ -253,7 +255,7 @@ fun KermanshahLandingScreen(
                                             .size(20.dp)
                                             .clip(RoundedCornerShape(5.dp))
                                     )
-                                    Text(
+                                    MokText(
                                         text = "MOK",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = GoldLight,
@@ -264,14 +266,14 @@ fun KermanshahLandingScreen(
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                            MokText(
                                 text = "به تشکلهای موسیقی کرمانشاه خوش آمدید",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = WarmWhite,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("landing_title")
                             )
-                            Text(
+                            MokText(
                                 text = "«اینجا موسیقی فقط شنیده نمی‌شود؛ زندگی می‌شود.»",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = GoldLight,
@@ -301,7 +303,7 @@ fun KermanshahLandingScreen(
                 ) {
                     Icon(Icons.Default.GridView, contentDescription = null, tint = GoldAccent)
                     Spacer(Modifier.width(10.dp))
-                    Text("ورود آزاد به صفحه دسترسی‌ها (مهمان)", fontWeight = FontWeight.Normal)
+                    MokText("ورود آزاد به صفحه دسترسی‌ها (مهمان)", fontWeight = FontWeight.Normal)
                     Spacer(Modifier.width(8.dp))
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = GoldAccent)
                 }
@@ -313,7 +315,7 @@ fun KermanshahLandingScreen(
                         border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = "حساب فعال: ${session.displayName.ifBlank { session.username }} (${session.roleLabel})",
                             style = MaterialTheme.typography.labelMedium,
                             color = GoldLight,
@@ -335,7 +337,7 @@ fun KermanshahLandingScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "شبکه‌ای از تشکل‌های مستقل موسیقی کرمانشاه برای ارتباط، معرفی و مشارکت آزاد.",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -345,7 +347,7 @@ fun KermanshahLandingScreen(
                     AnimatedVisibility(visible = expandedIntro) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             MusicalRhythmDivider(accentColor = DeepGold)
-                            Text(
+                            MokText(
                                 text = "در MOK هر تشکل، انجمن، دانشگاه و آموزشگاه هویت مستقل خود را حفظ می‌کند. می‌توانید آزادانه فعالیت‌ها، اجراها و رویدادها را مرور کنید و هر زمان خواستید عضو شوید.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DarkBrown.copy(alpha = 0.9f),
@@ -360,7 +362,7 @@ fun KermanshahLandingScreen(
                                         .height(48.dp)
                                         .testTag("landing_about_btmo_btn")
                                 ) {
-                                    Text("آشنایی با مرکز تخصصی و خدمات MOK", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("آشنایی با مرکز تخصصی و خدمات MOK", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -374,7 +376,7 @@ fun KermanshahLandingScreen(
                             onClick = { expandedIntro = !expandedIntro },
                             modifier = Modifier.testTag("landing_intro_toggle")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (expandedIntro) "بستن توضیحات" else "بیشتر / مطالعه کامل",
                                 color = DeepGold,
                                 fontWeight = FontWeight.Normal
@@ -391,7 +393,7 @@ fun KermanshahLandingScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.testTag("landing_scroll_cue")
                         ) {
-                            Text(
+                            MokText(
                                 text = "ادامه و پشتیبانی",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
@@ -420,13 +422,13 @@ fun KermanshahLandingScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "پشتیبانی و راهنمایی",
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = contactSettings.supportText.ifBlank {
                             "برای راهنمایی مسیر عضویت یا طرح پرسش ابتدا وارد بخش پشتیبانی شوید و در صورت نیاز مستقیم تماس بگیرید."
                         },
@@ -448,7 +450,7 @@ fun KermanshahLandingScreen(
                     ) {
                         Icon(Icons.Default.SupportAgent, contentDescription = null, tint = GoldLight)
                         Spacer(Modifier.width(10.dp))
-                        Text(
+                        MokText(
                             text = "تماس با پشتیبانی (${contactSettings.primaryPhone})",
                             color = WarmWhite,
                             fontWeight = FontWeight.Normal
@@ -519,14 +521,14 @@ fun CommunityOnboardingScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "خوش آمدید؛ بدون نیاز به عضویت وارد صفحه دسترسی‌ها شوید یا تشکل خود را برگزینید",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("onboarding_title")
                     )
-                    Text(
+                    MokText(
                         text = "حالت مهمان / مشاهده‌کننده: مرور آزاد اجراها و بخش‌ها بدون ثبت‌نام • حالت عضو: پیگیری خدمات تخصصی و تشکل‌ها",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold
@@ -540,7 +542,7 @@ fun CommunityOnboardingScreen(
                     ) {
                         Icon(Icons.Default.GridView, contentDescription = null, tint = GoldAccent)
                         Spacer(Modifier.width(8.dp))
-                        Text("بازگشت مستقیم به صفحه دسترسی‌ها (مهمان)", fontWeight = FontWeight.Normal)
+                        MokText("بازگشت مستقیم به صفحه دسترسی‌ها (مهمان)", fontWeight = FontWeight.Normal)
                     }
                     directSectors.chunked(2).forEach { pair ->
                         Row(
@@ -568,7 +570,7 @@ fun CommunityOnboardingScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = title,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = TextPrimary,
@@ -597,7 +599,7 @@ fun CommunityOnboardingScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "انتخاب سریع بر اساس نقش شما",
                         style = MaterialTheme.typography.titleSmall,
                         color = DeepGold,
@@ -616,7 +618,7 @@ fun CommunityOnboardingScreen(
                                 .height(54.dp)
                                 .testTag("onboarding_role_listener_btn")
                         ) {
-                            Text("علاقه‌مند و شنونده", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
+                            MokText("علاقه‌مند و شنونده", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                         Button(
                             onClick = { onOpenBand?.invoke() ?: onOpenPositions() },
@@ -627,7 +629,7 @@ fun CommunityOnboardingScreen(
                                 .height(54.dp)
                                 .testTag("onboarding_role_active_btn")
                         ) {
-                            Text("فعال در موسیقی", fontWeight = FontWeight.Normal, maxLines = 1)
+                            MokText("فعال در موسیقی", fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                     }
                 }
@@ -644,7 +646,7 @@ fun CommunityOnboardingScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "ورود مستقیم به صفحه یک تشکل یا ادامه آزاد",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -661,7 +663,7 @@ fun CommunityOnboardingScreen(
                             value = selectedText,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("تشکل موردنظر خود را انتخاب کنید") },
+                            label = { MokText("تشکل موردنظر خود را انتخاب کنید") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
                             modifier = Modifier
@@ -676,8 +678,8 @@ fun CommunityOnboardingScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Column {
-                                            Text(org.name, fontWeight = FontWeight.Normal, color = TextPrimary)
-                                            Text(org.categoryType, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                            MokText(org.name, fontWeight = FontWeight.Normal, color = TextPrimary)
+                                            MokText(org.categoryType, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                         }
                                     },
                                     onClick = {
@@ -691,7 +693,7 @@ fun CommunityOnboardingScreen(
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = {
-                                    Text(
+                                    MokText(
                                         text = "هنوز عضو هیچ تشکلی نیستم",
                                         fontWeight = FontWeight.Normal,
                                         color = DeepGold
@@ -721,7 +723,7 @@ fun CommunityOnboardingScreen(
                                 .weight(1f)
                                 .testTag("onboarding_continue_btn")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (selectedOrg != null) "ورود به صفحه تشکل" else "مشاهده جایگاه‌ها",
                                 fontWeight = FontWeight.Normal
                             )
@@ -736,7 +738,7 @@ fun CommunityOnboardingScreen(
                                 .fillMaxWidth()
                                 .testTag("onboarding_org_tracks_btn")
                         ) {
-                            Text("جزئیات کامل ۴ گروه تشکل‌ها", fontWeight = FontWeight.Normal)
+                            MokText("جزئیات کامل ۴ گروه تشکل‌ها", fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -749,11 +751,11 @@ fun CommunityOnboardingScreen(
                             .height(48.dp)
                             .testTag("onboarding_not_member_btn")
                     ) {
-                        Text("هنوز عضو هیچ تشکلی نیستم — ورود آزاد به خانه", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("هنوز عضو هیچ تشکلی نیستم — ورود آزاد به خانه", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
 
                     AnimatedVisibility(visible = expandedGuide) {
-                        Text(
+                        MokText(
                             text = "اگر عضو یکی از انجمن‌ها، دانشگاه‌ها یا آموزشگاه‌های موسیقی کرمانشاه هستید، تشکل خود را انتخاب کنید؛ در غیر این صورت می‌توانید آزادانه بخش‌ها و جایگاه‌ها را ببینید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -763,7 +765,7 @@ fun CommunityOnboardingScreen(
                         onClick = { expandedGuide = !expandedGuide },
                         modifier = Modifier.testTag("onboarding_intro_toggle")
                     ) {
-                        Text(
+                        MokText(
                             text = if (expandedGuide) "بستن توضیحات" else "بیشتر / مطالعه کامل",
                             color = DeepGold,
                             fontWeight = FontWeight.Normal
@@ -826,7 +828,7 @@ fun OrganizationDetailScreen(
     if (organization == null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             LuxuryGoldButton(onClick = onBackToOnboarding, darkStyle = true) {
-                Text("بازگشت به انتخاب تشکل")
+                MokText("بازگشت به انتخاب تشکل")
             }
         }
         return
@@ -845,7 +847,7 @@ fun OrganizationDetailScreen(
                 backgroundImageRes = R.drawable.img_btmo_corridor
             ) {
                 Surface(shape = RoundedCornerShape(12.dp), color = GoldAccent) {
-                    Text(
+                    MokText(
                         text = "${organization.categoryType} مستقل در شبکه MOK",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
@@ -853,13 +855,13 @@ fun OrganizationDetailScreen(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-                Text(
+                MokText(
                     text = organization.name,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = organization.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.90f)
@@ -875,7 +877,7 @@ fun OrganizationDetailScreen(
                             color = TraditionalJade.copy(alpha = 0.35f),
                             border = BorderStroke(1.dp, GoldLight)
                         ) {
-                            Text(
+                            MokText(
                                 text = "عضویت شما: ${m.trackKey}${if (m.subUnit.isNotBlank()) " (${m.subUnit})" else ""} • $statusFa$codePart",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = GoldLight,
@@ -891,17 +893,17 @@ fun OrganizationDetailScreen(
         item {
             BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("آشنایی کامل با ${organization.shortTitle}", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("• مناسب چه افرادی؟ علاقه‌مندان، هنرجویان و فعالان مرتبط با ${organization.categoryType}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                    Text("• چه کسانی می‌توانند وارد شوند؟ عضویت عمومی برای علاقه‌مندان و مسیر تخصصی برای اعضای واجد شرایط (با امکان عضویت هم‌زمان در چند تشکل)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("آشنایی کامل با ${organization.shortTitle}", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("• مناسب چه افرادی؟ علاقه‌مندان، هنرجویان و فعالان مرتبط با ${organization.categoryType}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("• چه کسانی می‌توانند وارد شوند؟ عضویت عمومی برای علاقه‌مندان و مسیر تخصصی برای اعضای واجد شرایط (با امکان عضویت هم‌زمان در چند تشکل)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     MusicalRhythmDivider(accentColor = TraditionalJade)
-                    Text("فعالیت‌ها و امکانات", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                    Text(organization.activities.ifBlank { "اجراهای دوره‌ای، هم‌نوازی تخصصی و برنامه‌های مشترک" }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                    Text(organization.services.ifBlank { "هماهنگی تمرین، معرفی اعضا و ارتباط با شبکه تشکل‌های کرمانشاه" }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    MokText("فعالیت‌ها و امکانات", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                    MokText(organization.activities.ifBlank { "اجراهای دوره‌ای، هم‌نوازی تخصصی و برنامه‌های مشترک" }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    MokText(organization.services.ifBlank { "هماهنگی تمرین، معرفی اعضا و ارتباط با شبکه تشکل‌های کرمانشاه" }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     MusicalRhythmDivider(accentColor = DeepGold)
-                    Text("تفاوت و نحوه عضویت", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                    Text("این تشکل هویت مستقل خود را حفظ می‌کند و عضویت از طریق دکمه‌های همین صفحه ثبت و پیگیری می‌شود.", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                    Text(organization.contactInfo.ifBlank { "دبیرخانه تشکل و پشتیبانی MOK" }, style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                    MokText("تفاوت و نحوه عضویت", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                    MokText("این تشکل هویت مستقل خود را حفظ می‌کند و عضویت از طریق دکمه‌های همین صفحه ثبت و پیگیری می‌شود.", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText(organization.contactInfo.ifBlank { "دبیرخانه تشکل و پشتیبانی MOK" }, style = MaterialTheme.typography.bodySmall, color = DeepGold)
                 }
             }
         }
@@ -910,16 +912,16 @@ fun OrganizationDetailScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("رویدادها و آثار مرتبط", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("رویدادها و آثار مرتبط", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         events.take(2).forEach { ev ->
-                            Text("• ${ev.title} (${ev.dateText})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("• ${ev.title} (${ev.dateText})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         }
                         if (onOpenPrograms != null && events.isNotEmpty()) {
                             OutlinedButton(
                                 onClick = onOpenPrograms,
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) { Text("مشاهده رویدادها و برنامه‌ها", color = TextPrimary) }
+                            ) { MokText("مشاهده رویدادها و برنامه‌ها", color = TextPrimary) }
                         }
                         if (onOpenMedia != null && mediaItems.isNotEmpty()) {
                             val firstMedia = mediaItems.first()
@@ -927,7 +929,7 @@ fun OrganizationDetailScreen(
                                 onClick = { onOpenMedia(firstMedia.id) },
                                 border = BorderStroke(1.dp, TraditionalJade),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) { Text("تماشای نمونه اثر: ${firstMedia.title}", color = TraditionalJade) }
+                            ) { MokText("تماشای نمونه اثر: ${firstMedia.title}", color = TraditionalJade) }
                         }
                     }
                 }
@@ -939,7 +941,7 @@ fun OrganizationDetailScreen(
         }
         if (orgProducts.isNotEmpty()) {
             item {
-                Text(
+                MokText(
                     text = "محصولات و خدمات ${organization.shortTitle}",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -985,7 +987,7 @@ fun OrganizationDetailScreen(
                 ) {
                     Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldAccent)
                     Spacer(Modifier.width(8.dp))
-                    Text(
+                    MokText(
                         text = if (orgMemberships.isNotEmpty()) {
                             "افزودن یا به‌روزرسانی عضویت در ${organization.shortTitle}"
                         } else {
@@ -1007,7 +1009,7 @@ fun OrganizationDetailScreen(
                         border = BorderStroke(1.dp, DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("ارسال معرفی‌نامه و توضیحات عضویت", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("ارسال معرفی‌نامه و توضیحات عضویت", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
 
@@ -1016,7 +1018,7 @@ fun OrganizationDetailScreen(
                     border = BorderStroke(1.dp, TraditionalJade),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("org_detail_back_to_tracks_btn")
                 ) {
-                    Text("بازگشت به صفحه انتخاب تشکل", color = TraditionalJade, fontWeight = FontWeight.Normal)
+                    MokText("بازگشت به صفحه انتخاب تشکل", color = TraditionalJade, fontWeight = FontWeight.Normal)
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -213,7 +215,7 @@ fun AdminDashboardScreen(
                     color = MokAdminPalette.Surface,
                     border = BorderStroke(1.dp, MokAdminPalette.BorderStrong)
                 ) {
-                    Text(
+                    MokText(
                         text = "شما مجوز دسترسی به این بخش را ندارید.\nدسترسی به پنل مدیریت فقط برای مالک و مدیران مجاز است.",
                         style = MaterialTheme.typography.titleMedium,
                         color = MokAdminPalette.Navy900,
@@ -753,7 +755,7 @@ fun AdminDashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = cmsConfig.resolveText("admin.header.title", "پنل مدیریت MOK"),
                         style = MaterialTheme.typography.titleMedium,
                         color = MokAdminPalette.TextOnNavy,
@@ -761,7 +763,7 @@ fun AdminDashboardScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
+                    MokText(
                         text = "${portalSession.username} • ${portalSession.role.persianLabel}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MokAdminPalette.TextOnNavyMuted,
@@ -782,7 +784,7 @@ fun AdminDashboardScreen(
                             .heightIn(min = 48.dp)
                             .testTag("admin_tools_center_btn")
                     ) {
-                        Text(
+                        MokText(
                             text = cmsConfig.resolveText("admin.tools.btn_center", "ابزارهای مدیریت"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MokAdminPalette.TextOnNavy,
@@ -808,7 +810,7 @@ fun AdminDashboardScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
+                MokText(
                     "هیچ دسترسی مدیریتی فعالی برای حساب شما تعریف نشده است.",
                     color = MokAdminPalette.TextSecondary
                 )
@@ -1039,13 +1041,13 @@ fun AdminDashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = cmsConfig.resolveText("admin.menu.section_title", "منوی اصلی پنل مدیریت"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MokAdminPalette.Navy900,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "${JalaliCalendar.toPersianDigits(visibleTiles.size.toString())} بخش مجاز",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.TextMuted,
@@ -1143,7 +1145,7 @@ fun AdminDashboardScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
+                        MokText(
                             text = cmsConfig.resolveText("admin.back_to_grid.label", "بازگشت به منوی مدیریت"),
                             color = MokAdminPalette.Navy900,
                             fontWeight = FontWeight.Normal
@@ -1154,7 +1156,7 @@ fun AdminDashboardScreen(
                         color = MokAdminPalette.Navy50,
                         border = BorderStroke(0.6.dp, MokAdminPalette.Navy100)
                     ) {
-                        Text(
+                        MokText(
                             text = activeTile.title,
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.Navy800,
@@ -1819,8 +1821,8 @@ fun AdminDashboardScreen(
                 "VENUES" -> {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = { editingVenue = null; showVenueDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("مکان اجرا") }
-                            Button(onClick = { editingStore = null; showStoreDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("نمایشگاه موسیقی") }
+                            Button(onClick = { editingVenue = null; showVenueDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { MokText("مکان اجرا") }
+                            Button(onClick = { editingStore = null; showStoreDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { MokText("نمایشگاه موسیقی") }
                         }
                     }
                     itemsIndexed(
@@ -1835,8 +1837,8 @@ fun AdminDashboardScreen(
                 "CAMPAIGNS" -> {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = { editingCampaign = null; showCampaignDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("پویش جدید") }
-                            Button(onClick = { editingLink = null; showLinkDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("لینک / نظرسنجی") }
+                            Button(onClick = { editingCampaign = null; showCampaignDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { MokText("پویش جدید") }
+                            Button(onClick = { editingLink = null; showLinkDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { MokText("لینک / نظرسنجی") }
                         }
                     }
                     itemsIndexed(
@@ -1884,7 +1886,7 @@ fun AdminDashboardScreen(
                                 ) {
                                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = DarkBrown)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("خروجی PDF", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("خروجی PDF", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -1897,11 +1899,11 @@ fun AdminDashboardScreen(
                                 ) {
                                     Icon(Icons.Default.Download, contentDescription = null, tint = DarkBrown)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("ذخیره PDF", color = TextPrimary)
+                                    MokText("ذخیره PDF", color = TextPrimary)
                                 }
                             }
                             if (pdfFeedback.isNotBlank()) {
-                                Text(pdfFeedback, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText(pdfFeedback, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                             }
                         }
                     }
@@ -2570,7 +2572,7 @@ private fun AdminAddButton(label: String, onClick: () -> Unit) {
     ) {
         Icon(Icons.Default.Add, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
         Spacer(Modifier.width(6.dp))
-        Text(label, fontWeight = FontWeight.Normal)
+        MokText(label, fontWeight = FontWeight.Normal)
     }
 }
 
@@ -2608,7 +2610,7 @@ private fun AdminMenuGridTile(
                     color = MokAdminPalette.Danger,
                     modifier = Modifier.align(Alignment.TopEnd)
                 ) {
-                    Text(
+                    MokText(
                         text = JalaliCalendar.toPersianDigits(tile.badgeCount.coerceAtMost(99).toString()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MokAdminPalette.TextOnNavy,
@@ -2638,7 +2640,7 @@ private fun AdminMenuGridTile(
                         modifier = Modifier.size(19.dp)
                     )
                 }
-                Text(
+                MokText(
                     text = tile.title,
                     style = MaterialTheme.typography.labelMedium,
                     color = MokAdminPalette.Navy900,
@@ -2673,13 +2675,13 @@ private fun AdminItemRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MokText(
                     title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MokAdminPalette.Navy900,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MokAdminPalette.TextSecondary
@@ -2728,20 +2730,20 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
+            MokText(
                 "تنظیمات مرکزی تماس MOK",
                 style = MaterialTheme.typography.titleMedium,
                 color = MokAdminPalette.Navy900,
                 fontWeight = FontWeight.Normal
             )
-            OutlinedTextField(value = academyName, onValueChange = { academyName = it }, label = { Text("نام پلتفرم") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = teacherName, onValueChange = { teacherName = it }, label = { Text("مسئول هماهنگی") }, modifier = Modifier.fillMaxWidth().testTag("admin_teacher_name_input"))
-            OutlinedTextField(value = primaryPhone, onValueChange = { primaryPhone = it }, label = { Text("شماره تماس پشتیبانی") }, modifier = Modifier.fillMaxWidth().testTag("admin_phone_input"))
-            OutlinedTextField(value = supportText, onValueChange = { supportText = it }, label = { Text("متن راهنمایی و پشتیبانی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = workingHours, onValueChange = { workingHours = it }, label = { Text("ساعات پاسخگویی") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("یادداشت کانال‌های رسمی") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = aboutText, onValueChange = { aboutText = it }, label = { Text("معرفی MOK") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = academyName, onValueChange = { academyName = it }, label = { MokText("نام پلتفرم") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = teacherName, onValueChange = { teacherName = it }, label = { MokText("مسئول هماهنگی") }, modifier = Modifier.fillMaxWidth().testTag("admin_teacher_name_input"))
+            OutlinedTextField(value = primaryPhone, onValueChange = { primaryPhone = it }, label = { MokText("شماره تماس پشتیبانی") }, modifier = Modifier.fillMaxWidth().testTag("admin_phone_input"))
+            OutlinedTextField(value = supportText, onValueChange = { supportText = it }, label = { MokText("متن راهنمایی و پشتیبانی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = workingHours, onValueChange = { workingHours = it }, label = { MokText("ساعات پاسخگویی") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = address, onValueChange = { address = it }, label = { MokText("نشانی") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { MokText("یادداشت کانال‌های رسمی") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = aboutText, onValueChange = { aboutText = it }, label = { MokText("معرفی MOK") }, minLines = 3, modifier = Modifier.fillMaxWidth())
             Button(
                 onClick = {
                     onSave(
@@ -2764,7 +2766,7 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
                 ),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_save_contact_button")
-            ) { Text("ذخیره تنظیمات تماس", fontWeight = FontWeight.Normal) }
+            ) { MokText("ذخیره تنظیمات تماس", fontWeight = FontWeight.Normal) }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -308,7 +310,7 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = accountSwitchError,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
@@ -318,7 +320,7 @@ fun ProfileScreen(
                                 onClick = { onClearAccountSwitchError?.invoke() },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("بستن", color = MaterialTheme.colorScheme.onErrorContainer)
+                                MokText("بستن", color = MaterialTheme.colorScheme.onErrorContainer)
                             }
                         }
                     }
@@ -419,7 +421,7 @@ fun ProfileScreen(
                                 text = if (portalSession.authenticated) portalSession.roleLabel else "حساب مهمان",
                                 accentColor = GoldAccent
                             )
-                            Text(
+                            MokText(
                                 text = if (portalSession.authenticated) {
                                     portalSession.displayName.ifBlank { portalSession.resolvedPublicUsername.ifBlank { "کاربر MOK" } }
                                 } else {
@@ -431,7 +433,7 @@ fun ProfileScreen(
                                 modifier = Modifier.testTag("profile_display_name")
                             )
                             if (portalSession.authenticated && portalSession.resolvedPublicUsername.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = portalSession.formattedPublicUsername,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = GoldLight,
@@ -440,7 +442,7 @@ fun ProfileScreen(
                                 )
                             }
                             if (portalSession.phone.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "شماره موبایل: ${portalSession.phone}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = GoldLight.copy(alpha = 0.90f)
@@ -463,13 +465,13 @@ fun ProfileScreen(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "ورود یا ثبت‌نام یکپارچه",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "مشاهده بخش‌های عمومی بدون ثبت‌نام آزاد است. برای ذخیره پروفایل، پیگیری درخواست‌ها و امکانات عضویت می‌توانید وارد حساب خود شوید یا ثبت‌نام کنید.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary
@@ -487,7 +489,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = GoldLight)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("ورود", fontWeight = FontWeight.Normal)
+                                    MokText("ورود", fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = { onOpenAuth(true) },
@@ -499,7 +501,7 @@ fun ProfileScreen(
                                         .height(50.dp)
                                         .testTag("profile_register_btn")
                                 ) {
-                                    Text("ثبت‌نام", fontWeight = FontWeight.Normal)
+                                    MokText("ثبت‌نام", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -525,7 +527,7 @@ fun ProfileScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = if (hasAnyProfile) {
                                             "پروفایل اختیاری (${com.example.util.JalaliCalendar.toPersianDigits(portalSession.profileCompletionPercent.toString())}٪ تکمیل‌شده)"
                                         } else {
@@ -536,7 +538,7 @@ fun ProfileScreen(
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
-                                Text(
+                                MokText(
                                     text = if (hasAnyProfile) {
                                         "در صورت تمایل می‌توانید سایر فیلدها را به‌صورت تدریجی تکمیل یا ویرایش کنید. در فرم‌های درخواست نیز اطلاعات فعلی پروفایل شما به‌صورت خودکار پر می‌شوند."
                                     } else {
@@ -556,7 +558,7 @@ fun ProfileScreen(
                                         .height(48.dp)
                                         .testTag("profile_complete_identity_btn")
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = if (hasAnyProfile) "تکمیل / ویرایش پروفایل" else "ایجاد پروفایل اختیاری",
                                         fontWeight = FontWeight.Normal
                                     )
@@ -582,7 +584,7 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = "خلاصه حساب کاربری و مشخصات پروفایل",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -614,7 +616,7 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = "نام کاربری عمومی",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown.copy(alpha = 0.72f),
@@ -624,7 +626,7 @@ fun ProfileScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = portalSession.formattedPublicUsername.ifBlank { "تعیین‌نشده" },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = DeepGold,
@@ -640,7 +642,7 @@ fun ProfileScreen(
                                         ) {
                                             Icon(Icons.Default.AlternateEmail, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(2.dp))
-                                            Text("تغییر", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                            MokText("تغییر", color = TextPrimary, fontWeight = FontWeight.Normal)
                                         }
                                     }
                                 }
@@ -703,7 +705,7 @@ fun ProfileScreen(
                                                 .height(6.dp)
                                                 .clip(RoundedCornerShape(4.dp))
                                         )
-                                        Text(
+                                        MokText(
                                             text = profilePhotoUploadState.message,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = DeepGold,
@@ -711,7 +713,7 @@ fun ProfileScreen(
                                         )
                                     }
                                     is ProfilePhotoUploadState.Error -> {
-                                        Text(
+                                        MokText(
                                             text = profilePhotoUploadState.message,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.error
@@ -726,14 +728,14 @@ fun ProfileScreen(
                                                 ) {
                                                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("تلاش مجدد", style = MaterialTheme.typography.labelMedium)
+                                                    MokText("تلاش مجدد", style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
                                             TextButton(
                                                 onClick = { onDismissProfilePhotoError?.invoke() },
                                                 modifier = Modifier.heightIn(min = 48.dp)
                                             ) {
-                                                Text("بستن", style = MaterialTheme.typography.labelMedium)
+                                                MokText("بستن", style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                     }
@@ -762,7 +764,7 @@ fun ProfileScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(Icons.Default.Groups, contentDescription = null, tint = DeepGold)
-                                    Text(
+                                    MokText(
                                         text = "عضویت‌ها و گروه‌های فعال",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary,
@@ -811,7 +813,7 @@ fun ProfileScreen(
                                     )
                                 }
                                 if (!hasAnyMembership) {
-                                    Text(
+                                    MokText(
                                         text = "هنوز عضویتی در سراها، کلوب‌ها یا تشکل‌ها ثبت نشده است.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DarkBrown.copy(alpha = 0.72f),
@@ -856,13 +858,13 @@ fun ProfileScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "حساب مدیریت فعال است",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "نشست مدیریت شما به‌صورت امن ذخیره شده است. مدیریت محتوا، درخواست‌ها و تنظیمات سیستم از طریق پنل مدیریت انجام می‌شود.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
@@ -876,7 +878,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = LuxuryBlack)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = TextPrimary)
+                                    MokText("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = TextPrimary)
                                 }
                             }
                         }
@@ -890,7 +892,7 @@ fun ProfileScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "امکانات حساب و تنظیمات",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
@@ -902,7 +904,7 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = "کاهش انیمیشن و حرکت‌ها",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary
@@ -931,7 +933,7 @@ fun ProfileScreen(
                             ) {
                                 Icon(Icons.Default.Notifications, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(
+                                MokText(
                                     text = if (unreadNotificationsCount > 0) "اعلان‌ها ($unreadNotificationsCount)" else "اعلان‌ها",
                                     color = TextPrimary,
                                     maxLines = 1
@@ -947,7 +949,7 @@ fun ProfileScreen(
                             ) {
                                 Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("تیکت‌ها", color = TextPrimary, maxLines = 1)
+                                MokText("تیکت‌ها", color = TextPrimary, maxLines = 1)
                             }
                         }
 
@@ -963,7 +965,7 @@ fun ProfileScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(
+                                MokText(
                                     text = com.example.ui.cms.mokCmsText("profile.btn.logout", "خروج از حساب کاربری"),
                                     fontWeight = FontWeight.Normal
                                 )
@@ -1009,14 +1011,14 @@ fun ProfileScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "درباره ما",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("profile_about_us_label")
                             )
-                            Text(
+                            MokText(
                                 text = "معرفی رسمی MOK، بنیان‌گذار و چشم‌انداز مجموعه",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.72f)
@@ -1229,7 +1231,7 @@ private fun ProfileEditDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 text = "ویرایش مشخصات کاربری",
                 style = MaterialTheme.typography.titleLarge,
                 color = TextPrimary,
@@ -1275,7 +1277,7 @@ private fun ProfileEditDialog(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
+                                MokText(
                                     text = "تصویر پروفایل",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -1295,7 +1297,7 @@ private fun ProfileEditDialog(
                                     ) {
                                         Icon(Icons.Default.CameraAlt, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(
+                                        MokText(
                                             text = if (avatarUploading) "بارگذاری..." else if (avatarUrl.isBlank()) "انتخاب تصویر" else "تغییر",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextPrimary
@@ -1317,7 +1319,7 @@ private fun ProfileEditDialog(
                             }
                         }
                     }
-                    Text(
+                    MokText(
                         text = "تمامی فیلدها اختیاری هستند؛ می‌توانید پروفایل را به‌صورت تدریجی و مرحله‌به‌مرحله ذخیره کنید.",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
@@ -1325,7 +1327,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it; validationError = null },
-                        label = { Text("نام (اختیاری)") },
+                        label = { MokText("نام (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1334,7 +1336,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it; validationError = null },
-                        label = { Text("نام خانوادگی (اختیاری)") },
+                        label = { MokText("نام خانوادگی (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1343,14 +1345,14 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it; validationError = null },
-                        label = { Text("شماره تماس (مثال: 0918xxxxxxx)") },
+                        label = { MokText("شماره تماس (مثال: 0918xxxxxxx)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_phone_input")
                     )
 
-                    Text(
+                    MokText(
                         text = "دسته‌بندی عضویت",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
@@ -1364,7 +1366,7 @@ private fun ProfileEditDialog(
                             FilterChip(
                                 selected = position == pos,
                                 onClick = { position = pos },
-                                label = { Text(pos.titleFa, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(pos.titleFa, style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = DarkBrown,
                                     selectedLabelColor = GoldLight
@@ -1374,7 +1376,7 @@ private fun ProfileEditDialog(
                         }
                     }
 
-                    Text(
+                    MokText(
                         text = "تشکل فعال",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
@@ -1387,7 +1389,7 @@ private fun ProfileEditDialog(
                         FilterChip(
                             selected = organizationId.isBlank(),
                             onClick = { organizationId = "" },
-                            label = { Text("بدون تشکل", style = MaterialTheme.typography.labelSmall) },
+                            label = { MokText("بدون تشکل", style = MaterialTheme.typography.labelSmall) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DarkBrown,
                                 selectedLabelColor = GoldLight
@@ -1398,7 +1400,7 @@ private fun ProfileEditDialog(
                             FilterChip(
                                 selected = organizationId == org.id,
                                 onClick = { organizationId = org.id },
-                                label = { Text(org.name, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(org.name, style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = DarkBrown,
                                     selectedLabelColor = GoldLight
@@ -1417,7 +1419,7 @@ private fun ProfileEditDialog(
                         if (!canEditAdminFields) {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                         }
-                        Text(
+                        MokText(
                             text = "سطح کاربری",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
@@ -1437,7 +1439,7 @@ private fun ProfileEditDialog(
                                 FilterChip(
                                     selected = role == r,
                                     onClick = { role = r },
-                                    label = { Text(r.persianLabel, style = MaterialTheme.typography.labelSmall) },
+                                    label = { MokText(r.persianLabel, style = MaterialTheme.typography.labelSmall) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = DarkBrown,
                                         selectedLabelColor = GoldLight
@@ -1455,7 +1457,7 @@ private fun ProfileEditDialog(
                                 .fillMaxWidth()
                                 .testTag("profile_role_readonly")
                         ) {
-                            Text(
+                            MokText(
                                 text = "${role.persianLabel} (تغییر سطح کاربری فقط توسط مدیریت مجاز است)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
@@ -1471,7 +1473,7 @@ private fun ProfileEditDialog(
                         if (!canEditAdminFields) {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                         }
-                        Text(
+                        MokText(
                             text = "وضعیت عضویت",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
@@ -1487,7 +1489,7 @@ private fun ProfileEditDialog(
                                 FilterChip(
                                     selected = angelsStatus == st,
                                     onClick = { angelsStatus = st },
-                                    label = { Text(st.titleFa, style = MaterialTheme.typography.labelSmall) },
+                                    label = { MokText(st.titleFa, style = MaterialTheme.typography.labelSmall) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = DarkBrown,
                                         selectedLabelColor = GoldLight
@@ -1505,7 +1507,7 @@ private fun ProfileEditDialog(
                                 .fillMaxWidth()
                                 .testTag("profile_angels_readonly")
                         ) {
-                            Text(
+                            MokText(
                                 text = "${angelsStatus.titleFa} (تأیید وضعیت عضویت توسط مدیریت انجام می‌شود)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
@@ -1517,7 +1519,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = city,
                         onValueChange = { city = it },
-                        label = { Text("شهر (اختیاری)") },
+                        label = { MokText("شهر (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1526,7 +1528,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = specialty,
                         onValueChange = { specialty = it },
-                        label = { Text("تخصص / گرایش موسیقی (اختیاری)") },
+                        label = { MokText("تخصص / گرایش موسیقی (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1535,7 +1537,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = primaryInstrument,
                         onValueChange = { primaryInstrument = it },
-                        label = { Text("ساز تخصصی یا حوزه علاقه (اختیاری)") },
+                        label = { MokText("ساز تخصصی یا حوزه علاقه (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1544,7 +1546,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = goalSummary,
                         onValueChange = { goalSummary = it },
-                        label = { Text("هدف از فعالیت در جامعه موسیقی (اختیاری)") },
+                        label = { MokText("هدف از فعالیت در جامعه موسیقی (اختیاری)") },
                         minLines = 2,
                         maxLines = 3,
                         modifier = Modifier
@@ -1554,7 +1556,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = bio,
                         onValueChange = { bio = it },
-                        label = { Text("بیوگرافی و معرفی کوتاه (اختیاری)") },
+                        label = { MokText("بیوگرافی و معرفی کوتاه (اختیاری)") },
                         minLines = 2,
                         maxLines = 3,
                         modifier = Modifier
@@ -1570,7 +1572,7 @@ private fun ProfileEditDialog(
                                 .fillMaxWidth()
                                 .testTag("profile_edit_error")
                         ) {
-                            Text(
+                            MokText(
                                 text = validationError!!,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall,
@@ -1626,12 +1628,12 @@ private fun ProfileEditDialog(
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (saving) "در حال ذخیره..." else "ذخیره تغییرات")
+                MokText(if (saving) "در حال ذخیره..." else "ذخیره تغییرات")
             }
         },
         dismissButton = {
             TextButton(enabled = !saving, onClick = onDismiss) {
-                Text("انصراف", color = TextPrimary)
+                MokText("انصراف", color = TextPrimary)
             }
         }
     )
@@ -1690,8 +1692,8 @@ private fun ProfileInfoRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+        MokText(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
+        MokText(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
 }
 
@@ -1706,66 +1708,23 @@ private fun MokAccountSwitcherDialog(
     onSelectGuestMode: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    com.example.ui.components.MokAdaptiveSheetDialog(
+        onDismiss = onDismiss,
+        title = "انتخاب نوع حساب",
+        subtitle = "جابه‌جایی سریع میان حساب اصلی و حالت مهمان بدون خروج",
+        dismissLabel = "بستن",
+        containerColor = WarmWhite,
+        border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.7f)),
+        shape = RoundedCornerShape(24.dp),
+        sheetTestTag = "account_switcher_sheet"
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = WarmWhite,
-                    border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.7f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = false, onClick = {})
-                        .testTag("account_switcher_sheet")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "انتخاب نوع حساب",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Normal
-                                )
-                                Text(
-                                    text = "جابه‌جایی سریع میان حساب اصلی و حالت مهمان بدون خروج",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DarkBrown.copy(alpha = 0.72f)
-                                )
-                            }
-                            TextButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text("بستن", color = DeepGold)
-                            }
-                        }
-
-                        if (!errorMessage.isNullOrBlank()) {
+        if (!errorMessage.isNullOrBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = errorMessage,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
@@ -1827,7 +1786,7 @@ private fun MokAccountSwitcherDialog(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = if (isMainSelected) {
                                             currentMainSession.displayName.ifBlank {
                                                 currentMainSession.resolvedPublicUsername.ifBlank { "حساب اصلی" }
@@ -1839,7 +1798,7 @@ private fun MokAccountSwitcherDialog(
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = when {
                                             isMainSelected -> "${currentMainSession.roleLabel} • جلسه فعال"
                                             hasSavedMainAccount -> "بازگشت بدون نیاز به ورود مجدد"
@@ -1902,13 +1861,13 @@ private fun MokAccountSwitcherDialog(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "حساب مهمان",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = "مرور عمومی بدون ثبت‌نام • ایزوله از حساب اصلی",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = DarkBrown.copy(alpha = 0.72f)
@@ -1937,17 +1896,13 @@ private fun MokAccountSwitcherDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(
+                                MokText(
                                     text = "در حال تغییر حساب...",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold
                                 )
                             }
                         }
-                    }
-                }
-            }
-        }
     }
 }
 

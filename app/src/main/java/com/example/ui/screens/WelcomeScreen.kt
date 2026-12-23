@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -154,7 +156,7 @@ fun WelcomeScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Text(
+                MokText(
                     text = "MOK",
                     fontFamily = CinzelFontFamily,
                     style = MaterialTheme.typography.titleMedium,
@@ -164,7 +166,7 @@ fun WelcomeScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
+                MokText(
                     text = mokCmsText("welcome.hero.title", stringResource(R.string.btmo_welcome_title)),
                     style = MaterialTheme.typography.headlineMedium,
                     color = WarmWhite,
@@ -186,7 +188,7 @@ fun WelcomeScreen(
                             modifier = Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = mokCmsText("welcome.hero.desc", stringResource(R.string.btmo_welcome_body)),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = TextPrimary,
@@ -241,7 +243,7 @@ fun WelcomeScreen(
                             .fillMaxWidth()
                             .testTag("welcome_start_button")
                     ) {
-                        Text(
+                        MokText(
                             text = mokCmsText("welcome.btn.enter", "ورود آزاد و مشاهده بدون ثبت‌نام"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Normal,
@@ -272,7 +274,7 @@ fun WelcomeScreen(
                         ) {
                             Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(mokCmsText("welcome.btn.auth", "ثبت‌نام"), color = WarmWhite, fontWeight = FontWeight.Normal, maxLines = 1)
+                            MokText(mokCmsText("welcome.btn.auth", "ثبت‌نام"), color = WarmWhite, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = { onOpenLogin?.invoke() ?: onContinue(dontShowAgain) },
@@ -286,7 +288,7 @@ fun WelcomeScreen(
                         ) {
                             Icon(Icons.Default.Login, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ورود", color = WarmWhite, fontWeight = FontWeight.Normal, maxLines = 1)
+                            MokText("ورود", color = WarmWhite, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                     }
 
@@ -304,7 +306,7 @@ fun WelcomeScreen(
                             ),
                             modifier = Modifier.testTag("welcome_skip_checkbox")
                         )
-                        Text(
+                        MokText(
                             text = mokCmsText("welcome.skip.checkbox", "در ورودهای بعدی مستقیماً وارد صفحه خانه شو"),
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite
@@ -336,8 +338,8 @@ private fun WelcomeHighlightRow(
             Icon(imageVector = icon, contentDescription = null, tint = DeepGold)
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-            Text(
+            MokText(text = title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

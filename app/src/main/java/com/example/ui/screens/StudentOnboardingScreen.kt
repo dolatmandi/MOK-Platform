@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -226,13 +228,13 @@ fun StudentOnboardingScreen(
                     backgroundImageRes = R.drawable.img_hero_music_world
                 ) {
                     BetmoAccentBadge(text = "مسیر هوشمند دانش‌آموزی MOK", accentColor = TraditionalJade)
-                    Text(
+                    MokText(
                         text = "ثبت‌نام هوشمند و مرحله‌ای دانش‌آموزان",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "مرحله ${currentStep.stepOrder} از $totalSteps — ${currentStep.titleFa}",
                         style = MaterialTheme.typography.bodySmall,
                         color = WarmWhite.copy(alpha = 0.92f)
@@ -265,7 +267,7 @@ fun StudentOnboardingScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "مرحله قبل", tint = DarkBrown)
                         Spacer(Modifier.width(6.dp))
-                        Text("مرحله قبل (ویرایش پاسخ)", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("مرحله قبل (ویرایش پاسخ)", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -287,14 +289,14 @@ fun StudentOnboardingScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(Icons.Default.School, contentDescription = null, tint = TraditionalJade)
-                                    Text(
+                                    MokText(
                                         text = "به خانواده دانش‌آموزی موسیقی کرمانشاه خوش آمدید",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
-                                Text(
+                                MokText(
                                     text = "این مسیر کوتاه با توجه به سطح آشنایی شما با موسیقی، بهترین بخش‌های MOK (گروه‌نوازی، ARC MUSIC، آموزش پایه یا باشگاه‌های شنیداری) را پیشنهاد می‌دهد و امکان مشارکت به عنوان سفیر مدرسه را فراهم می‌کند.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextPrimary
@@ -309,14 +311,14 @@ fun StudentOnboardingScreen(
                                         .fillMaxWidth()
                                         .testTag("student_wiz_start_btn")
                                 ) {
-                                    Text("شروع ثبت‌نام هوشمند", fontWeight = FontWeight.Normal, color = TextPrimary)
+                                    MokText("شروع ثبت‌نام هوشمند", fontWeight = FontWeight.Normal, color = TextPrimary)
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = LuxuryBlack)
                                 }
                             }
 
                             StudentWizardStep.IDENTITY -> {
-                                Text(
+                                MokText(
                                     text = "نام و نام خانوادگی دانش‌آموز",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -325,7 +327,7 @@ fun StudentOnboardingScreen(
                                 OutlinedTextField(
                                     value = firstName,
                                     onValueChange = { firstName = it; stepError = null },
-                                    label = { Text("نام") },
+                                    label = { MokText("نام") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -334,7 +336,7 @@ fun StudentOnboardingScreen(
                                 OutlinedTextField(
                                     value = lastName,
                                     onValueChange = { lastName = it; stepError = null },
-                                    label = { Text("نام خانوادگی") },
+                                    label = { MokText("نام خانوادگی") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -354,12 +356,12 @@ fun StudentOnboardingScreen(
                                         .fillMaxWidth()
                                         .testTag("student_wiz_next_identity")
                                 ) {
-                                    Text("ادامه به پایه تحصیلی", fontWeight = FontWeight.Normal)
+                                    MokText("ادامه به پایه تحصیلی", fontWeight = FontWeight.Normal)
                                 }
                             }
 
                             StudentWizardStep.GRADE -> {
-                                Text(
+                                MokText(
                                     text = "پایه و مقطع تحصیلی خود را انتخاب یا وارد کنید",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -383,7 +385,7 @@ fun StudentOnboardingScreen(
                                         FilterChip(
                                             selected = gradeLevel == preset,
                                             onClick = { gradeLevel = preset; stepError = null },
-                                            label = { Text(preset) },
+                                            label = { MokText(preset) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = MokDeepNavy,
                                                 selectedLabelColor = GoldLight
@@ -395,7 +397,7 @@ fun StudentOnboardingScreen(
                                 OutlinedTextField(
                                     value = gradeLevel,
                                     onValueChange = { gradeLevel = it; stepError = null },
-                                    label = { Text("یا وارد کردن دقیق پایه تحصیلی") },
+                                    label = { MokText("یا وارد کردن دقیق پایه تحصیلی") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -415,12 +417,12 @@ fun StudentOnboardingScreen(
                                         .fillMaxWidth()
                                         .testTag("student_wiz_next_grade")
                                 ) {
-                                    Text("ادامه به نام مدرسه", fontWeight = FontWeight.Normal)
+                                    MokText("ادامه به نام مدرسه", fontWeight = FontWeight.Normal)
                                 }
                             }
 
                             StudentWizardStep.SCHOOL -> {
-                                Text(
+                                MokText(
                                     text = "نام مدرسه یا هنرستان محل تحصیل",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -429,7 +431,7 @@ fun StudentOnboardingScreen(
                                 OutlinedTextField(
                                     value = schoolName,
                                     onValueChange = { schoolName = it; stepError = null },
-                                    label = { Text("نام مدرسه / کانون دانش‌آموزی") },
+                                    label = { MokText("نام مدرسه / کانون دانش‌آموزی") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -449,18 +451,18 @@ fun StudentOnboardingScreen(
                                         .fillMaxWidth()
                                         .testTag("student_wiz_next_school")
                                 ) {
-                                    Text("ادامه", fontWeight = FontWeight.Normal)
+                                    MokText("ادامه", fontWeight = FontWeight.Normal)
                                 }
                             }
 
                             StudentWizardStep.MUSIC_FAMILIARITY -> {
-                                Text(
+                                MokText(
                                     text = "آیا تا کنون با موسیقی آشنایی داشته‌اید یا سازی می‌نوازید؟",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "پاسخ شما مسیر پیشنهادی MOK را به‌صورت هوشمند تنظیم می‌کند.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DeepGold
@@ -479,7 +481,7 @@ fun StudentOnboardingScreen(
                                 ) {
                                     Icon(Icons.Default.MusicNote, contentDescription = null, tint = GoldLight)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("بله، آشنایی دارم یا ساز می‌نوازم", fontWeight = FontWeight.Normal)
+                                    MokText("بله، آشنایی دارم یا ساز می‌نوازم", fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -493,12 +495,12 @@ fun StudentOnboardingScreen(
                                         .heightIn(min = 50.dp)
                                         .testTag("student_wiz_knows_no")
                                 ) {
-                                    Text("خیر، تجربه قبلی ندارم", color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                                    MokText("خیر، تجربه قبلی ندارم", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                                 }
                             }
 
                             StudentWizardStep.SPECIALTY_BRANCH -> {
-                                Text(
+                                MokText(
                                     text = "ساز تخصصی یا رشته موسیقی شما چیست؟",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -522,7 +524,7 @@ fun StudentOnboardingScreen(
                                         FilterChip(
                                             selected = specialtyInstrument == inst,
                                             onClick = { specialtyInstrument = inst; stepError = null },
-                                            label = { Text(inst) },
+                                            label = { MokText(inst) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = MokDeepNavy,
                                                 selectedLabelColor = GoldLight
@@ -534,7 +536,7 @@ fun StudentOnboardingScreen(
                                 OutlinedTextField(
                                     value = specialtyInstrument,
                                     onValueChange = { specialtyInstrument = it; stepError = null },
-                                    label = { Text("نام ساز یا گرایش تخصصی") },
+                                    label = { MokText("نام ساز یا گرایش تخصصی") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -549,13 +551,13 @@ fun StudentOnboardingScreen(
                                         .testTag("student_wiz_band_arc_suggestion")
                                 ) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(
+                                        MokText(
                                             text = "پیشنهاد اختصاصی MOK برای شما:",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = ClassicalNavy,
                                             fontWeight = FontWeight.Normal
                                         )
-                                        Text(
+                                        MokText(
                                             text = "بر اساس آشنایی شما با موسیقی، عضویت در «گروه‌نوازی (Band)» و برنامه «ARC MUSIC» به شما پیشنهاد می‌شود.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextPrimary
@@ -576,18 +578,18 @@ fun StudentOnboardingScreen(
                                         .fillMaxWidth()
                                         .testTag("student_wiz_next_specialty")
                                 ) {
-                                    Text("ادامه به شماره تماس و سفیر مدرسه", fontWeight = FontWeight.Normal)
+                                    MokText("ادامه به شماره تماس و سفیر مدرسه", fontWeight = FontWeight.Normal)
                                 }
                             }
 
                             StudentWizardStep.NO_MUSIC_OFFER -> {
-                                Text(
+                                MokText(
                                     text = "آشنایی با MOK و دعوت به یادگیری موسیقی",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "در MOK می‌توانید بدون پیش‌زمینه قبلی، آموزش اصولی ساز و آواز را با مربیان تأییدشده آغاز کنید یا همین الان به «باشگاه‌ها» بروید و به تولیدات موسیقی کرمانشاه گوش بسپارید.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextPrimary
@@ -605,7 +607,7 @@ fun StudentOnboardingScreen(
                                 ) {
                                     Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = LuxuryBlack)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("بله، تمایل به یادگیری موسیقی دارم", fontWeight = FontWeight.Normal, color = TextPrimary)
+                                    MokText("بله، تمایل به یادگیری موسیقی دارم", fontWeight = FontWeight.Normal, color = TextPrimary)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -624,12 +626,12 @@ fun StudentOnboardingScreen(
                                 ) {
                                     Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = ContemporaryTeal)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("فعلاً خیر؛ ذخیره موقت و ورود به باشگاه‌ها", fontWeight = FontWeight.Normal)
+                                    MokText("فعلاً خیر؛ ذخیره موقت و ورود به باشگاه‌ها", fontWeight = FontWeight.Normal)
                                 }
                             }
 
                             StudentWizardStep.CONTACT_AND_AMBASSADOR -> {
-                                Text(
+                                MokText(
                                     text = "شماره تماس و علاقه‌مندی به سفیر مدرسه",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -638,14 +640,14 @@ fun StudentOnboardingScreen(
                                 OutlinedTextField(
                                     value = phone,
                                     onValueChange = { phone = it; stepError = null },
-                                    label = { Text("شماره موبایل معتبر (مثال: 09181234567)") },
+                                    label = { MokText("شماره موبایل معتبر (مثال: 09181234567)") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("student_wiz_phone_input")
                                 )
-                                Text(
+                                MokText(
                                     text = "آیا علاقه‌مندید نماینده یا «سفیر موسیقی مدرسه» خود در شبکه MOK باشید؟",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -658,7 +660,7 @@ fun StudentOnboardingScreen(
                                     FilterChip(
                                         selected = wantsAmbassador == true,
                                         onClick = { wantsAmbassador = true; stepError = null },
-                                        label = { Text("بله، سفیر مدرسه") },
+                                        label = { MokText("بله، سفیر مدرسه") },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MokDeepNavy,
                                             selectedLabelColor = GoldLight
@@ -671,7 +673,7 @@ fun StudentOnboardingScreen(
                                     FilterChip(
                                         selected = wantsAmbassador == false,
                                         onClick = { wantsAmbassador = false; stepError = null },
-                                        label = { Text("خیر، دانش‌آموز") },
+                                        label = { MokText("خیر، دانش‌آموز") },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = DarkBrown,
                                             selectedLabelColor = GoldLight
@@ -704,7 +706,7 @@ fun StudentOnboardingScreen(
                                 ) {
                                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LuxuryBlack)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("تکمیل و ثبت نهایی اطلاعات", fontWeight = FontWeight.Normal, color = TextPrimary)
+                                    MokText("تکمیل و ثبت نهایی اطلاعات", fontWeight = FontWeight.Normal, color = TextPrimary)
                                 }
                             }
 
@@ -718,18 +720,18 @@ fun StudentOnboardingScreen(
                                         .testTag("student_wiz_summary_card")
                                 ) {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(
+                                        MokText(
                                             text = "ثبت‌نام هوشمند شما با موفقیت ذخیره شد",
                                             style = MaterialTheme.typography.titleMedium,
                                             color = TraditionalJade,
                                             fontWeight = FontWeight.Normal
                                         )
-                                        Text("نام دانش‌آموز: ${firstName.trim()} ${lastName.trim()}", color = TextPrimary)
-                                        Text("پایه: ${gradeLevel.trim()} | مدرسه: ${schoolName.trim()}", color = TextPrimary)
+                                        MokText("نام دانش‌آموز: ${firstName.trim()} ${lastName.trim()}", color = TextPrimary)
+                                        MokText("پایه: ${gradeLevel.trim()} | مدرسه: ${schoolName.trim()}", color = TextPrimary)
                                         if (specialtyInstrument.isNotBlank()) {
-                                            Text("ساز / علاقه تخصصی: $specialtyInstrument", color = TextPrimary)
+                                            MokText("ساز / علاقه تخصصی: $specialtyInstrument", color = TextPrimary)
                                         }
-                                        Text("شماره تماس: ${normalizeStudentDigits(phone)}", color = TextPrimary)
+                                        MokText("شماره تماس: ${normalizeStudentDigits(phone)}", color = TextPrimary)
                                     }
                                 }
 
@@ -743,7 +745,7 @@ fun StudentOnboardingScreen(
                                     ) {
                                         Icon(Icons.Default.Groups, contentDescription = null, tint = GoldLight)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("مشاهده گروه‌نوازی (Band)", fontWeight = FontWeight.Normal)
+                                        MokText("مشاهده گروه‌نوازی (Band)", fontWeight = FontWeight.Normal)
                                     }
                                     OutlinedButton(
                                         onClick = onOpenArcMusic,
@@ -753,7 +755,7 @@ fun StudentOnboardingScreen(
                                             .heightIn(min = 48.dp)
                                             .testTag("student_wiz_summary_arc_btn")
                                     ) {
-                                        Text("ورود به ARC MUSIC", color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                                        MokText("ورود به ARC MUSIC", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                                     }
                                 } else if (wantsToLearn == true) {
                                     LuxuryGoldButton(
@@ -765,7 +767,7 @@ fun StudentOnboardingScreen(
                                     ) {
                                         Icon(Icons.Default.School, contentDescription = null, tint = GoldLight)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("شروع از بخش آموزش موسیقی", fontWeight = FontWeight.Normal)
+                                        MokText("شروع از بخش آموزش موسیقی", fontWeight = FontWeight.Normal)
                                     }
                                 }
 
@@ -779,7 +781,7 @@ fun StudentOnboardingScreen(
                                     ) {
                                         Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = LuxuryBlack)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("ادامه در پورتال سفیران مدرسه", fontWeight = FontWeight.Normal, color = TextPrimary)
+                                        MokText("ادامه در پورتال سفیران مدرسه", fontWeight = FontWeight.Normal, color = TextPrimary)
                                     }
                                 }
 
@@ -791,7 +793,7 @@ fun StudentOnboardingScreen(
                                         .heightIn(min = 48.dp)
                                         .testTag("student_wiz_summary_profile_btn")
                                 ) {
-                                    Text("بازگشت به پروفایل کاربری", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("بازگشت به پروفایل کاربری", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -805,7 +807,7 @@ fun StudentOnboardingScreen(
                                     .fillMaxWidth()
                                     .testTag("student_wiz_error")
                             ) {
-                                Text(
+                                MokText(
                                     text = stepError!!,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ErrorRed,

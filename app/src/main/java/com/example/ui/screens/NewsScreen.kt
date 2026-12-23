@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -99,6 +101,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.TextPrimary
 import com.example.util.UrlUtils
+import androidx.compose.runtime.collectAsState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -118,11 +121,13 @@ fun NewsScreen(
     onOpenAdminNews: () -> Unit,
     onOpenContact: () -> Unit,
     onSaveNewsPost: ((NewsPost) -> Unit)? = null,
-    onDeleteNewsPost: ((String) -> Unit)? = null
+    onDeleteNewsPost: ((String) -> Unit)? = null,
+    onUploadMedia: com.example.ui.components.MediaUploadHandler? = null
 ) {
     val context = LocalContext.current
     var visibleLimit by rememberSaveable { mutableIntStateOf(10) }
-    var activeCommentNewsId by remember { mutableStateOf<String?>(null) }
+    val commentsVm: com.example.ui.viewmodel.UniversalCommentsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val commentsUiState by commentsVm.uiState.collectAsState()
     var showNewsEditDialog by remember { mutableStateOf(false) }
     var editingNewsPost by remember { mutableStateOf<NewsPost?>(null) }
     var deletingNewsPost by remember { mutableStateOf<NewsPost?>(null) }
@@ -172,7 +177,7 @@ fun NewsScreen(
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(
+                                    MokText(
                                         text = if (onSaveNewsPost != null) "افزودن خبر" else "مدیریت اخبار",
                                         color = GoldLight,
                                         fontWeight = FontWeight.Normal
@@ -180,14 +185,14 @@ fun NewsScreen(
                                 }
                             }
                         }
-                        Text(
+                        MokText(
                             text = com.example.ui.cms.mokCmsText("news.hub.title", "اخبار جامعه موسیقی کرمانشاه"),
                             style = MaterialTheme.typography.headlineSmall,
                             color = GoldLight,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("news_screen_title")
                         )
-                        Text(
+                        MokText(
                             text = com.example.ui.cms.mokCmsText(
                                 "news.hub.subtitle",
                                 "تازه‌ترین اطلاعیه‌ها، فراخوان‌های اجرا، رویدادهای آموزشی، گزارش‌های تصویری و ویدئوهای تشکل‌های موسیقی."
@@ -216,13 +221,13 @@ fun NewsScreen(
                                     tint = DeepGold,
                                     modifier = Modifier.size(40.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "هنوز خبری منتشر نشده است.",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "با انتشار اطلاعیه‌ها و گزارش‌های جدید توسط تشکل‌ها و روابط عمومی MOK، اخبار این بخش به‌صورت خودکار به‌روزرسانی می‌شود.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
@@ -269,7 +274,7 @@ fun NewsScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             color = ClassicalNavy.copy(alpha = 0.10f)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = categoryObj.titleFa,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = ClassicalNavy,
@@ -288,27 +293,30 @@ fun NewsScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     Icon(Icons.Default.PushPin, contentDescription = null, tint = DarkBrown, modifier = Modifier.size(14.dp))
-                                                    Text("برگزیده", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                                    MokText("برگزیده", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                                 }
                                             }
                                         }
                                     }
-                                    Text(
+                                    MokText(
                                         text = post.publishedAtText.ifBlank { "MOK" },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
                                 }
 
-                                if (post.imageUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = post.imageUrl,
+                                val postImages = post.resolvedImageUrls()
+                                if (postImages.isNotEmpty()) {
+                                    com.example.ui.components.social.AlbumCarousel(
+                                        imageUrls = postImages,
                                         contentDescription = post.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(190.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                        aspectRatio = 16f / 10f,
+                                        cornerRadius = 14.dp,
+                                        enableFullscreenOnTap = true,
+                                        onDoubleTapLike = {
+                                            if (!isLiked) onToggleLike(post.id)
+                                        },
+                                        testTagPrefix = "news_album_${post.id}"
                                     )
                                 } else {
                                     val fallbackCoverRes = when (categoryObj) {
@@ -343,7 +351,7 @@ fun NewsScreen(
                                     }
                                 }
 
-                                Text(
+                                MokText(
                                     text = post.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TextPrimary,
@@ -351,7 +359,7 @@ fun NewsScreen(
                                 )
 
                                 if (post.summary.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = post.summary,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextPrimary
@@ -359,14 +367,14 @@ fun NewsScreen(
                                 }
 
                                 if (post.body.isNotBlank() && post.body != post.summary) {
-                                    Text(
+                                    MokText(
                                         text = post.body,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary
                                     )
                                 }
 
-                                Text(
+                                MokText(
                                     text = "منتشرکننده: ${post.publisherName}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold,
@@ -386,7 +394,7 @@ fun NewsScreen(
                                             ) {
                                                 Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("پخش ویدئو")
+                                                MokText("پخش ویدئو")
                                             }
                                         }
                                         if (post.externalLink.isNotBlank()) {
@@ -397,7 +405,7 @@ fun NewsScreen(
                                             ) {
                                                 Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("مشاهده لینک خبر", color = TextPrimary)
+                                                MokText("مشاهده لینک خبر", color = TextPrimary)
                                             }
                                         }
                                     }
@@ -411,39 +419,41 @@ fun NewsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
+                                        com.example.ui.components.social.UniversalLikeButton(
+                                            isLiked = isLiked,
+                                            likesCount = post.likesCount,
                                             onClick = { onToggleLike(post.id) },
-                                            modifier = Modifier.testTag("news_like_btn_${post.id}")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                contentDescription = "پسندیدن خبر",
-                                                tint = if (isLiked) ErrorRed else DarkBrown
-                                            )
-                                        }
-                                        Text(
-                                            text = "${post.likesCount}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = TextPrimary,
-                                            modifier = Modifier.testTag("news_like_count_${post.id}")
+                                            darkSurface = false,
+                                            testTagName = "news_like_btn_${post.id}"
                                         )
-
-                                        Spacer(Modifier.width(6.dp))
-
-                                        IconButton(
-                                            onClick = { activeCommentNewsId = post.id },
-                                            modifier = Modifier.testTag("news_comment_btn_${post.id}")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.ChatBubbleOutline,
-                                                contentDescription = "دیدگاه‌ها",
-                                                tint = DarkBrown
-                                            )
-                                        }
-                                        Text(
-                                            text = "$postCommentsCount",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = TextPrimary
+                                        Spacer(Modifier.width(4.dp))
+                                        com.example.ui.components.social.UniversalCommentButton(
+                                            commentsCount = postCommentsCount,
+                                            onClick = {
+                                                val fallback = comments
+                                                    .filter { it.newsId == post.id }
+                                                    .map { c ->
+                                                        com.example.data.model.UniversalCommentItem(
+                                                            commentId = c.id.ifBlank { "${post.id}_${c.createdAtText}_${c.userName}" },
+                                                            contentType = "NEWS",
+                                                            contentId = post.id,
+                                                            authorName = c.userName,
+                                                            body = c.body,
+                                                            createdAt = c.createdAtText
+                                                        )
+                                                    }
+                                                commentsVm.openForTarget(
+                                                    contentType = "NEWS",
+                                                    contentId = post.id,
+                                                    title = post.title,
+                                                    bearerToken = session.token,
+                                                    fallbackComments = fallback,
+                                                    commentsEnabled = true
+                                                )
+                                            },
+                                            commentsEnabled = true,
+                                            darkSurface = false,
+                                            testTagName = "news_comment_btn_${post.id}"
                                         )
                                     }
 
@@ -518,7 +528,7 @@ fun NewsScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("ویرایش", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                                MokText("ویرایش", color = TextPrimary, fontWeight = FontWeight.Normal)
                                             }
                                         }
                                         if (onDeleteNewsPost != null) {
@@ -535,7 +545,7 @@ fun NewsScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("حذف", color = ErrorRed, fontWeight = FontWeight.Normal)
+                                                MokText("حذف", color = ErrorRed, fontWeight = FontWeight.Normal)
                                             }
                                         }
                                     }
@@ -554,7 +564,7 @@ fun NewsScreen(
                                     .height(48.dp)
                                     .testTag("news_load_more_btn")
                             ) {
-                                Text(
+                                MokText(
                                     text = "نمایش بیشتر (${newsPosts.size - visiblePosts.size} خبر دیگر)",
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
@@ -575,116 +585,74 @@ fun NewsScreen(
         }
     }
 
-    val activePost = activeCommentNewsId?.let { id -> newsPosts.firstOrNull { it.id == id } }
-    if (activePost != null) {
-        val postComments = comments.filter { it.newsId == activePost.id }
-        var draftComment by remember(activePost.id) { mutableStateOf("") }
-        ModalBottomSheet(
-            onDismissRequest = { activeCommentNewsId = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = WarmWhite
-        ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .testTag("news_comments_sheet"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "دیدگاه‌ها درباره: ${activePost.title}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (postComments.isEmpty()) {
-                        Text(
-                            text = "هنوز دیدگاهی ثبت نشده است. اولین نفر باشید!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    } else {
-                        postComments.take(20).forEach { c ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = CreamBg,
-                                border = BorderStroke(1.dp, GoldHairline),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(c.userName, style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
-                                        Text(c.createdAtText, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                    }
-                                    Text(c.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                                }
-                            }
-                        }
+    if (commentsUiState.isOpen) {
+        val activeNewsId = commentsUiState.contentId
+        com.example.ui.components.social.UniversalCommentsBottomSheet(
+            title = commentsUiState.title,
+            comments = commentsUiState.comments,
+            totalCount = commentsUiState.totalCount,
+            isLoading = commentsUiState.isLoading,
+            isLoadingMore = commentsUiState.isLoadingMore,
+            hasMore = commentsUiState.hasMore,
+            isSending = commentsUiState.isSending,
+            errorText = commentsUiState.errorText,
+            sendErrorText = commentsUiState.sendErrorText,
+            commentsEnabled = commentsUiState.commentsEnabled,
+            canModerate = canManageNews,
+            isAuthenticated = session.authenticated,
+            currentDisplayName = session.displayName,
+            currentAvatarUrl = session.avatarUrl,
+            darkSurface = false,
+            reactions = commentsUiState.reactions,
+            replyingTo = commentsUiState.replyingTo,
+            onReplyTargetChange = { commentsVm.setReplyTarget(it) },
+            onDismiss = { commentsVm.dismiss() },
+            onRefresh = { commentsVm.refresh(session.token) },
+            onLoadMore = { commentsVm.loadMore(session.token) },
+            onSubmitComment = { body, onDone ->
+                if (session.token.isNotBlank()) {
+                    commentsVm.submitComment(body, session.token) { ok ->
+                        if (ok) onAddComment(activeNewsId, body)
+                        onDone(ok)
                     }
-
-                    HorizontalDivider(color = GoldHairline)
-
-                    if (session.authenticated) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = draftComment,
-                                onValueChange = { draftComment = it },
-                                placeholder = { Text("دیدگاه خود را بنویسید...") },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("news_comment_input"),
-                                maxLines = 3
-                            )
-                            Button(
-                                onClick = {
-                                    val body = draftComment.trim()
-                                    if (body.isNotEmpty()) {
-                                        onAddComment(activePost.id, body)
-                                        draftComment = ""
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("news_comment_submit_btn")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال دیدگاه")
-                            }
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = {
-                                activeCommentNewsId = null
-                                onRequireAuth()
-                            },
-                            border = BorderStroke(1.dp, DeepGold),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("news_comment_auth_btn")
-                        ) {
-                            Text("برای ثبت دیدگاه وارد حساب کاربری شوید", color = TextPrimary, fontWeight = FontWeight.Normal)
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
+                } else if (session.authenticated) {
+                    onAddComment(activeNewsId, body)
+                    onDone(true)
+                } else {
+                    onDone(false)
+                    onRequireAuth()
                 }
-            }
-        }
+            },
+            onToggleCommentLike = { c ->
+                if (session.authenticated && session.token.isNotBlank()) {
+                    commentsVm.toggleCommentLike(c, session.token)
+                } else if (!session.authenticated) {
+                    onRequireAuth()
+                }
+            },
+            onSelectReaction = { emoji ->
+                commentsVm.toggleQuickReaction(emoji, session.token) {
+                    commentsVm.dismiss()
+                    onRequireAuth()
+                }
+            },
+            onDeleteComment = { c ->
+                if (session.token.isNotBlank()) {
+                    commentsVm.deleteComment(c, session.token)
+                }
+            },
+            onRequireAuth = {
+                commentsVm.dismiss()
+                onRequireAuth()
+            },
+            sheetTestTag = "news_comments_sheet"
+        )
     }
 
     if (showNewsEditDialog && canManageNews && onSaveNewsPost != null) {
         NewsPostEditDialog(
             initial = editingNewsPost,
+            onUploadMedia = onUploadMedia,
             onDismiss = {
                 showNewsEditDialog = false
                 editingNewsPost = null
@@ -702,8 +670,8 @@ fun NewsScreen(
         AlertDialog(
             onDismissRequest = { deletingNewsPost = null },
             containerColor = WarmWhite,
-            title = { Text("حذف خبر", color = TextPrimary, fontWeight = FontWeight.Normal) },
-            text = { Text("آیا از حذف خبر «${deleteTarget.title}» اطمینان دارید؟", color = TextPrimary) },
+            title = { MokText("حذف خبر", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { MokText("آیا از حذف خبر «${deleteTarget.title}» اطمینان دارید؟", color = TextPrimary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -712,12 +680,12 @@ fun NewsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite)
                 ) {
-                    Text("حذف")
+                    MokText("حذف")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingNewsPost = null }) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )

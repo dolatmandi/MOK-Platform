@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -140,7 +142,7 @@ fun PersianDateTimePickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = DeepGold)
-                Text(
+                MokText(
                     text = title,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal,
@@ -167,13 +169,13 @@ fun PersianDateTimePickerDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = previewParts.formattedDate(),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "ساعت ${previewParts.formattedTime()} (${JalaliCalendar.supportedTimeZones.firstOrNull { it.first == timeZoneId }?.second ?: timeZoneId})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite
@@ -193,7 +195,7 @@ fun PersianDateTimePickerDialog(
                         ) {
                             Icon(Icons.Default.Remove, contentDescription = "سال قبل", tint = DarkBrown)
                         }
-                        Text(
+                        MokText(
                             text = "سال ${JalaliCalendar.toPersianDigits(selectedYear.toString())}",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -218,7 +220,7 @@ fun PersianDateTimePickerDialog(
                             FilterChip(
                                 selected = selectedMonth == monthNum,
                                 onClick = { selectedMonth = monthNum },
-                                label = { Text(monthName, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(monthName, style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MokDeepNavy,
                                     selectedLabelColor = GoldLight
@@ -232,7 +234,7 @@ fun PersianDateTimePickerDialog(
                     val weekdays = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         weekdays.forEach { w ->
-                            Text(
+                            MokText(
                                 text = w,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
@@ -270,7 +272,7 @@ fun PersianDateTimePickerDialog(
                                                 .testTag("jalali_picker_day_$day"),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = JalaliCalendar.toPersianDigits(day.toString()),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = if (isSelected) MokDeepNavy else DarkBrown,
@@ -291,7 +293,7 @@ fun PersianDateTimePickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Default.Schedule, contentDescription = null, tint = DeepGold)
-                        Text("ساعت و دقیقه:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("ساعت و دقیقه:", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
 
                     Row(
@@ -315,7 +317,7 @@ fun PersianDateTimePickerDialog(
                                     onClick = { selectedHour = (selectedHour + 23) % 24 },
                                     modifier = Modifier.testTag("jalali_picker_hour_minus")
                                 ) { Icon(Icons.Default.Remove, contentDescription = "کاهش ساعت", tint = DarkBrown) }
-                                Text(
+                                MokText(
                                     text = "${JalaliCalendar.toPersianDigits(selectedHour.toString().padStart(2, '0'))} ساعت",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -344,7 +346,7 @@ fun PersianDateTimePickerDialog(
                                     onClick = { selectedMinute = (selectedMinute + 55) % 60 },
                                     modifier = Modifier.testTag("jalali_picker_min_minus")
                                 ) { Icon(Icons.Default.Remove, contentDescription = "کاهش دقیقه", tint = DarkBrown) }
-                                Text(
+                                MokText(
                                     text = "${JalaliCalendar.toPersianDigits(selectedMinute.toString().padStart(2, '0'))} دقیقه",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -363,7 +365,7 @@ fun PersianDateTimePickerDialog(
                             FilterChip(
                                 selected = selectedMinute == quickMin,
                                 onClick = { selectedMinute = quickMin },
-                                label = { Text(":${JalaliCalendar.toPersianDigits(quickMin.toString().padStart(2, '0'))}", style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(":${JalaliCalendar.toPersianDigits(quickMin.toString().padStart(2, '0'))}", style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -375,7 +377,7 @@ fun PersianDateTimePickerDialog(
                             FilterChip(
                                 selected = timeZoneId == tzId,
                                 onClick = { timeZoneId = tzId },
-                                label = { Text(labelFa, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                label = { MokText(labelFa, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -402,7 +404,7 @@ fun PersianDateTimePickerDialog(
                     .heightIn(min = 48.dp)
                     .testTag("jalali_picker_confirm_btn")
             ) {
-                Text("تأیید تاریخ و ساعت", fontWeight = FontWeight.Normal)
+                MokText("تأیید تاریخ و ساعت", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
@@ -410,7 +412,7 @@ fun PersianDateTimePickerDialog(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("انصراف", color = DeepGold)
+                MokText("انصراف", color = DeepGold)
             }
         }
     )

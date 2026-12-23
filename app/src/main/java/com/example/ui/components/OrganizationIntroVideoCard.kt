@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.MediaController
@@ -228,7 +230,7 @@ fun OrganizationIntroVideoCard(
                                 .size(19.dp)
                         )
                     }
-                    Text(
+                    MokText(
                         text = "ویدیوی معرفی این تشکل",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -305,14 +307,14 @@ fun OrganizationIntroVideoCard(
                                     .size(30.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = "هنوز ویدیویی برای این تشکل بارگذاری نشده است",
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
                             fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center
                         )
-                        Text(
+                        MokText(
                             text = "ویدیوی معرفی اختصاصی ${category.titleFa} پس از بارگذاری توسط مدیریت MOK در این بخش نمایش داده می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
                             color = GoldLight.copy(alpha = 0.88f),
@@ -332,13 +334,13 @@ fun OrganizationIntroVideoCard(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = LuxuryBlack)
                     Spacer(Modifier.width(8.dp))
-                    Text("پخش ویدیوی معرفی این تشکل", fontWeight = FontWeight.Normal)
+                    MokText("پخش ویدیوی معرفی این تشکل", fontWeight = FontWeight.Normal)
                 }
             }
 
             if (isEditor) {
                 HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                Text(
+                MokText(
                     text = "مدیریت ویدیوی معرفی ${category.titleFa}",
                     style = MaterialTheme.typography.labelMedium,
                     color = ClassicalNavy,
@@ -358,7 +360,7 @@ fun OrganizationIntroVideoCard(
                     ) {
                         Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
                         Spacer(Modifier.width(4.dp))
-                        Text(
+                        MokText(
                             text = if (hasPlayableVideo) "جایگزینی ویدیو" else "آپلود ویدیو",
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
@@ -378,13 +380,13 @@ fun OrganizationIntroVideoCard(
                     ) {
                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
                         Spacer(Modifier.width(4.dp))
-                        Text("آپلود کاور", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("آپلود کاور", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
                 OutlinedTextField(
                     value = editableVideoUrl,
                     onValueChange = { editableVideoUrl = it },
-                    label = { Text("نشانی ویدیوی معرفی (${category.titleFa})") },
+                    label = { MokText("نشانی ویدیوی معرفی (${category.titleFa})") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -393,7 +395,7 @@ fun OrganizationIntroVideoCard(
                 OutlinedTextField(
                     value = editableCoverUrl,
                     onValueChange = { editableCoverUrl = it },
-                    label = { Text("نشانی تصویر کاور (اختیاری)") },
+                    label = { MokText("نشانی تصویر کاور (اختیاری)") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -416,7 +418,7 @@ fun OrganizationIntroVideoCard(
                     ) {
                         Icon(Icons.Default.Videocam, contentDescription = null, tint = GoldLight)
                         Spacer(Modifier.width(6.dp))
-                        Text("ذخیره ویدیو", fontWeight = FontWeight.Normal)
+                        MokText("ذخیره ویدیو", fontWeight = FontWeight.Normal)
                     }
                     if (cleanVideoUrl.isNotBlank() || cleanCoverUrl.isNotBlank()) {
                         OutlinedButton(
@@ -434,12 +436,12 @@ fun OrganizationIntroVideoCard(
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = "حذف ویدیو", tint = ErrorRed)
                             Spacer(Modifier.width(4.dp))
-                            Text("حذف", fontWeight = FontWeight.Normal)
+                            MokText("حذف", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
                 if (uploadStatus.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = uploadStatus,
                         style = MaterialTheme.typography.labelSmall,
                         color = TraditionalJade
@@ -453,8 +455,12 @@ fun OrganizationIntroVideoCard(
         val playingUrl = activePlayerUrl!!
         Dialog(
             onDismissRequest = { activePlayerUrl = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0.50f,
+                onDismissRequest = { activePlayerUrl = null }
+            ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -469,7 +475,7 @@ fun OrganizationIntroVideoCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = "ویدیوی معرفی این تشکل • ${category.titleFa}",
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
@@ -489,6 +495,7 @@ fun OrganizationIntroVideoCard(
                     )
                 }
             }
+    }
         }
     }
 }

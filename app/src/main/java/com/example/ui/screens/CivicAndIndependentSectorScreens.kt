@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -157,13 +159,13 @@ fun CivicSectorScreen(
                     backgroundImageRes = R.drawable.img_venue_hall_stage
                 ) {
                     BetmoAccentBadge(text = "زیست فرهنگی شهر کرمانشاه", accentColor = ContemporaryTeal)
-                    Text(
+                    MokText(
                         text = "تشکلهای شهروندی موسیقی",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = civicOrg?.description?.ifBlank {
                             "اتصال شهروندان و علاقه‌مندان موسیقی به اجراها، تالارها، نمایشگاه‌ها، پویش‌ها و برگ\u200Cریزان."
                         } ?: "اتصال شهروندان و علاقه‌مندان موسیقی به زیست فرهنگی شهر.",
@@ -185,7 +187,7 @@ fun CivicSectorScreen(
                                 .height(48.dp)
                                 .testTag("civic_sector_smart_profile_btn")
                         ) {
-                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Normal)
+                            MokText("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -207,7 +209,7 @@ fun CivicSectorScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("عضویت عمومی و تخصصی شهروندی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("عضویت عمومی و تخصصی شهروندی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             LuxuryGoldButton(
                                 onClick = {
@@ -216,7 +218,7 @@ fun CivicSectorScreen(
                                 },
                                 darkStyle = true,
                                 modifier = Modifier.weight(1f).testTag("civic_join_public_btn")
-                            ) { Text("عضویت عمومی", fontWeight = FontWeight.Normal) }
+                            ) { MokText("عضویت عمومی", fontWeight = FontWeight.Normal) }
                             LuxuryGoldButton(
                                 onClick = {
                                     if (!session.authenticated) onRequireAuth()
@@ -224,7 +226,7 @@ fun CivicSectorScreen(
                                 },
                                 darkStyle = false,
                                 modifier = Modifier.weight(1f).testTag("civic_join_spec_btn")
-                            ) { Text("عضویت تخصصی", fontWeight = FontWeight.Normal) }
+                            ) { MokText("عضویت تخصصی", fontWeight = FontWeight.Normal) }
                         }
                     }
                 }
@@ -344,13 +346,13 @@ fun IndependentSectorScreen(
                     backgroundImageRes = R.drawable.img_inst_tar_setar
                 ) {
                     BetmoAccentBadge(text = "تشکل یکپارچه نوازندگان و موزیسین‌ها", accentColor = StageBurgundy)
-                    Text(
+                    MokText(
                         text = "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "تمامی نوازندگان و موزیسین‌های خارج از مجموعه، انجمن‌ها، آموزشگاه‌ها و کانون‌های مستقل در یک ساختار یکپارچه زیرمجموعه این تشکل مدیریت و نمایش داده می‌شوند.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.92f)
@@ -390,7 +392,7 @@ fun IndependentSectorScreen(
             if (independentOrgs.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
+                        MokText(
                             text = "هنوز تشکل مستقلی توسط مدیریت اضافه نشده است.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary,
@@ -423,11 +425,11 @@ fun IndependentSectorScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(org.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text(org.categoryType, style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                                Text(org.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
+                                MokText(org.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText(org.categoryType, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText(org.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                                 if (orgMems.isNotEmpty()) {
-                                    Text(
+                                    MokText(
                                         text = "عضویت شما: ${orgMems.joinToString(" • ") { "${trackTitleFa(it.trackKey)} (${membershipStatusFa(it.status)})" }}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TraditionalJade,
@@ -467,7 +469,7 @@ fun IndependentSectorScreen(
                 ) {
                     Icon(Icons.Default.Explore, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("آشنایی با مسیر تخصصی اطلس موسیقی", color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("آشنایی با مسیر تخصصی اطلس موسیقی", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
 

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -312,7 +314,7 @@ fun ProgramsScreen(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
                     text = {
-                        Text(
+                        MokText(
                             text = title,
                             color = if (selectedTab == idx) GoldLight else WarmWhite.copy(alpha = 0.80f),
                             fontWeight = if (selectedTab == idx) FontWeight.Normal else FontWeight.Normal
@@ -379,13 +381,13 @@ fun ProgramsScreen(
                             backgroundImageRes = R.drawable.img_workshop_studio_1796895864516
                         ) {
                             BetmoAccentBadge(text = "آموزش و مسترکلاس", accentColor = ClassicalNavy)
-                            Text(
+                            MokText(
                                 text = "کارگاه‌های موسیقی (عمومی و اختصاصی)",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "کارگاه‌های عمومی برای عموم علاقه‌مندان و کارگاه‌های اختصاصی ویژه اعضای واجد شرایط.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.90f)
@@ -397,19 +399,19 @@ fun ProgramsScreen(
                             FilterChip(
                                 selected = freeOnlyFilter == null,
                                 onClick = { freeOnlyFilter = null },
-                                label = { Text("همه") },
+                                label = { MokText("همه") },
                                 modifier = Modifier.testTag("ws_filter_all")
                             )
                             FilterChip(
                                 selected = freeOnlyFilter == true,
                                 onClick = { freeOnlyFilter = true },
-                                label = { Text("کارگاه‌های عمومی") },
+                                label = { MokText("کارگاه‌های عمومی") },
                                 modifier = Modifier.testTag("ws_filter_free")
                             )
                             FilterChip(
                                 selected = freeOnlyFilter == false,
                                 onClick = { freeOnlyFilter = false },
-                                label = { Text("کارگاه‌های اختصاصی") },
+                                label = { MokText("کارگاه‌های اختصاصی") },
                                 modifier = Modifier.testTag("ws_filter_paid")
                             )
                         }
@@ -473,7 +475,7 @@ fun ProgramsScreen(
                                                     )
                                                 }
                                             }
-                                            Text(
+                                            MokText(
                                                 text = ws.title,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = TextPrimary,
@@ -484,7 +486,7 @@ fun ProgramsScreen(
                                                 shape = RoundedCornerShape(10.dp),
                                                 color = if (ws.free) CampaignGreen.copy(alpha = 0.14f) else GoldAccent.copy(alpha = 0.25f)
                                             ) {
-                                                Text(
+                                                MokText(
                                                     text = ws.displayTypeOrPriceLabel(),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (ws.free) CampaignGreen else DarkBrown,
@@ -493,11 +495,11 @@ fun ProgramsScreen(
                                                 )
                                             }
                                         }
-                                        if (ws.instructor.isNotBlank()) Text("مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy, fontWeight = FontWeight.Normal)
-                                        if (ws.dateText.isNotBlank() || ws.timeText.isNotBlank()) Text("زمان: ${ws.dateText} ${ws.timeText}".trim(), style = MaterialTheme.typography.bodySmall)
-                                        if (ws.location.isNotBlank()) Text("محل برگزاری: ${ws.location}", style = MaterialTheme.typography.bodySmall)
-                                        if (ws.conditions.isNotBlank()) Text("شرایط شرکت: ${ws.conditions}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
-                                        if (ws.description.isNotBlank()) Text(ws.description, style = MaterialTheme.typography.bodyMedium)
+                                        if (ws.instructor.isNotBlank()) MokText("مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                                        if (ws.dateText.isNotBlank() || ws.timeText.isNotBlank()) MokText("زمان: ${ws.dateText} ${ws.timeText}".trim(), style = MaterialTheme.typography.bodySmall)
+                                        if (ws.location.isNotBlank()) MokText("محل برگزاری: ${ws.location}", style = MaterialTheme.typography.bodySmall)
+                                        if (ws.conditions.isNotBlank()) MokText("شرایط شرکت: ${ws.conditions}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                                        if (ws.description.isNotBlank()) MokText(ws.description, style = MaterialTheme.typography.bodyMedium)
 
                                         LuxuryGoldButton(
                                             onClick = {
@@ -509,7 +511,7 @@ fun ProgramsScreen(
                                             darkStyle = true,
                                             modifier = Modifier.fillMaxWidth().testTag("ws_register_btn_${ws.id}")
                                         ) {
-                                            Text("ثبت‌نام در کارگاه", fontWeight = FontWeight.Normal)
+                                            MokText("ثبت‌نام در کارگاه", fontWeight = FontWeight.Normal)
                                         }
                                         if (ws.registrationLink.isNotBlank()) {
                                             OutlinedButton(
@@ -517,7 +519,7 @@ fun ProgramsScreen(
                                                 border = BorderStroke(1.dp, DeepGold),
                                                 modifier = Modifier.fillMaxWidth().height(46.dp)
                                             ) {
-                                                Text("لینک ثبت‌نام تکمیلی", color = TextPrimary)
+                                                MokText("لینک ثبت‌نام تکمیلی", color = TextPrimary)
                                             }
                                         }
                                         if (canManageEventsOrWorkshops && onSaveWorkshop != null) {
@@ -601,45 +603,49 @@ fun ProgramsScreen(
             onDismissRequest = { eventDialogTarget = null },
             containerColor = WarmWhite,
             title = {
-                Text(
+                MokText(
                     text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده — ${eventItem.title}",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = regName,
                         onValueChange = { regName = it; regError = null },
-                        label = { Text("نام و نام خانوادگی") },
+                        label = { MokText("نام و نام خانوادگی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("event_reg_name_input")
                     )
                     OutlinedTextField(
                         value = regPhone,
                         onValueChange = { regPhone = it; regError = null },
-                        label = { Text("شماره تماس") },
+                        label = { MokText("شماره تماس") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("event_reg_phone_input")
                     )
                     OutlinedTextField(
                         value = regInstrument,
                         onValueChange = { regInstrument = it },
-                        label = { Text("نقش / ساز یا سبک اجرایی") },
+                        label = { MokText("نقش / ساز یا سبک اجرایی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("event_reg_instrument_input")
                     )
                     OutlinedTextField(
                         value = regDesc,
                         onValueChange = { regDesc = it; regError = null },
-                        label = { Text("توضیحات، تشکل معرف یا عنوان قطعه") },
+                        label = { MokText("توضیحات، تشکل معرف یا عنوان قطعه") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth().testTag("event_reg_desc_input")
                     )
                     if (regError != null) {
-                        Text(regError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        MokText(regError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
+                }
                 }
             },
             confirmButton = {
@@ -664,10 +670,10 @@ fun ProgramsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                     modifier = Modifier.testTag("event_reg_submit_btn")
-                ) { Text("ثبت نهایی") }
+                ) { MokText("ثبت نهایی") }
             },
             dismissButton = {
-                TextButton(onClick = { eventDialogTarget = null }) { Text("انصراف", color = DeepGold) }
+                TextButton(onClick = { eventDialogTarget = null }) { MokText("انصراف", color = DeepGold) }
             }
         )
     }
@@ -700,8 +706,8 @@ fun ProgramsScreen(
         AlertDialog(
             onDismissRequest = { accessDeniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("محدودیت سطح دسترسی عضویت", color = TextPrimary, fontWeight = FontWeight.Normal) },
-            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
+            title = { MokText("محدودیت سطح دسترسی عضویت", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { MokText(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
             confirmButton = {
                 if (!portalSession.authenticated) {
                     Button(
@@ -711,17 +717,17 @@ fun ProgramsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                         modifier = Modifier.testTag("programs_access_require_auth_btn")
-                    ) { Text("ورود / ثبت‌نام") }
+                    ) { MokText("ورود / ثبت‌نام") }
                 } else {
                     Button(
                         onClick = { accessDeniedNotice = null },
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-                    ) { Text("متوجه شدم") }
+                    ) { MokText("متوجه شدم") }
                 }
             },
             dismissButton = if (!portalSession.authenticated) {
                 {
-                    TextButton(onClick = { accessDeniedNotice = null }) { Text("بستن", color = DeepGold) }
+                    TextButton(onClick = { accessDeniedNotice = null }) { MokText("بستن", color = DeepGold) }
                 }
             } else null
         )
@@ -869,13 +875,13 @@ fun CampaignsScreen(
                 backgroundImageRes = R.drawable.img_hero_music_world
             ) {
                 BetmoAccentBadge(text = "پویش‌های مستقل فرهنگی و هنری", accentColor = ContemporaryTeal)
-                Text(
+                MokText(
                     text = "پویش‌های موسیقی MOK و «اون با من»",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "پویش محوری «اون با من» به همراه چهار دسته رنگی RED، DARK، BLUE و GREEN",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.90f)
@@ -913,7 +919,7 @@ fun CampaignsScreen(
                     ) {
                         Icon(Icons.Default.Campaign, contentDescription = null, tint = LuxuryBlack)
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        MokText(
                             text = "پویش ویژه «اون با من»",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
@@ -926,7 +932,7 @@ fun CampaignsScreen(
                     darkStyle = true,
                     modifier = Modifier.fillMaxWidth().testTag("campaign_open_oun_ba_man_btn")
                 ) {
-                    Text("ورود به ساختار چندلایه «اون با من» (۶ شاخه سبک)", fontWeight = FontWeight.Normal)
+                    MokText("ورود به ساختار چندلایه «اون با من» (۶ شاخه سبک)", fontWeight = FontWeight.Normal)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SeedData.campaignColors.take(2).forEach { (code, label, _) ->
@@ -942,7 +948,7 @@ fun CampaignsScreen(
                             border = if (selectedColor == code) BorderStroke(2.2.dp, GoldLight) else BorderStroke(1.dp, GoldLight.copy(alpha = 0.25f))
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
-                                Text(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal, maxLines = 1)
+                                MokText(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal, maxLines = 1)
                             }
                         }
                     }
@@ -961,7 +967,7 @@ fun CampaignsScreen(
                             border = if (selectedColor == code) BorderStroke(2.2.dp, GoldLight) else BorderStroke(1.dp, GoldLight.copy(alpha = 0.25f))
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
-                                Text(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal, maxLines = 1)
+                                MokText(label, color = WarmWhite, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Normal, maxLines = 1)
                             }
                         }
                     }
@@ -1009,7 +1015,7 @@ fun CampaignsScreen(
                             border = BorderStroke(1.dp, if (isActive) DeepGold else Color.Gray.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth().height(46.dp).testTag("campaigns_join_btn_${camp.id}")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (isActive) "من مسئولیتش را به عهده می‌گیرم / مشارکت" else "پویش غیرفعال است",
                                 color = if (isActive) DarkBrown else Color.Gray,
                                 fontWeight = FontWeight.Normal
@@ -1048,8 +1054,8 @@ fun CampaignsScreen(
         AlertDialog(
             onDismissRequest = { deniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("شرط مشارکت در پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
-            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
+            title = { MokText("شرط مشارکت در پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { MokText(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
             confirmButton = {
                 if (!portalSession.authenticated) {
                     Button(
@@ -1058,17 +1064,17 @@ fun CampaignsScreen(
                             onRequireAuth()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-                    ) { Text("ورود / ثبت‌نام") }
+                    ) { MokText("ورود / ثبت‌نام") }
                 } else {
                     Button(
                         onClick = { deniedNotice = null },
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-                    ) { Text("متوجه شدم") }
+                    ) { MokText("متوجه شدم") }
                 }
             },
             dismissButton = if (!portalSession.authenticated) {
                 {
-                    TextButton(onClick = { deniedNotice = null }) { Text("بستن", color = DeepGold) }
+                    TextButton(onClick = { deniedNotice = null }) { MokText("بستن", color = DeepGold) }
                 }
             } else null
         )
@@ -1145,7 +1151,7 @@ fun CampaignCard(campaign: Campaign, onClick: () -> Unit) {
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(shape = RoundedCornerShape(8.dp), color = badgeColor) {
-                            Text(
+                            MokText(
                                 text = campaign.colorCategory,
                                 color = WarmWhite,
                                 style = MaterialTheme.typography.labelSmall,
@@ -1158,7 +1164,7 @@ fun CampaignCard(campaign: Campaign, onClick: () -> Unit) {
                             color = if (isActive) CampaignGreen.copy(alpha = 0.16f) else Color(0xFF9EA5B0).copy(alpha = 0.25f),
                             modifier = Modifier.testTag("campaign_status_badge_${campaign.id}")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (isActive) "فعال (ACTIVE)" else "غیرفعال (INACTIVE)",
                                 color = if (isActive) CampaignGreen else Color(0xFF4F5661),
                                 style = MaterialTheme.typography.labelSmall,
@@ -1169,7 +1175,7 @@ fun CampaignCard(campaign: Campaign, onClick: () -> Unit) {
                     }
                     if (campaign.ounBaMan) {
                         Surface(shape = RoundedCornerShape(8.dp), color = GoldAccent.copy(alpha = 0.30f)) {
-                            Text(
+                            MokText(
                                 text = "اون با من",
                                 color = TextPrimary,
                                 style = MaterialTheme.typography.labelSmall,
@@ -1179,12 +1185,12 @@ fun CampaignCard(campaign: Campaign, onClick: () -> Unit) {
                         }
                     }
                 }
-                Text(campaign.title, style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText(campaign.title, style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                 if (campaign.summary.isNotBlank()) {
-                    Text(campaign.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    MokText(campaign.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (campaign.requirements.isNotEmpty()) {
-                    Text(
+                    MokText(
                         text = "نیازمندی‌ها: ${campaign.requirements.joinToString(" • ") { "${it.instrument} (${it.count} نفر)" }}",
                         style = MaterialTheme.typography.labelSmall,
                         color = ClassicalNavy,
@@ -1194,7 +1200,7 @@ fun CampaignCard(campaign: Campaign, onClick: () -> Unit) {
                     )
                 }
                 if (campaign.startDate.isNotBlank() || campaign.endDate.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = "بازه: ${campaign.startDate} تا ${campaign.endDate}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1234,7 +1240,7 @@ fun CampaignDetailScreen(
 ) {
     if (campaign == null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("اطلاعات پویش یافت نشد.", style = MaterialTheme.typography.titleMedium)
+            MokText("اطلاعات پویش یافت نشد.", style = MaterialTheme.typography.titleMedium)
         }
         return
     }
@@ -1255,10 +1261,10 @@ fun CampaignDetailScreen(
             BetmoSectionHeroCard(accentColor = bannerColor) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(shape = RoundedCornerShape(8.dp), color = WarmWhite.copy(alpha = 0.2f)) {
-                        Text(campaign.colorCategory, color = WarmWhite, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        MokText(campaign.colorCategory, color = WarmWhite, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                     Surface(shape = RoundedCornerShape(8.dp), color = if (isActive) CampaignGreen else Color(0xFF5A616D)) {
-                        Text(
+                        MokText(
                             text = if (isActive) "فعال (ACTIVE)" else "غیرفعال (INACTIVE)",
                             color = WarmWhite,
                             fontWeight = FontWeight.Normal,
@@ -1267,12 +1273,12 @@ fun CampaignDetailScreen(
                     }
                     if (campaign.ounBaMan) {
                         Surface(shape = RoundedCornerShape(8.dp), color = GoldAccent) {
-                            Text("اون با من", color = TextPrimary, fontWeight = FontWeight.Normal, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            MokText("اون با من", color = TextPrimary, fontWeight = FontWeight.Normal, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                     }
                 }
-                Text(campaign.title, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
-                if (campaign.summary.isNotBlank()) Text(campaign.summary, style = MaterialTheme.typography.bodyMedium, color = WarmWhite.copy(alpha = 0.9f))
+                MokText(campaign.title, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
+                if (campaign.summary.isNotBlank()) MokText(campaign.summary, style = MaterialTheme.typography.bodyMedium, color = WarmWhite.copy(alpha = 0.9f))
             }
         }
         item {
@@ -1286,9 +1292,9 @@ fun CampaignDetailScreen(
                             modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp))
                         )
                     }
-                    if (campaign.description.isNotBlank()) Text(campaign.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                    if (campaign.goals.isNotBlank()) Text("اهداف:\n${campaign.goals}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                    if (campaign.conditions.isNotBlank()) Text("شرایط مشارکت:\n${campaign.conditions}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    if (campaign.description.isNotBlank()) MokText(campaign.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    if (campaign.goals.isNotBlank()) MokText("اهداف:\n${campaign.goals}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    if (campaign.conditions.isNotBlank()) MokText("شرایط مشارکت:\n${campaign.conditions}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
 
                     // نیازمندی‌های پویش (سازها، تعداد، پارت‌بندی)
                     if (campaign.requirements.isNotEmpty()) {
@@ -1299,7 +1305,7 @@ fun CampaignDetailScreen(
                                 .testTag("campaign_requirements_section"),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "نیازمندی‌های پویش (ساز، تعداد و پارت‌بندی)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
@@ -1318,7 +1324,7 @@ fun CampaignDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = req.instrument,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = TextPrimary,
@@ -1337,7 +1343,7 @@ fun CampaignDetailScreen(
                                                         color = WarmWhite,
                                                         border = BorderStroke(1.dp, GoldAccent)
                                                     ) {
-                                                        Text(
+                                                        MokText(
                                                             text = part,
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = TextPrimary,
@@ -1354,7 +1360,7 @@ fun CampaignDetailScreen(
                     }
 
                     if (campaign.linkedVenueNames.isNotEmpty()) {
-                        Text(
+                        MokText(
                             text = "تالارها و فضاهای همکار: ${campaign.linkedVenueNames.joinToString("، ")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TraditionalJade,
@@ -1363,10 +1369,10 @@ fun CampaignDetailScreen(
                     }
 
                     if (campaign.startDate.isNotBlank() || campaign.endDate.isNotBlank()) {
-                        Text("تاریخ شروع: ${campaign.startDate}  |  پایان: ${campaign.endDate}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+                        MokText("تاریخ شروع: ${campaign.startDate}  |  پایان: ${campaign.endDate}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
                     }
                     if (campaign.contactInfo.isNotBlank()) {
-                        Text("اطلاعات تماس پویش: ${campaign.contactInfo}", style = MaterialTheme.typography.bodySmall)
+                        MokText("اطلاعات تماس پویش: ${campaign.contactInfo}", style = MaterialTheme.typography.bodySmall)
                     }
                     Button(
                         onClick = {
@@ -1384,7 +1390,7 @@ fun CampaignDetailScreen(
                         ),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("campaign_detail_join_btn")
                     ) {
-                        Text(
+                        MokText(
                             text = if (isActive) "من مسئولیتش را به عهده می‌گیرم / مشارکت" else "این پویش در حال حاضر غیرفعال است",
                             fontWeight = FontWeight.Normal
                         )
@@ -1395,14 +1401,14 @@ fun CampaignDetailScreen(
                                 onClick = { onOpenInAppUrl("ثبت‌نام ${campaign.title}", campaign.registrationLink) },
                                 darkStyle = true,
                                 modifier = Modifier.weight(1f)
-                            ) { Text("لینک ثبت‌نام") }
+                            ) { MokText("لینک ثبت‌نام") }
                         }
                         if (campaign.participationLink.isNotBlank()) {
                             OutlinedButton(
                                 onClick = { onOpenInAppUrl("مشارکت ${campaign.title}", campaign.participationLink) },
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.weight(1f).height(48.dp)
-                            ) { Text("لینک مشارکت", color = TextPrimary) }
+                            ) { MokText("لینک مشارکت", color = TextPrimary) }
                         }
                     }
                 }
@@ -1428,8 +1434,8 @@ fun CampaignDetailScreen(
         AlertDialog(
             onDismissRequest = { deniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("شرط مشارکت در پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
-            text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
+            title = { MokText("شرط مشارکت در پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { MokText(msg, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
             confirmButton = {
                 if (!portalSession.authenticated) {
                     Button(
@@ -1438,17 +1444,17 @@ fun CampaignDetailScreen(
                             onRequireAuth()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-                    ) { Text("ورود / ثبت‌نام") }
+                    ) { MokText("ورود / ثبت‌نام") }
                 } else {
                     Button(
                         onClick = { deniedNotice = null },
                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
-                    ) { Text("متوجه شدم") }
+                    ) { MokText("متوجه شدم") }
                 }
             },
             dismissButton = if (!portalSession.authenticated) {
                 {
-                    TextButton(onClick = { deniedNotice = null }) { Text("بستن", color = DeepGold) }
+                    TextButton(onClick = { deniedNotice = null }) { MokText("بستن", color = DeepGold) }
                 }
             } else null
         )
@@ -1485,7 +1491,7 @@ fun CampaignParticipationDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 text = "پذیرش مسئولیت در «${campaign.title}»",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -1499,19 +1505,19 @@ fun CampaignParticipationDialog(
                 OutlinedTextField(
                     value = userName,
                     onValueChange = { userName = it; errorMsg = null },
-                    label = { Text("نام و نام خانوادگی") },
+                    label = { MokText("نام و نام خانوادگی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("campaign_dialog_name")
                 )
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it; errorMsg = null },
-                    label = { Text("شماره تماس") },
+                    label = { MokText("شماره تماس") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("campaign_dialog_phone")
                 )
                 if (campaign.requirements.isNotEmpty()) {
-                    Text(
+                    MokText(
                         text = "انتخاب ساز موردنیاز:",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
@@ -1525,12 +1531,12 @@ fun CampaignParticipationDialog(
                             FilterChip(
                                 selected = selectedReqIndex == idx,
                                 onClick = { selectedReqIndex = idx },
-                                label = { Text("${req.instrument} (${req.count})") },
+                                label = { MokText("${req.instrument} (${req.count})") },
                                 modifier = Modifier.testTag("campaign_dialog_req_$idx")
                             )
                         }
                     }
-                    Text(
+                    MokText(
                         text = "انتخاب پارت یا سطح اجرا:",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
@@ -1544,7 +1550,7 @@ fun CampaignParticipationDialog(
                             FilterChip(
                                 selected = selectedPart == part,
                                 onClick = { selectedPart = part },
-                                label = { Text(part) },
+                                label = { MokText(part) },
                                 modifier = Modifier.testTag("campaign_dialog_part_$pIdx")
                             )
                         }
@@ -1553,7 +1559,7 @@ fun CampaignParticipationDialog(
                     OutlinedTextField(
                         value = customInstrument,
                         onValueChange = { customInstrument = it },
-                        label = { Text("ساز یا حوزه همکاری (اختیاری)") },
+                        label = { MokText("ساز یا حوزه همکاری (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1561,12 +1567,12 @@ fun CampaignParticipationDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("توضیحات یا آمادگی زمانی") },
+                    label = { MokText("توضیحات یا آمادگی زمانی") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (errorMsg != null) {
-                    Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    MokText(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -1588,11 +1594,11 @@ fun CampaignParticipationDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.testTag("campaign_dialog_submit")
             ) {
-                Text("ثبت مشارکت")
+                MokText("ثبت مشارکت")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = DeepGold) }
+            TextButton(onClick = onDismiss) { MokText("انصراف", color = DeepGold) }
         }
     )
 }
@@ -1760,7 +1766,7 @@ fun MusicClinicContent(
                 backgroundImageRes = R.drawable.img_workshop_studio_1796895864516
             ) {
                 BetmoAccentBadge(text = "کلینیک موسیقی", accentColor = ContemporaryTeal)
-                Text(
+                MokText(
                     text = SeedData.musicClinicMainDescription,
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite,
@@ -1802,7 +1808,7 @@ fun MusicClinicContent(
                 borderStroke = BorderStroke(1.2.dp, ContemporaryTeal.copy(alpha = 0.45f))
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    MokText(
                         text = "موضوعات مشاوره",
                         style = MaterialTheme.typography.titleMedium,
                         color = ContemporaryTeal,
@@ -1850,7 +1856,7 @@ fun MusicClinicContent(
                                     ),
                                     modifier = Modifier.testTag("clinic_problem_checkbox_${problem.id}")
                                 )
-                                Text(
+                                MokText(
                                     text = problem.title,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextPrimary,
@@ -1870,7 +1876,7 @@ fun MusicClinicContent(
                             submissionSuccessMessage = null
                             syncDraft(selectedProblemIds, firstName, lastName, phone, instrumentType, it)
                         },
-                        label = { Text("مشکل نوازندگی خود را شرح دهید و ارسال نمایید.") },
+                        label = { MokText("مشکل نوازندگی خود را شرح دهید و ارسال نمایید.") },
                         minLines = 3,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1880,7 +1886,7 @@ fun MusicClinicContent(
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.45f))
 
                     // Unified Consultation Request Form
-                    Text(
+                    MokText(
                         text = "فرم درخواست مشاوره",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -1896,7 +1902,7 @@ fun MusicClinicContent(
                             submissionSuccessMessage = null
                             syncDraft(selectedProblemIds, it, lastName, phone, instrumentType, problemDescription)
                         },
-                        label = { Text("نام") },
+                        label = { MokText("نام") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1910,7 +1916,7 @@ fun MusicClinicContent(
                             submissionSuccessMessage = null
                             syncDraft(selectedProblemIds, firstName, it, phone, instrumentType, problemDescription)
                         },
-                        label = { Text("نام خانوادگی") },
+                        label = { MokText("نام خانوادگی") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1924,7 +1930,7 @@ fun MusicClinicContent(
                             submissionSuccessMessage = null
                             syncDraft(selectedProblemIds, firstName, lastName, it, instrumentType, problemDescription)
                         },
-                        label = { Text("شماره تماس") },
+                        label = { MokText("شماره تماس") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier
@@ -1939,7 +1945,7 @@ fun MusicClinicContent(
                             submissionSuccessMessage = null
                             syncDraft(selectedProblemIds, firstName, lastName, phone, it, problemDescription)
                         },
-                        label = { Text("نوع ساز") },
+                        label = { MokText("نوع ساز") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1954,7 +1960,7 @@ fun MusicClinicContent(
                                 .fillMaxWidth()
                                 .testTag("music_clinic_validation_error")
                         ) {
-                            Text(
+                            MokText(
                                 text = validationError!!,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall,
@@ -1986,7 +1992,7 @@ fun MusicClinicContent(
                                     tint = TraditionalJade,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = submissionSuccessMessage!!,
                                     color = TraditionalJade,
                                     style = MaterialTheme.typography.bodySmall,
@@ -2078,7 +2084,7 @@ fun MusicClinicContent(
                             .height(52.dp)
                             .testTag("music_clinic_submit_btn")
                     ) {
-                        Text(
+                        MokText(
                             text = if (isSubmitting) "در حال ارسال درخواست..." else "ارسال درخواست مشاوره",
                             fontWeight = FontWeight.Normal
                         )
@@ -2108,7 +2114,7 @@ private fun MusicClinicStaticCategoryCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
+            MokText(
                 text = category.titleFa,
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
@@ -2118,7 +2124,7 @@ private fun MusicClinicStaticCategoryCard(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
+            MokText(
                 text = category.titleEn,
                 style = MaterialTheme.typography.labelSmall.copy(
                     textDirection = TextDirection.Ltr
@@ -2130,7 +2136,7 @@ private fun MusicClinicStaticCategoryCard(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
+            MokText(
                 text = category.phraseFa,
                 style = MaterialTheme.typography.labelMedium,
                 color = DeepGold,

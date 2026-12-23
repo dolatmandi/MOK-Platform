@@ -158,6 +158,77 @@ object MokCmsApiClient {
         }
     }
 
+    suspend fun fetchPublicTexts(
+        locale: String = "fa"
+    ): Result<Map<String, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val loc = URLEncoder.encode(locale.ifBlank { "fa" }, "UTF-8")
+            val conn = openJsonConnection("/api/public/cms/texts?locale=$loc", "GET", "")
+            val code = conn.responseCode
+            val raw = readBody(conn)
+            val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+            if (code !in 200..299) {
+                val msg = json.optString("message").ifBlank { "خطا در دریافت متون برنامه (کد $code)" }
+                throw IllegalStateException(msg)
+            }
+            val textsObj = json.optJSONObject("texts") ?: JSONObject()
+            val out = LinkedHashMap<String, String>()
+            val keys = textsObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = textsObj.optString(k, "")
+                if (k.isNotBlank() && v.isNotBlank()) out[k] = v
+            }
+            out
+        }
+    }
+
+    suspend fun upsertTexts(
+        token: String,
+        items: List<JSONObject>,
+        locale: String = "fa"
+    ): Result<MokCmsConfig?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("locale", locale.ifBlank { "fa" })
+                put("items", JSONArray().apply { items.forEach { put(it) } })
+            }
+            val conn = openJsonConnection("/api/admin/cms/texts", "POST", token)
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+            val code = conn.responseCode
+            val raw = readBody(conn)
+            val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+            if (code !in 200..299) {
+                val msg = json.optString("message").ifBlank { "خطا در ذخیره متون (کد $code)" }
+                throw IllegalStateException(msg)
+            }
+            MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))
+        }
+    }
+
+    suspend fun rollbackText(
+        token: String,
+        contentKey: String,
+        locale: String = "fa"
+    ): Result<MokCmsConfig?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val encodedKey = URLEncoder.encode(contentKey.trim(), "UTF-8")
+            val payload = JSONObject().apply {
+                put("locale", locale.ifBlank { "fa" })
+            }
+            val conn = openJsonConnection("/api/admin/cms/texts/$encodedKey/rollback", "POST", token)
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+            val code = conn.responseCode
+            val raw = readBody(conn)
+            val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+            if (code !in 200..299) {
+                val msg = json.optString("message").ifBlank { "خطا در بازگردانی نسخه قبلی متن (کد $code)" }
+                throw IllegalStateException(msg)
+            }
+            MokCmsConfig.fromJson(json.optJSONObject("cmsConfig"))
+        }
+    }
+
     private fun parseAuditEntry(obj: JSONObject?): MokCmsAuditLogEntry? {
         if (obj == null) return null
         val id = obj.optString("id").ifBlank { return null }

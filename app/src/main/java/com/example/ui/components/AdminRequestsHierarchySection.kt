@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -267,7 +269,7 @@ fun LazyListScope.adminRequestsHierarchySection(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("جستجو با نام متقاضی، شماره تماس یا عنوان درخواست...") },
+                placeholder = { MokText("جستجو با نام متقاضی، شماره تماس یا عنوان درخواست...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
@@ -321,7 +323,7 @@ fun LazyListScope.adminRequestsHierarchySection(
                 FilterChip(
                     selected = selectedGroupFilter == "ALL",
                     onClick = { selectedGroupFilter = "ALL" },
-                    label = { Text("همه دسته‌ها (${JalaliCalendar.toPersianDigits(filteredAll.size.toString())})") },
+                    label = { MokText("همه دسته‌ها (${JalaliCalendar.toPersianDigits(filteredAll.size.toString())})") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MokAdminPalette.Navy900,
                         selectedLabelColor = MokAdminPalette.TextOnNavy
@@ -336,7 +338,7 @@ fun LazyListScope.adminRequestsHierarchySection(
                     FilterChip(
                         selected = selectedGroupFilter == group.id,
                         onClick = { selectedGroupFilter = group.id },
-                        label = { Text("${group.titleFa} (${JalaliCalendar.toPersianDigits(groupCount.toString())})") },
+                        label = { MokText("${group.titleFa} (${JalaliCalendar.toPersianDigits(groupCount.toString())})") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MokAdminPalette.Navy900,
                             selectedLabelColor = MokAdminPalette.TextOnNavy
@@ -428,7 +430,7 @@ private fun HierarchicalCategoryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = category.titleFa,
                         style = MokTypography.adminSectionTitle,
                         color = MokAdminPalette.Navy900,
@@ -438,7 +440,7 @@ private fun HierarchicalCategoryCard(
                     if (category.supportsDualKinds) {
                         val smartCnt = entries.count { it.isSmartProfile }
                         val directCnt = entries.size - smartCnt
-                        Text(
+                        MokText(
                             text = "پروفایل هوشمند: ${JalaliCalendar.toPersianDigits(smartCnt.toString())} • عضویت مستقیم: ${JalaliCalendar.toPersianDigits(directCnt.toString())}",
                             style = MokTypography.bodySupporting,
                             color = MokAdminPalette.TextMuted
@@ -451,7 +453,7 @@ private fun HierarchicalCategoryCard(
                         color = MokAdminPalette.WarningBg,
                         border = BorderStroke(0.7.dp, MokAdminPalette.WarningBorder)
                     ) {
-                        Text(
+                        MokText(
                             text = "${JalaliCalendar.toPersianDigits(newCount.toString())} جدید",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.Warning,
@@ -463,7 +465,7 @@ private fun HierarchicalCategoryCard(
                     shape = RoundedCornerShape(8.dp),
                     color = MokAdminPalette.Navy50
                 ) {
-                    Text(
+                    MokText(
                         text = JalaliCalendar.toPersianDigits(entries.size.toString()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MokAdminPalette.Navy900,
@@ -494,13 +496,13 @@ private fun HierarchicalCategoryCard(
                             FilterChip(
                                 selected = activeDualKindFilter == "ALL",
                                 onClick = { onSelectDualKindFilter("ALL") },
-                                label = { Text("همه (${JalaliCalendar.toPersianDigits(entries.size.toString())})") },
+                                label = { MokText("همه (${JalaliCalendar.toPersianDigits(entries.size.toString())})") },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             )
                             FilterChip(
                                 selected = activeDualKindFilter == AdminRequestCategories.SUBTYPE_SMART_PROFILE,
                                 onClick = { onSelectDualKindFilter(AdminRequestCategories.SUBTYPE_SMART_PROFILE) },
-                                label = { Text("تکمیل پروفایل هوشمند (${JalaliCalendar.toPersianDigits(smartCount.toString())})") },
+                                label = { MokText("تکمیل پروفایل هوشمند (${JalaliCalendar.toPersianDigits(smartCount.toString())})") },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("admin_req_kind_smart_${category.id}")
@@ -508,7 +510,7 @@ private fun HierarchicalCategoryCard(
                             FilterChip(
                                 selected = activeDualKindFilter == AdminRequestCategories.SUBTYPE_DIRECT_MEMBERSHIP,
                                 onClick = { onSelectDualKindFilter(AdminRequestCategories.SUBTYPE_DIRECT_MEMBERSHIP) },
-                                label = { Text("درخواست مستقیم عضویت (${JalaliCalendar.toPersianDigits(directCount.toString())})") },
+                                label = { MokText("درخواست مستقیم عضویت (${JalaliCalendar.toPersianDigits(directCount.toString())})") },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("admin_req_kind_direct_${category.id}")
@@ -554,12 +556,12 @@ private fun HierarchicalCategoryCard(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = sub.titleFa,
                                                 style = MokTypography.adminLabel,
                                                 color = MokAdminPalette.Navy800
                                             )
-                                            Text(
+                                            MokText(
                                                 text = "${JalaliCalendar.toPersianDigits(subEntries.size.toString())} مورد",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MokAdminPalette.TextMuted
@@ -598,7 +600,7 @@ private fun CategoryEntriesList(
     showKindLabel: Boolean = false
 ) {
     if (entries.isEmpty()) {
-        Text(
+        MokText(
             text = emptyMessage,
             style = MaterialTheme.typography.bodySmall,
             color = MokAdminPalette.TextMuted,

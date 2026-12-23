@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,6 +57,8 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.TextPrimary
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -127,13 +131,13 @@ fun LiveAudioRoomsSection(
                 ) {
                     Icon(Icons.Default.GraphicEq, contentDescription = null, tint = TraditionalJade)
                     Column {
-                        Text(
+                        MokText(
                             text = "اتاق‌های کنفرانس صوتی زنده",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "${sectionType.persianLabel} «${sectionTitle.ifBlank { sectionId }}»",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
@@ -153,7 +157,7 @@ fun LiveAudioRoomsSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "ایجاد اتاق صوتی")
                         Spacer(Modifier.width(4.dp))
-                        Text("ایجاد اتاق زنده", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
+                        MokText("ایجاد اتاق زنده", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -166,7 +170,7 @@ fun LiveAudioRoomsSection(
                         .fillMaxWidth()
                         .testTag("audio_room_access_warning")
                 ) {
-                    Text(
+                    MokText(
                         text = localAccessWarning.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
@@ -176,7 +180,7 @@ fun LiveAudioRoomsSection(
             }
 
             if (sectionRooms.isEmpty()) {
-                Text(
+                MokText(
                     text = "در حال حاضر جلسه صوتی زنده‌ای در این بخش فعال نیست.",
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.8f)
@@ -225,7 +229,7 @@ fun LiveAudioRoomsSection(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = accessColor)
-                                    Text(
+                                    MokText(
                                         text = room.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TextPrimary,
@@ -236,7 +240,7 @@ fun LiveAudioRoomsSection(
                                     color = accessColor.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(999.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = room.accessLevel.persianLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accessColor,
@@ -247,14 +251,14 @@ fun LiveAudioRoomsSection(
                             }
 
                             if (room.description.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = room.description,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown.copy(alpha = 0.85f)
                                 )
                             }
 
-                            Text(
+                            MokText(
                                 text = "میزبان: ${room.ownerName.ifBlank { "مدیریت" }} • سخنرانان: ${room.speakersCount} • شنوندگان: ${room.listenersCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
@@ -266,7 +270,7 @@ fun LiveAudioRoomsSection(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Default.Lock, contentDescription = null, tint = FestivalAmber)
-                                    Text(
+                                    MokText(
                                         text = accessBlockedReason,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF7A1C1F)
@@ -294,7 +298,7 @@ fun LiveAudioRoomsSection(
                                     .heightIn(min = 48.dp)
                                     .testTag("audio_room_join_btn_${room.id}")
                             ) {
-                                Text(
+                                MokText(
                                     text = if (!portalSession.authenticated) {
                                         "ورود به حساب و پیوستن به اتاق صوتی"
                                     } else if (accessBlockedReason != null) {
@@ -318,15 +322,18 @@ fun LiveAudioRoomsSection(
             containerColor = WarmWhite,
             modifier = Modifier.testTag("audio_room_create_dialog"),
             title = {
-                Text(
+                MokText(
                     text = "راه‌اندازی اتاق صوتی زنده",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    MokText(
                         text = "بخش مرتبط: ${sectionType.persianLabel} «$sectionTitle»",
                         style = MaterialTheme.typography.labelMedium,
                         color = DeepGold
@@ -334,7 +341,7 @@ fun LiveAudioRoomsSection(
                     OutlinedTextField(
                         value = roomTitle,
                         onValueChange = { roomTitle = it },
-                        label = { Text("عنوان نشست یا جلسه صوتی") },
+                        label = { MokText("عنوان نشست یا جلسه صوتی") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -343,13 +350,13 @@ fun LiveAudioRoomsSection(
                     OutlinedTextField(
                         value = roomDescription,
                         onValueChange = { roomDescription = it },
-                        label = { Text("توضیح یا موضوع جلسه (اختیاری)") },
+                        label = { MokText("توضیح یا موضوع جلسه (اختیاری)") },
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("audio_room_desc_input")
                     )
-                    Text(
+                    MokText(
                         text = "سطح دسترسی اتاق:",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary
@@ -359,11 +366,12 @@ fun LiveAudioRoomsSection(
                             FilterChip(
                                 selected = selectedAccess == level,
                                 onClick = { selectedAccess = level },
-                                label = { Text(level.persianLabel, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(level.persianLabel, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.testTag("audio_room_access_${level.wireValue}")
                             )
                         }
                     }
+                }
                 }
             },
             confirmButton = {
@@ -380,12 +388,12 @@ fun LiveAudioRoomsSection(
                     colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = Color.White),
                     modifier = Modifier.testTag("audio_room_create_confirm_btn")
                 ) {
-                    Text("شروع اتاق صوتی", fontWeight = FontWeight.Normal)
+                    MokText("شروع اتاق صوتی", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )

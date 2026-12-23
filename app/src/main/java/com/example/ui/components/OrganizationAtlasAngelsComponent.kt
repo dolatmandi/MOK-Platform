@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -242,13 +244,13 @@ fun OrganizationAtlasAngelsSection(
             ) {
                 Icon(Icons.Default.Newspaper, contentDescription = null, tint = StageBurgundy)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = "اطلس و انجلس — روزنامه افتخار $organizationName",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "معرفی تصویری اعضای اطلس و انجلس این تشکل همراه با ثبت‌نام مستقیم",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
@@ -263,7 +265,7 @@ fun OrganizationAtlasAngelsSection(
                 FilterChip(
                     selected = selectedTrack == "ATLAS",
                     onClick = { selectedTrack = "ATLAS" },
-                    label = { Text("اطلس (Atlas)") },
+                    label = { MokText("اطلس (Atlas)") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = ClassicalNavy,
                         selectedLabelColor = GoldLight
@@ -275,7 +277,7 @@ fun OrganizationAtlasAngelsSection(
                 FilterChip(
                     selected = selectedTrack == "ANGELS",
                     onClick = { selectedTrack = "ANGELS" },
-                    label = { Text("Angels") },
+                    label = { MokText("Angels") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = StageBurgundy,
                         selectedLabelColor = GoldLight
@@ -298,7 +300,7 @@ fun OrganizationAtlasAngelsSection(
                 ) {
                     val atlasEmptyDefault = "هنوز عضوی در بخش اتلس این تشکل ثبت نشده است. اولین عضو ثبت‌شده بلافاصله در قالب کارت عکسی روزنامه در این بخش نمایش داده می‌شود."
                     val angelsEmptyDefault = "هنوز عضوی در بخش انجلز این تشکل ثبت نشده است. اولین عضو ثبت‌شده بلافاصله در قالب کارت عکسی روزنامه در این بخش نمایش داده می‌شود."
-                    Text(
+                    MokText(
                         text = if (selectedTrack == "ATLAS") {
                             com.example.ui.cms.mokCmsText("orgs.atlas.empty_state", atlasEmptyDefault)
                         } else {
@@ -364,7 +366,7 @@ fun OrganizationAtlasAngelsSection(
                     Spacer(Modifier.width(6.dp))
                     val atlasAddBtnLabel = com.example.ui.cms.mokCmsText("orgs.atlas.btn_add", "افزودن کارت در اتلس")
                     val angelsAddBtnLabel = com.example.ui.cms.mokCmsText("orgs.angels.btn_add", "افزودن کارت در انجلز")
-                    Text(
+                    MokText(
                         text = if (showForm) {
                             "بستن فرم کارت"
                         } else if (selectedTrack == "ATLAS") {
@@ -391,7 +393,7 @@ fun OrganizationAtlasAngelsSection(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val trackTitleFa = if (selectedTrack == "ATLAS") "اتلس" else "انجلز"
-                            Text(
+                            MokText(
                                 text = if (editingMember != null) {
                                     "ویرایش کارت در $trackTitleFa ($organizationName)"
                                 } else {
@@ -408,7 +410,7 @@ fun OrganizationAtlasAngelsSection(
                                 OutlinedTextField(
                                     value = firstName,
                                     onValueChange = { firstName = it; formError = null },
-                                    label = { Text("نام") },
+                                    label = { MokText("نام") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .weight(1f)
@@ -417,7 +419,7 @@ fun OrganizationAtlasAngelsSection(
                                 OutlinedTextField(
                                     value = lastName,
                                     onValueChange = { lastName = it; formError = null },
-                                    label = { Text("نام خانوادگی") },
+                                    label = { MokText("نام خانوادگی") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .weight(1f)
@@ -427,7 +429,7 @@ fun OrganizationAtlasAngelsSection(
                             OutlinedTextField(
                                 value = instrument,
                                 onValueChange = { instrument = it; formError = null },
-                                label = { Text("ساز یا تخصص (مثلاً ویولن، تار، آواز)") },
+                                label = { MokText("ساز یا تخصص (مثلاً ویولن، تار، آواز)") },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -436,7 +438,7 @@ fun OrganizationAtlasAngelsSection(
                             OutlinedTextField(
                                 value = description,
                                 onValueChange = { description = it },
-                                label = { Text("توضیحات و سوابق کوتاه") },
+                                label = { MokText("توضیحات و سوابق کوتاه") },
                                 minLines = 2,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -459,7 +461,7 @@ fun OrganizationAtlasAngelsSection(
                                 ) {
                                     Icon(Icons.Default.AddAPhoto, contentDescription = null, tint = TraditionalJade)
                                     Spacer(Modifier.width(6.dp))
-                                    Text(
+                                    MokText(
                                         text = if (photoUrl.isBlank()) "انتخاب عکس کارت" else "تغییر عکس",
                                         color = TraditionalJade,
                                         fontWeight = FontWeight.Normal
@@ -477,14 +479,14 @@ fun OrganizationAtlasAngelsSection(
                                 }
                             }
                             if (uploadStatus.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = uploadStatus,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TraditionalJade
                                 )
                             }
                             if (formError != null) {
-                                Text(
+                                MokText(
                                     text = formError!!,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
@@ -564,7 +566,7 @@ fun OrganizationAtlasAngelsSection(
                                     .height(48.dp)
                                     .testTag("org_gazette_submit_btn")
                             ) {
-                                Text(
+                                MokText(
                                     text = if (editingMember != null) {
                                         "ذخیره تغییرات کارت"
                                     } else {
@@ -587,14 +589,14 @@ fun OrganizationAtlasAngelsSection(
             containerColor = WarmWhite,
             modifier = Modifier.testTag("org_gazette_delete_dialog"),
             title = {
-                Text(
+                MokText(
                     text = "حذف کارت عضو",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
-                Text(
+                MokText(
                     text = "آیا از حذف کارت «${deleteTarget.fullName}» مطمئن هستید؟",
                     color = TextPrimary
                 )
@@ -615,7 +617,7 @@ fun OrganizationAtlasAngelsSection(
                     ),
                     modifier = Modifier.testTag("org_gazette_confirm_delete_btn")
                 ) {
-                    Text("حذف کارت")
+                    MokText("حذف کارت")
                 }
             },
             dismissButton = {
@@ -623,7 +625,7 @@ fun OrganizationAtlasAngelsSection(
                     onClick = { deletingMemberTarget = null },
                     modifier = Modifier.testTag("org_gazette_cancel_delete_btn")
                 ) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -694,7 +696,7 @@ private fun OrgGazettePhotoCard(
                     }
                 }
             }
-            Text(
+            MokText(
                 text = member.fullName,
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
@@ -703,7 +705,7 @@ private fun OrgGazettePhotoCard(
                 overflow = TextOverflow.Ellipsis
             )
             if (member.instrumentOrSpecialty.isNotBlank()) {
-                Text(
+                MokText(
                     text = member.instrumentOrSpecialty,
                     style = MaterialTheme.typography.labelMedium,
                     color = DeepGold,
@@ -714,7 +716,7 @@ private fun OrgGazettePhotoCard(
             }
             BetmoAccentBadge(text = badgeLabel, accentColor = accentColor)
             if (member.story.isNotBlank()) {
-                Text(
+                MokText(
                     text = member.story,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,

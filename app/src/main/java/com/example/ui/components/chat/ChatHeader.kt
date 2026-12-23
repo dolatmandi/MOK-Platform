@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -136,7 +138,7 @@ fun ChatHeader(
                         ) {
                             Icon(Icons.Default.Close, contentDescription = "لغو انتخاب", tint = palette.headerContent)
                         }
-                        Text(
+                        MokText(
                             text = "${JalaliCalendar.toPersianDigits(selectedMessageCount.toString())} پیام انتخاب‌شده",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.headerContent,
@@ -250,7 +252,7 @@ fun ChatHeader(
                                             )
                                         }
                                         else -> {
-                                            Text(
+                                            MokText(
                                                 text = displayTitle.trim().take(1).ifBlank { "گ" },
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = avatarBg,
@@ -276,7 +278,7 @@ fun ChatHeader(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = displayTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.headerContent,
@@ -303,7 +305,7 @@ fun ChatHeader(
                             ) {
                                 if (typingUsers.isNotEmpty()) {
                                     val typer = typingUsers.first().displayName.ifBlank { "عضو" }
-                                    Text(
+                                    MokText(
                                         text = "$typer در حال نوشتن...",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.accent,
@@ -322,7 +324,7 @@ fun ChatHeader(
                                         isDm && !isContactOnline && contactLastSeenMs > 0L -> palette.headerSubtext
                                         else -> palette.checkRead
                                     }
-                                    Text(
+                                    MokText(
                                         text = statusText,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = statusColor,
@@ -337,7 +339,7 @@ fun ChatHeader(
                                         shape = RoundedCornerShape(6.dp),
                                         color = palette.accent.copy(alpha = 0.14f)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = connectionStatus.labelFa,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.accent,
@@ -414,7 +416,7 @@ fun ChatHeader(
                                 if (onTogglePinRoom != null && !isFocusedManagementHall) {
                                     DropdownMenuItem(
                                         text = {
-                                            Text(
+                                            MokText(
                                                 text = if (isRoomPinned) "برداشتن سنجاق گفتگو" else "سنجاق کردن گفتگو",
                                                 color = palette.headerContent
                                             )
@@ -434,7 +436,7 @@ fun ChatHeader(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("ظاهر و پس‌زمینه گفتگو", color = palette.headerContent, fontWeight = FontWeight.Normal) },
+                                    text = { MokText("ظاهر و پس‌زمینه گفتگو", color = palette.headerContent, fontWeight = FontWeight.Normal) },
                                     leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null, tint = palette.accent) },
                                     onClick = {
                                         menuExpanded = false
@@ -444,7 +446,7 @@ fun ChatHeader(
                                 )
                                 if (onStartOrJoinCall != null) {
                                     DropdownMenuItem(
-                                        text = { Text("اتاق تماس صوتی زنده", color = palette.headerContent) },
+                                        text = { MokText("اتاق تماس صوتی زنده", color = palette.headerContent) },
                                         leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, tint = palette.accent) },
                                         onClick = {
                                             menuExpanded = false
@@ -454,7 +456,7 @@ fun ChatHeader(
                                 }
                                 if (onOpenMembers != null) {
                                     DropdownMenuItem(
-                                        text = { Text("اعضای این گفتگو", color = palette.headerContent) },
+                                        text = { MokText("اعضای این گفتگو", color = palette.headerContent) },
                                         leadingIcon = { Icon(Icons.Default.People, contentDescription = null, tint = palette.headerSubtext) },
                                         onClick = {
                                             menuExpanded = false
@@ -464,7 +466,7 @@ fun ChatHeader(
                                 }
                                 if (onOpenCreateRoom != null && !isFocusedManagementHall) {
                                     DropdownMenuItem(
-                                        text = { Text("ایجاد گروه / گفتگوی خصوصی", color = palette.headerContent) },
+                                        text = { MokText("ایجاد گروه / گفتگوی خصوصی", color = palette.headerContent) },
                                         leadingIcon = { Icon(Icons.Default.GroupAdd, contentDescription = null, tint = palette.headerSubtext) },
                                         onClick = {
                                             menuExpanded = false
@@ -474,7 +476,7 @@ fun ChatHeader(
                                 }
                                 if (onRefreshMessages != null) {
                                     DropdownMenuItem(
-                                        text = { Text("به‌روزرسانی پیام‌ها", color = palette.headerContent) },
+                                        text = { MokText("به‌روزرسانی پیام‌ها", color = palette.headerContent) },
                                         leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null, tint = palette.headerSubtext) },
                                         onClick = {
                                             menuExpanded = false
@@ -493,7 +495,7 @@ fun ChatHeader(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChanged,
-                        placeholder = { Text("جستجو در متن پیام‌های این گفتگو...", color = palette.composerHint) },
+                        placeholder = { MokText("جستجو در متن پیام‌های این گفتگو...", color = palette.composerHint) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.headerSubtext) },
                         trailingIcon = {
                             if (searchQuery.isNotBlank()) {
@@ -521,7 +523,7 @@ fun ChatHeader(
                             .testTag("chat_inroom_search_input")
                     )
                     if (searchQuery.isNotBlank() && searchMatchCount != null) {
-                        Text(
+                        MokText(
                             text = "${JalaliCalendar.toPersianDigits(searchMatchCount.toString())} پیام منطبق یافت شد",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.headerSubtext,
@@ -592,7 +594,7 @@ private fun ChatPinnedMessageBanner(
                     .rotate(35f)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MokText(
                     text = "پیام سنجاق‌شده • ${pinnedMessage.senderName.ifBlank { "عضو" }}",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.accent,
@@ -600,7 +602,7 @@ private fun ChatPinnedMessageBanner(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                MokText(
                     text = snippet,
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.headerContent,

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +58,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
+import androidx.compose.foundation.verticalScroll
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -90,7 +93,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            MokText(
                 text = "درخواست‌های اجراکنندگان (مسابقه بی‌برنده و پنجره)",
                 style = MaterialTheme.typography.titleSmall,
                 color = MokAdminPalette.Navy900,
@@ -104,7 +107,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی", modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("بروزرسانی")
+                MokText("بروزرسانی")
             }
         }
 
@@ -122,7 +125,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                 FilterChip(
                     selected = eventFilter == k,
                     onClick = { eventFilter = k },
-                    label = { Text(label) },
+                    label = { MokText(label) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btmo_admin_perf_ev_$k")
@@ -147,7 +150,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                 FilterChip(
                     selected = statusFilter == k,
                     onClick = { statusFilter = k },
-                    label = { Text(label) },
+                    label = { MokText(label) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btmo_admin_perf_st_$k")
@@ -162,7 +165,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                 border = BorderStroke(1.dp, MokAdminPalette.Navy100),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "درخواست اجراکنندگی با این فیلتر یافت نشد.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MokAdminPalette.Navy700,
@@ -189,13 +192,13 @@ internal fun AdminBtmoPerformerApplicationsTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = app.eventTitleFa.ifBlank { app.eventKey },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MokAdminPalette.Navy900,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Text(
+                                MokText(
                                     text = "${app.applicantFullName.ifBlank { "متقاضی" }} • ${JalaliCalendar.toPersianDigits(app.applicantPhone)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MokAdminPalette.Navy800
@@ -212,7 +215,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                             )
                         }
                         if (app.membershipId.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "عضویت تأییدشده BTMO: ${app.membershipId} (${app.membershipRole.ifBlank { "عضو" }})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TraditionalJade
@@ -224,31 +227,31 @@ internal fun AdminBtmoPerformerApplicationsTab(
                             app.preferredSlot.takeIf { it.isNotBlank() }?.let { "تاریخ پیشنهادی: $it" }
                         ).joinToString(" • ")
                         if (details.isNotBlank()) {
-                            Text(details, style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.Navy700)
+                            MokText(details, style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.Navy700)
                         }
                         if (app.experience.isNotBlank() || app.notes.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = app.experience.ifBlank { app.notes },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MokAdminPalette.Navy800
                             )
                         }
                         if (app.reviewerName.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "بررسی‌کننده: ${app.reviewerName} (${app.reviewerRole})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MokAdminPalette.Navy600
                             )
                         }
                         if (app.reviewerNotes.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "یادداشت کارشناس: ${app.reviewerNotes}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MokAdminPalette.Navy700
                             )
                         }
                         if (app.rejectionReason.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "دلیل رد: ${app.rejectionReason}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StageBurgundy
@@ -268,7 +271,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                                 ) {
                                     Icon(Icons.Default.HourglassTop, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("بررسی")
+                                    MokText("بررسی")
                                 }
                                 Button(
                                     onClick = { reviewerNotes = ""; reviewTarget = app to "APPROVED" },
@@ -278,7 +281,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                                 ) {
                                     Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("تأیید")
+                                    MokText("تأیید")
                                 }
                                 OutlinedButton(
                                     onClick = { reviewerNotes = ""; reviewTarget = app to "NEEDS_CORRECTION" },
@@ -287,7 +290,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                                 ) {
                                     Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("اصلاح")
+                                    MokText("اصلاح")
                                 }
                                 Button(
                                     onClick = { reviewerNotes = ""; reviewTarget = app to "REJECTED" },
@@ -297,7 +300,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                                 ) {
                                     Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("رد")
+                                    MokText("رد")
                                 }
                             }
                         }
@@ -313,7 +316,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
         AlertDialog(
             onDismissRequest = { reviewTarget = null },
             title = {
-                Text(
+                MokText(
                     when (nextStatus) {
                         "APPROVED" -> "تأیید درخواست اجراکنندگی"
                         "REJECTED" -> "رد درخواست اجراکنندگی"
@@ -323,15 +326,19 @@ internal fun AdminBtmoPerformerApplicationsTab(
                 )
             },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 OutlinedTextField(
                     value = reviewerNotes,
                     onValueChange = { reviewerNotes = it },
-                    label = { Text(if (nextStatus == "REJECTED") "دلیل رد درخواست" else "یادداشت کارشناس") },
+                    label = { MokText(if (nextStatus == "REJECTED") "دلیل رد درخواست" else "یادداشت کارشناس") },
                     minLines = 2,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("btmo_admin_perf_review_note_input")
                 )
+                }
             },
             confirmButton = {
                 Button(
@@ -348,7 +355,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("btmo_admin_perf_review_confirm_btn")
                 ) {
-                    Text("ثبت نتیجه")
+                    MokText("ثبت نتیجه")
                 }
             },
             dismissButton = {
@@ -356,7 +363,7 @@ internal fun AdminBtmoPerformerApplicationsTab(
                     onClick = { reviewTarget = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("انصراف")
+                    MokText("انصراف")
                 }
             }
         )
@@ -382,7 +389,7 @@ internal fun AdminBtmoSyncLogsTab(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Default.Sync, contentDescription = null, tint = MokDeepNavy, modifier = Modifier.size(18.dp))
-                Text(
+                MokText(
                     text = "لاگ همگام‌سازی BTMO ← MOK",
                     style = MaterialTheme.typography.titleSmall,
                     color = MokAdminPalette.Navy900
@@ -396,7 +403,7 @@ internal fun AdminBtmoSyncLogsTab(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی", modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("بروزرسانی")
+                MokText("بروزرسانی")
             }
         }
 
@@ -407,7 +414,7 @@ internal fun AdminBtmoSyncLogsTab(
                 border = BorderStroke(1.dp, MokAdminPalette.Navy100),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "هنوز رویداد همگام‌سازی ثبت نشده است.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MokAdminPalette.Navy700,
@@ -439,26 +446,26 @@ internal fun AdminBtmoSyncLogsTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            MokText(
                                 text = "${log.operation} (${log.membershipStatus})",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MokAdminPalette.Navy900,
                                 modifier = Modifier.weight(1f)
                             )
-                            Text(
+                            MokText(
                                 text = log.status,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = badgeColor
                             )
                         }
-                        Text(
+                        MokText(
                             text = "کاربر: ${log.userId} • مرجع: ${log.referenceId}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.Navy700
                         )
                         if (log.errorMessage.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "خطا: ${log.errorMessage}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StageBurgundy
@@ -473,7 +480,7 @@ internal fun AdminBtmoSyncLogsTab(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("تلاش مجدد همگام‌سازی")
+                                MokText("تلاش مجدد همگام‌سازی")
                             }
                         }
                     }

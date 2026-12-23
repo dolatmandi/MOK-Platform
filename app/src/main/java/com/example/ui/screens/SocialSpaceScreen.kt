@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -315,14 +317,14 @@ fun SocialSpaceScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.CloudOff, contentDescription = null, tint = palette.warning, modifier = Modifier.size(18.dp))
-                                Text(
+                                MokText(
                                     text = "نمایش اطلاعات آفلاین؛ برای همگام‌سازی کامل مجدداً تلاش کنید.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { callbacks.onRefresh(true) }) {
-                                    Text("تلاش مجدد", color = palette.activeBlue, fontWeight = FontWeight.Normal)
+                                    MokText("تلاش مجدد", color = palette.activeBlue, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -89,7 +91,7 @@ fun MokAdminStatusBadge(
         border = BorderStroke(0.8.dp, style.borderColor),
         modifier = modifier
     ) {
-        Text(
+        MokText(
             text = label,
             color = style.textColor,
             style = MokTypography.badge,
@@ -114,7 +116,7 @@ fun MokAdminCountChip(
         border = BorderStroke(0.6.dp, color.copy(alpha = 0.28f)),
         modifier = modifier
     ) {
-        Text(
+        MokText(
             text = "$prefix${JalaliCalendar.toPersianDigits(count.toString())}",
             style = MokTypography.badge,
             fontWeight = FontWeight.Normal,
@@ -183,7 +185,7 @@ fun MokAdminAccordionSection(
                     }
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
+                    MokText(
                         text = title,
                         style = MokTypography.adminSectionTitle,
                         color = MokAdminPalette.Navy900,
@@ -191,7 +193,7 @@ fun MokAdminAccordionSection(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (subtitle.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = subtitle,
                             style = MokTypography.bodySupporting,
                             color = MokAdminPalette.TextMuted,
@@ -277,13 +279,13 @@ fun MokAdminKpiTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
+            MokText(
                 text = JalaliCalendar.toPersianDigits(count.toString()),
                 style = MokTypography.kpiValue,
                 color = if (selected) MokAdminPalette.TextOnNavy else accent,
                 maxLines = 1
             )
-            Text(
+            MokText(
                 text = label,
                 style = MokTypography.bodySupporting,
                 fontWeight = FontWeight.Normal,
@@ -308,7 +310,7 @@ fun MokAdminInfoRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
-        Text(
+        MokText(
             text = label,
             style = MokTypography.bodySupporting,
             color = MokAdminPalette.TextMuted,
@@ -316,7 +318,7 @@ fun MokAdminInfoRow(
             modifier = Modifier.width(126.dp)
         )
         Spacer(Modifier.width(6.dp))
-        Text(
+        MokText(
             text = value.ifBlank { "—" },
             style = MokTypography.bodySecondary,
             color = MokAdminPalette.TextPrimary,

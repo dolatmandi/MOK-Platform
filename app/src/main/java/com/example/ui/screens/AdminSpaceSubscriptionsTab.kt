@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -123,7 +125,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 FilterChip(
                     selected = state.activeSubTab == key,
                     onClick = { state.activeSubTab = key },
-                    label = { Text(title) },
+                    label = { MokText(title) },
                     modifier = Modifier.testTag("admin_space_subtab_$key")
                 )
             }
@@ -149,13 +151,13 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text(
+                            MokText(club.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText(
                                 text = "عضویت: آزاد و نامحدود",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.8f)
                             )
-                            Text(
+                            MokText(
                                 text = "وضعیت نمایش: ${if (cfg.active) "فعال در بخش اجراها" else "پنهان"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
@@ -178,7 +180,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("فعال‌سازی یا اعطای مستقیم عضویت برای کاربر")
+                    MokText("فعال‌سازی یا اعطای مستقیم عضویت برای کاربر")
                 }
             }
             item {
@@ -199,7 +201,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         FilterChip(
                             selected = state.membershipFilter == key,
                             onClick = { state.membershipFilter = key },
-                            label = { Text(label) },
+                            label = { MokText(label) },
                             modifier = Modifier.testTag("admin_mem_filter_$key")
                         )
                     }
@@ -219,7 +221,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
             if (filteredMemberships.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                        Text(
+                        MokText(
                             text = if (memberships.isEmpty()) "هنوز درخواست یا عضویتی برای خانه‌ها و کلوب‌ها ثبت نشده است." else "موردی مطابق فیلتر انتخاب‌شده یافت نشد.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
@@ -240,8 +242,8 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("${mem.userName.ifBlank { mem.userId }} • ${mem.targetTitle}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                    Text(
+                                    MokText("${mem.userName.ifBlank { mem.userId }} • ${mem.targetTitle}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText(
                                         text = "${if (mem.targetType == "HOUSE") "خانه ساز" else "کلوب"} | تلفن: ${mem.phone.ifBlank { "—" }}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = DeepGold
@@ -250,7 +252,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 SpaceMembershipStatusPill(membership = mem)
                             }
                             if (mem.notes.isNotBlank()) {
-                                Text("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
@@ -258,7 +260,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                     border = BorderStroke(1.dp, DeepGold),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("بررسی / تأیید / رد درخواست", color = TextPrimary)
+                                    MokText("بررسی / تأیید / رد درخواست", color = TextPrimary)
                                 }
                                 if (onDeleteSpaceMembership != null) {
                                     IconButton(
@@ -292,7 +294,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                             FilterChip(
                                 selected = state.execRequestKindFilter == key,
                                 onClick = { state.execRequestKindFilter = key },
-                                label = { Text(label) },
+                                label = { MokText(label) },
                                 modifier = Modifier.testTag("admin_exec_kind_$key")
                             )
                         }
@@ -306,14 +308,14 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         FilterChip(
                             selected = state.execRequestClubFilter == "ALL",
                             onClick = { state.execRequestClubFilter = "ALL" },
-                            label = { Text("همه کلوب‌ها") },
+                            label = { MokText("همه کلوب‌ها") },
                             modifier = Modifier.testTag("admin_exec_club_ALL")
                         )
                         clubs.forEach { club ->
                             FilterChip(
                                 selected = state.execRequestClubFilter == club.id,
                                 onClick = { state.execRequestClubFilter = club.id },
-                                label = { Text(club.name) },
+                                label = { MokText(club.name) },
                                 modifier = Modifier.testTag("admin_exec_club_${club.id}")
                             )
                         }
@@ -332,7 +334,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
             if (filteredRequests.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                        Text(
+                        MokText(
                             text = if (execRequests.isEmpty()) {
                                 "هنوز درخواست اجرا یا پیشنهاد موسیقایی از سوی اعضای کلوب‌ها ثبت نشده است."
                             } else {
@@ -357,16 +359,16 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
-                                Text(req.statusTitleFa(), style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
+                                MokText(req.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
+                                MokText(req.statusTitleFa(), style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                             }
-                            Text(
+                            MokText(
                                 text = "${if (isIdea) "پیشنهاد موسیقایی" else "درخواست اجرا"} • ${req.clubTitle} • ${req.userName} (${req.phone.ifBlank { "—" }})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.78f)
                             )
                             if (req.stageNumber() > 0) {
-                                Text(
+                                MokText(
                                     text = "مرحله ${JalaliCalendar.toPersianDigits(req.stageNumber().toString())} از ۹: ${req.statusTitleFa()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TraditionalJade,
@@ -374,24 +376,24 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 )
                             }
                             if (req.ensembleName.isNotBlank() || req.groupMembersSummary.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = listOf(req.ensembleName, req.groupMembersSummary).filter { it.isNotBlank() }.joinToString(" • "),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold
                                 )
                             }
                             if (req.description.isNotBlank()) {
-                                Text(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             if (req.hallAssignment.isNotBlank() || req.scheduledDateTimeText.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "تالار: ${req.hallAssignment.ifBlank { "—" }} | زمان: ${req.scheduledDateTimeText.ifBlank { "—" }}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DarkBrown.copy(alpha = 0.85f)
                                 )
                             }
                             if (req.needsFilming) {
-                                Text("نیاز به فیلم‌برداری و ضبط دارد • تجهیزات: ${req.equipmentNeeds.ifBlank { "—" }}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                                MokText("نیاز به فیلم‌برداری و ضبط دارد • تجهیزات: ${req.equipmentNeeds.ifBlank { "—" }}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
@@ -401,7 +403,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                         .weight(1f)
                                         .testTag("admin_review_exec_${req.id}")
                                 ) {
-                                    Text("مراحل ۹گانه و پشتیبانی", color = TextPrimary)
+                                    MokText("مراحل ۹گانه و پشتیبانی", color = TextPrimary)
                                 }
                                 if (!isIdea) {
                                     Button(
@@ -411,7 +413,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                             .weight(1f)
                                             .testTag("admin_publish_exec_video_${req.id}")
                                     ) {
-                                        Text("انتشار فیلم در آرشیو")
+                                        MokText("انتشار فیلم در آرشیو")
                                     }
                                 }
                             }
@@ -425,7 +427,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
             if (pieceProposals.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                        Text(
+                        MokText(
                             text = "هنوز پیشنهاد قطعه یا فراخوان هم‌نوازی ثبت نشده است.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
@@ -445,10 +447,10 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("${prop.pieceTitle} (${prop.statusTitleFa()})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text("${prop.spaceTitle} • پیشنهاددهنده: ${prop.proposerName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText("${prop.pieceTitle} (${prop.statusTitleFa()})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("${prop.spaceTitle} • پیشنهاددهنده: ${prop.proposerName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 if (prop.neededInstruments.isNotEmpty()) {
-                                    Text("سازها: ${prop.neededInstruments.joinToString("، ")} • علاقه‌مندان: ${prop.interestedUserIds.size}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText("سازها: ${prop.neededInstruments.joinToString("، ")} • علاقه‌مندان: ${prop.interestedUserIds.size}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                             if (onDeletePieceProposal != null) {
@@ -469,7 +471,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
             if (archiveComments.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                        Text(
+                        MokText(
                             text = "هنوز نظری برای فیلم‌های آرشیو کلوب‌ها ثبت نشده است.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
@@ -489,9 +491,9 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("${comment.userName} • ${comment.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                                Text(comment.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                                Text("پسند: ${comment.likedByUserIds.size}${if (comment.parentCommentId.isNotBlank()) " • پاسخ به نظر" else ""}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                                MokText("${comment.userName} • ${comment.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                                MokText(comment.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText("پسند: ${comment.likedByUserIds.size}${if (comment.parentCommentId.isNotBlank()) " • پاسخ به نظر" else ""}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                             }
                             if (onDeleteArchiveComment != null) {
                                 IconButton(
@@ -515,7 +517,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                     border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "توجه: زیرساخت تالارها و بنرهای اجرا آماده ثبت و ویرایش توسط مدیریت است؛ اما نمایش تالارها در بخش عمومی کاربران تا زمان اعلام و فعال‌سازی نهایی مدیریت پنهان می‌ماند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -534,7 +536,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("افزودن رکورد زیرساخت تالار")
+                    MokText("افزودن رکورد زیرساخت تالار")
                 }
             }
             items(hallBanners, key = { "admin_hbanner_${it.id}" }) { banner ->
@@ -554,14 +556,14 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(banner.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text(
+                            MokText(banner.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText(
                                 text = "${banner.eventDateTimeText.ifBlank { "بدون تاریخ" }} | ${if (isBannerHidden) "مخفی از کاربران" else if (banner.active) "آماده انتشار" else "پیش‌نویس"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isBannerHidden) MaterialTheme.colorScheme.error else DeepGold
                             )
                             if (banner.address.isNotBlank()) {
-                                Text(banner.address, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText(banner.address, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                         }
                         Row {
@@ -632,7 +634,7 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.editingClubConfig = null },
-            title = { Text("تنظیمات ${club.name}", fontWeight = FontWeight.Normal) },
+            title = { MokText("تنظیمات ${club.name}", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -640,7 +642,7 @@ fun AdminSpaceSubscriptionsDialogs(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = active, onCheckedChange = { active = it })
-                        Text("کلوب در بخش اجراها نمایش داده شود", style = MaterialTheme.typography.bodySmall)
+                        MokText("کلوب در بخش اجراها نمایش داده شود", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
@@ -654,10 +656,10 @@ fun AdminSpaceSubscriptionsDialogs(
                         )
                     )
                     state.editingClubConfig = null
-                }) { Text("ذخیره") }
+                }) { MokText("ذخیره") }
             },
             dismissButton = {
-                TextButton(onClick = { state.editingClubConfig = null }) { Text("انصراف") }
+                TextButton(onClick = { state.editingClubConfig = null }) { MokText("انصراف") }
             }
         )
     }
@@ -667,17 +669,20 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.reviewingMembership = null },
-            title = { Text("مدیریت عضویت ${mem.userName}", fontWeight = FontWeight.Normal) },
+            title = { MokText("مدیریت عضویت ${mem.userName}", fontWeight = FontWeight.Normal) },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${mem.targetTitle} • وضعیت فعلی: ${mem.statusTitleFa()}", style = MaterialTheme.typography.bodySmall)
+                    MokText("${mem.targetTitle} • وضعیت فعلی: ${mem.statusTitleFa()}", style = MaterialTheme.typography.bodySmall)
                     if (mem.notes.isNotBlank()) {
-                        Text("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall)
+                        MokText("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedTextField(
                         value = adminNote,
                         onValueChange = { adminNote = it },
-                        label = { Text("یادداشت مدیریت") },
+                        label = { MokText("یادداشت مدیریت") },
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -689,33 +694,34 @@ fun AdminSpaceSubscriptionsDialogs(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade),
                         modifier = Modifier.fillMaxWidth().testTag("admin_space_approve_btn")
-                    ) { Text("تأیید درخواست") }
+                    ) { MokText("تأیید درخواست") }
                     OutlinedButton(
                         onClick = {
                             onUpdateMembershipStatus(mem.id, "REJECTED", adminNote.trim())
                             state.reviewingMembership = null
                         },
                         modifier = Modifier.fillMaxWidth().testTag("admin_space_reject_btn")
-                    ) { Text("رد درخواست") }
+                    ) { MokText("رد درخواست") }
                     OutlinedButton(
                         onClick = {
                             onUpdateMembershipStatus(mem.id, "PENDING_APPROVAL", adminNote.trim())
                             state.reviewingMembership = null
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("قرار دادن در انتظار تأیید") }
+                    ) { MokText("قرار دادن در انتظار تأیید") }
                     OutlinedButton(
                         onClick = {
                             onUpdateMembershipStatus(mem.id, "CANCELLED", adminNote.trim())
                             state.reviewingMembership = null
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("لغو عضویت") }
+                    ) { MokText("لغو عضویت") }
+                }
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { state.reviewingMembership = null }) { Text("بستن") }
+                TextButton(onClick = { state.reviewingMembership = null }) { MokText("بستن") }
             }
         )
     }
@@ -731,7 +737,7 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.showGrantMembershipDialog = false },
-            title = { Text("اعطای مستقیم عضویت", fontWeight = FontWeight.Normal) },
+            title = { MokText("اعطای مستقیم عضویت", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -744,7 +750,7 @@ fun AdminSpaceSubscriptionsDialogs(
                                 targetType = "HOUSE"
                                 selectedTargetId = houses.firstOrNull()?.id.orEmpty()
                             },
-                            label = { Text("خانه ساز") }
+                            label = { MokText("خانه ساز") }
                         )
                         FilterChip(
                             selected = targetType == "CLUB",
@@ -752,7 +758,7 @@ fun AdminSpaceSubscriptionsDialogs(
                                 targetType = "CLUB"
                                 selectedTargetId = clubs.firstOrNull()?.id.orEmpty()
                             },
-                            label = { Text("کلوب") }
+                            label = { MokText("کلوب") }
                         )
                     }
                     Row(
@@ -764,7 +770,7 @@ fun AdminSpaceSubscriptionsDialogs(
                                 FilterChip(
                                     selected = selectedTargetId == h.id,
                                     onClick = { selectedTargetId = h.id },
-                                    label = { Text(h.name) }
+                                    label = { MokText(h.name) }
                                 )
                             }
                         } else {
@@ -772,7 +778,7 @@ fun AdminSpaceSubscriptionsDialogs(
                                 FilterChip(
                                     selected = selectedTargetId == c.id,
                                     onClick = { selectedTargetId = c.id },
-                                    label = { Text(c.name) }
+                                    label = { MokText(c.name) }
                                 )
                             }
                         }
@@ -780,28 +786,28 @@ fun AdminSpaceSubscriptionsDialogs(
                     OutlinedTextField(
                         value = userId,
                         onValueChange = { userId = it },
-                        label = { Text("شناسه کاربر (userId)") },
+                        label = { MokText("شناسه کاربر (userId)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = userName,
                         onValueChange = { userName = it },
-                        label = { Text("نام کاربر") },
+                        label = { MokText("نام کاربر") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("تلفن") },
+                        label = { MokText("تلفن") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("توضیح مدیریت") },
+                        label = { MokText("توضیح مدیریت") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -828,10 +834,10 @@ fun AdminSpaceSubscriptionsDialogs(
                             state.showGrantMembershipDialog = false
                         }
                     }
-                ) { Text("فعال‌سازی عضویت") }
+                ) { MokText("فعال‌سازی عضویت") }
             },
             dismissButton = {
-                TextButton(onClick = { state.showGrantMembershipDialog = false }) { Text("انصراف") }
+                TextButton(onClick = { state.showGrantMembershipDialog = false }) { MokText("انصراف") }
             }
         )
     }
@@ -852,20 +858,20 @@ fun AdminSpaceSubscriptionsDialogs(
         AlertDialog(
             onDismissRequest = { state.reviewingExecRequest = null },
             modifier = Modifier.testTag("admin_exec_workflow_dialog"),
-            title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", fontWeight = FontWeight.Normal) },
+            title = { MokText("مدیریت ۹ مرحله‌ای: ${req.title}", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("${req.clubTitle} • ${req.userName}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                    MokText("${req.clubTitle} • ${req.userName}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                     stageChips.chunked(2).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             pair.forEach { (st, lbl) ->
                                 FilterChip(
                                     selected = status.equals(st, ignoreCase = true),
                                     onClick = { status = st },
-                                    label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                                    label = { MokText(lbl, style = MaterialTheme.typography.labelSmall) },
                                     modifier = Modifier.weight(1f).testTag("admin_exec_stage_chip_$st")
                                 )
                             }
@@ -875,35 +881,35 @@ fun AdminSpaceSubscriptionsDialogs(
                     OutlinedTextField(
                         value = trainingNote,
                         onValueChange = { trainingNote = it },
-                        label = { Text("یادداشت آموزش و آماده‌سازی تیم MOK") },
+                        label = { MokText("یادداشت آموزش و آماده‌سازی تیم MOK") },
                         maxLines = 2,
                         modifier = Modifier.fillMaxWidth().testTag("admin_exec_training_input")
                     )
                     OutlinedTextField(
                         value = equipmentNeeds,
                         onValueChange = { equipmentNeeds = it },
-                        label = { Text("وضعیت تجهیزات صوتی و فنی") },
+                        label = { MokText("وضعیت تجهیزات صوتی و فنی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("admin_exec_equipment_input")
                     )
                     OutlinedTextField(
                         value = hallAssignment,
                         onValueChange = { hallAssignment = it },
-                        label = { Text("نام تالار / محل برگزاری") },
+                        label = { MokText("نام تالار / محل برگزاری") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("admin_exec_hall_input")
                     )
                     OutlinedTextField(
                         value = scheduledDate,
                         onValueChange = { scheduledDate = it },
-                        label = { Text("تاریخ و ساعت تعیین‌شده اجرا") },
+                        label = { MokText("تاریخ و ساعت تعیین‌شده اجرا") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("admin_exec_schedule_input")
                     )
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("پاسخ و توضیح مدیریت به گروه") },
+                        label = { MokText("پاسخ و توضیح مدیریت به گروه") },
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth().testTag("admin_exec_note_input")
                     )
@@ -928,10 +934,10 @@ fun AdminSpaceSubscriptionsDialogs(
                         state.reviewingExecRequest = null
                     },
                     modifier = Modifier.testTag("admin_exec_save_workflow_btn")
-                ) { Text("ذخیره مرحله و پشتیبانی") }
+                ) { MokText("ذخیره مرحله و پشتیبانی") }
             },
             dismissButton = {
-                TextButton(onClick = { state.reviewingExecRequest = null }) { Text("انصراف") }
+                TextButton(onClick = { state.reviewingExecRequest = null }) { MokText("انصراف") }
             }
         )
     }
@@ -947,7 +953,7 @@ fun AdminSpaceSubscriptionsDialogs(
         AlertDialog(
             onDismissRequest = { state.publishingExecVideo = null },
             modifier = Modifier.testTag("admin_publish_video_dialog"),
-            title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", fontWeight = FontWeight.Normal) },
+            title = { MokText("انتشار فیلم در آرشیو ${req.clubTitle}", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -956,28 +962,28 @@ fun AdminSpaceSubscriptionsDialogs(
                     OutlinedTextField(
                         value = videoTitle,
                         onValueChange = { videoTitle = it },
-                        label = { Text("عنوان ویدئوی اجرا *") },
+                        label = { MokText("عنوان ویدئوی اجرا *") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("admin_publish_video_title")
                     )
                     OutlinedTextField(
                         value = videoUrl,
                         onValueChange = { videoUrl = it },
-                        label = { Text("نشانی پخش فیلم (https://...) *") },
+                        label = { MokText("نشانی پخش فیلم (https://...) *") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("admin_publish_video_url")
                     )
                     OutlinedTextField(
                         value = performers,
                         onValueChange = { performers = it },
-                        label = { Text("نام گروه و اعضای اجراکننده") },
+                        label = { MokText("نام گروه و اعضای اجراکننده") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("توضیحات اجرا") },
+                        label = { MokText("توضیحات اجرا") },
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1001,10 +1007,10 @@ fun AdminSpaceSubscriptionsDialogs(
                     },
                     enabled = videoTitle.trim().length >= 2 && videoUrl.trim().isNotBlank(),
                     modifier = Modifier.testTag("admin_publish_video_confirm_btn")
-                ) { Text("انتشار در آرشیو کلوب") }
+                ) { MokText("انتشار در آرشیو کلوب") }
             },
             dismissButton = {
-                TextButton(onClick = { state.publishingExecVideo = null }) { Text("انصراف") }
+                TextButton(onClick = { state.publishingExecVideo = null }) { MokText("انصراف") }
             }
         )
     }
@@ -1021,21 +1027,21 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.showHallBannerDialog = false },
-            title = { Text(if (initial.id.isBlank()) "افزودن زیرساخت تالار" else "ویرایش زیرساخت تالار", fontWeight = FontWeight.Normal) },
+            title = { MokText(if (initial.id.isBlank()) "افزودن زیرساخت تالار" else "ویرایش زیرساخت تالار", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان تالار / برنامه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = bannerUrl, onValueChange = { bannerUrl = it }, label = { Text("لینک بنر تالار") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { Text("تاریخ و زمان رویداد") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { Text("لینک خرید بلیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("توضیحات") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان تالار / برنامه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = bannerUrl, onValueChange = { bannerUrl = it }, label = { MokText("لینک بنر تالار") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { MokText("تاریخ و زمان رویداد") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { MokText("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { MokText("لینک خرید بلیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { MokText("توضیحات") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = active, onCheckedChange = { active = it })
-                        Text("آماده انتشار در آینده", style = MaterialTheme.typography.bodySmall)
+                        MokText("آماده انتشار در آینده", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
@@ -1058,10 +1064,10 @@ fun AdminSpaceSubscriptionsDialogs(
                             state.showHallBannerDialog = false
                         }
                     }
-                ) { Text("ذخیره") }
+                ) { MokText("ذخیره") }
             },
             dismissButton = {
-                TextButton(onClick = { state.showHallBannerDialog = false }) { Text("انصراف") }
+                TextButton(onClick = { state.showHallBannerDialog = false }) { MokText("انصراف") }
             }
         )
     }

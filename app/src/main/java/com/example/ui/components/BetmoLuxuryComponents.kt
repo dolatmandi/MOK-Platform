@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -647,7 +649,7 @@ fun BetmoAccentBadge(
         color = effectiveAccent,
         border = BorderStroke(1.dp, effectiveBorder)
     ) {
-        Text(
+        MokText(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = textColor,

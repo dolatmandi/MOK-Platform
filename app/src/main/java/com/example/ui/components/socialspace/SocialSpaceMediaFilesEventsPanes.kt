@@ -1,5 +1,7 @@
 package com.example.ui.components.socialspace
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,7 +95,7 @@ fun SocialSpaceMediaPane(
             ) {
                 Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("افزودن تصویر یا ویدئو", fontWeight = FontWeight.Normal)
+                MokText("افزودن تصویر یا ویدئو", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -160,7 +162,7 @@ fun SocialSpaceMediaPane(
                                             .background(Color.Black.copy(alpha = 0.45f))
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = item.title,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White,
@@ -205,7 +207,7 @@ fun SocialSpaceFilesPane(
             ) {
                 Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("افزودن فایل یا سند", fontWeight = FontWeight.Normal)
+                MokText("افزودن فایل یا سند", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -259,7 +261,7 @@ fun SocialSpaceFilesPane(
                             )
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = file.fileName.ifBlank { file.title },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textPrimary,
@@ -272,7 +274,7 @@ fun SocialSpaceFilesPane(
                                 formatFileSizeFa(file.sizeBytes).takeIf { it.isNotBlank() },
                                 file.uploaderName.takeIf { it.isNotBlank() }
                             ).joinToString(" • ")
-                            Text(meta, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            MokText(meta, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(Icons.Default.Download, contentDescription = "دریافت فایل", tint = palette.activeBlue, modifier = Modifier.size(20.dp))
                     }
@@ -333,7 +335,7 @@ fun SocialSpaceEventsPane(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            MokText(
                 text = "رویدادها و تقویم اجتماعی",
                 style = MaterialTheme.typography.titleSmall,
                 color = palette.textPrimary,
@@ -345,7 +347,7 @@ fun SocialSpaceEventsPane(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("social_space_create_event_button")
                 ) {
-                    Text("ایجاد رویداد جدید", style = MaterialTheme.typography.labelMedium)
+                    MokText("ایجاد رویداد جدید", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -360,7 +362,7 @@ fun SocialSpaceEventsPane(
                         selected = selectedBucket == bucket,
                         onClick = { selectedBucket = bucket },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("events_bucket_${bucket.key.lowercase()}"),
-                        label = { Text(bucket.labelFa, style = MaterialTheme.typography.labelSmall) }
+                        label = { MokText(bucket.labelFa, style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
@@ -377,7 +379,7 @@ fun SocialSpaceEventsPane(
         }
 
         if (programs.isNotEmpty()) {
-            Text("برنامه‌های عمومی مجموعه", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+            MokText("برنامه‌های عمومی مجموعه", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
             programs.forEach { prog ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -386,21 +388,21 @@ fun SocialSpaceEventsPane(
                     border = BorderStroke(1.dp, palette.cardBorder)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(prog.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+                        MokText(prog.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                         if (prog.dateTimeText.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(16.dp))
-                                Text(prog.dateTimeText, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                MokText(prog.dateTimeText, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }
                         }
                         if (prog.location.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(16.dp))
-                                Text(prog.location, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                                MokText(prog.location, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                             }
                         }
                         if (prog.description.isNotBlank()) {
-                            Text(prog.description, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                            MokText(prog.description, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                         }
                     }
                 }
@@ -444,7 +446,7 @@ fun SocialSpaceEventsPane(
         }
 
         if (workshops.isNotEmpty()) {
-            Text("کارگاه‌ها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+            MokText("کارگاه‌ها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
             workshops.forEach { ws ->
                 Surface(
                     modifier = Modifier
@@ -465,12 +467,12 @@ fun SocialSpaceEventsPane(
                             Icon(Icons.Default.School, contentDescription = null, tint = palette.activeBlue)
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+                            MokText(ws.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                             if (ws.instructor.isNotBlank()) {
-                                Text("مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                MokText("مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }
                             if (ws.dateText.isNotBlank()) {
-                                Text(formatPersianDigits(ws.dateText), style = MaterialTheme.typography.labelSmall, color = palette.activeBlue)
+                                MokText(formatPersianDigits(ws.dateText), style = MaterialTheme.typography.labelSmall, color = palette.activeBlue)
                             }
                         }
                     }

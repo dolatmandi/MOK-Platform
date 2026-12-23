@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -171,7 +173,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Default.Security, contentDescription = null, tint = GoldLight)
-                    Text(
+                    MokText(
                         text = "امنیت مدیریت MOK، دسترسی ۶گانه و نشست‌ها",
                         style = MaterialTheme.typography.titleMedium,
                         color = GoldLight,
@@ -187,7 +189,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     else ->
                         "اتصال به سرور احراز هویت برقرار نیست؛ مدیریت محلی فعال است."
                 }
-                Text(
+                MokText(
                     text = statusText,
                     style = MaterialTheme.typography.bodySmall,
                     color = WarmWhite.copy(alpha = 0.9f)
@@ -210,7 +212,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("خروج از تمام نشست‌های قبلی", fontWeight = FontWeight.Normal)
+                        MokText("خروج از تمام نشست‌های قبلی", fontWeight = FontWeight.Normal)
                     }
 
                     OutlinedButton(
@@ -221,7 +223,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             .height(48.dp)
                             .testTag("admin_lock_signout_button")
                     ) {
-                        Text("خروج مدیریت")
+                        MokText("خروج مدیریت")
                     }
                 }
             }
@@ -231,7 +233,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
     if (!canEditPermissionsAndAdmins) {
         item {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                Text(
+                MokText(
                     text = "مدیریت سلسله‌مراتب مدیران و دسترسی‌ها فقط برای مالک اصلی، مالک فرعی و ادمین دارای مجوز مدیریت مدیران قابل انجام است.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary,
@@ -260,7 +262,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 ) {
                     Icon(Icons.Default.PersonAdd, contentDescription = null, tint = GoldLight)
                     Spacer(Modifier.width(8.dp))
-                    Text("افزودن مدیر جدید")
+                    MokText("افزودن مدیر جدید")
                 }
                 OutlinedButton(
                     onClick = onOpenOwnProfileEdit,
@@ -272,7 +274,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 ) {
                     Icon(Icons.Default.Edit, contentDescription = null, tint = DarkBrown)
                     Spacer(Modifier.width(4.dp))
-                    Text("پروفایل من", color = TextPrimary)
+                    MokText("پروفایل من", color = TextPrimary)
                 }
                 IconButton(
                     onClick = onRefreshAdmins,
@@ -286,13 +288,13 @@ fun LazyListScope.adminSecurityAndUsersSection(
 
     item {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
+            MokText(
                 text = "سلسله‌مراتب مدیران و سطوح دسترسی (RBAC)",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = when {
                     isPrimaryOwner ->
                         "مالک اصلی سیستم (soheildolatmandi • @admin): کنترل کامل روی تمام مدیران و سایر حساب‌های Owner، تغییر رمز، تعلیق موقت و حذف ایمن."
@@ -314,7 +316,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 sectionId = "ADMIN",
                 cardId = "admin_security_card"
             ) {
-                Text(
+                MokText(
                     text = "فهرست حساب‌های مدیریتی قابل مدیریت برای سطح فعلی شما خالی است.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(16.dp)
@@ -359,7 +361,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = buildString {
                                     append(account.fullName)
                                     if (!account.fullName.equals(account.username, ignoreCase = true)) {
@@ -370,7 +372,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = buildString {
                                     when {
                                         isTargetPrimaryOwner -> append("مالک اصلی سیستم (رتبه ۱۰۰)")
@@ -392,7 +394,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 add("وضعیت: ${account.resolvedAccountStatusPersian}")
                             }
                             if (detailBits.isNotEmpty()) {
-                                Text(
+                                MokText(
                                     text = detailBits.joinToString(" | "),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -410,7 +412,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         color = MaterialTheme.colorScheme.tertiaryContainer,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = "معلق موقت",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -424,7 +426,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         color = MaterialTheme.colorScheme.errorContainer,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = "غیرفعال / لغوشده",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
@@ -445,7 +447,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = DarkBrown)
-                                            Text(
+                                            MokText(
                                                 text = "مالک اصلی",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TextPrimary,
@@ -466,7 +468,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Default.Shield, contentDescription = null, tint = DeepGold)
-                                            Text(
+                                            MokText(
                                                 text = if (isSelf) "مالک فرعی (شما)" else "مالک فرعی",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TextPrimary,
@@ -480,7 +482,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         color = TraditionalJade.copy(alpha = 0.14f),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = if (account.mustChangePassword) "تغییر رمز اولیه" else "فعال",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TraditionalJade,
@@ -506,7 +508,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     }
 
                     if (account.permissions.isNotEmpty()) {
-                        Text(
+                        MokText(
                             text = "دسترسی‌ها: ${account.permissions.joinToString("، ")}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -552,7 +554,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         }
                                     },
                                     label = {
-                                        Text(
+                                        MokText(
                                             if (roleEnum == UserRole.ORG_MANAGER) "مدیر تشکل" else backendRole,
                                             style = MaterialTheme.typography.labelSmall
                                         )
@@ -584,7 +586,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 ) {
                                     Icon(Icons.Default.Edit, contentDescription = null, tint = DarkBrown)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("ویرایش / نام کاربری", color = TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                    MokText("ویرایش / نام کاربری", color = TextPrimary, style = MaterialTheme.typography.labelMedium)
                                 }
                                 OutlinedButton(
                                     onClick = { onOpenResetPassword(account) },
@@ -598,7 +600,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 ) {
                                     Icon(Icons.Default.Key, contentDescription = null, tint = DeepGold)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("بازنشانی رمز", color = TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                    MokText("بازنشانی رمز", color = TextPrimary, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                             Row(
@@ -622,7 +624,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         tint = if (isSuspended) TraditionalJade else DeepGold
                                     )
                                     Spacer(Modifier.width(3.dp))
-                                    Text(
+                                    MokText(
                                         text = if (isSuspended) "رفع تعلیق" else "تعلیق",
                                         color = if (isSuspended) TraditionalJade else DeepGold,
                                         style = MaterialTheme.typography.labelSmall
@@ -647,7 +649,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         tint = if (account.isRevoked) TraditionalJade else DeepGold
                                     )
                                     Spacer(Modifier.width(3.dp))
-                                    Text(
+                                    MokText(
                                         text = if (account.isRevoked) "فعال" else "غیرفعال",
                                         color = if (account.isRevoked) TraditionalJade else DeepGold,
                                         style = MaterialTheme.typography.labelSmall
@@ -672,7 +674,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                     Spacer(Modifier.width(3.dp))
-                                    Text(
+                                    MokText(
                                         text = "برکناری/حذف",
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.Normal,
@@ -690,13 +692,13 @@ fun LazyListScope.adminSecurityAndUsersSection(
     if (managedUsers.isNotEmpty() && isPrimaryOwner) {
         item {
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-            Text(
+            MokText(
                 text = "تخصیص نقش ۶گانه به اعضای اپلیکیشن (${managedUsers.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "انتساب مستقیم نقش مهمان، عضو، دانش‌آموز، سفیر، مدیر تشکل و مالک روی پروفایل کاربران ثبت‌شده.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DeepGold
@@ -718,13 +720,13 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "${appUser.name.ifBlank { appUser.userId }} (${appUser.phone.ifBlank { "بدون شماره" }})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = buildString {
                                     append("نقش فعلی: ${appUser.parsedRole.persianLabel}")
                                     if (isPrimaryUser) append(" • مالک اصلی (محافظت‌شده)")
@@ -747,7 +749,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             enabled = !isPrimaryUser,
                             modifier = Modifier.testTag("toggle_user_revoke_${appUser.id}")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (appUser.isRevoked) "رفع لغو" else "لغو دسترسی",
                                 color = if (isPrimaryUser) MaterialTheme.colorScheme.onSurfaceVariant
                                 else if (appUser.isRevoked) TraditionalJade
@@ -779,14 +781,14 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     }
                                     onUpdateManagedUser(appUser.id, roleOption, defaultOrg, appUser.isRevoked)
                                 },
-                                label = { Text(roleOption.persianLabel, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(roleOption.persianLabel, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.testTag("user_role_${appUser.id}_${roleOption.name}")
                             )
                         }
                     }
 
                     if (appUser.parsedRole == UserRole.ORG_MANAGER && organizations.isNotEmpty()) {
-                        Text("انتخاب تشکل تحت مدیریت:", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                        MokText("انتخاب تشکل تحت مدیریت:", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             organizations.take(8).forEach { org ->
                                 FilterChip(
@@ -795,7 +797,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     onClick = {
                                         onUpdateManagedUser(appUser.id, UserRole.ORG_MANAGER, org.id, appUser.isRevoked)
                                     },
-                                    label = { Text(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
+                                    label = { MokText(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
                         }
@@ -824,13 +826,13 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = "درخواست‌های تغییر اطلاعات هویتی و بازیابی استثنایی ($pendingChangeCount در انتظار)",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "بررسی و تأیید درخواست کاربرانی که شماره تماس یا اطلاعات هویتی ثبت‌شده آن‌ها تغییر کرده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold
@@ -847,7 +849,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
         if (identityChangeRequests.isEmpty()) {
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                    Text(
+                    MokText(
                         text = "درخواست تغییر اطلاعات هویتی برای بررسی ثبت نشده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -885,7 +887,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            MokText(
                                 text = "${req.requestedFirstName} ${req.requestedLastName}".trim()
                                     .ifBlank { req.claimedFullName }
                                     .ifBlank { "درخواست ${req.id}" },
@@ -897,7 +899,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 color = statusColor.copy(alpha = 0.14f),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = statusLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = statusColor,
@@ -907,28 +909,28 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             }
                         }
                         if (req.oldPhone.isNotBlank() || req.newPhone.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "شماره قبلی: ${req.oldPhone.ifBlank { "—" }}  ←  شماره جدید: ${req.newPhone.ifBlank { "—" }}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
                             )
                         }
                         if (req.reason.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "دلیل تغییر: ${req.reason}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DeepGold
                             )
                         }
                         if (req.evidenceNote.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "توضیحات کاربر: ${req.evidenceNote}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary
                             )
                         }
                         if (req.adminNote.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "یادداشت مدیر: ${req.adminNote}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = statusColor
@@ -950,7 +952,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         .height(48.dp)
                                         .testTag("id_change_approve_btn_${req.id}")
                                 ) {
-                                    Text("تأیید و اعمال", fontWeight = FontWeight.Normal)
+                                    MokText("تأیید و اعمال", fontWeight = FontWeight.Normal)
                                 }
                                 Button(
                                     onClick = { showReviewDialog = false },
@@ -963,7 +965,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         .height(48.dp)
                                         .testTag("id_change_reject_btn_${req.id}")
                                 ) {
-                                    Text("رد درخواست", fontWeight = FontWeight.Normal)
+                                    MokText("رد درخواست", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -974,15 +976,18 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         onDismissRequest = { showReviewDialog = null },
                         containerColor = WarmWhite,
                         title = {
-                            Text(
+                            MokText(
                                 text = if (approve) "تأیید تغییر اطلاعات هویتی" else "رد درخواست تغییر هویت",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                         },
                         text = {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                            ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
+                                MokText(
                                     text = if (approve) {
                                         "با تأیید این درخواست، شماره تماس جدید بر روی حساب اصلی کاربر اعمال می‌شود و امکان بازیابی برای کاربر فعال خواهد شد."
                                     } else {
@@ -994,9 +999,10 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 OutlinedTextField(
                                     value = adminNoteInput,
                                     onValueChange = { adminNoteInput = it },
-                                    label = { Text("یادداشت مدیریتی (اختیاری)") },
+                                    label = { MokText("یادداشت مدیریتی (اختیاری)") },
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
                             }
                         },
                         confirmButton = {
@@ -1010,12 +1016,12 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     contentColor = Color.White
                                 )
                             ) {
-                                Text(if (approve) "تأیید نهایی" else "رد نهایی")
+                                MokText(if (approve) "تأیید نهایی" else "رد نهایی")
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = { showReviewDialog = null }) {
-                                Text("انصراف", color = TextPrimary)
+                                MokText("انصراف", color = TextPrimary)
                             }
                         }
                     )
@@ -1025,13 +1031,13 @@ fun LazyListScope.adminSecurityAndUsersSection(
 
         item {
             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = GoldAccent.copy(alpha = 0.4f))
-            Text(
+            MokText(
                 text = "گزارش امنیتی عملیات بازیابی (${recoveryAuditLogs.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "تمامی تلاش‌ها، خطاها، مسدودسازی‌های موقت و بازیابی‌های موفق با رعایت اصول امنیتی ثبت می‌شوند.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DeepGold
@@ -1040,7 +1046,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
         if (recoveryAuditLogs.isEmpty()) {
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                    Text(
+                    MokText(
                         text = "هنوز رویدادی در گزارش بازیابی ثبت نشده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -1052,13 +1058,13 @@ fun LazyListScope.adminSecurityAndUsersSection(
             items(recoveryAuditLogs.take(40), key = { "rec_audit_${it.id}" }) { log ->
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(12.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
+                        MokText(
                             text = "${log.eventType} • ${log.phone.ifBlank { log.userId }}",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "IP: ${log.clientIp.ifBlank { "—" }} • دستگاه: ${log.deviceHint.ifBlank { "—" }} • ${log.createdAt}",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
@@ -1108,8 +1114,12 @@ fun AddBackendAdminDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -1124,7 +1134,7 @@ fun AddBackendAdminDialog(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "افزودن مدیر جدید MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -1140,7 +1150,7 @@ fun AddBackendAdminDialog(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("نام کاربری مدیر (حداقل ۳ کاراکتر)") },
+                    label = { MokText("نام کاربری مدیر (حداقل ۳ کاراکتر)") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1151,14 +1161,14 @@ fun AddBackendAdminDialog(
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it },
-                        label = { Text("نام") },
+                        label = { MokText("نام") },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("admin_create_firstname_input")
                     )
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it },
-                        label = { Text("نام خانوادگی") },
+                        label = { MokText("نام خانوادگی") },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("admin_create_lastname_input")
                     )
@@ -1167,7 +1177,7 @@ fun AddBackendAdminDialog(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("شماره تماس") },
+                    label = { MokText("شماره تماس") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1175,7 +1185,7 @@ fun AddBackendAdminDialog(
                 OutlinedTextField(
                     value = membershipCategory,
                     onValueChange = { membershipCategory = it },
-                    label = { Text("دسته‌بندی عضویت (مثلاً هیئت اجرایی / مدرس / دبیر تشکل)") },
+                    label = { MokText("دسته‌بندی عضویت (مثلاً هیئت اجرایی / مدرس / دبیر تشکل)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1183,7 +1193,7 @@ fun AddBackendAdminDialog(
                 OutlinedTextField(
                     value = displayTitle,
                     onValueChange = { displayTitle = it },
-                    label = { Text("عنوان نمایشی (مثلاً مدیر تشکل دانشجویی)") },
+                    label = { MokText("عنوان نمایشی (مثلاً مدیر تشکل دانشجویی)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1191,7 +1201,7 @@ fun AddBackendAdminDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("رمز عبور اولیه (حداقل ۱۲ کاراکتر)") },
+                    label = { MokText("رمز عبور اولیه (حداقل ۱۲ کاراکتر)") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier
@@ -1199,32 +1209,32 @@ fun AddBackendAdminDialog(
                         .testTag("admin_create_password_input")
                 )
 
-                Text("نقش در سلسله‌مراتب مدیریت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                MokText("نقش در سلسله‌مراتب مدیریت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = selectedRole == "Content Manager",
                         enabled = creatorTierRank > 30,
                         onClick = { selectedRole = "Content Manager" },
-                        label = { Text("Content Manager") },
+                        label = { MokText("Content Manager") },
                         modifier = Modifier.testTag("add_admin_role_chip_ContentManager")
                     )
                     FilterChip(
                         selected = selectedRole == "Org Manager",
                         enabled = canCreateOrgManager,
                         onClick = { selectedRole = "Org Manager" },
-                        label = { Text("مدیر تشکل") },
+                        label = { MokText("مدیر تشکل") },
                         modifier = Modifier.testTag("add_admin_role_chip_OrgManager")
                     )
                     FilterChip(
                         selected = selectedRole == "Admin",
                         enabled = canCreateAdmin,
                         onClick = { selectedRole = "Admin" },
-                        label = { Text("Admin (ادمین سطح ۱)") },
+                        label = { MokText("Admin (ادمین سطح ۱)") },
                         modifier = Modifier.testTag("add_admin_role_chip_Admin")
                     )
                 }
 
-                Text(
+                MokText(
                     text = if (canCreateAdmin) {
                         "توجه: حساب مالک (Owner) یکتا و محافظت‌شده است و امکان ساخت مالک جدید وجود ندارد."
                     } else {
@@ -1235,30 +1245,30 @@ fun AddBackendAdminDialog(
                 )
 
                 if (organizations.isNotEmpty()) {
-                    Text("تشکل فعال / تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    MokText("تشکل فعال / تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
                             selected = managedOrgId.isBlank(),
                             onClick = { managedOrgId = "" },
-                            label = { Text("بدون تشکل خاص", style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText("بدون تشکل خاص", style = MaterialTheme.typography.labelSmall) }
                         )
                         organizations.take(10).forEach { org ->
                             FilterChip(
                                 selected = managedOrgId == org.id,
                                 onClick = { managedOrgId = org.id },
-                                label = { Text(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
                 }
 
-                Text("وضعیت حساب و عضویت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                MokText("وضعیت حساب و عضویت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("ACTIVE" to "فعال", "SUSPENDED" to "معلق", "INACTIVE" to "غیرفعال").forEach { (k, label) ->
                         FilterChip(
                             selected = membershipStatus == k,
                             onClick = { membershipStatus = k },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(label, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -1266,13 +1276,13 @@ fun AddBackendAdminDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("یادداشت مدیریتی (اختیاری)") },
+                    label = { MokText("یادداشت مدیریتی (اختیاری)") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (selectedRole == "Content Manager" || selectedRole == "Org Manager") {
-                    Text("دسترسی ماژول‌ها:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    MokText("دسترسی ماژول‌ها:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     SeedData.adminPermissionOptions.forEach { (key, label) ->
                         val checked = key in selectedPermissions
                         Row(
@@ -1291,7 +1301,7 @@ fun AddBackendAdminDialog(
                                     else if (!isChecked) selectedPermissions.remove(key)
                                 }
                             )
-                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                            MokText(label, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -1302,7 +1312,7 @@ fun AddBackendAdminDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("انصراف", color = DeepGold)
+                            MokText("انصراف", color = DeepGold)
                         }
                         Button(
                             onClick = {
@@ -1338,12 +1348,13 @@ fun AddBackendAdminDialog(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("ایجاد حساب")
+                            MokText("ایجاد حساب")
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -1405,8 +1416,12 @@ fun EditBackendAdminDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -1421,7 +1436,7 @@ fun EditBackendAdminDialog(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "ویرایش کامل مدیر: ${account.fullName}",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -1438,7 +1453,7 @@ fun EditBackendAdminDialog(
                     OutlinedTextField(
                         value = editedUsername,
                         onValueChange = { editedUsername = it },
-                        label = { Text("نام کاربری (در صورت تغییر، نشست‌های قبلی باطل می‌شوند)") },
+                        label = { MokText("نام کاربری (در صورت تغییر، نشست‌های قبلی باطل می‌شوند)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1449,14 +1464,14 @@ fun EditBackendAdminDialog(
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it },
-                        label = { Text("نام") },
+                        label = { MokText("نام") },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("edit_admin_firstname_input")
                     )
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it },
-                        label = { Text("نام خانوادگی") },
+                        label = { MokText("نام خانوادگی") },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("edit_admin_lastname_input")
                     )
@@ -1464,58 +1479,58 @@ fun EditBackendAdminDialog(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("شماره تماس") },
+                    label = { MokText("شماره تماس") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("edit_admin_phone_input")
                 )
                 OutlinedTextField(
                     value = membershipCategory,
                     onValueChange = { membershipCategory = it },
-                    label = { Text("دسته‌بندی عضویت") },
+                    label = { MokText("دسته‌بندی عضویت") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = userLevel,
                     onValueChange = { userLevel = it },
-                    label = { Text("سطح کاربری") },
+                    label = { MokText("سطح کاربری") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = displayTitle,
                     onValueChange = { displayTitle = it },
-                    label = { Text("عنوان نمایشی") },
+                    label = { MokText("عنوان نمایشی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("نقش و سطح مدیریتی:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                MokText("نقش و سطح مدیریتی:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = selectedRole == "Content Manager",
                         enabled = canManageThisTarget && creatorTierRank > 30,
                         onClick = { selectedRole = "Content Manager" },
-                        label = { Text("Content Manager") },
+                        label = { MokText("Content Manager") },
                         modifier = Modifier.testTag("edit_admin_role_chip_ContentManager")
                     )
                     FilterChip(
                         selected = selectedRole == "Org Manager",
                         enabled = canManageThisTarget && creatorTierRank > 50,
                         onClick = { selectedRole = "Org Manager" },
-                        label = { Text("مدیر تشکل") },
+                        label = { MokText("مدیر تشکل") },
                         modifier = Modifier.testTag("edit_admin_role_chip_OrgManager")
                     )
                     FilterChip(
                         selected = selectedRole == "Admin",
                         enabled = canManageThisTarget && creatorTierRank > 70,
                         onClick = { selectedRole = "Admin" },
-                        label = { Text("Admin") },
+                        label = { MokText("Admin") },
                         modifier = Modifier.testTag("edit_admin_role_chip_Admin")
                     )
                 }
                 if (isTargetOwner && !isTargetPrimaryOwner && creatorTierRank >= 100) {
-                    Text(
+                    MokText(
                         text = "مالک اصلی می‌تواند سطح این حساب Owner فرعی را به Admin یا رده پایین‌تر تنزل دهد.",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
@@ -1523,24 +1538,24 @@ fun EditBackendAdminDialog(
                 }
 
                 if (organizations.isNotEmpty()) {
-                    Text("تشکل فعال / تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    MokText("تشکل فعال / تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
                             selected = managedOrgId.isBlank(),
                             onClick = { managedOrgId = "" },
-                            label = { Text("بدون تشکل", style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText("بدون تشکل", style = MaterialTheme.typography.labelSmall) }
                         )
                         organizations.take(10).forEach { org ->
                             FilterChip(
                                 selected = managedOrgId == org.id,
                                 onClick = { managedOrgId = org.id },
-                                label = { Text(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
                 }
 
-                Text("وضعیت عضویت و فعالیت حساب:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                MokText("وضعیت عضویت و فعالیت حساب:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("ACTIVE" to "فعال", "SUSPENDED" to "معلق موقت", "INACTIVE" to "غیرفعال").forEach { (k, label) ->
                         FilterChip(
@@ -1550,7 +1565,7 @@ fun EditBackendAdminDialog(
                                 membershipStatus = k
                                 isRevoked = k != "ACTIVE"
                             },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(label, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                     if (!isTargetPrimaryOwner) {
@@ -1562,7 +1577,7 @@ fun EditBackendAdminDialog(
                                 membershipStatus = if (isRevoked) "INACTIVE" else "ACTIVE"
                             },
                             label = {
-                                Text(
+                                MokText(
                                     if (isRevoked) "حساب غیرفعال است" else "حساب فعال است",
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -1574,13 +1589,13 @@ fun EditBackendAdminDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("یادداشت مدیریتی") },
+                    label = { MokText("یادداشت مدیریتی") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (selectedRole == "Content Manager" || selectedRole == "Org Manager" || selectedRole == "Admin") {
-                    Text("ماژول‌های مجاز:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    MokText("ماژول‌های مجاز:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     SeedData.adminPermissionOptions.forEach { (key, label) ->
                         val checked = key in selectedPermissions
                         Row(
@@ -1599,7 +1614,7 @@ fun EditBackendAdminDialog(
                                     else if (!isChecked) selectedPermissions.remove(key)
                                 }
                             )
-                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                            MokText(label, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -1619,7 +1634,7 @@ fun EditBackendAdminDialog(
                     ) {
                         Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp))
-                        Text("برکناری و حذف کامل مدیر", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Normal)
+                        MokText("برکناری و حذف کامل مدیر", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Normal)
                     }
                 }
                     }
@@ -1629,7 +1644,7 @@ fun EditBackendAdminDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("انصراف", color = DeepGold)
+                            MokText("انصراف", color = DeepGold)
                         }
                         Button(
                             onClick = {
@@ -1673,12 +1688,13 @@ fun EditBackendAdminDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("save_edit_admin_perms_btn")
                         ) {
-                            Text("ذخیره تغییرات")
+                            MokText("ذخیره تغییرات")
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -1695,7 +1711,7 @@ fun ConfirmRemoveAdminDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 text = "تأیید برکناری یا حذف حساب مدیر",
                 color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Normal
@@ -1703,13 +1719,13 @@ fun ConfirmRemoveAdminDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "آیا از عملیات روی حساب مدیر «${account.fullName}» (@${account.username}) مطمئن هستید؟",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "بلافاصله تمامی نشست‌ها و توکن‌های فعال این حساب باطل می‌شوند و گزارش ممیزی بدون حذف سوابق تاریخی ثبت خواهد شد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1726,7 +1742,7 @@ fun ConfirmRemoveAdminDialog(
                         selected = selectedMode == "REMOVE",
                         onClick = { selectedMode = "REMOVE" }
                     )
-                    Text(
+                    MokText(
                         text = "برکناری از سمت مدیریتی (لغو نقش مدیریت و حفظ حساب عادی در صورت وجود)",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
@@ -1744,7 +1760,7 @@ fun ConfirmRemoveAdminDialog(
                         selected = selectedMode == "DELETE_ACCOUNT",
                         onClick = { selectedMode = "DELETE_ACCOUNT" }
                     )
-                    Text(
+                    MokText(
                         text = "حذف کامل حساب مدیر (در صورت وجود سابقه در دیتابیس، حذف نرم ایمن برای حفظ تاریخچه انجام می‌شود)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
@@ -1771,7 +1787,7 @@ fun ConfirmRemoveAdminDialog(
             ) {
                 Icon(Icons.Default.DeleteForever, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
-                Text(if (selectedMode == "DELETE_ACCOUNT") "حذف حساب مدیر" else "برکناری سمت")
+                MokText(if (selectedMode == "DELETE_ACCOUNT") "حذف حساب مدیر" else "برکناری سمت")
             }
         },
         dismissButton = {
@@ -1779,7 +1795,7 @@ fun ConfirmRemoveAdminDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("cancel_remove_admin_btn")
             ) {
-                Text("انصراف", color = DeepGold)
+                MokText("انصراف", color = DeepGold)
             }
         }
     )
@@ -1810,7 +1826,7 @@ fun OwnAdminProfileDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text("ویرایش اطلاعات پروفایل مدیریت", color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText("ویرایش اطلاعات پروفایل مدیریت", color = TextPrimary, fontWeight = FontWeight.Normal)
         },
         text = {
             Column(
@@ -1819,7 +1835,7 @@ fun OwnAdminProfileDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
+                MokText(
                     text = "شناسه کاربری: ${session.username.ifBlank { session.phone }} • نقش: ${session.roleLabel}",
                     style = MaterialTheme.typography.labelMedium,
                     color = DeepGold
@@ -1827,35 +1843,35 @@ fun OwnAdminProfileDialog(
                 OutlinedTextField(
                     value = firstName,
                     onValueChange = { firstName = it },
-                    label = { Text("نام") },
+                    label = { MokText("نام") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = lastName,
                     onValueChange = { lastName = it },
-                    label = { Text("نام خانوادگی") },
+                    label = { MokText("نام خانوادگی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = displayTitle,
                     onValueChange = { displayTitle = it },
-                    label = { Text("عنوان نمایشی") },
+                    label = { MokText("عنوان نمایشی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("شماره تماس") },
+                    label = { MokText("شماره تماس") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = membershipCategory,
                     onValueChange = { membershipCategory = it },
-                    label = { Text("دسته‌بندی عضویت") },
+                    label = { MokText("دسته‌بندی عضویت") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1878,11 +1894,11 @@ fun OwnAdminProfileDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
                 modifier = Modifier.testTag("save_own_admin_profile_btn")
             ) {
-                Text("ذخیره پروفایل")
+                MokText("ذخیره پروفایل")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = DeepGold) }
+            TextButton(onClick = onDismiss) { MokText("انصراف", color = DeepGold) }
         }
     )
 }
@@ -1902,7 +1918,7 @@ fun AdminAccountDetailsDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 text = "جزئیات کامل حساب مدیر",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -1924,7 +1940,7 @@ fun AdminAccountDetailsDialog(
                         CircularProgressIndicator(color = DeepGold)
                     }
                 }
-                Text(
+                MokText(
                     text = "${admin.fullName} (@${admin.username})",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -1935,45 +1951,45 @@ fun AdminAccountDetailsDialog(
                     admin.parsedRole == UserRole.OWNER -> "مالک فرعی (رتبه ۸۵)"
                     else -> "${admin.parsedRole.persianLabel} (رتبه ${admin.resolvedTierRank})"
                 }
-                Text("نقش و رتبه: $roleDisplay", style = MaterialTheme.typography.bodySmall, color = DeepGold)
-                Text("وضعیت حساب: ${admin.resolvedAccountStatusPersian}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                MokText("نقش و رتبه: $roleDisplay", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                MokText("وضعیت حساب: ${admin.resolvedAccountStatusPersian}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 if (admin.id.isNotBlank()) {
-                    Text("شناسه پایدار: ${admin.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MokText("شناسه پایدار: ${admin.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (admin.phone.isNotBlank()) {
-                    Text("شماره تماس: ${admin.phone}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("شماره تماس: ${admin.phone}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
                 if (orgName.isNotBlank()) {
-                    Text("تشکل تحت مدیریت: $orgName", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("تشکل تحت مدیریت: $orgName", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
                 if (admin.membershipCategory.isNotBlank()) {
-                    Text("دسته‌بندی عضویت: ${admin.membershipCategory}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText("دسته‌بندی عضویت: ${admin.membershipCategory}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
                 if (admin.suspendedReason.isNotBlank()) {
-                    Text("علت تعلیق: ${admin.suspendedReason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    MokText("علت تعلیق: ${admin.suspendedReason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 if (admin.permissions.isNotEmpty()) {
-                    Text(
+                    MokText(
                         text = "مجوزهای دسترسی: ${admin.permissions.joinToString("، ")}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
                     )
                 }
                 if (admin.createdAt.isNotBlank()) {
-                    Text("زمان ایجاد: ${admin.createdAt}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MokText("زمان ایجاد: ${admin.createdAt}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (admin.updatedAt.isNotBlank()) {
-                    Text("آخرین بروزرسانی: ${admin.updatedAt}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MokText("آخرین بروزرسانی: ${admin.updatedAt}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (payload != null) {
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                    Text(
+                    MokText(
                         text = "وابستگی‌های دیتابیس (تیکت‌ها: ${payload.ticketsCount} • درخواست‌ها: ${payload.requestsCount} • پیام‌ها: ${payload.messagesCount})",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = if (payload.totalDependencies > 0) {
                             "به دلیل وجود ${payload.totalDependencies} سابقه مرتبط، هنگام حذف کامل از روش Soft Delete برای حفظ تاریخچه استفاده می‌شود."
                         } else {
@@ -1984,9 +2000,9 @@ fun AdminAccountDetailsDialog(
                     )
                     if (payload.recentAuditLogs.isNotEmpty()) {
                         HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                        Text("آخرین رویدادهای ممیزی مرتبط:", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("آخرین رویدادهای ممیزی مرتبط:", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         payload.recentAuditLogs.take(5).forEach { log ->
-                            Text(
+                            MokText(
                                 text = "• ${log.actionType} (${log.result}) • ${log.summary.ifBlank { log.createdAt }}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1998,7 +2014,7 @@ fun AdminAccountDetailsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("بستن", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("بستن", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
     )
@@ -2019,8 +2035,12 @@ fun ResetAdminPasswordDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -2036,13 +2056,13 @@ fun ResetAdminPasswordDialog(
                         .testTag("reset_admin_password_dialog"),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "تعیین و بازنشانی رمز مدیر: ${account.fullName}",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "رمز قبلی هرگز نمایش داده نمی‌شود و رمز جدید به‌صورت رمزنگاری‌شده ذخیره می‌گردد. با تأیید این عملیات، تمام نشست‌های فعال (@${account.username}) فوراً باطل می‌شوند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2050,7 +2070,7 @@ fun ResetAdminPasswordDialog(
                     OutlinedTextField(
                         value = newPassword,
                         onValueChange = { newPassword = it },
-                        label = { Text("رمز عبور جدید (حداقل ۱۲ کاراکتر)") },
+                        label = { MokText("رمز عبور جدید (حداقل ۱۲ کاراکتر)") },
                         singleLine = true,
                         isError = tooShort,
                         visualTransformation = PasswordVisualTransformation(),
@@ -2059,7 +2079,7 @@ fun ResetAdminPasswordDialog(
                             .testTag("reset_admin_new_password_input")
                     )
                     if (tooShort) {
-                        Text(
+                        MokText(
                             text = "رمز عبور باید حداقل ۱۲ کاراکتر باشد.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
@@ -2068,7 +2088,7 @@ fun ResetAdminPasswordDialog(
                     OutlinedTextField(
                         value = confirmPassword,
                         onValueChange = { confirmPassword = it },
-                        label = { Text("تکرار رمز عبور جدید") },
+                        label = { MokText("تکرار رمز عبور جدید") },
                         singleLine = true,
                         isError = mismatch,
                         visualTransformation = PasswordVisualTransformation(),
@@ -2077,7 +2097,7 @@ fun ResetAdminPasswordDialog(
                             .testTag("reset_admin_confirm_password_input")
                     )
                     if (mismatch) {
-                        Text(
+                        MokText(
                             text = "رمز عبور و تکرار آن مطابقت ندارند.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
@@ -2094,7 +2114,7 @@ fun ResetAdminPasswordDialog(
                             checked = requireChange,
                             onCheckedChange = { requireChange = it }
                         )
-                        Text(
+                        MokText(
                             text = "الزام به تغییر رمز در اولین ورود بعدی مدیر",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -2106,7 +2126,7 @@ fun ResetAdminPasswordDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("انصراف", color = DeepGold)
+                            MokText("انصراف", color = DeepGold)
                         }
                         Button(
                             onClick = {
@@ -2121,12 +2141,13 @@ fun ResetAdminPasswordDialog(
                         ) {
                             Icon(Icons.Default.Key, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("ثبت رمز و ابطال نشست‌ها")
+                            MokText("ثبت رمز و ابطال نشست‌ها")
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -2141,8 +2162,12 @@ fun ConfirmSuspendAdminDialog(
     var reason by remember(account, suspend) { mutableStateOf("") }
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -2158,13 +2183,13 @@ fun ConfirmSuspendAdminDialog(
                         .testTag("confirm_suspend_admin_dialog"),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = if (suspend) "تعلیق موقت حساب مدیر" else "رفع تعلیق و فعال‌سازی مجدد",
                         style = MaterialTheme.typography.titleMedium,
                         color = if (suspend) MaterialTheme.colorScheme.error else TraditionalJade,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = if (suspend) {
                             "آیا مطمئن هستید که می‌خواهید حساب «${account.fullName}» (@${account.username}) را موقتاً تعلیق کنید؟ تمام نشست‌های فعلی این مدیر فوراً باطل می‌شوند."
                         } else {
@@ -2177,7 +2202,7 @@ fun ConfirmSuspendAdminDialog(
                         OutlinedTextField(
                             value = reason,
                             onValueChange = { reason = it },
-                            label = { Text("دلیل تعلیق (اختیاری)") },
+                            label = { MokText("دلیل تعلیق (اختیاری)") },
                             minLines = 2,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2190,7 +2215,7 @@ fun ConfirmSuspendAdminDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("انصراف", color = DeepGold)
+                            MokText("انصراف", color = DeepGold)
                         }
                         Button(
                             onClick = {
@@ -2206,12 +2231,13 @@ fun ConfirmSuspendAdminDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("confirm_suspend_admin_btn")
                         ) {
-                            Text(if (suspend) "تأیید تعلیق" else "تأیید فعال‌سازی")
+                            MokText(if (suspend) "تأیید تعلیق" else "تأیید فعال‌سازی")
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 

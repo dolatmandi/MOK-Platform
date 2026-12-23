@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Build
@@ -386,7 +388,7 @@ fun MokProgressiveVideoPlayer(
                         strokeWidth = 3.dp,
                         modifier = Modifier.size(38.dp)
                     )
-                    Text(
+                    MokText(
                         text = if (isLiveStream) "در حال اتصال به پخش زنده..." else "در حال آماده‌سازی پخش...",
                         color = WarmWhite,
                         style = MaterialTheme.typography.labelMedium
@@ -407,7 +409,7 @@ fun MokProgressiveVideoPlayer(
                         tint = GoldAccent,
                         modifier = Modifier.size(34.dp)
                     )
-                    Text(
+                    MokText(
                         text = playbackError.orEmpty(),
                         color = WarmWhite,
                         style = MaterialTheme.typography.bodySmall
@@ -425,7 +427,7 @@ fun MokProgressiveVideoPlayer(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
+                        MokText(
                             text = if (!isLiveStream && lastPositionMs > 1_000L) "ادامه پخش" else "تلاش مجدد",
                             fontWeight = FontWeight.Normal
                         )
@@ -597,7 +599,7 @@ fun MokProgressiveVideoPlayer(
                                 } else {
                                     "${formatVideoTime(currentPositionMs)} / ${formatVideoTime(durationMs)}"
                                 }
-                                Text(
+                                MokText(
                                     text = timeLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isLiveStream) GoldLight else WarmWhite.copy(alpha = 0.92f),

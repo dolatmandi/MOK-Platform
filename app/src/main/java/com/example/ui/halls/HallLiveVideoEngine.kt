@@ -103,6 +103,7 @@ class HallLiveVideoEngine(
 
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
+    private var remoteVideoTrack: VideoTrack? = null
 
     // For host: one PeerConnection per connected viewer. For viewer: single entry keyed by "host".
     private val peerConnections = ConcurrentHashMap<String, PeerConnection>()
@@ -125,12 +126,14 @@ class HallLiveVideoEngine(
 
     fun attachRemoteRenderer(renderer: SurfaceViewRenderer) {
         if (remoteRenderer === renderer) return
+        remoteRenderer?.let { old -> runCatching { remoteVideoTrack?.removeSink(old) } }
         remoteRenderer = renderer
         runCatching {
             renderer.init(eglBase.eglBaseContext, null)
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             renderer.setMirror(false)
             renderer.setEnableHardwareScaler(true)
+            remoteVideoTrack?.addSink(renderer)
         }
     }
 
@@ -247,7 +250,7 @@ class HallLiveVideoEngine(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (disposed.get()) return
+                if (disposed.get() || _connState.value == HallLiveConnState.ENDED) return
                 Log.w(tag, "Signaling failure: ${t.message}")
                 scheduleReconnect()
             }
@@ -260,13 +263,13 @@ class HallLiveVideoEngine(
     }
 
     private fun scheduleReconnect() {
-        if (disposed.get() || reconnectJob?.isActive == true) return
+        if (disposed.get() || _connState.value == HallLiveConnState.ENDED || reconnectJob?.isActive == true) return
         _connState.value = HallLiveConnState.RECONNECTING
         reconnectJob = scope.launch {
             reconnectAttempts += 1
             val waitMs = (1500L * reconnectAttempts).coerceAtMost(12_000L)
             delay(waitMs)
-            if (!disposed.get()) connectSignaling()
+            if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) connectSignaling()
         }
     }
 
@@ -303,9 +306,13 @@ class HallLiveVideoEngine(
                 val st = json.optString("status")
                 val cmtEnabled = if (json.has("comments_enabled")) json.optBoolean("comments_enabled") else null
                 val archId = json.optString("archived_media_id")
-                if (st.equals("ENDED", true)) _connState.value = HallLiveConnState.ENDED
-                else if (st.equals("PAUSED", true)) _connState.value = HallLiveConnState.PAUSED
-                else if (st.equals("LIVE", true)) _connState.value = HallLiveConnState.LIVE
+                if (st.equals("ENDED", true)) {
+                    stopForEnd()
+                } else if (st.equals("PAUSED", true)) {
+                    _connState.value = HallLiveConnState.PAUSED
+                } else if (st.equals("LIVE", true)) {
+                    _connState.value = HallLiveConnState.LIVE
+                }
                 onLiveStatusChanged(st, cmtEnabled, archId)
             }
             "VIEWER_JOINED" -> if (isHost) {
@@ -373,6 +380,7 @@ class HallLiveVideoEngine(
             override fun onAddStream(stream: MediaStream?) {
                 if (!isHost) {
                     stream?.videoTracks?.firstOrNull()?.let { vt ->
+                        remoteVideoTrack = vt
                         remoteRenderer?.let { vt.addSink(it) }
                     }
                 }
@@ -383,6 +391,7 @@ class HallLiveVideoEngine(
             override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
                 if (!isHost) {
                     (receiver?.track() as? VideoTrack)?.let { vt ->
+                        remoteVideoTrack = vt
                         remoteRenderer?.let { vt.addSink(it) }
                     }
                 }
@@ -439,10 +448,20 @@ class HallLiveVideoEngine(
         }, SessionDescription(SessionDescription.Type.OFFER, remoteSdp))
     }
 
+    /**
+     * Immediately stops publishing/receiving media and cancels reconnects when the server ends the live,
+     * keeping connState as ENDED so the screen can play the exit transition cleanly.
+     */
+    fun stopForEnd() {
+        _connState.value = HallLiveConnState.ENDED
+        release()
+    }
+
     fun release() {
         if (!disposed.compareAndSet(false, true)) return
         reconnectJob?.cancel()
         runCatching { webSocket?.close(1000, "closed") }
+        remoteVideoTrack = null
         peerConnections.values.forEach { runCatching { it.dispose() } }
         peerConnections.clear()
         runCatching { videoCapturer?.stopCapture() }

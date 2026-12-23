@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +64,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,6 +94,8 @@ import com.example.data.model.LiveRoomType
 import com.example.data.model.LiveVideoQualityPreset
 import com.example.data.model.PortalAuthSession
 import com.example.ui.components.BroadcastControlsBar
+import com.example.ui.components.LiveRoomTransitionOverlay
+import com.example.ui.components.LiveTransitionMode
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MokFormActionFooter
 import com.example.ui.components.MokSafeFormDialog
@@ -173,7 +179,7 @@ fun LiveVideoRoomsHubScreen(
                 IconButton(onClick = onBack, modifier = Modifier.testTag("live_hub_back_btn")) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت", tint = GoldLight)
                 }
-                Text(
+                MokText(
                     text = "اتاق‌های لایو تصویری و صوتی",
                     style = MaterialTheme.typography.titleMedium,
                     color = WarmWhite,
@@ -202,7 +208,7 @@ fun LiveVideoRoomsHubScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("ایجاد اتاق لایو تصویری یا صوتی جدید")
+                            MokText("ایجاد اتاق لایو تصویری یا صوتی جدید")
                         }
                     }
                 }
@@ -214,7 +220,7 @@ fun LiveVideoRoomsHubScreen(
                             color = Color(0xFFB71C1C).copy(alpha = 0.25f),
                             border = BorderStroke(1.dp, Color(0xFFE57373))
                         ) {
-                            Text(msg, color = WarmWhite, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                            MokText(msg, color = WarmWhite, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
                         }
                     }
                 }
@@ -239,7 +245,7 @@ fun LiveVideoRoomsHubScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.Videocam, contentDescription = null, tint = GoldLight, modifier = Modifier.size(36.dp))
-                                Text("در حال حاضر اتاق زنده فعالی وجود ندارد.", color = WarmWhite, style = MaterialTheme.typography.bodyMedium)
+                                MokText("در حال حاضر اتاق زنده فعالی وجود ندارد.", color = WarmWhite, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -278,7 +284,7 @@ fun LiveVideoRoomsHubScreen(
                                                 tint = if (room.roomType == LiveRoomType.VIDEO) WarmWhite else MokMidnight,
                                                 modifier = Modifier.size(14.dp)
                                             )
-                                            Text(
+                                            MokText(
                                                 text = room.roomType.labelFa,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (room.roomType == LiveRoomType.VIDEO) WarmWhite else MokMidnight
@@ -287,20 +293,20 @@ fun LiveVideoRoomsHubScreen(
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Icon(Icons.Default.Groups, contentDescription = null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                        Text("${room.participantsCount} نفر", color = CreamBg, style = MaterialTheme.typography.labelSmall)
+                                        MokText("${room.participantsCount} نفر", color = CreamBg, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
-                                Text(room.title, color = WarmWhite, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                                MokText(room.title, color = WarmWhite, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                                 if (room.description.isNotBlank()) {
-                                    Text(room.description, color = CreamBg.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    MokText(room.description, color = CreamBg.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("میزبان: ${room.ownerName.ifBlank { "مدیریت" }}", color = GoldLight, style = MaterialTheme.typography.labelSmall)
-                                    Text(room.videoQualityPreset.labelFa, color = CreamBg.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
+                                    MokText("میزبان: ${room.ownerName.ifBlank { "مدیریت" }}", color = GoldLight, style = MaterialTheme.typography.labelSmall)
+                                    MokText(room.videoQualityPreset.labelFa, color = CreamBg.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -381,28 +387,28 @@ private fun CreateLiveRoomDialog(
             )
         }
     ) {
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        err?.let { MokText(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         OutlinedTextField(
             value = title,
             onValueChange = { title = it; err = null },
-            label = { Text("عنوان پخش زنده *") },
+            label = { MokText("عنوان پخش زنده *") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("create_live_room_title_input")
         )
         OutlinedTextField(
             value = description,
             onValueChange = { description = it },
-            label = { Text("توضیحات") },
+            label = { MokText("توضیحات") },
             minLines = 2,
             modifier = Modifier.fillMaxWidth()
         )
-        Text("نوع اتاق زنده", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+        MokText("نوع اتاق زنده", style = MaterialTheme.typography.labelMedium, color = DeepGold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LiveRoomType.entries.forEach { t ->
                 FilterChip(
                     selected = roomType == t,
                     onClick = { roomType = t },
-                    label = { Text(t.labelFa) },
+                    label = { MokText(t.labelFa) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MokDeepNavy,
                         selectedLabelColor = GoldLight
@@ -411,7 +417,7 @@ private fun CreateLiveRoomDialog(
             }
         }
         if (roomType == LiveRoomType.VIDEO) {
-            Text("کیفیت تصویر", style = MaterialTheme.typography.labelMedium, color = DeepGold)
+            MokText("کیفیت تصویر", style = MaterialTheme.typography.labelMedium, color = DeepGold)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -420,7 +426,7 @@ private fun CreateLiveRoomDialog(
                     FilterChip(
                         selected = preset == p,
                         onClick = { preset = p },
-                        label = { Text(p.labelFa) }
+                        label = { MokText(p.labelFa) }
                     )
                 }
             }
@@ -429,14 +435,14 @@ private fun CreateLiveRoomDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("اجازه روشن کردن دوربین به پخش‌کنندگان", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                MokText("اجازه روشن کردن دوربین به پخش‌کنندگان", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 Switch(checked = allowCamera, onCheckedChange = { allowCamera = it })
             }
         }
         OutlinedTextField(
             value = maxPubText,
             onValueChange = { maxPubText = it.filter(Char::isDigit) },
-            label = { Text("حداکثر پخش‌کننده هم‌زمان") },
+            label = { MokText("حداکثر پخش‌کننده هم‌زمان") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -464,24 +470,120 @@ fun LiveVideoRoomScreen(
     var showParticipantsSheet by remember { mutableStateOf(false) }
     var selectedModParticipant by remember { mutableStateOf<LiveRoomParticipant?>(null) }
     var qualityMenuExpanded by remember { mutableStateOf(false) }
+    var joinAttempt by remember { mutableIntStateOf(0) }
+    var entryTransitionActive by remember(roomId) { mutableStateOf(token.isNotBlank()) }
+    var exitTransitionActive by remember(roomId) { mutableStateOf(false) }
+    var exitTransitionTriggered by remember(roomId) { mutableStateOf(false) }
 
-    LaunchedEffect(roomId, token) {
+    LaunchedEffect(roomId, token, joinAttempt) {
         if (token.isBlank()) {
             joinError = "برای ورود به اتاق زنده ابتدا وارد حساب کاربری خود شوید."
+            entryTransitionActive = false
             return@LaunchedEffect
         }
+        joinError = null
         LiveVideoApiClient.joinRoom(token, roomId)
             .onSuccess { payload ->
+                if (payload.room.status.equals("ENDED", ignoreCase = true)) {
+                    joinError = "این پخش زنده به پایان رسیده است."
+                    entryTransitionActive = false
+                    return@onSuccess
+                }
                 joinPayload = payload
                 joinError = null
             }
             .onFailure { err ->
                 joinError = err.message ?: "ورود به اتاق زنده ناموفق بود."
+                entryTransitionActive = false
             }
     }
 
     val payload = joinPayload
-    if (payload == null) {
+    val manager = remember(roomId, payload?.participant?.userId) {
+        val p = payload ?: return@remember null
+        LiveVideoRoomManager(
+            appContext = context.applicationContext,
+            roomId = roomId,
+            bearerToken = token,
+            initialRoom = p.room,
+            initialMe = p.participant,
+            initialSfu = p.sfu,
+            onServerError = { msg -> actionFeedback = msg }
+        )
+    }
+
+    val connState by (
+        manager?.connectionState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(LiveConnectionState.CONNECTING) }
+        )
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun leaveManually() {
+        manager?.disconnect()
+        onBack()
+    }
+
+    LaunchedEffect(manager) {
+        val m = manager ?: return@LaunchedEffect
+        val perms = checkLiveMediaPermissions(context)
+        m.connect(hasCameraPermission = perms.hasCamera, hasAudioPermission = perms.hasAudio)
+    }
+
+    LaunchedEffect(connState, manager) {
+        if (manager != null && connState == LiveConnectionState.ENDED && !exitTransitionTriggered) {
+            exitTransitionTriggered = true
+            entryTransitionActive = false
+            manager.disconnect()
+            exitTransitionActive = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, manager) {
+        val m = manager ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> m.onHostPause()
+                Lifecycle.Event.ON_RESUME -> {
+                    val perms = checkLiveMediaPermissions(context)
+                    m.onHostResume(hasCameraPermission = perms.hasCamera, hasAudioPermission = perms.hasAudio)
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            m.disconnect()
+        }
+    }
+
+    // Single stable call site for EXIT transition.
+    if (exitTransitionActive) {
+        LiveRoomTransitionOverlay(
+            mode = LiveTransitionMode.EXIT,
+            onCompleted = { onBack() }
+        )
+        return
+    }
+
+    // Single stable call site for ENTRY transition (persists across joinRoom HTTP + LiveKit connect).
+    if (entryTransitionActive) {
+        val entryReady = payload != null && connState == LiveConnectionState.CONNECTED
+        val entryError = joinError != null ||
+            (payload != null && (connState == LiveConnectionState.ERROR || connState == LiveConnectionState.DISCONNECTED))
+        LiveRoomTransitionOverlay(
+            mode = LiveTransitionMode.ENTRY,
+            isConnectionReady = entryReady,
+            hasConnectionError = entryError,
+            onCompleted = { entryTransitionActive = false },
+            onCancelled = { leaveManually() },
+            onErrorExit = { entryTransitionActive = false }
+        )
+        return
+    }
+
+    if (payload == null || manager == null) {
+        BackHandler(onBack = onBack)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Box(
                 modifier = Modifier
@@ -493,11 +595,24 @@ fun LiveVideoRoomScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (joinError == null) {
                         CircularProgressIndicator(color = GoldLight)
-                        Text("در حال اتصال به اتاق زنده...", color = WarmWhite)
+                        MokText("در حال اتصال به اتاق زنده...", color = WarmWhite)
                     } else {
-                        Text(joinError.orEmpty(), color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight)) {
-                            Text("بازگشت")
+                        MokText(joinError.orEmpty(), color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (token.isNotBlank() && !joinError.orEmpty().contains("پایان")) {
+                                Button(
+                                    onClick = {
+                                        entryTransitionActive = true
+                                        joinAttempt += 1
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) { MokText("تلاش مجدد") }
+                            }
+                            OutlinedButton(
+                                onClick = onBack,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { MokText("بازگشت", color = GoldLight) }
                         }
                     }
                 }
@@ -506,49 +621,16 @@ fun LiveVideoRoomScreen(
         return
     }
 
-    val manager = remember(roomId, payload.participant.userId) {
-        LiveVideoRoomManager(
-            appContext = context.applicationContext,
-            roomId = roomId,
-            bearerToken = token,
-            initialRoom = payload.room,
-            initialMe = payload.participant,
-            initialSfu = payload.sfu,
-            onServerError = { msg -> actionFeedback = msg }
-        )
-    }
-
     val room by manager.room.collectAsStateWithLifecycle()
     val me by manager.me.collectAsStateWithLifecycle()
-    val connState by manager.connectionState.collectAsStateWithLifecycle()
     val netQuality by manager.networkQuality.collectAsStateWithLifecycle()
     val preset by manager.qualityPreset.collectAsStateWithLifecycle()
     val remoteVideoAvailable by manager.remoteVideoAvailable.collectAsStateWithLifecycle()
     val remoteVideoName by manager.remoteVideoParticipantName.collectAsStateWithLifecycle()
     val canManage = payload.canManage
-    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(manager) {
-        val perms = checkLiveMediaPermissions(context)
-        manager.connect(hasCameraPermission = perms.hasCamera, hasAudioPermission = perms.hasAudio)
-    }
-
-    DisposableEffect(lifecycleOwner, manager) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> manager.onHostPause()
-                Lifecycle.Event.ON_RESUME -> {
-                    val perms = checkLiveMediaPermissions(context)
-                    manager.onHostResume(hasCameraPermission = perms.hasCamera, hasAudioPermission = perms.hasAudio)
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            manager.disconnect()
-        }
+    BackHandler(enabled = true) {
+        leaveManually()
     }
 
     val speakQueue = remember(room.participants) {
@@ -577,7 +659,7 @@ fun LiveVideoRoomScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "خروج", tint = GoldLight)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(room.title, color = WarmWhite, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        MokText(room.title, color = WarmWhite, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val badgeColor = when (connState) {
                                 LiveConnectionState.CONNECTED -> Color(0xFF4CAF50)
@@ -585,7 +667,7 @@ fun LiveVideoRoomScreen(
                                 else -> Color(0xFFE57373)
                             }
                             Box(Modifier.size(8.dp).clip(CircleShape).background(badgeColor))
-                            Text(
+                            MokText(
                                 text = "${connState.labelFa} • شبکه: ${netQuality.labelFa}",
                                 color = CreamBg.copy(alpha = 0.8f),
                                 style = MaterialTheme.typography.labelSmall
@@ -606,9 +688,9 @@ fun LiveVideoRoomScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(Icons.Default.Groups, contentDescription = "شرکت‌کنندگان", tint = GoldLight, modifier = Modifier.size(16.dp))
-                            Text(room.participantsCount.toString(), color = WarmWhite, style = MaterialTheme.typography.labelSmall)
+                            MokText(room.participantsCount.toString(), color = WarmWhite, style = MaterialTheme.typography.labelSmall)
                             if (speakQueue.isNotEmpty() && canManage) {
-                                Text("(${speakQueue.size} صف)", color = GoldAccent, style = MaterialTheme.typography.labelSmall)
+                                MokText("(${speakQueue.size} صف)", color = GoldAccent, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -620,7 +702,7 @@ fun LiveVideoRoomScreen(
                             DropdownMenu(expanded = qualityMenuExpanded, onDismissRequest = { qualityMenuExpanded = false }) {
                                 LiveVideoQualityPreset.entries.forEach { q ->
                                     DropdownMenuItem(
-                                        text = { Text(q.labelFa) },
+                                        text = { MokText(q.labelFa) },
                                         onClick = {
                                             qualityMenuExpanded = false
                                             manager.setQualityPreset(q)
@@ -629,11 +711,17 @@ fun LiveVideoRoomScreen(
                                 }
                                 if (canManage) {
                                     DropdownMenuItem(
-                                        text = { Text("پایان دادن به پخش زنده", color = Color(0xFFD32F2F)) },
+                                        text = { MokText("پایان دادن به پخش زنده", color = Color(0xFFD32F2F)) },
                                         leadingIcon = { Icon(Icons.Default.StopCircle, null, tint = Color(0xFFD32F2F)) },
                                         onClick = {
                                             qualityMenuExpanded = false
-                                            manager.endLiveRoom { onBack() }
+                                            manager.endLiveRoom {
+                                                if (!exitTransitionTriggered) {
+                                                    exitTransitionTriggered = true
+                                                    entryTransitionActive = false
+                                                    exitTransitionActive = true
+                                                }
+                                            }
                                         }
                                     )
                                 }
@@ -653,8 +741,8 @@ fun LiveVideoRoomScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(msg, color = WarmWhite, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { actionFeedback = null }) { Text("بستن", color = GoldLight) }
+                            MokText(msg, color = WarmWhite, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { actionFeedback = null }) { MokText("بستن", color = GoldLight) }
                         }
                     }
                 }
@@ -695,7 +783,7 @@ fun LiveVideoRoomScreen(
                                             modifier = Modifier.size(48.dp)
                                         )
                                         Spacer(Modifier.height(10.dp))
-                                        Text(
+                                        MokText(
                                             text = when (connState) {
                                                 LiveConnectionState.CONNECTING -> "در حال اتصال به سرور رسانه زنده (LiveKit)..."
                                                 LiveConnectionState.RECONNECTING -> "در حال بازیابی اتصال رسانه..."
@@ -718,7 +806,7 @@ fun LiveVideoRoomScreen(
                                             ) {
                                                 Icon(Icons.Default.Refresh, contentDescription = null)
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("تلاش مجدد")
+                                                MokText("تلاش مجدد")
                                             }
                                         }
                                     }
@@ -782,7 +870,7 @@ fun LiveVideoRoomScreen(
                             .align(Alignment.BottomStart)
                             .padding(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "${room.roomType.labelFa} • ${preset.labelFa}",
                             color = GoldLight,
                             style = MaterialTheme.typography.labelSmall,
@@ -818,7 +906,7 @@ fun LiveVideoRoomScreen(
                     },
                     onSwitchCamera = { manager.switchCamera() },
                     onToggleSpeakRequest = { manager.toggleSpeakRequest() },
-                    onLeave = { manager.disconnect(); onBack() },
+                    onLeave = { leaveManually() },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                 )
             }
@@ -829,7 +917,7 @@ fun LiveVideoRoomScreen(
         AlertDialog(
             onDismissRequest = { showParticipantsSheet = false },
             containerColor = WarmWhite,
-            title = { Text("شرکت‌کنندگان و صف صحبت (${room.participantsCount})", color = MokDeepNavy) },
+            title = { MokText("شرکت‌کنندگان و صف صحبت (${room.participantsCount})", color = MokDeepNavy) },
             text = {
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 380.dp),
@@ -837,7 +925,7 @@ fun LiveVideoRoomScreen(
                 ) {
                     if (canManage && speakQueue.isNotEmpty()) {
                         item {
-                            Text("صف درخواست صحبت", color = DeepGold, style = MaterialTheme.typography.labelLarge)
+                            MokText("صف درخواست صحبت", color = DeepGold, style = MaterialTheme.typography.labelLarge)
                         }
                         items(speakQueue, key = { "q_${it.userId}" }) { p ->
                             Row(
@@ -845,12 +933,12 @@ fun LiveVideoRoomScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(p.displayName, color = TextPrimary, modifier = Modifier.weight(1f))
+                                MokText(p.displayName, color = TextPrimary, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { manager.moderate(p.userId, "APPROVE_SPEAK") }) {
-                                    Text("تأیید", color = TraditionalJade)
+                                    MokText("تأیید", color = TraditionalJade)
                                 }
                                 TextButton(onClick = { manager.moderate(p.userId, "DENY_SPEAK") }) {
-                                    Text("رد", color = Color(0xFFD32F2F))
+                                    MokText("رد", color = Color(0xFFD32F2F))
                                 }
                             }
                         }
@@ -868,8 +956,8 @@ fun LiveVideoRoomScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(p.displayName, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
-                                Text(if (p.canPublish) "پخش‌کننده" else "تماشاگر", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                MokText(p.displayName, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                MokText(if (p.canPublish) "پخش‌کننده" else "تماشاگر", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(if (p.isMicOn) Icons.Default.Mic else Icons.Default.MicOff, null, tint = if (p.isMicOn) TraditionalJade else TextSecondary, modifier = Modifier.size(16.dp))
@@ -880,7 +968,7 @@ fun LiveVideoRoomScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showParticipantsSheet = false }) { Text("بستن") }
+                TextButton(onClick = { showParticipantsSheet = false }) { MokText("بستن") }
             }
         )
     }
@@ -889,7 +977,7 @@ fun LiveVideoRoomScreen(
         AlertDialog(
             onDismissRequest = { selectedModParticipant = null },
             containerColor = WarmWhite,
-            title = { Text("مدیریت ${target.displayName}", color = MokDeepNavy) },
+            title = { MokText("مدیریت ${target.displayName}", color = MokDeepNavy) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
@@ -899,7 +987,7 @@ fun LiveVideoRoomScreen(
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text(if (target.canPublish) "تغییر به تماشاگر" else "ارتقا به پخش‌کننده")
+                        MokText(if (target.canPublish) "تغییر به تماشاگر" else "ارتقا به پخش‌کننده")
                     }
                     OutlinedButton(
                         onClick = {
@@ -908,7 +996,7 @@ fun LiveVideoRoomScreen(
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text(if (target.isServerMuted) "لغو بی‌صدا کردن" else "بی‌صدا کردن میکروفون")
+                        MokText(if (target.isServerMuted) "لغو بی‌صدا کردن" else "بی‌صدا کردن میکروفون")
                     }
                     if (room.roomType == LiveRoomType.VIDEO) {
                         OutlinedButton(
@@ -918,7 +1006,7 @@ fun LiveVideoRoomScreen(
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text(if (target.isCameraServerDisabled) "اجازه روشن کردن دوربین" else "مسدود کردن دوربین")
+                            MokText(if (target.isCameraServerDisabled) "اجازه روشن کردن دوربین" else "مسدود کردن دوربین")
                         }
                     }
                     Button(
@@ -931,12 +1019,12 @@ fun LiveVideoRoomScreen(
                     ) {
                         Icon(Icons.Default.PersonRemove, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("اخراج از اتاق")
+                        MokText("اخراج از اتاق")
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedModParticipant = null }) { Text("انصراف") }
+                TextButton(onClick = { selectedModParticipant = null }) { MokText("انصراف") }
             }
         )
     }

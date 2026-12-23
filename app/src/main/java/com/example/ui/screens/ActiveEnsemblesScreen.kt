@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -200,13 +202,13 @@ fun ActiveEnsemblesScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "گروه‌نوازی‌های فعال",
                                         style = MaterialTheme.typography.titleLarge,
                                         color = GoldLight,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = "دسترسی سریع و مستقیم به گروه‌ها و ارکسترهای فعال در ساختار گروه‌نوازی MOK",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = WarmWhite.copy(alpha = 0.90f)
@@ -217,7 +219,7 @@ fun ActiveEnsemblesScreen(
                                     color = GoldAccent.copy(alpha = 0.18f),
                                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f))
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "$activeCount فعال",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = GoldLight,
@@ -246,7 +248,7 @@ fun ActiveEnsemblesScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("ساختار کامل گروه‌نوازی")
+                                    MokText("ساختار کامل گروه‌نوازی")
                                 }
 
                                 if (canManage) {
@@ -266,7 +268,7 @@ fun ActiveEnsemblesScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("افزودن گزینه", fontWeight = FontWeight.Normal)
+                                        MokText("افزودن گزینه", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -282,7 +284,7 @@ fun ActiveEnsemblesScreen(
                                         selected = showDisabledForAdmin,
                                         onClick = { showDisabledForAdmin = !showDisabledForAdmin },
                                         label = {
-                                            Text(
+                                            MokText(
                                                 text = if (showDisabledForAdmin) "نمایش همه (فعال و غیرفعال)" else "فقط گزینه‌های فعال",
                                                 style = MaterialTheme.typography.labelMedium
                                             )
@@ -319,7 +321,7 @@ fun ActiveEnsemblesScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
-                                        Text("بازگردانی پیش‌فرض")
+                                        MokText("بازگردانی پیش‌فرض")
                                     }
                                 }
                             }
@@ -348,13 +350,13 @@ fun ActiveEnsemblesScreen(
                                     tint = DeepGold,
                                     modifier = Modifier.size(34.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "در حال حاضر گروه‌نوازی فعالی برای نمایش ثبت نشده است.",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = if (canManage) {
                                         "از دکمه «افزودن گزینه» برای ایجاد مسیرهای جدید استفاده کنید."
                                     } else {
@@ -413,9 +415,9 @@ fun ActiveEnsemblesScreen(
     pendingDeleteItem?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeleteItem = null },
-            title = { Text("حذف گزینه گروه‌نوازی", fontWeight = FontWeight.Normal) },
+            title = { MokText("حذف گزینه گروه‌نوازی", fontWeight = FontWeight.Normal) },
             text = {
-                Text("آیا از حذف «${target.title}» از فهرست گروه‌نوازی‌های فعال مطمئن هستید؟")
+                MokText("آیا از حذف «${target.title}» از فهرست گروه‌نوازی‌های فعال مطمئن هستید؟")
             },
             confirmButton = {
                 Button(
@@ -428,7 +430,7 @@ fun ActiveEnsemblesScreen(
                         .heightIn(min = 48.dp)
                         .testTag("active_ensemble_confirm_delete_btn")
                 ) {
-                    Text("حذف")
+                    MokText("حذف")
                 }
             },
             dismissButton = {
@@ -436,7 +438,7 @@ fun ActiveEnsemblesScreen(
                     onClick = { pendingDeleteItem = null },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("انصراف")
+                    MokText("انصراف")
                 }
             }
         )
@@ -445,9 +447,9 @@ fun ActiveEnsemblesScreen(
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text("بازگردانی گزینه‌های پیش‌فرض", fontWeight = FontWeight.Normal) },
+            title = { MokText("بازگردانی گزینه‌های پیش‌فرض", fontWeight = FontWeight.Normal) },
             text = {
-                Text("با تأیید، فهرست گروه‌نوازی‌های فعال به ۵ گزینه پیش‌فرض اولیه بازمی‌گردد.")
+                MokText("با تأیید، فهرست گروه‌نوازی‌های فعال به ۵ گزینه پیش‌فرض اولیه بازمی‌گردد.")
             },
             confirmButton = {
                 Button(
@@ -457,7 +459,7 @@ fun ActiveEnsemblesScreen(
                     },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("بازگردانی")
+                    MokText("بازگردانی")
                 }
             },
             dismissButton = {
@@ -465,7 +467,7 @@ fun ActiveEnsemblesScreen(
                     onClick = { showResetConfirm = false },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("انصراف")
+                    MokText("انصراف")
                 }
             }
         )
@@ -525,7 +527,7 @@ private fun ActiveEnsembleCard(
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(
+                        MokText(
                             text = item.resolvedPillar.title.take(1),
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.onPrimary,
@@ -542,7 +544,7 @@ private fun ActiveEnsembleCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = item.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -555,7 +557,7 @@ private fun ActiveEnsembleCard(
                             shape = RoundedCornerShape(8.dp),
                             color = palette.level2Bg
                         ) {
-                            Text(
+                            MokText(
                                 text = item.resolvedPillar.title,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.inkColor,
@@ -568,7 +570,7 @@ private fun ActiveEnsembleCard(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.errorContainer
                             ) {
-                                Text(
+                                MokText(
                                     text = "غیرفعال",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
@@ -580,7 +582,7 @@ private fun ActiveEnsembleCard(
                     }
 
                     if (item.subtitle.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = item.subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
@@ -589,7 +591,7 @@ private fun ActiveEnsembleCard(
                         )
                     }
 
-                    Text(
+                    MokText(
                         text = item.pathBreadcrumbFa,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.borderColor,
@@ -610,7 +612,7 @@ private fun ActiveEnsembleCard(
 
             if (showMultiAgeButtons) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
+                    MokText(
                         text = "انتخاب رده سنی و ورود مستقیم:",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
@@ -637,7 +639,7 @@ private fun ActiveEnsembleCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = agePath.ageGroup.titleFa,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = BandInkDark,
@@ -667,7 +669,7 @@ private fun ActiveEnsembleCard(
                         color = ageColor.copy(alpha = 0.22f),
                         border = BorderStroke(1.dp, ageColor)
                     ) {
-                        Text(
+                        MokText(
                             text = "رده سنی: ${singleAge.titleFa}",
                             style = MaterialTheme.typography.labelMedium,
                             color = BandInkDark,
@@ -675,7 +677,7 @@ private fun ActiveEnsembleCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-                    Text(
+                    MokText(
                         text = "ورود مستقیم",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.borderColor,
@@ -689,7 +691,7 @@ private fun ActiveEnsembleCard(
 
                 if (item.supportsMultiAgeSelection) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
+                        MokText(
                             text = "مدیریت فعال‌سازی گروه‌های سنی:",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
@@ -705,7 +707,7 @@ private fun ActiveEnsembleCard(
                                     selected = isAgeActive,
                                     onClick = { onToggleAgeGroup(age) },
                                     label = {
-                                        Text(
+                                        MokText(
                                             text = age.titleFa,
                                             fontWeight = FontWeight.Normal
                                         )
@@ -744,7 +746,7 @@ private fun ActiveEnsembleCard(
                             onCheckedChange = { onToggleEnabled() },
                             modifier = Modifier.testTag("active_ensemble_toggle_enabled_${item.id}")
                         )
-                        Text(
+                        MokText(
                             text = if (item.enabled) "فعال" else "غیرفعال",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
@@ -858,8 +860,12 @@ fun ActiveEnsembleEditorDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -879,7 +885,7 @@ fun ActiveEnsembleEditorDialog(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = if (isEdit) "ویرایش گزینه گروه‌نوازی فعال" else "افزودن گزینه جدید گروه‌نوازی فعال",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -899,8 +905,8 @@ fun ActiveEnsembleEditorDialog(
                                 title = it
                                 validationError = null
                             },
-                            label = { Text("عنوان گزینه *") },
-                            placeholder = { Text("مثلاً: تلفیقی سرود نوجوان") },
+                            label = { MokText("عنوان گزینه *") },
+                            placeholder = { MokText("مثلاً: تلفیقی سرود نوجوان") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -910,15 +916,15 @@ fun ActiveEnsembleEditorDialog(
                         OutlinedTextField(
                             value = subtitle,
                             onValueChange = { subtitle = it },
-                            label = { Text("توضیح کوتاه (اختیاری)") },
-                            placeholder = { Text("توضیح نمایش داده‌شده زیر عنوان") },
+                            label = { MokText("توضیح کوتاه (اختیاری)") },
+                            placeholder = { MokText("توضیح نمایش داده‌شده زیر عنوان") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("active_ensemble_editor_subtitle")
                         )
 
-                        Text(
+                        MokText(
                             text = "۱. انتخاب شاخه اصلی گروه‌نوازی:",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
@@ -934,7 +940,7 @@ fun ActiveEnsembleEditorDialog(
                                 FilterChip(
                                     selected = selected,
                                     onClick = { selectedPillar = pillar },
-                                    label = { Text(pillar.title, fontWeight = FontWeight.Normal) },
+                                    label = { MokText(pillar.title, fontWeight = FontWeight.Normal) },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("active_ensemble_pillar_${pillar.key}")
@@ -942,7 +948,7 @@ fun ActiveEnsembleEditorDialog(
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = "۲. انتخاب زیرمجموعه / سبک:",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
@@ -961,7 +967,7 @@ fun ActiveEnsembleEditorDialog(
                                         selectedCategoryId = cat.id
                                         selectedSubCategoryId = cat.subCategories.firstOrNull()?.id.orEmpty()
                                     },
-                                    label = { Text(cat.title) },
+                                    label = { MokText(cat.title) },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("active_ensemble_category_${cat.id}")
@@ -970,7 +976,7 @@ fun ActiveEnsembleEditorDialog(
                         }
 
                         if (categoryNode.subCategories.isNotEmpty()) {
-                            Text(
+                            MokText(
                                 text = "۳. انتخاب شاخه تخصصی (${categoryNode.title}):",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
@@ -986,7 +992,7 @@ fun ActiveEnsembleEditorDialog(
                                     FilterChip(
                                         selected = selected,
                                         onClick = { selectedSubCategoryId = sub.id },
-                                        label = { Text(sub.title) },
+                                        label = { MokText(sub.title) },
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .testTag("active_ensemble_subcategory_${sub.id}")
@@ -995,7 +1001,7 @@ fun ActiveEnsembleEditorDialog(
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = if (categoryNode.subCategories.isNotEmpty()) {
                                 "۴. انتخاب رده سنی هدف (تک‌انتخابی یا چندانتخابی):"
                             } else {
@@ -1026,7 +1032,7 @@ fun ActiveEnsembleEditorDialog(
                                         selectedAges = next
                                         validationError = null
                                     },
-                                    label = { Text(age.titleFa, fontWeight = FontWeight.Normal) },
+                                    label = { MokText(age.titleFa, fontWeight = FontWeight.Normal) },
                                     leadingIcon = if (selected) {
                                         {
                                             Icon(
@@ -1055,12 +1061,12 @@ fun ActiveEnsembleEditorDialog(
                                     modifier = Modifier.padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "مسیر اتصال مستقیم:",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
-                                    Text(
+                                    MokText(
                                         text = listOfNotNull(
                                             "گروه‌نوازی",
                                             selectedPillar.title,
@@ -1077,7 +1083,7 @@ fun ActiveEnsembleEditorDialog(
                         }
 
                         validationError?.let { err ->
-                            Text(
+                            MokText(
                                 text = err,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
@@ -1095,7 +1101,7 @@ fun ActiveEnsembleEditorDialog(
                             onClick = onDismiss,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("انصراف")
+                            MokText("انصراف")
                         }
                         Spacer(Modifier.width(8.dp))
                         Button(
@@ -1139,11 +1145,12 @@ fun ActiveEnsembleEditorDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("active_ensemble_editor_save")
                         ) {
-                            Text(if (isEdit) "ذخیره تغییرات" else "افزودن گزینه")
+                            MokText(if (isEdit) "ذخیره تغییرات" else "افزودن گزینه")
                         }
                     }
                 }
             }
         }
+    }
     }
 }

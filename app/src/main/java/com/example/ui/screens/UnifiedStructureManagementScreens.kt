@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -134,13 +136,13 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
                 .testTag("unified_center_overview_hero")
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "مرکز مدیریت ساختارها و اعضای MOK",
                     style = MaterialTheme.typography.titleMedium,
                     color = MokAdminPalette.TextOnNavy,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "مدیریت متمرکز کاربران، عضویت‌ها، ساختارها، ظرفیت‌ها، فعالیت‌ها و گزارش‌های آماری.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MokAdminPalette.TextOnNavyMuted
@@ -340,14 +342,14 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Default.WarningAmber, contentDescription = null, tint = FestivalAmber)
-                            Text("هشدار عضویت‌های نزدیک به انقضا (≤ ۵ روز)", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText("هشدار عضویت‌های نزدیک به انقضا (≤ ۵ روز)", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(onClick = onExportExcel) {
-                            Text("خروجی Excel", color = TraditionalJade)
+                            MokText("خروجی Excel", color = TraditionalJade)
                         }
                     }
                     analytics.expiringSoonMembers.take(5).forEach { row ->
-                        Text(
+                        MokText(
                             text = "• ${row.userName} در «${row.sectionTitle}» — ${JalaliCalendar.toPersianDigits(row.daysRemaining.toString())} روز باقیمانده",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -371,13 +373,13 @@ private fun OverviewStatTile(label: String, count: Int, color: Color, modifier: 
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
+            MokText(
                 text = JalaliCalendar.toPersianDigits(count.toString()),
                 style = MaterialTheme.typography.titleMedium,
                 color = MokAdminPalette.TextOnNavy,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MokAdminPalette.TextOnNavyMuted,
@@ -407,8 +409,8 @@ private fun QuickCenterRouteCard(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            MokText(title, style = MaterialTheme.typography.labelLarge, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MokText(subtitle, style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -433,13 +435,13 @@ fun LazyListScope.unifiedStructureDirectorySection(
     item {
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
+                MokText(
                     text = destination.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "تعداد ساختارهای شناسایی‌شده: ${JalaliCalendar.toPersianDigits(filtered.size.toString())} مورد • مجموع اعضای فعال: ${JalaliCalendar.toPersianDigits(filtered.sumOf { it.activeMembersCount }.toString())}",
                     style = MaterialTheme.typography.bodySmall,
                     color = DeepGold,
@@ -450,17 +452,17 @@ fun LazyListScope.unifiedStructureDirectorySection(
                         FilterChip(
                             selected = destination.subCategoryKey.isBlank(),
                             onClick = { onFilterSubCategory(destination.copy(subCategoryKey = "", routeId = "CLUBS_SETTINGS")) },
-                            label = { Text("همه باشگاه‌ها") }
+                            label = { MokText("همه باشگاه‌ها") }
                         )
                         FilterChip(
                             selected = destination.subCategoryKey == "PUBLIC",
                             onClick = { onFilterSubCategory(destination.copy(subCategoryKey = "PUBLIC", routeId = "CLUB_PUBLIC")) },
-                            label = { Text("باشگاه عمومی") }
+                            label = { MokText("باشگاه عمومی") }
                         )
                         FilterChip(
                             selected = destination.subCategoryKey == "SPECIALIZED",
                             onClick = { onFilterSubCategory(destination.copy(subCategoryKey = "SPECIALIZED", routeId = "CLUBS_SPECIALIZED")) },
-                            label = { Text("باشگاه‌های تخصصی") }
+                            label = { MokText("باشگاه‌های تخصصی") }
                         )
                     }
                 } else if (sectionType == SectionType.ORGANIZATION) {
@@ -482,7 +484,7 @@ fun LazyListScope.unifiedStructureDirectorySection(
                                         )
                                     )
                                 },
-                                label = { Text(label) }
+                                label = { MokText(label) }
                             )
                         }
                     }
@@ -494,7 +496,7 @@ fun LazyListScope.unifiedStructureDirectorySection(
     if (filtered.isEmpty()) {
         item {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                Text(
+                MokText(
                     text = "ساختاری برای این دسته یافت نشد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary,
@@ -519,8 +521,8 @@ fun LazyListScope.unifiedStructureDirectorySection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(item.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text(
+                            MokText(item.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText(
                                 text = buildString {
                                     append(item.sectionType.persianLabel)
                                     if (item.subCategoryLabel.isNotBlank()) append(" • ${item.subCategoryLabel}")
@@ -534,7 +536,7 @@ fun LazyListScope.unifiedStructureDirectorySection(
                             shape = RoundedCornerShape(999.dp),
                             color = if (item.active) SuccessGreen.copy(alpha = 0.14f) else ErrorRed.copy(alpha = 0.14f)
                         ) {
-                            Text(
+                            MokText(
                                 text = item.statusLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (item.active) SuccessGreen else ErrorRed,
@@ -549,18 +551,18 @@ fun LazyListScope.unifiedStructureDirectorySection(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("فعال: ${JalaliCalendar.toPersianDigits(item.activeMembersCount.toString())}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.Normal)
+                        MokText("فعال: ${JalaliCalendar.toPersianDigits(item.activeMembersCount.toString())}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.Normal)
                         if (item.pendingRequestsCount > 0) {
-                            Text("در انتظار: ${JalaliCalendar.toPersianDigits(item.pendingRequestsCount.toString())}", style = MaterialTheme.typography.labelSmall, color = FestivalAmber, fontWeight = FontWeight.Normal)
+                            MokText("در انتظار: ${JalaliCalendar.toPersianDigits(item.pendingRequestsCount.toString())}", style = MaterialTheme.typography.labelSmall, color = FestivalAmber, fontWeight = FontWeight.Normal)
                         }
                         if (item.isUnlimited) {
-                            Text("ظرفیت: نامحدود", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                            MokText("ظرفیت: نامحدود", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.Normal)
                         } else {
-                            Text("ظرفیت: ${JalaliCalendar.toPersianDigits(item.capacity.toString())} • باقی‌مانده: ${JalaliCalendar.toPersianDigits(item.remainingCapacity.toString())} (${JalaliCalendar.toPersianDigits(item.utilizationPercent.toString())}٪)", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                            MokText("ظرفیت: ${JalaliCalendar.toPersianDigits(item.capacity.toString())} • باقی‌مانده: ${JalaliCalendar.toPersianDigits(item.remainingCapacity.toString())} (${JalaliCalendar.toPersianDigits(item.utilizationPercent.toString())}٪)", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         }
-                        Text(item.capacityStatusLabelFa, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                        MokText(item.capacityStatusLabelFa, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
                         if (item.expiringSoonCount > 0) {
-                            Text("نزدیک انقضا: ${JalaliCalendar.toPersianDigits(item.expiringSoonCount.toString())}", style = MaterialTheme.typography.labelSmall, color = StageBurgundy, fontWeight = FontWeight.Normal)
+                            MokText("نزدیک انقضا: ${JalaliCalendar.toPersianDigits(item.expiringSoonCount.toString())}", style = MaterialTheme.typography.labelSmall, color = StageBurgundy, fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -574,7 +576,7 @@ fun LazyListScope.unifiedStructureDirectorySection(
                     }
 
                     if (item.assignedManagers.isNotEmpty()) {
-                        Text(
+                        MokText(
                             text = "مدیران: ${item.assignedManagers.joinToString("، ")}",
                             style = MaterialTheme.typography.labelSmall,
                             color = ClassicalNavy
@@ -613,17 +615,17 @@ fun LazyListScope.unifiedStructureDetailSection(
                     .testTag("structure_detail_header_${st.id}")
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(st.title, style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Normal)
-                    Text(
+                    MokText(st.title, style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Normal)
+                    MokText(
                         text = "${st.sectionType.persianLabel}${if (st.subCategoryLabel.isNotBlank()) " • ${st.subCategoryLabel}" else ""}${if (st.city.isNotBlank()) " • ${st.city}" else ""}",
                         style = MaterialTheme.typography.bodySmall,
                         color = WarmWhite.copy(alpha = 0.85f)
                     )
                     if (st.address.isNotBlank()) {
-                        Text("نشانی: ${st.address}", style = MaterialTheme.typography.labelSmall, color = WarmWhite.copy(alpha = 0.8f))
+                        MokText("نشانی: ${st.address}", style = MaterialTheme.typography.labelSmall, color = WarmWhite.copy(alpha = 0.8f))
                     }
                     if (st.assignedManagers.isNotEmpty()) {
-                        Text("مدیران مسئول: ${st.assignedManagers.joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = GoldLight)
+                        MokText("مدیران مسئول: ${st.assignedManagers.joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = GoldLight)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OverviewStatTile("اعضای فعال", detail.activeMembers.size, SuccessGreen)
@@ -650,7 +652,7 @@ fun LazyListScope.unifiedStructureDetailSection(
                     FilterChip(
                         selected = activeTab == key,
                         onClick = { activeTab = key },
-                        label = { Text(label) },
+                        label = { MokText(label) },
                         modifier = Modifier.testTag("structure_detail_tab_$key")
                     )
                 }
@@ -708,9 +710,9 @@ fun LazyListScope.unifiedStructureDetailSection(
                         detail.recentActivities.forEach { act ->
                             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(act.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                    Text("${act.userName} • وضعیت: ${act.status}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                                    if (act.description.isNotBlank()) Text(act.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText(act.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("${act.userName} • وضعیت: ${act.status}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    if (act.description.isNotBlank()) MokText(act.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                         }
@@ -724,9 +726,9 @@ fun LazyListScope.unifiedStructureDetailSection(
                         logs.forEach { log ->
                             BetmoLuxuryGlassCard(shape = RoundedCornerShape(12.dp)) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("${log.action} • ${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus}", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                    Text("کاربر: ${log.userId} • اقدام: ${log.actorUsername} • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                                    if (log.note.isNotBlank()) Text(log.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText("${log.action} • ${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus}", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("کاربر: ${log.userId} • اقدام: ${log.actorUsername} • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    if (log.note.isNotBlank()) MokText(log.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                         }
@@ -795,12 +797,12 @@ private fun StructureMemberMiniCard(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(row.userName.ifBlank { row.userId }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("تماس: ${row.userPhone.ifBlank { "—" }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText(row.userName.ifBlank { row.userId }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("تماس: ${row.userPhone.ifBlank { "—" }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 MembershipValidityStatusChip(row)
             }
-            Text(
+            MokText(
                 text = "اعتبار: ${JalaliCalendar.formatIsoDateTimeJalali(row.startAt, "—")} تا ${JalaliCalendar.formatIsoDateTimeJalali(row.endAt, "—")}",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextPrimary
@@ -813,7 +815,7 @@ private fun StructureMemberMiniCard(
                 ) {
                     Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("تمدید ۳۰ روزه")
+                    MokText("تمدید ۳۰ روزه")
                 }
                 IconButton(onClick = onHistory) {
                     Icon(Icons.Default.History, contentDescription = "تاریخچه عضویت", tint = ClassicalNavy)
@@ -839,13 +841,13 @@ private fun StructurePendingMiniCard(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(row.userName.ifBlank { row.userId }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("${row.userPhone.ifBlank { "—" }} • ${row.elapsedTimeLabel}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    MokText(row.userName.ifBlank { row.userId }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("${row.userPhone.ifBlank { "—" }} • ${row.elapsedTimeLabel}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 MembershipValidityStatusChip(row)
             }
             if (row.requestNote.isNotBlank()) {
-                Text(row.requestNote, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                MokText(row.requestNote, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
@@ -855,7 +857,7 @@ private fun StructurePendingMiniCard(
                 ) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("تأیید ۳۰ روزه")
+                    MokText("تأیید ۳۰ روزه")
                 }
                 Button(
                     onClick = onReject,
@@ -864,7 +866,7 @@ private fun StructurePendingMiniCard(
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("رد درخواست")
+                    MokText("رد درخواست")
                 }
             }
         }
@@ -890,29 +892,29 @@ private fun StructureSettingsEditorCard(
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val isClubStructure = structure.sectionType == SectionType.CLUB
-            Text(
+            MokText(
                 text = if (isClubStructure) "تنظیمات و اطلاعات «${structure.title}»" else "تنظیمات، ظرفیت، زیرساخت و تجهیزات «${structure.title}»",
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("نام ساختار") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("نام ساختار") }, modifier = Modifier.fillMaxWidth())
             if (!isClubStructure) {
-                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت (نفر)") }, modifier = Modifier.fillMaxWidth().testTag("structure_settings_capacity_input"))
+                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { MokText("ظرفیت (نفر)") }, modifier = Modifier.fillMaxWidth().testTag("structure_settings_capacity_input"))
             }
-            OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر / منطقه") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی / موقعیت") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = infrastructure, onValueChange = { infrastructure = it }, label = { Text("زیرساخت و ضوابط") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { Text("تجهیزات تخصصی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = facilitiesText, onValueChange = { facilitiesText = it }, label = { Text("امکانات (جداشده با ویرگول)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = city, onValueChange = { city = it }, label = { MokText("شهر / منطقه") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = address, onValueChange = { address = it }, label = { MokText("نشانی / موقعیت") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = infrastructure, onValueChange = { infrastructure = it }, label = { MokText("زیرساخت و ضوابط") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = equipment, onValueChange = { equipment = it }, label = { MokText("تجهیزات تخصصی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = facilitiesText, onValueChange = { facilitiesText = it }, label = { MokText("امکانات (جداشده با ویرگول)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("ساختار فعال است", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                MokText("ساختار فعال است", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 Switch(checked = active, onCheckedChange = { active = it })
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("پذیرش درخواست عضویت فعال باشد", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                MokText("پذیرش درخواست عضویت فعال باشد", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 Switch(checked = membershipEnabled, onCheckedChange = { membershipEnabled = it })
             }
 
@@ -940,7 +942,7 @@ private fun StructureSettingsEditorCard(
             ) {
                 Icon(Icons.Default.Save, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("ذخیره تنظیمات ساختار", fontWeight = FontWeight.Normal)
+                MokText("ذخیره تنظیمات ساختار", fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -997,7 +999,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    MokText(
                         text = "ابزارهای مدیریت تخصصی MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -1006,7 +1008,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
-                        label = { Text("جستجو در عنوان، نام کاربر، کلوب یا تالار...") },
+                        label = { MokText("جستجو در عنوان، نام کاربر، کلوب یا تالار...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جستجو", tint = DeepGold) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("tools_search_input")
@@ -1022,7 +1024,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                             FilterChip(
                                 selected = activeTabKey == key,
                                 onClick = { onSelectTab(key) },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(label, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.testTag("unified_activity_tab_$key")
                             )
                         }
@@ -1048,12 +1050,12 @@ fun LazyListScope.unifiedActivitiesContentSection(
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(p.pieceTitle.ifBlank { p.composerOrStyle }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text("${p.proposerName} • ${p.spaceTitle.ifBlank { p.spaceId }} • وضعیت: ${p.statusTitleFa()}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText(p.pieceTitle.ifBlank { p.composerOrStyle }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("${p.proposerName} • ${p.spaceTitle.ifBlank { p.spaceId }} • وضعیت: ${p.statusTitleFa()}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 if (p.neededInstruments.isNotEmpty()) {
-                                    Text("سازهای مورد نیاز: ${p.neededInstruments.joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                                    MokText("سازهای مورد نیاز: ${p.neededInstruments.joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                                 }
-                                if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                if (p.description.isNotBlank()) MokText(p.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             IconButton(onClick = { onDeletePieceProposal(p.id) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "حذف پیشنهاد", tint = ErrorRed)
@@ -1078,9 +1080,9 @@ fun LazyListScope.unifiedActivitiesContentSection(
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(c.userName.ifBlank { c.userId }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text("${c.spaceId.ifBlank { c.mediaId }} • ${c.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                                Text(c.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText(c.userName.ifBlank { c.userId }, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("${c.spaceId.ifBlank { c.mediaId }} • ${c.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText(c.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             IconButton(onClick = { onDeleteArchiveComment(c.id) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "حذف نظر", tint = ErrorRed)
@@ -1110,18 +1112,18 @@ fun LazyListScope.unifiedActivitiesContentSection(
             } else {
                 if (archivedRequests.isNotEmpty()) {
                     item(key = "arch_exec_hdr") {
-                        Text("اجراهای آرشیو و منتشرشده کلوب‌ها (${archivedRequests.size})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("اجراهای آرشیو و منتشرشده کلوب‌ها (${archivedRequests.size})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     items(archivedRequests, key = { "arch_exec_${it.id}" }) { req ->
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text("${req.userName} • ${req.clubTitle.ifBlank { req.clubId }} • ${req.statusTitleFa()}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText(req.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("${req.userName} • ${req.clubTitle.ifBlank { req.clubId }} • ${req.statusTitleFa()}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 if (req.publishedVideoUrl.isNotBlank()) {
-                                    Text("لینک ویدئو: ${req.publishedVideoUrl}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                                    MokText("لینک ویدئو: ${req.publishedVideoUrl}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                                 }
                                 if (req.adminNote.isNotBlank()) {
-                                    Text("یادداشت: ${req.adminNote}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                                    MokText("یادداشت: ${req.adminNote}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                                 }
                             }
                         }
@@ -1129,15 +1131,15 @@ fun LazyListScope.unifiedActivitiesContentSection(
                 }
                 if (filteredClubMedia.isNotEmpty()) {
                     item(key = "arch_media_hdr") {
-                        Text("ویدئوهای آرشیو کلوب (${filteredClubMedia.size})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("ویدئوهای آرشیو کلوب (${filteredClubMedia.size})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     items(filteredClubMedia, key = { "arch_med_${it.id}" }) { m ->
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = StageBurgundy)
                                 Column(Modifier.weight(1f)) {
-                                    Text(m.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                    Text("${m.genreTag.ifBlank { m.sourceSection }} • ${m.mediaType}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    MokText(m.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("${m.genreTag.ifBlank { m.sourceSection }} • ${m.mediaType}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 }
                             }
                         }
@@ -1145,16 +1147,16 @@ fun LazyListScope.unifiedActivitiesContentSection(
                 }
                 if (filteredBargRizan.isNotEmpty()) {
                     item(key = "arch_br_hdr") {
-                        Text("آرشیو ویدئوهای برگ‌ریزان (${filteredBargRizan.size})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("آرشیو ویدئوهای برگ‌ریزان (${filteredBargRizan.size})", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     items(filteredBargRizan, key = { "arch_br_${it.id}" }) { v ->
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = TraditionalJade)
                                 Column(Modifier.weight(1f)) {
-                                    Text(v.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                    if (v.createdAtText.isNotBlank()) Text(v.createdAtText, style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                                    if (v.description.isNotBlank()) Text(v.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    MokText(v.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    if (v.createdAtText.isNotBlank()) MokText(v.createdAtText, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    if (v.description.isNotBlank()) MokText(v.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1178,7 +1180,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = "افزودن بنر تالار", modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("افزودن زیرساخت / بنر تالار", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                            MokText("افزودن زیرساخت / بنر تالار", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(
                             onClick = onNavigateToRealHallsCapacity,
@@ -1187,7 +1189,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                         ) {
                             Icon(Icons.Default.Stadium, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("ظرفیت تالارهای واقعی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
+                            MokText("ظرفیت تالارهای واقعی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -1211,19 +1213,19 @@ fun LazyListScope.unifiedActivitiesContentSection(
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(banner.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText(banner.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                     if (banner.eventDateTimeText.isNotBlank()) {
-                                        Text("زمان برنامه: ${banner.eventDateTimeText}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                        MokText("زمان برنامه: ${banner.eventDateTimeText}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                     }
                                     if (banner.address.isNotBlank()) {
-                                        Text("نشانی: ${banner.address}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                                        MokText("نشانی: ${banner.address}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                                     }
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
                                     color = if (banner.active) SuccessGreen.copy(alpha = 0.14f) else ErrorRed.copy(alpha = 0.14f)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = if (banner.active) "فعال" else "غیرفعال",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (banner.active) SuccessGreen else ErrorRed,
@@ -1232,7 +1234,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                                 }
                             }
                             if (banner.description.isNotBlank()) {
-                                Text(banner.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText(banner.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
@@ -1242,7 +1244,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                                 ) {
                                     Icon(Icons.Default.Edit, contentDescription = "ویرایش تالار", tint = DarkBrown, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("ویرایش", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
+                                    MokText("ویرایش", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                                 }
                                 IconButton(
                                     onClick = { onDeleteManagedHallBanner(banner.id) },
@@ -1278,7 +1280,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                         FilterChip(
                             selected = execStageFilter == stKey,
                             onClick = { onExecStageFilterChange(stKey) },
-                            label = { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(lbl, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -1302,11 +1304,11 @@ fun LazyListScope.unifiedActivitiesContentSection(
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(req.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                    Text("${req.userName} • ${req.clubTitle.ifBlank { req.clubId }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    MokText(req.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("${req.userName} • ${req.clubTitle.ifBlank { req.clubId }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 }
                                 Surface(shape = RoundedCornerShape(999.dp), color = MokDeepNavy.copy(alpha = 0.1f)) {
-                                    Text(
+                                    MokText(
                                         text = "مرحله ${JalaliCalendar.toPersianDigits(req.stageNumber().toString())}/۹ • ${req.statusTitleFa()}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = ClassicalNavy,
@@ -1315,7 +1317,7 @@ fun LazyListScope.unifiedActivitiesContentSection(
                                     )
                                 }
                             }
-                            if (req.description.isNotBlank()) Text(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            if (req.description.isNotBlank()) MokText(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             val metaLines = buildList {
                                 if (req.hallAssignment.isNotBlank()) add("تالار: ${req.hallAssignment}")
                                 if (req.scheduledDateTimeText.isNotBlank()) add("زمان: ${req.scheduledDateTimeText}")
@@ -1324,31 +1326,31 @@ fun LazyListScope.unifiedActivitiesContentSection(
                                 if (req.adminNote.isNotBlank()) add("یادداشت مدیر: ${req.adminNote}")
                             }
                             if (metaLines.isNotEmpty()) {
-                                Text(metaLines.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                                MokText(metaLines.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 Button(
                                     onClick = { showWorkflowDialog = true },
                                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("tools_exec_workflow_btn_${req.id}")
-                                ) { Text("مدیریت ۹ مرحله‌ای", style = MaterialTheme.typography.labelSmall) }
+                                ) { MokText("مدیریت ۹ مرحله‌ای", style = MaterialTheme.typography.labelSmall) }
                                 if (onPublishExecRequestVideo != null) {
                                     OutlinedButton(
                                         onClick = { showPublishDialog = true },
                                         border = BorderStroke(1.dp, TraditionalJade),
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("tools_exec_publish_btn_${req.id}")
-                                    ) { Text("انتشار فیلم آرشیو", color = TraditionalJade, style = MaterialTheme.typography.labelSmall) }
+                                    ) { MokText("انتشار فیلم آرشیو", color = TraditionalJade, style = MaterialTheme.typography.labelSmall) }
                                 }
                                 OutlinedButton(
                                     onClick = { onUpdateExecRequestStatus(req.id, "APPROVED", "تأیید درخواست اجرا") },
                                     border = BorderStroke(1.dp, SuccessGreen),
                                     modifier = Modifier.heightIn(min = 48.dp)
-                                ) { Text("تأیید فوری", color = SuccessGreen, style = MaterialTheme.typography.labelSmall) }
+                                ) { MokText("تأیید فوری", color = SuccessGreen, style = MaterialTheme.typography.labelSmall) }
                                 OutlinedButton(
                                     onClick = { onUpdateExecRequestStatus(req.id, "ARCHIVED", "انتقال به آرشیو") },
                                     border = BorderStroke(1.dp, GoldAccent),
                                     modifier = Modifier.heightIn(min = 48.dp)
-                                ) { Text("آرشیو", color = TextPrimary, style = MaterialTheme.typography.labelSmall) }
+                                ) { MokText("آرشیو", color = TextPrimary, style = MaterialTheme.typography.labelSmall) }
                             }
                         }
                     }
@@ -1402,7 +1404,7 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                 FilterChip(
                     selected = activeReportTab == key,
                     onClick = { onSelectReportTab(key) },
-                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                    label = { MokText(label, style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.testTag("unified_report_tab_$key")
                 )
             }
@@ -1419,9 +1421,9 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.TableView, contentDescription = "خروجی اکسل واقعی", tint = TraditionalJade)
-                            Text("خروجی واقعی Excel (.xlsx) با رعایت فیلترها و مجوزها", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText("خروجی واقعی Excel (.xlsx) با رعایت فیلترها و مجوزها", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
-                        Text(
+                        MokText(
                             text = "فایل استاندارد اکسل (OOXML XLSX) با ستون‌های فارسی، تاریخ خوانا، حفظ صفر ابتدای شماره تماس و شناسه‌ها، بدون داده‌های تکراری و همراه با ثبت ممیزی تولید می‌شود:",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -1431,7 +1433,7 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                                 FilterChip(
                                     selected = selectedXlsxDataset == ds,
                                     onClick = { onSelectXlsxDataset(ds) },
-                                    label = { Text(ds.titleFa, style = MaterialTheme.typography.labelSmall) },
+                                    label = { MokText(ds.titleFa, style = MaterialTheme.typography.labelSmall) },
                                     modifier = Modifier.testTag("xlsx_dataset_chip_${ds.wireKey}")
                                 )
                             }
@@ -1444,7 +1446,7 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                             ) {
                                 Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری XLSX")
                                 Spacer(Modifier.width(4.dp))
-                                Text("اشتراک‌گذاری XLSX", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelSmall)
+                                MokText("اشتراک‌گذاری XLSX", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelSmall)
                             }
                             OutlinedButton(
                                 onClick = { onExportXlsx(selectedXlsxDataset, true) },
@@ -1453,7 +1455,7 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = "ذخیره فایل XLSX در دستگاه", tint = DarkBrown)
                                 Spacer(Modifier.width(4.dp))
-                                Text("ذخیره XLSX در دستگاه", color = TextPrimary, fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelSmall)
+                                MokText("ذخیره XLSX در دستگاه", color = TextPrimary, fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -1467,14 +1469,14 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                 items(report.managerPerformance, key = { "mgr_${it.username}" }) { mgr ->
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${mgr.username}${if (mgr.role.isNotBlank()) " (${mgr.role})" else ""}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text(
+                            MokText("${mgr.username}${if (mgr.role.isNotBlank()) " (${mgr.role})" else ""}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText(
                                 text = "کل اقدامات: ${JalaliCalendar.toPersianDigits(mgr.totalActions.toString())} • تأیید: ${JalaliCalendar.toPersianDigits(mgr.approvedCount.toString())} • تمدید: ${JalaliCalendar.toPersianDigits(mgr.renewedCount.toString())} • رد: ${JalaliCalendar.toPersianDigits(mgr.rejectedCount.toString())} • لغو: ${JalaliCalendar.toPersianDigits(mgr.revokedCount.toString())}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DeepGold
                             )
                             if (mgr.lastActionAt.isNotBlank()) {
-                                Text("آخرین اقدام: ${JalaliCalendar.formatIsoDateTimeJalali(mgr.lastActionAt)}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                MokText("آخرین اقدام: ${JalaliCalendar.formatIsoDateTimeJalali(mgr.lastActionAt)}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                             }
                         }
                     }
@@ -1485,8 +1487,8 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("خلاصه ظرفیت مصرف‌شده ساختارها", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text(
+                        MokText("خلاصه ظرفیت مصرف‌شده ساختارها", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText(
                             text = "کل ساختارها: ${JalaliCalendar.toPersianDigits(report.totalStructures.toString())} • ظرفیت محدود ثبت‌شده: ${JalaliCalendar.toPersianDigits(report.totalCapacityAllStructures.toString())} نفر • اشغال‌شده: ${JalaliCalendar.toPersianDigits(report.totalOccupiedSlots.toString())} • درصد مصرف کلی: ${JalaliCalendar.toPersianDigits(report.overallUtilizationPercent.toString())}٪",
                             style = MaterialTheme.typography.bodySmall,
                             color = ClassicalNavy
@@ -1503,8 +1505,8 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
             items(report.categoryStats, key = { "cat_stat_${it.categoryKey}" }) { cs ->
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${cs.categoryLabel} (${JalaliCalendar.toPersianDigits(cs.structuresCount.toString())} ساختار)", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text(
+                        MokText("${cs.categoryLabel} (${JalaliCalendar.toPersianDigits(cs.structuresCount.toString())} ساختار)", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText(
                             text = "فعال: ${cs.activeMembers} • در انتظار: ${cs.pendingRequests} • نزدیک انقضا: ${cs.expiringSoon} • منقضی: ${cs.expiredMembers} • لغوشده: ${cs.revokedCount}",
                             style = MaterialTheme.typography.bodySmall,
                             color = DeepGold
@@ -1517,12 +1519,12 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("داشبورد آماری کاربران، مدیران و عضویت‌ها (داده واقعی)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text("• کل حساب‌های یکپارچه: ${report.totalUnifiedAccounts.coerceAtLeast(report.totalUsers)} (کاربران ثبت‌شده: ${report.totalUsers} | کاربران عادی: ${report.ordinaryUsersCount})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                        Text("• مدیران RBAC: ${report.totalAdmins} (فعال: ${report.activeAdminsCount}) | حساب‌های فعال: ${report.activeUserAccounts} | معلق: ${report.suspendedUserAccounts}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy)
-                        Text("• اعضای فعال ۳۰ روزه: ${report.activeMemberships} | در انتظار: ${report.pendingMemberships} | کل رکوردها: ${report.totalMemberships}", style = MaterialTheme.typography.bodySmall, color = TraditionalJade)
-                        Text("• نزدیک انقضا: ${report.expiringSoonMemberships} | منقضی‌شده: ${report.expiredMemberships} | رد/لغوشده: ${report.rejectedMemberships + report.revokedMemberships}", style = MaterialTheme.typography.bodySmall, color = FestivalAmber)
-                        Text("• نرخ تأیید: ${report.approvalRatePercent}٪ • مصرف ظرفیت کل: ${report.overallUtilizationPercent}٪", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                        MokText("داشبورد آماری کاربران، مدیران و عضویت‌ها (داده واقعی)", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("• کل حساب‌های یکپارچه: ${report.totalUnifiedAccounts.coerceAtLeast(report.totalUsers)} (کاربران ثبت‌شده: ${report.totalUsers} | کاربران عادی: ${report.ordinaryUsersCount})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("• مدیران RBAC: ${report.totalAdmins} (فعال: ${report.activeAdminsCount}) | حساب‌های فعال: ${report.activeUserAccounts} | معلق: ${report.suspendedUserAccounts}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy)
+                        MokText("• اعضای فعال ۳۰ روزه: ${report.activeMemberships} | در انتظار: ${report.pendingMemberships} | کل رکوردها: ${report.totalMemberships}", style = MaterialTheme.typography.bodySmall, color = TraditionalJade)
+                        MokText("• نزدیک انقضا: ${report.expiringSoonMemberships} | منقضی‌شده: ${report.expiredMemberships} | رد/لغوشده: ${report.rejectedMemberships + report.revokedMemberships}", style = MaterialTheme.typography.bodySmall, color = FestivalAmber)
+                        MokText("• نرخ تأیید: ${report.approvalRatePercent}٪ • مصرف ظرفیت کل: ${report.overallUtilizationPercent}٪", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -1530,13 +1532,13 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("روند عضویت و ثبت‌نام‌های اخیر", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText("روند عضویت و ثبت‌نام‌های اخیر", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                             if (report.membershipTrend.isNotEmpty()) {
                                 val maxVal = report.membershipTrend.maxOfOrNull { it.active + it.pending + it.expired }?.coerceAtLeast(1) ?: 1
                                 report.membershipTrend.takeLast(7).forEach { pt ->
                                     val totalPt = pt.active + pt.pending + pt.expired
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("${pt.date}: فعال ${pt.active} • در انتظار ${pt.pending} • منقضی ${pt.expired}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                        MokText("${pt.date}: فعال ${pt.active} • در انتظار ${pt.pending} • منقضی ${pt.expired}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                                         LinearProgressIndicator(
                                             progress = { (totalPt.toFloat() / maxVal.toFloat()).coerceIn(0.05f, 1f) },
                                             color = TraditionalJade,
@@ -1548,7 +1550,7 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                             }
                             if (report.registrationTrend.isNotEmpty()) {
                                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                                Text("ثبت‌نام کاربران اخیر: ${report.registrationTrend.takeLast(7).joinToString(" | ") { "${it.date}: ${it.count}" }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText("ثبت‌نام کاربران اخیر: ${report.registrationTrend.takeLast(7).joinToString(" | ") { "${it.date}: ${it.count}" }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                             }
                         }
                     }
@@ -1561,7 +1563,7 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
 @Composable
 private fun EmptyInfoCard(message: String) {
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-        Text(
+        MokText(
             text = message,
             style = MaterialTheme.typography.bodySmall,
             color = TextPrimary,

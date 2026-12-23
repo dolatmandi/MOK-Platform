@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -192,7 +194,7 @@ fun AboutUsScreen(
                                         tint = AboutUsWarmIvory,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = "بازگشت",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = AboutUsWarmIvory,
@@ -201,7 +203,7 @@ fun AboutUsScreen(
                                 }
                             }
 
-                            Text(
+                            MokText(
                                 text = "MOK",
                                 fontFamily = CinzelFontFamily,
                                 style = MaterialTheme.typography.titleMedium.copy(
@@ -269,7 +271,7 @@ fun AboutUsScreen(
                                         .testTag("about_us_founder_info_column"),
                                     verticalArrangement = Arrangement.spacedBy(if (isNarrowScreen) 6.dp else 8.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "سهیل دولتمندی",
                                         style = if (isNarrowScreen) {
                                             MaterialTheme.typography.titleMedium
@@ -281,7 +283,7 @@ fun AboutUsScreen(
                                         modifier = Modifier.testTag("about_us_founder_name")
                                     )
 
-                                    Text(
+                                    MokText(
                                         text = "برنامه‌ساز و بنیان‌گذار MOK",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = AboutUsSoftWarmGray,
@@ -295,7 +297,7 @@ fun AboutUsScreen(
                                         modifier = Modifier.padding(vertical = 2.dp)
                                     )
 
-                                    Text(
+                                    MokText(
                                         text = "سخنی ماندگار",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = AboutUsMutedGold,
@@ -325,7 +327,7 @@ fun AboutUsScreen(
                                                     .clip(RoundedCornerShape(2.dp))
                                                     .background(AboutUsMutedGold)
                                             )
-                                            Text(
+                                            MokText(
                                                 text = "«هر اندیشه‌ای می‌تواند آغازگر یک اتفاق بزرگ باشد؛ اگر فرصتی برای شکوفایی پیدا کند.»",
                                                 style = if (isNarrowScreen) {
                                                     MaterialTheme.typography.bodySmall
@@ -391,7 +393,7 @@ fun AboutUsScreen(
                                     )
                                 }
 
-                                Text(
+                                MokText(
                                     text = "MOK | موک بستری برای هم‌اندیشی، هم‌آفرینی و شکوفایی استعدادها",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = AboutUsWarmIvory,
@@ -429,14 +431,14 @@ fun AboutUsScreen(
                                 .testTag("about_us_activities_section"),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "در MOK چه می‌گذرد؟",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = AboutUsWarmIvory,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("about_us_activities_heading")
                             )
-                            Text(
+                            MokText(
                                 text = "در موک، بخش‌های مختلفی برای مشارکت، ارتباط و فعالیت در نظر گرفته شده است:",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = AboutUsSoftWarmGray
@@ -512,7 +514,7 @@ fun AboutUsScreen(
                                             .clip(RoundedCornerShape(2.dp))
                                             .background(AboutUsMutedGold)
                                     )
-                                    Text(
+                                    MokText(
                                         text = "چشم‌انداز ما",
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = AboutUsWarmIvory,
@@ -535,7 +537,7 @@ fun AboutUsScreen(
                                     shadowElevation = 0.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "MOK برای ارتباط‌گرفتن، برای آموختن، برای ساختن و برای کنار هم رشدکردن است.",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = AboutUsMutedGold,
@@ -566,7 +568,7 @@ fun AboutUsScreen(
                                     .padding(horizontal = 20.dp, vertical = 22.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "به جامعه MOK بپیوندید",
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = AboutUsWarmIvory,
@@ -583,7 +585,7 @@ fun AboutUsScreen(
                                     text = "اگر به فرهنگ، هنر، موسیقی، یادگیری، خلاقیت و فعالیت‌های اجتماعی علاقه‌مند هستید، موک می‌تواند نقطه شروع ارتباط شما با دنیایی از افراد، ایده‌ها و فرصت‌های تازه باشد."
                                 )
 
-                                Text(
+                                MokText(
                                     text = "MOK؛ جایی برای دیده‌شدن استعدادها، شنیده‌شدن ایده‌ها و شکل‌گرفتن اتفاق‌های ماندگار.",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = AboutUsMutedGold,
@@ -617,7 +619,7 @@ fun AboutUsScreen(
                                     diamondColor = AboutUsMutedGold
                                 )
 
-                                Text(
+                                MokText(
                                     text = "همراهی شما، سرمایه ارزشمند MOK",
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = AboutUsMutedGold,
@@ -625,13 +627,13 @@ fun AboutUsScreen(
                                     modifier = Modifier.testTag("about_us_closing_heading")
                                 )
 
-                                Text(
+                                MokText(
                                     text = "ما همواره پذیرای انتقادات سازنده و پیشنهادهای ارزشمند شما هستیم. باور داریم که با همراهی، همفکری و مشارکت شما بزرگواران، می‌توانیم این پلتفرم را روزبه‌روز توسعه دهیم و به جایگاه‌هایی والاتر و شایسته‌تر برسانیم.",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = AboutUsWarmIvory
                                 )
 
-                                Text(
+                                MokText(
                                     text = "MOK با همراهی شما رشد می‌کند و با اندیشه‌های شما آینده‌ای روشن‌تر می‌سازد.",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = AboutUsSoftWarmGray
@@ -642,7 +644,7 @@ fun AboutUsScreen(
                                     thickness = 1.dp
                                 )
 
-                                Text(
+                                MokText(
                                     text = "از اینکه بخشی از جامعه MOK هستید، سپاسگزاریم.",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = AboutUsWarmIvory,
@@ -710,13 +712,13 @@ private fun ActivityCategoryCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(
+                MokText(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = AboutUsWarmIvory,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = item.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = AboutUsSoftWarmGray
@@ -731,7 +733,7 @@ private fun EditorialBodyParagraph(
     text: String,
     highlightInk: Boolean = false
 ) {
-    Text(
+    MokText(
         text = text,
         style = MaterialTheme.typography.bodyLarge,
         color = if (highlightInk) AboutUsWarmIvory else AboutUsSoftWarmGray,

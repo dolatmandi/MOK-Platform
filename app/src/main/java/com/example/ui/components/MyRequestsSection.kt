@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +66,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import org.json.JSONObject
+import androidx.compose.foundation.verticalScroll
 
 private fun sourceModuleLabelFa(raw: String, fallbackType: String): String {
     val key = raw.trim().uppercase().ifBlank { fallbackType.trim().uppercase() }
@@ -126,7 +129,7 @@ fun MyRequestsAndTicketsCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "درخواست‌ها و تیکت‌های من (${requests.size})",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -154,7 +157,7 @@ fun MyRequestsAndTicketsCard(
                         .fillMaxWidth()
                         .testTag("my_requests_error_banner")
                 ) {
-                    Text(
+                    MokText(
                         text = errorMessage,
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown,
@@ -178,7 +181,7 @@ fun MyRequestsAndTicketsCard(
                 ) {
                     Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp), tint = DeepGold)
                     Spacer(Modifier.width(6.dp))
-                    Text("تیکت‌های پشتیبانی", color = TextPrimary)
+                    MokText("تیکت‌های پشتیبانی", color = TextPrimary)
                 }
                 OutlinedButton(
                     onClick = { showTrackDialog = true },
@@ -189,7 +192,7 @@ fun MyRequestsAndTicketsCard(
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp), tint = DarkBrown)
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         if (isAuthenticated) "پیگیری / اتصال درخواست مهمان" else "پیگیری با کد پیگیری",
                         color = TextPrimary
                     )
@@ -215,7 +218,7 @@ fun MyRequestsAndTicketsCard(
                         FilterChip(
                             selected = selectedStatus == code,
                             onClick = { selectedStatus = code },
-                            label = { Text(label) },
+                            label = { MokText(label) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("my_requests_filter_$code")
@@ -225,7 +228,7 @@ fun MyRequestsAndTicketsCard(
             }
 
             if (filteredRequests.isEmpty()) {
-                Text(
+                MokText(
                     text = if (isAuthenticated) {
                         "درخواستی در این وضعیت ثبت نشده است."
                     } else {
@@ -263,14 +266,14 @@ fun MyRequestsAndTicketsCard(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = req.targetTitle.ifBlank { req.requestType },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Text(
+                                MokText(
                                     text = UserRequestStatus.labelFa(req.status),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = statusColor,
@@ -281,12 +284,12 @@ fun MyRequestsAndTicketsCard(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "کد پیگیری: $displayCode",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DarkBrown
                                 )
-                                Text(
+                                MokText(
                                     text = "بخش: ${sourceModuleLabelFa(req.sourceModule, req.requestType)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary
@@ -299,7 +302,7 @@ fun MyRequestsAndTicketsCard(
                                             modifier = Modifier.size(14.dp),
                                             tint = TextSecondary
                                         )
-                                        Text(
+                                        MokText(
                                             text = "${req.attachments.size} پیوست",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextSecondary
@@ -308,7 +311,7 @@ fun MyRequestsAndTicketsCard(
                                 }
                             }
                             if (req.status.equals("APPROVED", ignoreCase = true) && req.oneTimeCode.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "کد ۶ رقمی یک‌بارمصرف: ${req.oneTimeCode}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TraditionalJade,
@@ -322,7 +325,7 @@ fun MyRequestsAndTicketsCard(
                                     border = BorderStroke(0.8.dp, TraditionalJade.copy(alpha = 0.35f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "پاسخ کارشناس: $visibleReply",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TraditionalJade,
@@ -345,7 +348,7 @@ fun MyRequestsAndTicketsCard(
                                         ) {
                                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(
+                                            MokText(
                                                 if (statusUpper == UserRequestStatus.NEEDS_REVISION || statusUpper == UserRequestStatus.NEEDS_INFO)
                                                     "تکمیل و ارسال اصلاحیه"
                                                 else
@@ -362,7 +365,7 @@ fun MyRequestsAndTicketsCard(
                                         ) {
                                             Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp), tint = ErrorRed)
                                             Spacer(Modifier.width(4.dp))
-                                            Text("لغو", color = ErrorRed)
+                                            MokText("لغو", color = ErrorRed)
                                         }
                                     }
                                 }
@@ -381,15 +384,18 @@ fun MyRequestsAndTicketsCard(
         AlertDialog(
             onDismissRequest = { if (!saving) editingRequest = null },
             containerColor = ParchmentCream,
-            title = { Text("ویرایش / تکمیل درخواست") },
+            title = { MokText("ویرایش / تکمیل درخواست") },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(req.targetTitle.ifBlank { req.requestType }, style = MaterialTheme.typography.labelMedium, color = DeepGold)
+                        MokText(req.targetTitle.ifBlank { req.requestType }, style = MaterialTheme.typography.labelMedium, color = DeepGold)
                         OutlinedTextField(
                             value = editedDesc,
                             onValueChange = { editedDesc = it },
-                            label = { Text("شرح درخواست / توضیحات اصلاحیه") },
+                            label = { MokText("شرح درخواست / توضیحات اصلاحیه") },
                             minLines = 3,
                             maxLines = 6,
                             modifier = Modifier
@@ -397,9 +403,10 @@ fun MyRequestsAndTicketsCard(
                                 .testTag("my_request_edit_input")
                         )
                         if (errMsg != null) {
-                            Text(errMsg!!, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+                            MokText(errMsg!!, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                }
                 }
             },
             confirmButton = {
@@ -418,7 +425,7 @@ fun MyRequestsAndTicketsCard(
                         .heightIn(min = 48.dp)
                         .testTag("my_request_edit_confirm")
                 ) {
-                    Text(if (saving) "در حال ذخیره..." else "ثبت تغییرات")
+                    MokText(if (saving) "در حال ذخیره..." else "ثبت تغییرات")
                 }
             },
             dismissButton = {
@@ -426,7 +433,7 @@ fun MyRequestsAndTicketsCard(
                     onClick = { editingRequest = null },
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("انصراف") }
+                ) { MokText("انصراف") }
             }
         )
     }
@@ -436,8 +443,8 @@ fun MyRequestsAndTicketsCard(
         AlertDialog(
             onDismissRequest = { if (!busy) cancellingRequest = null },
             containerColor = ParchmentCream,
-            title = { Text("لغو درخواست") },
-            text = { Text("آیا مطمئن هستید که می‌خواهید درخواست «${req.targetTitle.ifBlank { req.trackingCode }}» را لغو کنید؟") },
+            title = { MokText("لغو درخواست") },
+            text = { MokText("آیا مطمئن هستید که می‌خواهید درخواست «${req.targetTitle.ifBlank { req.trackingCode }}» را لغو کنید؟") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -452,14 +459,14 @@ fun MyRequestsAndTicketsCard(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("my_request_cancel_confirm")
-                ) { Text(if (busy) "در حال لغو..." else "بله، لغو شود") }
+                ) { MokText(if (busy) "در حال لغو..." else "بله، لغو شود") }
             },
             dismissButton = {
                 TextButton(
                     onClick = { cancellingRequest = null },
                     enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("بازگشت") }
+                ) { MokText("بازگشت") }
             }
         )
     }
@@ -487,14 +494,17 @@ private fun GuestTrackDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = ParchmentCream,
-        title = { Text("پیگیری وضعیت درخواست") },
+        title = { MokText("پیگیری وضعیت درخواست") },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = trackingCode,
                         onValueChange = { trackingCode = it.uppercase() },
-                        label = { Text("کد پیگیری (مثلاً MOK-XXXXXXXX)") },
+                        label = { MokText("کد پیگیری (مثلاً MOK-XXXXXXXX)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -503,13 +513,13 @@ private fun GuestTrackDialog(
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("شماره تماس ثبت‌شده") },
+                        label = { MokText("شماره تماس ثبت‌شده") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("track_dialog_phone_input")
                     )
-                    Text(
+                    MokText(
                         text = "پیگیری با کد تنها خلاصه وضعیت و پاسخ عمومی را نمایش می‌دهد و اطلاعات خصوصی یا مالکیت درخواست با شماره تماس منتقل نمی‌شود.",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
@@ -525,25 +535,26 @@ private fun GuestTrackDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
+                                MokText(
                                     obj.optString("targetTitle").ifBlank { obj.optString("requestType") },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary
                                 )
-                                Text("وضعیت: ${UserRequestStatus.labelFa(st)}", color = DeepGold, style = MaterialTheme.typography.bodySmall)
+                                MokText("وضعیت: ${UserRequestStatus.labelFa(st)}", color = DeepGold, style = MaterialTheme.typography.bodySmall)
                                 if (reply.isNotBlank()) {
-                                    Text("پاسخ کارشناس: $reply", color = TraditionalJade, style = MaterialTheme.typography.bodySmall)
+                                    MokText("پاسخ کارشناس: $reply", color = TraditionalJade, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
                     }
                     if (statusMessage != null) {
-                        Text(statusMessage!!, color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
+                        MokText(statusMessage!!, color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
                     }
                     if (errorMessage != null) {
-                        Text(errorMessage!!, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+                        MokText(errorMessage!!, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+            }
             }
         },
         confirmButton = {
@@ -568,14 +579,14 @@ private fun GuestTrackDialog(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("track_dialog_submit_btn")
-            ) { Text(if (busy) "در حال جستجو..." else "استعلام وضعیت") }
+            ) { MokText(if (busy) "در حال جستجو..." else "استعلام وضعیت") }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 enabled = !busy,
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("بستن") }
+            ) { MokText("بستن") }
         }
     )
 }

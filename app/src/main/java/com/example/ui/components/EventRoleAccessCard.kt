@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -109,7 +111,7 @@ fun EventRoleAccessCard(
                         tint = badgeColor,
                         modifier = Modifier.size(18.dp)
                     )
-                    Text(
+                    MokText(
                         text = roleState.titleFa,
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -127,7 +129,7 @@ fun EventRoleAccessCard(
                     color = badgeColor.copy(alpha = 0.12f),
                     modifier = Modifier.testTag("event_role_status_${roleState.entitlementKey}")
                 ) {
-                    Text(
+                    MokText(
                         text = badgeLabel,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
@@ -137,7 +139,7 @@ fun EventRoleAccessCard(
                 }
             }
 
-            Text(
+            MokText(
                 text = if (allowGuestRequest && roleState.status == EventRoleAccessStatus.REQUIRES_LOGIN && guestMessageOverride.isNotBlank()) {
                     guestMessageOverride
                 } else {
@@ -149,7 +151,7 @@ fun EventRoleAccessCard(
             )
 
             if (roleState.adminNote.isNotBlank()) {
-                Text(
+                MokText(
                     text = "توضیح کارشناس: ${roleState.adminNote}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary,
@@ -168,7 +170,7 @@ fun EventRoleAccessCard(
                             .heightIn(min = 48.dp)
                             .testTag("event_role_action_${roleState.entitlementKey}")
                     ) {
-                        Text(openButtonLabel, color = TraditionalJade, fontWeight = FontWeight.Normal)
+                        MokText(openButtonLabel, color = TraditionalJade, fontWeight = FontWeight.Normal)
                     }
                 }
                 EventRoleAccessStatus.APPROVED -> {
@@ -181,7 +183,7 @@ fun EventRoleAccessCard(
                             .heightIn(min = 48.dp)
                             .testTag("event_role_action_${roleState.entitlementKey}")
                     ) {
-                        Text(approvedButtonLabel, fontWeight = FontWeight.Normal)
+                        MokText(approvedButtonLabel, fontWeight = FontWeight.Normal)
                     }
                 }
                 EventRoleAccessStatus.PENDING -> {
@@ -195,7 +197,7 @@ fun EventRoleAccessCard(
                             .heightIn(min = 48.dp)
                             .testTag("event_role_action_${roleState.entitlementKey}")
                     ) {
-                        Text("در انتظار بررسی کارشناس (قفل تا زمان تأیید)", color = FestivalAmber, fontWeight = FontWeight.Normal)
+                        MokText("در انتظار بررسی کارشناس (قفل تا زمان تأیید)", color = FestivalAmber, fontWeight = FontWeight.Normal)
                     }
                 }
                 EventRoleAccessStatus.REQUIRES_LOGIN -> {
@@ -208,7 +210,7 @@ fun EventRoleAccessCard(
                             .heightIn(min = 48.dp)
                             .testTag("event_role_action_${roleState.entitlementKey}")
                     ) {
-                        Text(
+                        MokText(
                             text = if (allowGuestRequest) guestRequestButtonLabel else "ورود به حساب و ارسال درخواست",
                             fontWeight = FontWeight.Normal
                         )
@@ -226,7 +228,7 @@ fun EventRoleAccessCard(
                             .heightIn(min = 48.dp)
                             .testTag("event_role_action_${roleState.entitlementKey}")
                     ) {
-                        Text(
+                        MokText(
                             text = if (roleState.status == EventRoleAccessStatus.REJECTED) "ارسال مجدد درخواست به کارشناس"
                             else requestButtonLabel,
                             fontWeight = FontWeight.Normal

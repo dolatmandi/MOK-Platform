@@ -1,5 +1,7 @@
 package com.example.ui.components.socialevents
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,8 +54,8 @@ fun SocialEventAttendeesDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("فهرست شرکت‌کنندگان", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.titleMedium)
-                Text(eventTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MokText("فهرست شرکت‌کنندگان", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.titleMedium)
+                MokText(eventTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         text = {
@@ -61,7 +63,7 @@ fun SocialEventAttendeesDialog(
                 modifier = Modifier.fillMaxWidth().testTag("social_event_attendees_dialog"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
+                MokText(
                     text = "شرکت‌کننده: ${JalaliCalendar.toPersianDigits(rsvpSummary.goingCount.toString())} • " +
                         "شاید: ${JalaliCalendar.toPersianDigits(rsvpSummary.maybeCount.toString())} • " +
                         "عدم حضور: ${JalaliCalendar.toPersianDigits(rsvpSummary.notGoingCount.toString())}",
@@ -81,13 +83,13 @@ fun SocialEventAttendeesDialog(
                             selected = filter == key,
                             onClick = { filter = key },
                             modifier = Modifier.heightIn(min = 48.dp),
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(label, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
 
                 if (filtered.isEmpty()) {
-                    Text(
+                    MokText(
                         text = "هنوز شرکت‌کننده‌ای در این دسته ثبت نشده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -125,19 +127,19 @@ fun SocialEventAttendeesDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = person.displayName.ifBlank { person.publicUsername.ifBlank { person.userId } },
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Normal
                                         )
-                                        Text(
+                                        MokText(
                                             text = "$rsvpLabel • $stateLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                     if (person.phone.isNotBlank()) {
-                                        Text(
+                                        MokText(
                                             text = person.phone,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -149,14 +151,14 @@ fun SocialEventAttendeesDialog(
                                                 enabled = !isBusy,
                                                 onClick = { onManageAttendee(person.userId, "APPROVE") },
                                                 modifier = Modifier.heightIn(min = 48.dp)
-                                            ) { Text("تأیید") }
+                                            ) { MokText("تأیید") }
                                         }
                                         if (person.registrationState != "WAITLISTED" && person.registrationState != "REMOVED") {
                                             TextButton(
                                                 enabled = !isBusy,
                                                 onClick = { onManageAttendee(person.userId, "WAITLIST") },
                                                 modifier = Modifier.heightIn(min = 48.dp)
-                                            ) { Text("انتظار") }
+                                            ) { MokText("انتظار") }
                                         }
                                         if (person.registrationState != "REMOVED") {
                                             TextButton(
@@ -164,7 +166,7 @@ fun SocialEventAttendeesDialog(
                                                 onClick = { onManageAttendee(person.userId, "REMOVE") },
                                                 modifier = Modifier.heightIn(min = 48.dp)
                                             ) {
-                                                Text("حذف", color = MaterialTheme.colorScheme.error)
+                                                MokText("حذف", color = MaterialTheme.colorScheme.error)
                                             }
                                         }
                                     }
@@ -177,7 +179,7 @@ fun SocialEventAttendeesDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("بستن")
+                MokText("بستن")
             }
         }
     )

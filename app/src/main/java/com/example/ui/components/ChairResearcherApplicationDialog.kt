@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -228,13 +230,13 @@ fun ChairResearcherApplicationDialog(
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+                        MokText(
                             text = "درخواست همکاری به‌عنوان محقق",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "کرسی‌های آزاداندیشی MOK",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
@@ -273,14 +275,14 @@ fun ChairResearcherApplicationDialog(
                                     tint = SuccessGreen,
                                     modifier = Modifier.size(36.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "درخواست شما با موفقیت ثبت شد",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = SuccessGreen,
                                     fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center
                                 )
-                                Text(
+                                MokText(
                                     text = "اطلاعات و مستندات شما برای بررسی کارشناسان کرسی‌های آزاداندیشی ارسال شد.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary,
@@ -290,7 +292,7 @@ fun ChairResearcherApplicationDialog(
                             }
                         }
                     } else {
-                        Text(
+                        MokText(
                             text = "لطفاً مشخصات و سوابق پژوهشی خود را وارد کنید. پس از ثبت، کارشناس نتیجه بررسی را اعلام خواهد کرد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
@@ -304,9 +306,9 @@ fun ChairResearcherApplicationDialog(
                                 firstNameError = null
                                 submitError = null
                             },
-                            label = { Text("نام *", fontWeight = FontWeight.Normal) },
+                            label = { MokText("نام *", fontWeight = FontWeight.Normal) },
                             isError = firstNameError != null,
-                            supportingText = firstNameError?.let { msg -> { Text(msg, color = ErrorRed) } },
+                            supportingText = firstNameError?.let { msg -> { MokText(msg, color = ErrorRed) } },
                             singleLine = true,
                             enabled = !isSubmitting,
                             modifier = Modifier
@@ -321,9 +323,9 @@ fun ChairResearcherApplicationDialog(
                                 lastNameError = null
                                 submitError = null
                             },
-                            label = { Text("نام خانوادگی *", fontWeight = FontWeight.Normal) },
+                            label = { MokText("نام خانوادگی *", fontWeight = FontWeight.Normal) },
                             isError = lastNameError != null,
-                            supportingText = lastNameError?.let { msg -> { Text(msg, color = ErrorRed) } },
+                            supportingText = lastNameError?.let { msg -> { MokText(msg, color = ErrorRed) } },
                             singleLine = true,
                             enabled = !isSubmitting,
                             modifier = Modifier
@@ -338,10 +340,10 @@ fun ChairResearcherApplicationDialog(
                                 phoneError = null
                                 submitError = null
                             },
-                            label = { Text("شماره تماس *", fontWeight = FontWeight.Normal) },
-                            placeholder = { Text("09123456789") },
+                            label = { MokText("شماره تماس *", fontWeight = FontWeight.Normal) },
+                            placeholder = { MokText("09123456789") },
                             isError = phoneError != null,
-                            supportingText = phoneError?.let { msg -> { Text(msg, color = ErrorRed) } },
+                            supportingText = phoneError?.let { msg -> { MokText(msg, color = ErrorRed) } },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             singleLine = true,
                             enabled = !isSubmitting,
@@ -357,9 +359,9 @@ fun ChairResearcherApplicationDialog(
                                 specialtyError = null
                                 submitError = null
                             },
-                            label = { Text("موضوع یا زمینه تخصصی فعالیت *", fontWeight = FontWeight.Normal) },
+                            label = { MokText("موضوع یا زمینه تخصصی فعالیت *", fontWeight = FontWeight.Normal) },
                             isError = specialtyError != null,
-                            supportingText = specialtyError?.let { msg -> { Text(msg, color = ErrorRed) } },
+                            supportingText = specialtyError?.let { msg -> { MokText(msg, color = ErrorRed) } },
                             singleLine = true,
                             enabled = !isSubmitting,
                             modifier = Modifier
@@ -374,9 +376,9 @@ fun ChairResearcherApplicationDialog(
                                 descriptionError = null
                                 submitError = null
                             },
-                            label = { Text("توضیحات و معرفی متقاضی *", fontWeight = FontWeight.Normal) },
+                            label = { MokText("توضیحات و معرفی متقاضی *", fontWeight = FontWeight.Normal) },
                             isError = descriptionError != null,
-                            supportingText = descriptionError?.let { msg -> { Text(msg, color = ErrorRed) } },
+                            supportingText = descriptionError?.let { msg -> { MokText(msg, color = ErrorRed) } },
                             minLines = 3,
                             maxLines = 5,
                             enabled = !isSubmitting,
@@ -388,7 +390,7 @@ fun ChairResearcherApplicationDialog(
                         OutlinedTextField(
                             value = resumeText,
                             onValueChange = { resumeText = it },
-                            label = { Text("رزومه یا سوابق علمی و پژوهشی (اختیاری)", fontWeight = FontWeight.Normal) },
+                            label = { MokText("رزومه یا سوابق علمی و پژوهشی (اختیاری)", fontWeight = FontWeight.Normal) },
                             minLines = 2,
                             maxLines = 5,
                             enabled = !isSubmitting,
@@ -407,7 +409,7 @@ fun ChairResearcherApplicationDialog(
                                 modifier = Modifier.padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "پیوست فایل (اختیاری • PDF، Word یا تصویر تا ۵ مگابایت)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
@@ -432,7 +434,7 @@ fun ChairResearcherApplicationDialog(
                                             Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp))
                                         }
                                         Spacer(Modifier.width(4.dp))
-                                        Text("فایل رزومه", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                        MokText("فایل رزومه", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                     }
 
                                     OutlinedButton(
@@ -450,7 +452,7 @@ fun ChairResearcherApplicationDialog(
                                             Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
                                         }
                                         Spacer(Modifier.width(4.dp))
-                                        Text("مدارک مرتبط", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                        MokText("مدارک مرتبط", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                     }
                                 }
 
@@ -471,7 +473,7 @@ fun ChairResearcherApplicationDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(
+                                                MokText(
                                                     text = att.name,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = TextPrimary,
@@ -479,7 +481,7 @@ fun ChairResearcherApplicationDialog(
                                                     overflow = TextOverflow.Ellipsis,
                                                     fontWeight = FontWeight.Normal
                                                 )
-                                                Text(
+                                                MokText(
                                                     text = "$kindFa • ${JalaliCalendar.toPersianDigits(sizeKb.toString())} کیلوبایت",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = TextSecondary,
@@ -504,7 +506,7 @@ fun ChairResearcherApplicationDialog(
                         }
 
                         if (!attachmentError.isNullOrBlank()) {
-                            Text(
+                            MokText(
                                 text = attachmentError!!,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ErrorRed,
@@ -519,7 +521,7 @@ fun ChairResearcherApplicationDialog(
                                 border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.4f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = submitError!!,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ErrorRed,
@@ -542,7 +544,7 @@ fun ChairResearcherApplicationDialog(
                         .heightIn(min = 48.dp)
                         .testTag("researcher_close_success_button")
                 ) {
-                    Text("بستن", fontWeight = FontWeight.Normal)
+                    MokText("بستن", fontWeight = FontWeight.Normal)
                 }
             } else {
                 Button(
@@ -607,7 +609,7 @@ fun ChairResearcherApplicationDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (isSubmitting) "در حال ارسال..." else "ارسال درخواست", fontWeight = FontWeight.Normal)
+                    MokText(if (isSubmitting) "در حال ارسال..." else "ارسال درخواست", fontWeight = FontWeight.Normal)
                 }
             }
         },
@@ -620,7 +622,7 @@ fun ChairResearcherApplicationDialog(
                         .heightIn(min = 48.dp)
                         .testTag("researcher_cancel_button")
                 ) {
-                    Text("انصراف", color = TextSecondary, fontWeight = FontWeight.Normal)
+                    MokText("انصراف", color = TextSecondary, fontWeight = FontWeight.Normal)
                 }
             }
         }

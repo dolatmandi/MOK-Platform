@@ -1,5 +1,7 @@
 package com.example.ui.components.socialspace
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +109,7 @@ fun SocialSpaceTabStrip(
                             },
                             modifier = Modifier.size(17.dp)
                         )
-                        Text(
+                        MokText(
                             text = tab.labelFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = when {
@@ -123,7 +125,7 @@ fun SocialSpaceTabStrip(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) palette.onActiveBlue.copy(alpha = 0.22f) else palette.activeBlueContainer
                             ) {
-                                Text(
+                                MokText(
                                     text = formatPersianNumber(count),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (selected) palette.onActiveBlue else palette.activeBlue,
@@ -161,7 +163,7 @@ fun SocialSpaceSideNavRail(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
+            MokText(
                 text = "بخش‌های مجموعه",
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textMuted,
@@ -200,7 +202,7 @@ fun SocialSpaceSideNavRail(
                             modifier = Modifier.size(19.dp)
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(
+                        MokText(
                             text = tab.labelFa,
                             style = MaterialTheme.typography.bodyMedium,
                             color = when {
@@ -218,7 +220,7 @@ fun SocialSpaceSideNavRail(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) palette.activeBlue else palette.subtleSurface
                             ) {
-                                Text(
+                                MokText(
                                     text = formatPersianNumber(count),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (selected) palette.onActiveBlue else palette.textSecondary,

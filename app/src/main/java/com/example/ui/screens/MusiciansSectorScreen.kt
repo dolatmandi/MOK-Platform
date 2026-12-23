@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -159,14 +161,14 @@ fun MusiciansSectorScreen(
                     backgroundImageRes = R.drawable.img_inst_tar_setar
                 ) {
                     BetmoAccentBadge(text = "تشکل یکپارچه هنرمندان و موزیسین‌ها", accentColor = StageBurgundy)
-                    Text(
+                    MokText(
                         text = musiciansOrg?.name?.ifBlank { "تشکل نوازندگان و موزیسین‌های خارج از مجموعه" }
                             ?: "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = musiciansOrg?.description?.ifBlank {
                             "خانه یکپارچه نوازندگان، خوانندگان، آموزشگاه‌های آزاد همکار و موزیسین‌های خارج از مجموعه با اتصال مستقیم به گروه‌نوازی، کلوب‌ها و سراهای نوازندگان."
                         } ?: "مسیر یکپارچه نوازندگان و موزیسین‌های خارج از مجموعه در شبکه MOK.",
@@ -188,7 +190,7 @@ fun MusiciansSectorScreen(
                                 .height(48.dp)
                                 .testTag("musicians_sector_smart_profile_btn")
                         ) {
-                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Normal)
+                            MokText("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -219,13 +221,13 @@ fun MusiciansSectorScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "مسیرهای متصل به تشکل نوازندگان و موزیسین‌ها",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "تشکل نوازندگان مستقیماً به سه بخش مستقل گروه‌نوازی، کلوب‌ها و سراهای نوازندگان متصل است (بدون ادغام کلوپ‌ها و تالارها در گروه‌نوازی).",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
@@ -240,7 +242,7 @@ fun MusiciansSectorScreen(
                         ) {
                             Icon(Icons.Default.Layers, contentDescription = null, tint = GoldLight)
                             Spacer(Modifier.width(8.dp))
-                            Text("۱. ورود به گروه‌نوازی", fontWeight = FontWeight.Normal)
+                            MokText("۱. ورود به گروه‌نوازی", fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(
                             onClick = onOpenClubs,
@@ -252,7 +254,7 @@ fun MusiciansSectorScreen(
                         ) {
                             Icon(Icons.Default.Groups, contentDescription = null, tint = ClassicalNavy)
                             Spacer(Modifier.width(8.dp))
-                            Text("۲. ورود به کلوب‌های موسیقی (۶ سبک مستقل)", color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                            MokText("۲. ورود به کلوب‌های موسیقی (۶ سبک مستقل)", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(
                             onClick = onOpenSaraye,
@@ -264,7 +266,7 @@ fun MusiciansSectorScreen(
                         ) {
                             Icon(Icons.Default.MusicNote, contentDescription = null, tint = TraditionalJade)
                             Spacer(Modifier.width(8.dp))
-                            Text("۳. ورود به سراهای نوازندگان (۹ خانه ساز)", color = TraditionalJade, fontWeight = FontWeight.Normal)
+                            MokText("۳. ورود به سراهای نوازندگان (۹ خانه ساز)", color = TraditionalJade, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -273,7 +275,7 @@ fun MusiciansSectorScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
+                        MokText(
                             text = "عضویت در تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -289,7 +291,7 @@ fun MusiciansSectorScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("musicians_join_public_btn")
-                            ) { Text("عضویت عمومی", fontWeight = FontWeight.Normal) }
+                            ) { MokText("عضویت عمومی", fontWeight = FontWeight.Normal) }
                             LuxuryGoldButton(
                                 onClick = {
                                     if (!session.authenticated) onRequireAuth()
@@ -299,7 +301,7 @@ fun MusiciansSectorScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("musicians_join_spec_btn")
-                            ) { Text("عضویت تخصصی", fontWeight = FontWeight.Normal) }
+                            ) { MokText("عضویت تخصصی", fontWeight = FontWeight.Normal) }
                         }
                     }
                 }
@@ -315,13 +317,13 @@ fun MusiciansSectorScreen(
                         borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f))
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
+                            MokText(
                                 text = "آموزشگاه‌های همکار و مجموعه‌های مستقل (${partnerExternalOrgs.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "مجموعه‌ها، آموزشگاه‌ها و کانون‌های موسیقی خارج از مجموعه در قالب همین تشکل یکپارچه نگهداری و پیگیری می‌شوند.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
@@ -335,7 +337,7 @@ fun MusiciansSectorScreen(
                                         .height(48.dp)
                                         .testTag("musicians_partner_org_${partnerOrg.id}")
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "${partnerOrg.name} (${partnerOrg.categoryType})",
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Normal

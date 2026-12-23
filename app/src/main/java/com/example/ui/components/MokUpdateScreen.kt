@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
@@ -491,7 +493,7 @@ fun MokUpdateScreenContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
+                MokText(
                     text = copy.title.ifBlank { "MOK" },
                     fontSize = if (isDesktopViewport) 26.sp else 23.sp,
                     fontWeight = FontWeight.Normal,
@@ -504,7 +506,7 @@ fun MokUpdateScreenContent(
                         color = GoldAccent.copy(alpha = 0.16f),
                         border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.45f))
                     ) {
-                        Text(
+                        MokText(
                             text = "نسخه $versionLabel",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Normal,
@@ -515,7 +517,7 @@ fun MokUpdateScreenContent(
                 }
             }
 
-            Text(
+            MokText(
                 text = copy.mainMessage,
                 fontSize = if (isDesktopViewport) 16.sp else 14.5.sp,
                 lineHeight = if (isDesktopViewport) 27.sp else 24.sp,
@@ -526,7 +528,7 @@ fun MokUpdateScreenContent(
             )
 
             if (copy.description.isNotBlank()) {
-                Text(
+                MokText(
                     text = copy.description,
                     fontSize = 12.5.sp,
                     lineHeight = 20.sp,
@@ -574,7 +576,7 @@ fun MokUpdateScreenContent(
                             effectivePhase == MokUpdateScreenPhase.ERROR -> copy.errorText
                             else -> "آماده‌سازی..."
                         }
-                        Text(
+                        MokText(
                             text = statusLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Normal,
@@ -602,7 +604,7 @@ fun MokUpdateScreenContent(
                                 }
                             )
                         ) {
-                            Text(
+                            MokText(
                                 text = "$percentInt٪",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -671,7 +673,7 @@ fun MokUpdateScreenContent(
                                             }
                                         )
                                 )
-                                Text(
+                                MokText(
                                     text = stageTitle,
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Normal,
@@ -700,7 +702,7 @@ fun MokUpdateScreenContent(
                             else -> ""
                         }
                         if (metaLine.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = metaLine,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Normal,
@@ -780,7 +782,7 @@ fun MokUpdateScreenContent(
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
+                    MokText(
                         text = when {
                             isVerifiedReady -> "باز کردن پوشه دانلودها"
                             downloadState.phase == ReleaseDownloadPhase.VERIFYING -> "در حال تأیید فایل..."
@@ -806,7 +808,7 @@ fun MokUpdateScreenContent(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("بررسی مجدد وضعیت سرور", fontSize = 13.sp, fontWeight = FontWeight.Normal)
+                        MokText("بررسی مجدد وضعیت سرور", fontSize = 13.sp, fontWeight = FontWeight.Normal)
                     }
                 }
 
@@ -821,7 +823,7 @@ fun MokUpdateScreenContent(
                             .heightIn(min = 48.dp)
                             .testTag("mok_update_later_button")
                     ) {
-                        Text(copy.laterButtonText, fontSize = 13.sp, fontWeight = FontWeight.Normal)
+                        MokText(copy.laterButtonText, fontSize = 13.sp, fontWeight = FontWeight.Normal)
                     }
                 }
 
@@ -838,7 +840,7 @@ fun MokUpdateScreenContent(
                     ) {
                         Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("ورود به مرکز مدیریت به‌روزرسانی", fontSize = 12.5.sp, fontWeight = FontWeight.Normal)
+                        MokText("ورود به مرکز مدیریت به‌روزرسانی", fontSize = 12.5.sp, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -885,7 +887,7 @@ fun MokUpdateLivePreviewOverlay(
                         FilterChip(
                             selected = viewport == MokUpdatePreviewViewport.MOBILE,
                             onClick = { viewport = MokUpdatePreviewViewport.MOBILE },
-                            label = { Text("موبایل", fontSize = 12.sp, fontWeight = FontWeight.Normal) },
+                            label = { MokText("موبایل", fontSize = 12.sp, fontWeight = FontWeight.Normal) },
                             leadingIcon = { Icon(Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = GoldAccent,
@@ -901,7 +903,7 @@ fun MokUpdateLivePreviewOverlay(
                         FilterChip(
                             selected = viewport == MokUpdatePreviewViewport.DESKTOP,
                             onClick = { viewport = MokUpdatePreviewViewport.DESKTOP },
-                            label = { Text("دسکتاپ", fontSize = 12.sp, fontWeight = FontWeight.Normal) },
+                            label = { MokText("دسکتاپ", fontSize = 12.sp, fontWeight = FontWeight.Normal) },
                             leadingIcon = { Icon(Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = GoldAccent,
@@ -966,7 +968,7 @@ fun MokUpdateLivePreviewOverlay(
                 color = MokMidnight.copy(alpha = 0.92f),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "حالت پیش‌نمایش آزمایشی — هیچ تغییری برای کاربران فعال نمی‌شود.",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Normal,

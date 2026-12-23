@@ -1,5 +1,7 @@
 package com.example.ui.components.socialevents
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -219,7 +221,7 @@ fun SocialEventsJalaliCalendarCard(
                             tint = accentColor,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
+                        MokText(
                             text = "${JalaliCalendar.persianMonthName(currentMonth)} ${JalaliCalendar.toPersianDigits(currentYear.toString())}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Normal
@@ -247,7 +249,7 @@ fun SocialEventsJalaliCalendarCard(
 
                 Row(modifier = Modifier.fillMaxWidth()) {
                     persianWeekdayHeaders.forEach { dayLabel ->
-                        Text(
+                        MokText(
                             text = dayLabel,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
@@ -296,7 +298,7 @@ fun SocialEventsJalaliCalendarCard(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = JalaliCalendar.toPersianDigits(dayNum.toString()),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = if (hasEvents || isSelected || isToday) FontWeight.Normal else FontWeight.Normal,
@@ -337,7 +339,7 @@ fun SocialEventsJalaliCalendarCard(
         } else {
             eventsByDay.entries.sortedBy { it.key }.flatMap { it.value }
         }
-        Text(
+        MokText(
             text = headerText,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Normal
@@ -348,7 +350,7 @@ fun SocialEventsJalaliCalendarCard(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                Text(
+                MokText(
                     text = "در این تاریخ رویدادی ثبت نشده است.",
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodySmall,
@@ -399,13 +401,13 @@ fun SocialEventRsvpQuickBar(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(15.dp), tint = accentColor)
-                        Text(
+                        MokText(
                             text = "ثبت‌نام‌شده: ${JalaliCalendar.toPersianDigits(used.toString())} از ${JalaliCalendar.toPersianDigits(maxCap.toString())} نفر",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Normal
                         )
                     }
-                    Text(
+                    MokText(
                         text = if (remaining == 0) "تکمیل ظرفیت" else "باقی‌مانده: ${JalaliCalendar.toPersianDigits(remaining.toString())} نفر",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Normal,
@@ -420,7 +422,7 @@ fun SocialEventRsvpQuickBar(
                 )
             }
         } else if (rsvpSummary.registeredCount > 0 || rsvpSummary.maybeCount > 0) {
-            Text(
+            MokText(
                 text = "شرکت‌کنندگان تأییدشده: ${JalaliCalendar.toPersianDigits(rsvpSummary.registeredCount.toString())} نفر" +
                     if (rsvpSummary.maybeCount > 0) " • شاید: ${JalaliCalendar.toPersianDigits(rsvpSummary.maybeCount.toString())}" else "",
                 style = MaterialTheme.typography.labelSmall,
@@ -450,7 +452,7 @@ fun SocialEventRsvpQuickBar(
                         .heightIn(min = 48.dp)
                         .testTag("rsvp_chip_${status.key.lowercase()}"),
                     label = {
-                        Text(
+                        MokText(
                             text = status.labelFa,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
@@ -543,7 +545,7 @@ fun SocialEventCard(
                             shape = RoundedCornerShape(8.dp),
                             color = statusColor.copy(alpha = 0.14f)
                         ) {
-                            Text(
+                            MokText(
                                 text = statusLabel,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 style = MaterialTheme.typography.labelSmall,
@@ -562,7 +564,7 @@ fun SocialEventCard(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(12.dp))
-                                    Text("مخصوص اعضا", style = MaterialTheme.typography.labelSmall)
+                                    MokText("مخصوص اعضا", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -579,7 +581,7 @@ fun SocialEventCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(13.dp), tint = accentColor)
-                                Text(
+                                MokText(
                                     text = countdownText,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Normal,
@@ -590,7 +592,7 @@ fun SocialEventCard(
                     }
                 }
 
-                Text(
+                MokText(
                     text = event.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Normal,
@@ -600,7 +602,7 @@ fun SocialEventCard(
 
                 val summary = event.resolvedShortSummary()
                 if (summary.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -610,7 +612,7 @@ fun SocialEventCard(
                 }
 
                 if (isCancelled && event.cancellationReason.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = "دلیل لغو: ${event.cancellationReason}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
@@ -623,19 +625,19 @@ fun SocialEventCard(
                 if (scheduleText.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(scheduleText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MokText(scheduleText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (event.location.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(event.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        MokText(event.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (event.organizer.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("برگزارکننده: ${event.organizer}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MokText("برگزارکننده: ${event.organizer}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 

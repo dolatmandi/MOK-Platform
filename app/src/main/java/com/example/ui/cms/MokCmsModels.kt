@@ -539,7 +539,9 @@ data class MokCmsAdminEditorController(
     val onOpenTextEditor: (MokCmsEditableTarget) -> Unit = {},
     val onToggleVisibility: (componentId: String, titleFa: String) -> Unit = { _, _ -> },
     val onSaveAllPending: () -> Unit = {},
-    val onCancelPending: () -> Unit = {}
+    val onCancelPending: () -> Unit = {},
+    val onOpenScreenInspector: () -> Unit = {},
+    val onRollbackText: ((contentKey: String, onDone: (Result<Unit>) -> Unit) -> Unit)? = null
 )
 
 val LocalMokCmsConfig = compositionLocalOf { MokCmsConfig() }

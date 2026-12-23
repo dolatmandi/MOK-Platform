@@ -136,14 +136,17 @@ data class MusicHallComment(
     val targetType: String = "VIDEO",
     val targetId: String = "",
     val parentCommentId: String = "",
+    val replyToName: String = "",
     val authorName: String = "",
     val authorAvatarUrl: String = "",
     val isRegisteredUser: Boolean = false,
     val isVerified: Boolean = false,
     val isAdminReply: Boolean = false,
+    val isOwnComment: Boolean = false,
     val body: String = "",
     val likesCount: Int = 0,
     val isLiked: Boolean = false,
+    val replyCount: Int = 0,
     val createdAt: String = "",
     val createdAtEpochMs: Long = 0L
 )

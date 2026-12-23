@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -110,7 +112,7 @@ fun AdminEntityActionBar(
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(6.dp))
-            Text(
+            MokText(
                 text = "مشاهده جزئیات",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Normal,
@@ -135,7 +137,7 @@ fun AdminEntityActionBar(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
+                MokText(
                     text = "ویرایش",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Normal,
@@ -173,7 +175,7 @@ fun AdminEntityActionBar(
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(
+                MokText(
                     text = deleteLabel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Normal,
@@ -205,7 +207,7 @@ fun AdminItemDeleteConfirmDialog(
             )
         },
         title = {
-            Text(
+            MokText(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -214,7 +216,7 @@ fun AdminItemDeleteConfirmDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
+                MokText(
                     text = confirmMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary
@@ -226,7 +228,7 @@ fun AdminItemDeleteConfirmDialog(
                         border = BorderStroke(0.8.dp, ErrorRed.copy(alpha = 0.3f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = itemLabel.trim(),
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
@@ -247,7 +249,7 @@ fun AdminItemDeleteConfirmDialog(
                     .heightIn(min = 48.dp)
                     .testTag("confirm_delete_cancel_btn")
             ) {
-                Text(
+                MokText(
                     text = "انصراف",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
@@ -276,7 +278,7 @@ fun AdminItemDeleteConfirmDialog(
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(
+                MokText(
                     text = "تأیید حذف",
                     fontWeight = FontWeight.Normal
                 )
@@ -321,8 +323,12 @@ fun AdminNotificationDetailDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = WarmWhite,
@@ -343,13 +349,13 @@ fun AdminNotificationDetailDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = "جزئیات اعلان",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "$categoryLabel • $statusLabel",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.85f)
@@ -376,7 +382,7 @@ fun AdminNotificationDetailDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = notification.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -388,7 +394,7 @@ fun AdminNotificationDetailDialog(
                         border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = notification.body,
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
@@ -443,7 +449,7 @@ fun AdminNotificationDetailDialog(
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("ویرایش", fontWeight = FontWeight.Normal)
+                                MokText("ویرایش", fontWeight = FontWeight.Normal)
                             }
                         }
                         if (canDelete) {
@@ -457,19 +463,20 @@ fun AdminNotificationDetailDialog(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("حذف اعلان", fontWeight = FontWeight.Normal)
+                                MokText("حذف اعلان", fontWeight = FontWeight.Normal)
                             }
                         }
                         TextButton(
                             onClick = onDismiss,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("بستن", color = TextPrimary)
+                            MokText("بستن", color = TextPrimary)
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -500,8 +507,12 @@ fun AdminTicketQuickDetailDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = WarmWhite,
@@ -522,7 +533,7 @@ fun AdminTicketQuickDetailDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = if (isEditing) "ویرایش تیکت • ${JalaliCalendar.toPersianDigits(codeLabel)}"
                                 else "جزئیات تیکت • ${JalaliCalendar.toPersianDigits(codeLabel)}",
                                 style = MaterialTheme.typography.titleMedium,
@@ -531,7 +542,7 @@ fun AdminTicketQuickDetailDialog(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
+                            MokText(
                                 text = "${ticket.userName.ifBlank { "کاربر" }} (${JalaliCalendar.toPersianDigits(ticket.phone.ifBlank { "—" })})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.85f)
@@ -562,7 +573,7 @@ fun AdminTicketQuickDetailDialog(
                         OutlinedTextField(
                             value = subjectDraft,
                             onValueChange = { subjectDraft = it },
-                            label = { Text("موضوع تیکت") },
+                            label = { MokText("موضوع تیکت") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -623,7 +634,7 @@ fun AdminTicketQuickDetailDialog(
                                     .heightIn(min = 48.dp)
                                     .testTag("admin_ticket_edit_save_btn")
                             ) {
-                                Text("ذخیره تغییرات", fontWeight = FontWeight.Normal)
+                                MokText("ذخیره تغییرات", fontWeight = FontWeight.Normal)
                             }
                             TextButton(
                                 onClick = {
@@ -635,11 +646,11 @@ fun AdminTicketQuickDetailDialog(
                                 },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("انصراف", color = TextPrimary)
+                                MokText("انصراف", color = TextPrimary)
                             }
                         }
                     } else {
-                        Text(
+                        MokText(
                             text = ticket.subject,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -661,14 +672,14 @@ fun AdminTicketQuickDetailDialog(
                     }
 
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                    Text(
+                    MokText(
                         text = "پیام‌ها و مکاتبات (${JalaliCalendar.toPersianDigits(messages.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                     if (messages.isEmpty()) {
-                        Text(
+                        MokText(
                             text = "پیامی برای این تیکت ثبت نشده است.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown.copy(alpha = 0.7f)
@@ -685,7 +696,7 @@ fun AdminTicketQuickDetailDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
+                                    MokText(
                                         text = if (m.isAdmin) "پشتیبانی (${m.senderName})" else m.senderName,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (m.isAdmin) TraditionalJade else DeepGold,
@@ -700,7 +711,7 @@ fun AdminTicketQuickDetailDialog(
                                         )
                                     }
                                     if (m.body.isNotBlank()) {
-                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                        MokText(m.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                     }
                                 }
                             }
@@ -709,7 +720,7 @@ fun AdminTicketQuickDetailDialog(
 
                     if (ticket.internalNotes.isNotEmpty()) {
                         HorizontalDivider(color = StageBurgundy.copy(alpha = 0.3f))
-                        Text(
+                        MokText(
                             text = "یادداشت‌های داخلی (${JalaliCalendar.toPersianDigits(ticket.internalNotes.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = StageBurgundy,
@@ -723,13 +734,13 @@ fun AdminTicketQuickDetailDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
+                                    MokText(
                                         text = note.authorTitle.ifBlank { note.authorUsername },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = StageBurgundy,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(note.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText(note.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                         }
@@ -753,7 +764,7 @@ fun AdminTicketQuickDetailDialog(
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("ویرایش", fontWeight = FontWeight.Normal)
+                                MokText("ویرایش", fontWeight = FontWeight.Normal)
                             }
                         }
                         if (canDelete) {
@@ -767,19 +778,20 @@ fun AdminTicketQuickDetailDialog(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("حذف تیکت", fontWeight = FontWeight.Normal)
+                                MokText("حذف تیکت", fontWeight = FontWeight.Normal)
                             }
                         }
                         TextButton(
                             onClick = onDismiss,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("بستن", color = TextPrimary)
+                            MokText("بستن", color = TextPrimary)
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -790,14 +802,14 @@ private fun DetailKeyValueLine(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
-        Text(
+        MokText(
             text = "$label:",
             style = MaterialTheme.typography.labelMedium,
             color = DeepGold,
             fontWeight = FontWeight.Normal
         )
         Spacer(Modifier.width(8.dp))
-        Text(
+        MokText(
             text = value,
             style = MaterialTheme.typography.bodySmall,
             color = TextPrimary,

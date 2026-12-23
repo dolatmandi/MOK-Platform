@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -224,7 +226,7 @@ fun EventPromoBannerCard(
                         color = LuxuryBlack.copy(alpha = 0.65f),
                         border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.7f))
                     ) {
-                        Text(
+                        MokText(
                             text = bannerLabelFa,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
@@ -245,7 +247,7 @@ fun EventPromoBannerCard(
                         color = GoldLight.copy(alpha = 0.22f),
                         border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f))
                     ) {
-                        Text(
+                        MokText(
                             text = badge,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
@@ -254,14 +256,14 @@ fun EventPromoBannerCard(
                         )
                     }
                     val displayTitle = banner?.resolvedTitle(eventKey.titleFa) ?: eventKey.titleFa
-                    Text(
+                    MokText(
                         text = displayTitle,
                         style = MaterialTheme.typography.headlineSmall,
                         color = WarmWhite,
                         fontWeight = FontWeight.Normal
                     )
                     if (headline != displayTitle) {
-                        Text(
+                        MokText(
                             text = headline,
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
@@ -270,7 +272,7 @@ fun EventPromoBannerCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
+                    MokText(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = WarmWhite.copy(alpha = 0.90f),
@@ -294,7 +296,7 @@ fun EventPromoBannerCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Default.Info, contentDescription = "اطلاعیه رویداد", tint = accentColor, modifier = Modifier.size(18.dp))
-                        Text(
+                        MokText(
                             text = banner?.announcementText.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -331,7 +333,7 @@ fun EventPromoBannerCard(
                                     tint = accentColor,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = if (expanded) "بستن توضیحات رویداد" else effectiveAccordionTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
@@ -360,14 +362,14 @@ fun EventPromoBannerCard(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 HorizontalDivider(color = GoldHairline.copy(alpha = 0.7f))
-                                Text(
+                                MokText(
                                     text = description,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextPrimary,
                                     lineHeight = 24.sp
                                 )
                                 if (!banner?.extraDescription.isNullOrBlank()) {
-                                    Text(
+                                    MokText(
                                         text = banner?.extraDescription.orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary,
@@ -385,13 +387,13 @@ fun EventPromoBannerCard(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = description,
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
                         )
                         if (!banner?.extraDescription.isNullOrBlank()) {
-                            Text(
+                            MokText(
                                 text = banner?.extraDescription.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
@@ -434,13 +436,13 @@ fun EventPromoBannerCard(
                                         )
                                     }
                                     if (blk.title.isNotBlank()) {
-                                        Text(blk.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                        MokText(blk.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                     }
                                     if (blk.subtitle.isNotBlank()) {
-                                        Text(blk.subtitle, style = MaterialTheme.typography.labelMedium, color = accentColor)
+                                        MokText(blk.subtitle, style = MaterialTheme.typography.labelMedium, color = accentColor)
                                     }
                                     if (blk.body.isNotBlank()) {
-                                        Text(blk.body, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                        MokText(blk.body, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                     }
                                 }
                             }
@@ -518,13 +520,13 @@ fun EventVenueScheduleCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "محل برگزاری",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = venueName,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -537,7 +539,7 @@ fun EventVenueScheduleCard(
                         color = GoldLight.copy(alpha = 0.28f),
                         border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.55f))
                     ) {
-                        Text(
+                        MokText(
                             text = event.city,
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown,
@@ -572,13 +574,13 @@ fun EventVenueScheduleCard(
                                 .size(16.dp)
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = "نشانی دقیق:",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = addressText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -616,12 +618,12 @@ fun EventVenueScheduleCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
-                                    Text(
+                                    MokText(
                                         text = "تاریخ",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
-                                    Text(
+                                    MokText(
                                         text = JalaliCalendar.toPersianDigits(resolvedDate),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary,
@@ -650,12 +652,12 @@ fun EventVenueScheduleCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
-                                    Text(
+                                    MokText(
                                         text = "ساعت برگزاری",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
-                                    Text(
+                                    MokText(
                                         text = JalaliCalendar.toPersianDigits(combinedTime),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary,
@@ -683,7 +685,7 @@ fun EventVenueScheduleCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("لینک تکمیلی برنامه", color = TextPrimary)
+                    MokText("لینک تکمیلی برنامه", color = TextPrimary)
                 }
             }
         }
@@ -777,7 +779,7 @@ fun JalaliMonthlyCalendarCard(
                         tint = accentColor,
                         modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                     )
-                    Text(
+                    MokText(
                         text = calendarHeading,
                         style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -791,7 +793,7 @@ fun JalaliMonthlyCalendarCard(
                         shape = RoundedCornerShape(50),
                         color = accentColor.copy(alpha = 0.12f)
                     ) {
-                        Text(
+                        MokText(
                             text = JalaliCalendar.toPersianDigits(
                                 if (compact) "${entries.size} تاریخ" else "${entries.size} تاریخ ثبت‌شده"
                             ),
@@ -807,7 +809,7 @@ fun JalaliMonthlyCalendarCard(
                 }
             }
             if (!managementNote.isNullOrBlank()) {
-                Text(
+                MokText(
                     text = managementNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -843,7 +845,7 @@ fun JalaliMonthlyCalendarCard(
                     )
                 }
 
-                Text(
+                MokText(
                     text = "${JalaliCalendar.persianMonthName(displayMonth)} ${JalaliCalendar.toPersianDigits(displayYear.toString())}",
                     style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -879,7 +881,7 @@ fun JalaliMonthlyCalendarCard(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     weekdayHeaders.forEachIndexed { idx, label ->
-                        Text(
+                        MokText(
                             text = label,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
@@ -933,7 +935,7 @@ fun JalaliMonthlyCalendarCard(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = JalaliCalendar.toPersianDigits(day.toString()),
                                                 style = if (compact) {
                                                     MaterialTheme.typography.labelSmall
@@ -978,7 +980,7 @@ fun JalaliMonthlyCalendarCard(
                         .fillMaxWidth()
                         .testTag("cal_empty_notice_${eventKey.key}")
                 ) {
-                    Text(
+                    MokText(
                         text = "در حال حاضر هیچ تاریخ اجرایی برای این رویداد توسط مدیریت ثبت نشده است.",
                         modifier = Modifier.padding(if (compact) 8.dp else 12.dp),
                         style = MaterialTheme.typography.bodySmall,
@@ -989,14 +991,14 @@ fun JalaliMonthlyCalendarCard(
                 val activeDayEntries = selectedDay?.let { entriesByDay[it] }
                 val listToShow = activeDayEntries ?: entriesInMonth.ifEmpty { entries }
                 if (selectedDay != null && activeDayEntries.isNullOrEmpty()) {
-                    Text(
+                    MokText(
                         text = "در تاریخ انتخاب‌شده برنامه‌ای ثبت نشده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
-                        Text(
+                        MokText(
                             text = if (selectedDay != null) {
                                 "برنامه تاریخ انتخابی (${selectedDateLabel.ifBlank { "" }}):"
                             } else {
@@ -1029,7 +1031,7 @@ fun JalaliMonthlyCalendarCard(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = entry.title,
                                             style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
                                             color = TextPrimary,
@@ -1040,7 +1042,7 @@ fun JalaliMonthlyCalendarCard(
                                             shape = RoundedCornerShape(50),
                                             color = accentColor.copy(alpha = 0.14f)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = entryDateLabel,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                                 style = MaterialTheme.typography.labelSmall,
@@ -1050,7 +1052,7 @@ fun JalaliMonthlyCalendarCard(
                                         }
                                     }
                                     if (entry.description.isNotBlank()) {
-                                        Text(
+                                        MokText(
                                             text = entry.description,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
@@ -1068,7 +1070,7 @@ fun JalaliMonthlyCalendarCard(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(Icons.Default.Schedule, null, Modifier.size(14.dp), tint = DeepGold)
-                                                    Text(
+                                                    MokText(
                                                         text = timeRangeLabel,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = TextPrimary
@@ -1081,7 +1083,7 @@ fun JalaliMonthlyCalendarCard(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), tint = DeepGold)
-                                                    Text(
+                                                    MokText(
                                                         text = entry.location,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = TextPrimary
@@ -1091,14 +1093,14 @@ fun JalaliMonthlyCalendarCard(
                                         }
                                     }
                                     if (entry.exactAddress.isNotBlank()) {
-                                        Text(
+                                        MokText(
                                             text = "آدرس دقیق: ${entry.exactAddress}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextSecondary
                                         )
                                     }
                                     if (entry.extraInfo.isNotBlank()) {
-                                        Text(
+                                        MokText(
                                             text = entry.extraInfo,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
@@ -1191,7 +1193,7 @@ fun SharedEventRegistrationDialog(
         textContentColor = DarkBrown,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
+                MokText(
                     text = eventKey.titleFa,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Normal,
@@ -1201,7 +1203,7 @@ fun SharedEventRegistrationDialog(
                     shape = RoundedCornerShape(50),
                     color = accentColorForMokEvent(eventKey).copy(alpha = 0.12f)
                 ) {
-                    Text(
+                    MokText(
                         text = role.actionLabelFa,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
@@ -1231,7 +1233,7 @@ fun SharedEventRegistrationDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Default.EventAvailable, null, tint = DeepGold, modifier = Modifier.size(18.dp))
-                            Text(
+                            MokText(
                                 text = "تاریخ انتخاب‌شده: $selectedDateLabel",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Normal
@@ -1252,7 +1254,7 @@ fun SharedEventRegistrationDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Default.CheckCircle, null, tint = TraditionalJade, modifier = Modifier.size(18.dp))
-                            Text(
+                            MokText(
                                 text = "موضوع مسئولیت: $relatedNeedTitle",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Normal,
@@ -1275,7 +1277,7 @@ fun SharedEventRegistrationDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Default.CheckCircle, null, tint = TraditionalJade, modifier = Modifier.size(18.dp))
-                            Text(
+                            MokText(
                                 text = "مشخصات هویتی شما از عضویت تأییدشده BTMO تکمیل شده است.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TraditionalJade
@@ -1290,7 +1292,7 @@ fun SharedEventRegistrationDialog(
                     value = fullName,
                     onValueChange = { if (!nameReadOnly) { fullName = it; localError = null } },
                     readOnly = nameReadOnly,
-                    label = { Text(if (nameReadOnly) "نام و نام خانوادگی (تأییدشده در BTMO)" else "نام و نام خانوادگی") },
+                    label = { MokText(if (nameReadOnly) "نام و نام خانوادگی (تأییدشده در BTMO)" else "نام و نام خانوادگی") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1300,7 +1302,7 @@ fun SharedEventRegistrationDialog(
                     value = phone,
                     onValueChange = { if (!phoneReadOnly) { phone = it; localError = null } },
                     readOnly = phoneReadOnly,
-                    label = { Text(if (phoneReadOnly) "شماره تماس (تأییدشده در BTMO)" else "شماره تماس (موبایل)") },
+                    label = { MokText(if (phoneReadOnly) "شماره تماس (تأییدشده در BTMO)" else "شماره تماس (موبایل)") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1309,7 +1311,7 @@ fun SharedEventRegistrationDialog(
                 OutlinedTextField(
                     value = city,
                     onValueChange = { city = it },
-                    label = { Text("شهر") },
+                    label = { MokText("شهر") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1320,7 +1322,7 @@ fun SharedEventRegistrationDialog(
                     OutlinedTextField(
                         value = ensembleName,
                         onValueChange = { ensembleName = it; localError = null },
-                        label = { Text("نام گروه اجرایی") },
+                        label = { MokText("نام گروه اجرایی") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1329,7 +1331,7 @@ fun SharedEventRegistrationDialog(
                     OutlinedTextField(
                         value = ensembleCount,
                         onValueChange = { ensembleCount = it },
-                        label = { Text("تعداد اعضای گروه") },
+                        label = { MokText("تعداد اعضای گروه") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1338,7 +1340,7 @@ fun SharedEventRegistrationDialog(
                     OutlinedTextField(
                         value = instrumentOrSkill,
                         onValueChange = { instrumentOrSkill = it },
-                        label = { Text("سبک و سازهای گروه") },
+                        label = { MokText("سبک و سازهای گروه") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1353,7 +1355,7 @@ fun SharedEventRegistrationDialog(
                     OutlinedTextField(
                         value = instrumentOrSkill,
                         onValueChange = { instrumentOrSkill = it; localError = null },
-                        label = { Text(label) },
+                        label = { MokText(label) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1362,7 +1364,7 @@ fun SharedEventRegistrationDialog(
                 }
 
                 if (isDebater) {
-                    Text(
+                    MokText(
                         text = "نقش شما در تیم مناظره:",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Normal
@@ -1375,7 +1377,7 @@ fun SharedEventRegistrationDialog(
                             FilterChip(
                                 selected = debaterSubRole == option,
                                 onClick = { debaterSubRole = option },
-                                label = { Text(option) },
+                                label = { MokText(option) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MokRoyalNavy,
                                     selectedLabelColor = WarmWhite
@@ -1390,7 +1392,7 @@ fun SharedEventRegistrationDialog(
                     value = notes,
                     onValueChange = { notes = it },
                     label = {
-                        Text(
+                        MokText(
                             if (role == EventParticipationRole.OUN_BA_MAN_COMMITMENT) "برنامه پیشنهادی برای رفع کاستی"
                             else "توضیحات، سوابق یا پیام برای مدیریت"
                         )
@@ -1403,7 +1405,7 @@ fun SharedEventRegistrationDialog(
                 )
 
                 localError?.let { msg ->
-                    Text(
+                    MokText(
                         text = msg,
                         color = ErrorRed,
                         style = MaterialTheme.typography.bodySmall,
@@ -1465,7 +1467,7 @@ fun SharedEventRegistrationDialog(
                     .heightIn(min = 48.dp)
                     .testTag("six_event_reg_submit_btn")
             ) {
-                Text(
+                MokText(
                     text = if (role.isOpenRole || role == EventParticipationRole.PANJEREH_BUILDER) "تأیید و حضور آزاد" else "ثبت درخواست",
                     fontWeight = FontWeight.Normal
                 )
@@ -1478,7 +1480,7 @@ fun SharedEventRegistrationDialog(
                     .heightIn(min = 48.dp)
                     .testTag("six_event_reg_cancel_btn")
             ) {
-                Text("انصراف", color = TextSecondary)
+                MokText("انصراف", color = TextSecondary)
             }
         }
     )

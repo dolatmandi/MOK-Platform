@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -243,10 +245,10 @@ fun BtmoChatHubScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold)
-                    Text("فضای داخلی گفتگو ویژه اعضا", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
-                    Text("برای حضور در اتاق‌های گفتگوی خانه‌های ساز، کلوب‌ها و ثبت پروژه گروهی ابتدا وارد حساب کاربری خود شوید.", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                    MokText("فضای داخلی گفتگو ویژه اعضا", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("برای حضور در اتاق‌های گفتگوی خانه‌های ساز، کلوب‌ها و ثبت پروژه گروهی ابتدا وارد حساب کاربری خود شوید.", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     LuxuryGoldButton(onClick = onOpenAuth, darkStyle = true, modifier = Modifier.fillMaxWidth()) {
-                        Text("ورود / ثبت‌نام کاربر", fontWeight = FontWeight.Normal)
+                        MokText("ورود / ثبت‌نام کاربر", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -285,13 +287,13 @@ fun BtmoChatHubScreen(
                         tint = ForumShieldBlue,
                         modifier = Modifier.size(40.dp)
                     )
-                    Text(
+                    MokText(
                         text = deniedTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = deniedBody,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
@@ -812,7 +814,7 @@ fun BtmoChatHubScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(Icons.Default.Lock, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(36.dp))
-                                Text(
+                                MokText(
                                     text = if (activeRoomAccess.isAtlasUser) {
                                         "محدودیت دسترسی اطلس هنرمندان"
                                     } else {
@@ -822,7 +824,7 @@ fun BtmoChatHubScreen(
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = activeRoomAccess.message,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextPrimary
@@ -835,7 +837,7 @@ fun BtmoChatHubScreen(
                                             .fillMaxWidth()
                                             .testTag("chat_subscribe_space_btn")
                                     ) {
-                                        Text("مشاهده صفحه و درخواست عضویت", fontWeight = FontWeight.Normal)
+                                        MokText("مشاهده صفحه و درخواست عضویت", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -1063,13 +1065,13 @@ fun BtmoChatHubScreen(
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("اتاق‌های گفتگو و پیام خصوصی", fontWeight = FontWeight.Normal) },
+                        text = { MokText("اتاق‌های گفتگو و پیام خصوصی", fontWeight = FontWeight.Normal) },
                         modifier = Modifier.testTag("chat_hub_tab_rooms")
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        text = { Text("تولید آثار گروهی", fontWeight = FontWeight.Normal) },
+                        text = { MokText("تولید آثار گروهی", fontWeight = FontWeight.Normal) },
                         modifier = Modifier.testTag("chat_hub_tab_productions")
                     )
                 }
@@ -1119,7 +1121,7 @@ fun BtmoChatHubScreen(
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
+                                MokText(
                                     text = "یک گفتگو را برای شروع انتخاب کنید",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = palette.headerSubtext

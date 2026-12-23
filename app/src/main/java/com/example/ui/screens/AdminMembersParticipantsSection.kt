@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -127,13 +129,13 @@ fun AdminMembersParticipantsSection(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    MokText(
                         text = "مدیریت اعضا و مشارکت‌کنندگان",
                         style = MaterialTheme.typography.titleMedium,
                         color = MokDeepNavy,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
+                    MokText(
                         text = "کلوب‌ها: ${directory.summary.totalClubMemberships} | خانه‌ها: ${directory.summary.totalHouseMemberships} | رویدادها: ${directory.summary.noWinnerContestApps + directory.summary.panjerehApps} | BTMO تأییدشده: ${directory.summary.btmoApproved}",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
@@ -164,7 +166,7 @@ fun AdminMembersParticipantsSection(
                     onClick = { activeTab = idx },
                     modifier = Modifier.testTag("admin_members_tab_$idx"),
                     text = {
-                        Text(
+                        MokText(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
@@ -185,7 +187,7 @@ fun AdminMembersParticipantsSection(
             ) {
                 CircularProgressIndicator(color = MokDeepNavy, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("در حال بارگذاری اطلاعات اعضا و مشارکت‌کنندگان...", color = TextSecondary)
+                MokText("در حال بارگذاری اطلاعات اعضا و مشارکت‌کنندگان...", color = TextSecondary)
             }
         } else if (directory.errorMessage.isNotBlank() && !directory.loaded) {
             Surface(
@@ -194,7 +196,7 @@ fun AdminMembersParticipantsSection(
                 color = StageBurgundy.copy(alpha = 0.08f),
                 border = BorderStroke(1.dp, StageBurgundy.copy(alpha = 0.3f))
             ) {
-                Text(
+                MokText(
                     text = directory.errorMessage,
                     modifier = Modifier.padding(14.dp),
                     style = MaterialTheme.typography.bodySmall,
@@ -212,7 +214,7 @@ fun AdminMembersParticipantsSection(
                                 selected = activeGroup?.id == club.id,
                                 onClick = { selectedClubId = club.id },
                                 modifier = Modifier.height(48.dp),
-                                label = { Text("${club.titleFa} (${club.totalMembers})") }
+                                label = { MokText("${club.titleFa} (${club.totalMembers})") }
                             )
                         }
                     }
@@ -238,7 +240,7 @@ fun AdminMembersParticipantsSection(
                                 selected = activeGroup?.id == house.id,
                                 onClick = { selectedHouseId = house.id },
                                 modifier = Modifier.height(48.dp),
-                                label = { Text("${house.titleFa} (${house.totalMembers})") }
+                                label = { MokText("${house.titleFa} (${house.totalMembers})") }
                             )
                         }
                     }
@@ -262,13 +264,13 @@ fun AdminMembersParticipantsSection(
                             selected = eventFilter == 0,
                             onClick = { eventFilter = 0 },
                             modifier = Modifier.height(48.dp),
-                            label = { Text("مسابقه بی‌برنده (${directory.noWinnerContestApps.size})") }
+                            label = { MokText("مسابقه بی‌برنده (${directory.noWinnerContestApps.size})") }
                         )
                         FilterChip(
                             selected = eventFilter == 1,
                             onClick = { eventFilter = 1 },
                             modifier = Modifier.height(48.dp),
-                            label = { Text("رویداد پنجره (${directory.panjerehApps.size})") }
+                            label = { MokText("رویداد پنجره (${directory.panjerehApps.size})") }
                         )
                     }
                     val list = if (eventFilter == 0) directory.noWinnerContestApps else directory.panjerehApps
@@ -293,7 +295,7 @@ fun AdminMembersParticipantsSection(
                                 selected = btmoFilter == 0,
                                 onClick = { btmoFilter = 0 },
                                 modifier = Modifier.height(48.dp),
-                                label = { Text("تأییدشده (${directory.btmoApproved.size})") }
+                                label = { MokText("تأییدشده (${directory.btmoApproved.size})") }
                             )
                         }
                         item {
@@ -301,7 +303,7 @@ fun AdminMembersParticipantsSection(
                                 selected = btmoFilter == 1,
                                 onClick = { btmoFilter = 1 },
                                 modifier = Modifier.height(48.dp),
-                                label = { Text("در انتظار (${directory.btmoPending.size})") }
+                                label = { MokText("در انتظار (${directory.btmoPending.size})") }
                             )
                         }
                         item {
@@ -309,7 +311,7 @@ fun AdminMembersParticipantsSection(
                                 selected = btmoFilter == 2,
                                 onClick = { btmoFilter = 2 },
                                 modifier = Modifier.height(48.dp),
-                                label = { Text("ردشده (${directory.btmoRejected.size})") }
+                                label = { MokText("ردشده (${directory.btmoRejected.size})") }
                             )
                         }
                         item {
@@ -317,7 +319,7 @@ fun AdminMembersParticipantsSection(
                                 selected = btmoFilter == 3,
                                 onClick = { btmoFilter = 3 },
                                 modifier = Modifier.height(48.dp),
-                                label = { Text("تعلیق‌شده (${directory.btmoSuspended.size})") }
+                                label = { MokText("تعلیق‌شده (${directory.btmoSuspended.size})") }
                             )
                         }
                     }
@@ -350,7 +352,7 @@ fun AdminMembersParticipantsSection(
             onDismissRequest = onDismissDossier,
             containerColor = WarmWhite,
             title = {
-                Text(
+                MokText(
                     text = selectedDossier?.fullName?.ifBlank { "پرونده عضو" } ?: "در حال بارگذاری پرونده...",
                     style = MaterialTheme.typography.titleMedium,
                     color = MokDeepNavy
@@ -367,7 +369,7 @@ fun AdminMembersParticipantsSection(
                     ) {
                         CircularProgressIndicator(color = MokDeepNavy, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text("در حال دریافت اطلاعات کامل عضو...", color = TextSecondary)
+                        MokText("در حال دریافت اطلاعات کامل عضو...", color = TextSecondary)
                     }
                 } else if (selectedDossier != null) {
                     LazyColumn(
@@ -378,55 +380,55 @@ fun AdminMembersParticipantsSection(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            Text("۱) اطلاعات اصلی پروفایل MOK", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
-                            Text("نام: ${selectedDossier.fullName.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                            Text("شماره تماس: ${selectedDossier.phone.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            Text("شهر: ${selectedDossier.city.ifBlank { "—" }} | ساز/تخصص: ${selectedDossier.primaryInstrument.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            MokText("۱) اطلاعات اصلی پروفایل MOK", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
+                            MokText("نام: ${selectedDossier.fullName.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("شماره تماس: ${selectedDossier.phone.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            MokText("شهر: ${selectedDossier.city.ifBlank { "—" }} | ساز/تخصص: ${selectedDossier.primaryInstrument.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         }
                         item { HorizontalDivider() }
                         item {
                             val stColor = btmoStatusColor(selectedDossier.btmoStatus)
-                            Text("۲ و ۳) وضعیت عضویت BTMO و تاریخ تأیید", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
-                            Text("وضعیت: ${btmoStatusLabelFa(selectedDossier.btmoStatus)} (${selectedDossier.btmoRole.ifBlank { "—" }})", style = MaterialTheme.typography.bodySmall, color = stColor)
-                            Text("کد عضویت: ${selectedDossier.btmoMembershipId.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            Text("تاریخ تأیید: ${formatEpochShort(selectedDossier.btmoApprovedAtMs)}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            MokText("۲ و ۳) وضعیت عضویت BTMO و تاریخ تأیید", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
+                            MokText("وضعیت: ${btmoStatusLabelFa(selectedDossier.btmoStatus)} (${selectedDossier.btmoRole.ifBlank { "—" }})", style = MaterialTheme.typography.bodySmall, color = stColor)
+                            MokText("کد عضویت: ${selectedDossier.btmoMembershipId.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            MokText("تاریخ تأیید: ${formatEpochShort(selectedDossier.btmoApprovedAtMs)}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             if (selectedDossier.btmoRejectionReason.isNotBlank()) {
-                                Text("دلیل رد: ${selectedDossier.btmoRejectionReason}", style = MaterialTheme.typography.bodySmall, color = StageBurgundy)
+                                MokText("دلیل رد: ${selectedDossier.btmoRejectionReason}", style = MaterialTheme.typography.bodySmall, color = StageBurgundy)
                             }
                             if (selectedDossier.btmoDeactivationReason.isNotBlank()) {
-                                Text("دلیل تعلیق: ${selectedDossier.btmoDeactivationReason}", style = MaterialTheme.typography.bodySmall, color = StageBurgundy)
+                                MokText("دلیل تعلیق: ${selectedDossier.btmoDeactivationReason}", style = MaterialTheme.typography.bodySmall, color = StageBurgundy)
                             }
                         }
                         item { HorizontalDivider() }
                         item {
-                            Text("۴) کلوب‌های عضو (${selectedDossier.joinedClubs.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
+                            MokText("۴) کلوب‌های عضو (${selectedDossier.joinedClubs.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
                             if (selectedDossier.joinedClubs.isEmpty()) {
-                                Text("عضو هیچ کلوبی نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                MokText("عضو هیچ کلوبی نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             } else {
                                 selectedDossier.joinedClubs.forEach { m ->
-                                    Text("• ${m.sectionTitle} — ${m.status}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText("• ${m.sectionTitle} — ${m.status}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                         }
                         item { HorizontalDivider() }
                         item {
-                            Text("۵) خانه‌های موسیقی عضو (${selectedDossier.joinedHouses.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
+                            MokText("۵) خانه‌های موسیقی عضو (${selectedDossier.joinedHouses.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
                             if (selectedDossier.joinedHouses.isEmpty()) {
-                                Text("عضو هیچ خانه موسیقی نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                MokText("عضو هیچ خانه موسیقی نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             } else {
                                 selectedDossier.joinedHouses.forEach { m ->
-                                    Text("• ${m.sectionTitle} — ${m.status}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText("• ${m.sectionTitle} — ${m.status}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                         }
                         item { HorizontalDivider() }
                         item {
-                            Text("۶ و ۷) درخواست‌های اجراکنندگی و وضعیت هرکدام (${selectedDossier.performerApplications.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
+                            MokText("۶ و ۷) درخواست‌های اجراکنندگی و وضعیت هرکدام (${selectedDossier.performerApplications.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
                             if (selectedDossier.performerApplications.isEmpty()) {
-                                Text("درخواست اجراکنندگی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                MokText("درخواست اجراکنندگی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             } else {
                                 selectedDossier.performerApplications.forEach { app ->
-                                    Text(
+                                    MokText(
                                         "• ${app.eventTitleFa}: ${app.performanceTitle.ifBlank { app.instrumentOrSkill.ifBlank { app.id } }} — ${app.statusLabelFa}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
@@ -436,18 +438,18 @@ fun AdminMembersParticipantsSection(
                         }
                         item { HorizontalDivider() }
                         item {
-                            Text("۸) سابقه تغییرات و رویدادها (${selectedDossier.auditHistory.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
+                            MokText("۸) سابقه تغییرات و رویدادها (${selectedDossier.auditHistory.size})", style = MaterialTheme.typography.labelLarge, color = MokDeepNavy)
                             if (selectedDossier.auditHistory.isEmpty()) {
-                                Text("سابقه‌ای ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                MokText("سابقه‌ای ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             } else {
                                 selectedDossier.auditHistory.take(15).forEach { aud ->
-                                    Text(
+                                    MokText(
                                         "• [${aud.category}] ${aud.action} (${aud.statusSummary}) — ${formatEpochShort(aud.timestampMs)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
                                     if (aud.note.isNotBlank()) {
-                                        Text("  ${aud.note}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                        MokText("  ${aud.note}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                                     }
                                 }
                             }
@@ -457,7 +459,7 @@ fun AdminMembersParticipantsSection(
             },
             confirmButton = {
                 TextButton(onClick = onDismissDossier, modifier = Modifier.height(48.dp)) {
-                    Text("بستن", color = MokDeepNavy)
+                    MokText("بستن", color = MokDeepNavy)
                 }
             }
         )
@@ -472,7 +474,7 @@ private fun EmptyDirectoryCard(message: String) {
         color = WarmWhite,
         border = BorderStroke(1.dp, MokDeepNavy.copy(alpha = 0.12f))
     ) {
-        Text(
+        MokText(
             text = message,
             modifier = Modifier.padding(16.dp),
             style = MaterialTheme.typography.bodySmall,
@@ -499,14 +501,14 @@ private fun DirectoryMemberCard(member: DirectoryMemberEntry, onClick: () -> Uni
         ) {
             Icon(Icons.Default.Person, contentDescription = null, tint = MokDeepNavy, modifier = Modifier.size(22.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(member.fullName.ifBlank { member.userId }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                Text(
+                MokText(member.fullName.ifBlank { member.userId }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                MokText(
                     text = listOf(member.phone, member.city, member.primaryInstrument).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "بدون جزئیات" },
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
             }
-            Text(
+            MokText(
                 text = "BTMO: ${btmoStatusLabelFa(member.btmoStatus)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = btmoStatusColor(member.btmoStatus)
@@ -533,14 +535,14 @@ private fun DirectoryPerformerCard(app: DirectoryPerformerAppRow, onClick: () ->
         ) {
             Icon(Icons.Default.Star, contentDescription = null, tint = DeepGold, modifier = Modifier.size(22.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(app.fullName.ifBlank { app.userId }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                Text(
+                MokText(app.fullName.ifBlank { app.userId }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                MokText(
                     text = "${app.performanceTitle.ifBlank { app.instrumentOrSkill.ifBlank { app.eventTitleFa } }} • ${app.statusLabelFa}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
             }
-            Text(
+            MokText(
                 text = btmoStatusLabelFa(app.btmoStatus),
                 style = MaterialTheme.typography.labelSmall,
                 color = btmoStatusColor(app.btmoStatus)
@@ -578,14 +580,14 @@ private fun DirectoryBtmoCard(row: DirectoryBtmoMemberRow, onClick: () -> Unit) 
                 modifier = Modifier.size(22.dp)
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(row.fullName.ifBlank { row.userId }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                Text(
+                MokText(row.fullName.ifBlank { row.userId }, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                MokText(
                     text = "کلوب‌ها: ${row.joinedClubsCount} | خانه‌ها: ${row.joinedHousesCount} | رویدادها: ${row.performerApplicationsCount}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
             }
-            Text(
+            MokText(
                 text = btmoStatusLabelFa(row.btmoStatus),
                 style = MaterialTheme.typography.labelSmall,
                 color = accent

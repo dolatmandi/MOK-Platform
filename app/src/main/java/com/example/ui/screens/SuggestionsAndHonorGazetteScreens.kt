@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,19 +138,19 @@ fun ProposalsPortalScreen(
         item {
             BetmoSectionHeroCard(accentColor = ContemporaryTeal) {
                 BetmoAccentBadge(text = "ارتباط و مشارکت اعضا", accentColor = GoldAccent)
-                Text(
+                MokText(
                     text = "انتقادات، پیشنهادات و پشتیبانی MOK",
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "صدای شما در شکل‌گیری و ارتقای خدمات جامعه موسیقی کرمانشاه",
                     style = MaterialTheme.typography.titleSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "انتقادات، پیشنهادهای بهبود برنامه و نیازهای پشتیبانی خود را ثبت کنید، از تیکت پشتیبانی استفاده نمایید یا مستقیماً با کارشناسان MOK در ارتباط باشید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = WarmWhite.copy(alpha = 0.90f)
@@ -170,7 +172,7 @@ fun ProposalsPortalScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold)
-                        Text(
+                        MokText(
                             text = "دسترسی سریع پشتیبانی و پیگیری",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -195,7 +197,7 @@ fun ProposalsPortalScreen(
                         ) {
                             Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ثبت تیکت پشتیبانی", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            MokText("ثبت تیکت پشتیبانی", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = onOpenContact,
@@ -206,7 +208,7 @@ fun ProposalsPortalScreen(
                                 .height(48.dp)
                                 .testTag("suggestions_direct_contact_btn")
                         ) {
-                            Text("تماس مستقیم با ما", color = TextPrimary, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            MokText("تماس مستقیم با ما", color = TextPrimary, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -227,7 +229,7 @@ fun ProposalsPortalScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Lightbulb, contentDescription = null, tint = DeepGold)
-                        Text(
+                        MokText(
                             text = "ثبت پیشنهاد یا ایده جدید",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -245,7 +247,7 @@ fun ProposalsPortalScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "برای ثبت و پیگیری پیشنهادهای خود در پورتال، ابتدا با حساب کاربری وارد شوید.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
@@ -258,13 +260,13 @@ fun ProposalsPortalScreen(
                                         .height(48.dp)
                                         .testTag("suggestion_auth_prompt_btn")
                                 ) {
-                                    Text("ورود / ثبت‌نام برای ثبت پیشنهاد", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("ورود / ثبت‌نام برای ثبت پیشنهاد", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
                     }
 
-                    Text(
+                    MokText(
                         text = "حوزه پیشنهاد:",
                         style = MaterialTheme.typography.labelMedium,
                         color = DeepGold,
@@ -278,7 +280,7 @@ fun ProposalsPortalScreen(
                             FilterChip(
                                 selected = selectedCategory == cat.key,
                                 onClick = { selectedCategory = cat.key },
-                                label = { Text(cat.titleFa, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(cat.titleFa, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.testTag("suggestion_category_${cat.key}")
                             )
                         }
@@ -287,8 +289,8 @@ fun ProposalsPortalScreen(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("عنوان پیشنهاد") },
-                        placeholder = { Text("مثال: برگزاری شب سازهای کُردی یا افزودن قابلیت جدید") },
+                        label = { MokText("عنوان پیشنهاد") },
+                        placeholder = { MokText("مثال: برگزاری شب سازهای کُردی یا افزودن قابلیت جدید") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -298,8 +300,8 @@ fun ProposalsPortalScreen(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("شرح کامل ایده و پیشنهاد") },
-                        placeholder = { Text("هدف، مخاطبان و چگونگی اجرا را توضیح دهید...") },
+                        label = { MokText("شرح کامل ایده و پیشنهاد") },
+                        placeholder = { MokText("هدف، مخاطبان و چگونگی اجرا را توضیح دهید...") },
                         minLines = 3,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -327,7 +329,7 @@ fun ProposalsPortalScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("ارسال پیشنهاد به کارگروه MOK", fontWeight = FontWeight.Normal)
+                        MokText("ارسال پیشنهاد به کارگروه MOK", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -335,7 +337,7 @@ fun ProposalsPortalScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
+                MokText(
                     text = "پیشنهادهای ثبت‌شده و پاسخ کارگروه (${visibleSuggestions.size})",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -353,7 +355,7 @@ fun ProposalsPortalScreen(
                         FilterChip(
                             selected = activeFilter == key,
                             onClick = { activeFilter = key },
-                            label = { Text(label) },
+                            label = { MokText(label) },
                             modifier = Modifier.testTag("suggestion_filter_$key")
                         )
                     }
@@ -417,7 +419,7 @@ private fun SuggestionItemCard(item: SuggestionItem) {
                     color = statusColor.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                 ) {
-                    Text(
+                    MokText(
                         text = status.titleFa,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
@@ -427,14 +429,14 @@ private fun SuggestionItemCard(item: SuggestionItem) {
                 }
             }
 
-            Text(
+            MokText(
                 text = item.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
 
-            Text(
+            MokText(
                 text = item.description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
@@ -445,13 +447,13 @@ private fun SuggestionItemCard(item: SuggestionItem) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "ثبت‌کننده: ${item.authorName.ifBlank { "عضو MOK" }}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
                 )
                 if (item.createdAtText.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = item.createdAtText,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -470,13 +472,13 @@ private fun SuggestionItemCard(item: SuggestionItem) {
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "پاسخ کارگروه MOK:",
                             style = MaterialTheme.typography.labelMedium,
                             color = TraditionalJade,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = item.adminResponse,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -554,7 +556,7 @@ fun NotableMembersGazetteScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Newspaper, contentDescription = null, tint = StageBurgundy)
-                        Text(
+                        MokText(
                             text = "نشریه رسمی افتخار جامعه موسیقی کرمانشاه",
                             style = MaterialTheme.typography.labelMedium,
                             color = StageBurgundy,
@@ -562,14 +564,14 @@ fun NotableMembersGazetteScreen(
                         )
                     }
                     HorizontalDivider(thickness = 2.dp, color = DarkBrown)
-                    Text(
+                    MokText(
                         text = "روزنامه اعضای شاخص MOK",
                         style = MaterialTheme.typography.headlineSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal,
                         textAlign = TextAlign.Center
                     )
-                    Text(
+                    MokText(
                         text = "ویژه‌نامه معرفی چهره‌های ممتاز، برگزیدگان و فعالان برجسته در بخش‌های Golden Angels، کلوب‌ها، تالارها و اطلس هنرمندان",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold,
@@ -580,12 +582,12 @@ fun NotableMembersGazetteScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        MokText(
                             text = "۴ بخش رسمی افتخار",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary
                         )
-                        Text(
+                        MokText(
                             text = "داده‌های زنده از سرور MOK",
                             style = MaterialTheme.typography.labelSmall,
                             color = TraditionalJade,
@@ -607,7 +609,7 @@ fun NotableMembersGazetteScreen(
                 FilterChip(
                     selected = selectedSector == "ALL",
                     onClick = { selectedSector = "ALL" },
-                    label = { Text("همه بخش‌ها (${members.size})") },
+                    label = { MokText("همه بخش‌ها (${members.size})") },
                     modifier = Modifier.testTag("gazette_sector_ALL")
                 )
                 NotableMemberSector.entries.forEach { sec ->
@@ -615,7 +617,7 @@ fun NotableMembersGazetteScreen(
                     FilterChip(
                         selected = selectedSector == sec.key,
                         onClick = { selectedSector = sec.key },
-                        label = { Text("${sec.titleFa} ($count)") },
+                        label = { MokText("${sec.titleFa} ($count)") },
                         modifier = Modifier.testTag("gazette_sector_${sec.key}")
                     )
                 }
@@ -653,7 +655,7 @@ fun NotableMembersGazetteScreen(
                             tint = DeepGold,
                             modifier = Modifier.size(40.dp)
                         )
-                        Text(
+                        MokText(
                             text = if (members.isEmpty()) {
                                 "فهرست اعضای شاخص در این شماره هنوز از سرور منتشر نشده است"
                             } else {
@@ -664,7 +666,7 @@ fun NotableMembersGazetteScreen(
                             fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center
                         )
-                        Text(
+                        MokText(
                             text = "اطلاعات این روزنامه منحصراً از داده‌های واقعی ثبت‌شده روی سرور MOK نمایش داده می‌شود و هیچ پروفایل آزمایشی یا ساختگی در آن قرار نمی‌گیرد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -676,7 +678,7 @@ fun NotableMembersGazetteScreen(
                                 darkStyle = true,
                                 modifier = Modifier.testTag("gazette_admin_manage_btn")
                             ) {
-                                Text("ثبت عضو شاخص در پنل مدیریت")
+                                MokText("ثبت عضو شاخص در پنل مدیریت")
                             }
                         }
                     }
@@ -751,13 +753,13 @@ fun NotableMembersGazetteScreen(
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     BetmoAccentBadge(text = "${sector.titleFa} • ${sector.badgeLabel}", accentColor = Color(sector.accentHex))
-                    Text(
+                    MokText(
                         text = member.fullName,
                         style = MaterialTheme.typography.titleLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = member.titleOrRole,
                         style = MaterialTheme.typography.bodyMedium,
                         color = DeepGold,
@@ -787,16 +789,16 @@ fun NotableMembersGazetteScreen(
                         ) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (member.organizationOrGroup.isNotBlank()) {
-                                    Text("تشکل / مجموعه: ${member.organizationOrGroup}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText("تشکل / مجموعه: ${member.organizationOrGroup}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                                 if (member.instrumentOrSpecialty.isNotBlank()) {
-                                    Text("شاخه / ساز تخصصی: ${member.instrumentOrSpecialty}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                                    MokText("شاخه / ساز تخصصی: ${member.instrumentOrSpecialty}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                                 }
                             }
                         }
                     }
                     if (member.achievementQuote.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = "«${member.achievementQuote}»",
                             style = MaterialTheme.typography.bodyMedium,
                             color = StageBurgundy,
@@ -805,7 +807,7 @@ fun NotableMembersGazetteScreen(
                         )
                     }
                     if (member.story.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = member.story,
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
@@ -818,7 +820,7 @@ fun NotableMembersGazetteScreen(
                     onClick = { inspectingMember = null },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
                 ) {
-                    Text("بستن")
+                    MokText("بستن")
                 }
             }
         )
@@ -880,7 +882,7 @@ private fun GazetteSpotlightCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.Verified, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
-                    Text(
+                    MokText(
                         text = if (member.featured) "تیتر اول شماره • چهره ممتاز" else "ستون ویژه روزنامه",
                         style = MaterialTheme.typography.labelMedium,
                         color = StageBurgundy,
@@ -899,14 +901,14 @@ private fun GazetteSpotlightCard(
                     .height(210.dp)
             )
 
-            Text(
+            MokText(
                 text = member.fullName,
                 style = MaterialTheme.typography.headlineSmall,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
 
-            Text(
+            MokText(
                 text = member.titleOrRole,
                 style = MaterialTheme.typography.titleSmall,
                 color = DeepGold,
@@ -914,7 +916,7 @@ private fun GazetteSpotlightCard(
             )
 
             if (member.organizationOrGroup.isNotBlank() || member.instrumentOrSpecialty.isNotBlank()) {
-                Text(
+                MokText(
                     text = listOfNotNull(
                         member.organizationOrGroup.takeIf { it.isNotBlank() },
                         member.instrumentOrSpecialty.takeIf { it.isNotBlank() }
@@ -931,7 +933,7 @@ private fun GazetteSpotlightCard(
                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "«${member.achievementQuote}»",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
@@ -942,7 +944,7 @@ private fun GazetteSpotlightCard(
             }
 
             if (member.story.isNotBlank()) {
-                Text(
+                MokText(
                     text = member.story,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -985,7 +987,7 @@ private fun GazetteColumnMemberCard(
                     .height(130.dp)
             )
             BetmoAccentBadge(text = sector.titleFa, accentColor = accent)
-            Text(
+            MokText(
                 text = member.fullName,
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
@@ -993,7 +995,7 @@ private fun GazetteColumnMemberCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
+            MokText(
                 text = member.titleOrRole,
                 style = MaterialTheme.typography.labelSmall,
                 color = DeepGold,
@@ -1001,7 +1003,7 @@ private fun GazetteColumnMemberCard(
                 overflow = TextOverflow.Ellipsis
             )
             if (member.instrumentOrSpecialty.isNotBlank()) {
-                Text(
+                MokText(
                     text = member.instrumentOrSpecialty,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1062,7 +1064,7 @@ private fun NotableMemberPortrait(
                                 .size(30.dp)
                         )
                     }
-                    Text(
+                    MokText(
                         text = fullName.take(22),
                         style = MaterialTheme.typography.labelMedium,
                         color = WarmWhite,
@@ -1115,7 +1117,7 @@ fun CreateOrganizationDialog(
                     contentDescription = null,
                     tint = if (dialogColors.hasIconOverride) dialogColors.iconTintColor else DeepGold
                 )
-                Text(
+                MokText(
                     text = "درخواست ایجاد تشکل جدید در MOK",
                     color = if (dialogColors.hasTitleOverride || dialogColors.hasSurfaceOverride) dialogColors.titleColor else DarkBrown,
                     fontWeight = FontWeight.Normal
@@ -1127,7 +1129,7 @@ fun CreateOrganizationDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                MokText(
                     text = "طرح تشکل موسیقی خود را برای بررسی و راه‌اندازی به کارگروه تشکل‌های MOK ارسال کنید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1135,25 +1137,25 @@ fun CreateOrganizationDialog(
                 OutlinedTextField(
                     value = userName,
                     onValueChange = { userName = it },
-                    label = { Text("نام و نام خانوادگی متقاضی") },
+                    label = { MokText("نام و نام خانوادگی متقاضی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("create_org_name_input")
                 )
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("شماره تماس") },
+                    label = { MokText("شماره تماس") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("create_org_phone_input")
                 )
                 OutlinedTextField(
                     value = orgName,
                     onValueChange = { orgName = it },
-                    label = { Text("نام پیشنهادی تشکل") },
+                    label = { MokText("نام پیشنهادی تشکل") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("create_org_title_input")
                 )
-                Text("حوزه پیشنهادی تشکل:", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                MokText("حوزه پیشنهادی تشکل:", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1167,21 +1169,21 @@ fun CreateOrganizationDialog(
                         FilterChip(
                             selected = orgCategory == cat,
                             onClick = { orgCategory = cat },
-                            label = { Text(cat, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(cat, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
                 OutlinedTextField(
                     value = targetAudience,
                     onValueChange = { targetAudience = it },
-                    label = { Text("جامعه هدف (مدرسه، دانشگاه، محله یا شاخه ساز)") },
+                    label = { MokText("جامعه هدف (مدرسه، دانشگاه، محله یا شاخه ساز)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("create_org_audience_input")
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("اهداف، برنامه‌ها و ساختار پیشنهادی تشکل") },
+                    label = { MokText("اهداف، برنامه‌ها و ساختار پیشنهادی تشکل") },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth().testTag("create_org_desc_input")
                 )
@@ -1199,12 +1201,12 @@ fun CreateOrganizationDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.testTag("create_org_submit_btn")
             ) {
-                Text("ارسال درخواست تأسیس تشکل")
+                MokText("ارسال درخواست تأسیس تشکل")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = TextPrimary)
+                MokText("انصراف", color = TextPrimary)
             }
         }
     )

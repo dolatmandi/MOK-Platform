@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -178,7 +180,7 @@ fun TargetedNotificationAudienceSelector(
 
         if (audienceMode == "ORG") {
             if (organizations.isEmpty()) {
-                Text("تشکلی برای انتخاب ثبت نشده است.", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                MokText("تشکلی برای انتخاب ثبت نشده است.", style = MaterialTheme.typography.labelSmall, color = DeepGold)
             } else {
                 MokStandardDropdown(
                     label = "تشکل هدف",
@@ -278,7 +280,7 @@ fun TargetedNotificationAudienceSelector(
             OutlinedTextField(
                 value = targetUserId,
                 onValueChange = onTargetUserIdChange,
-                label = { Text("شناسه یا شماره کاربر هدف") },
+                label = { MokText("شناسه یا شماره کاربر هدف") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -297,7 +299,7 @@ fun TargetedNotificationAudienceSelector(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = "کاربران منتخب از CRM (${JalaliCalendar.toPersianDigits(selectedUsers.size.toString())})",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary,
@@ -308,11 +310,11 @@ fun TargetedNotificationAudienceSelector(
                                 onClick = onClearSelectedUsers,
                                 border = BorderStroke(1.dp, ErrorRed),
                                 modifier = Modifier.heightIn(min = 48.dp)
-                            ) { Text("پاک‌کردن", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
+                            ) { MokText("پاک‌کردن", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
                         }
                     }
                     if (selectedUsers.isEmpty()) {
-                        Text(
+                        MokText(
                             text = "از تب «مدیریت اعضا و کاربران» یک یا چند عضو را انتخاب و گزینه «ارسال اعلان هدفمند» را بزنید.",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
@@ -323,7 +325,7 @@ fun TargetedNotificationAudienceSelector(
                                 InputChip(
                                     selected = true,
                                     onClick = { onRemoveSelectedUser(u.userId) },
-                                    label = { Text(u.fullName, style = MaterialTheme.typography.labelSmall) },
+                                    label = { MokText(u.fullName, style = MaterialTheme.typography.labelSmall) },
                                     trailingIcon = {
                                         Icon(Icons.Default.Close, contentDescription = "حذف ${u.fullName}", modifier = Modifier.size(14.dp))
                                     }
@@ -348,7 +350,7 @@ fun TargetedNotificationAudienceSelector(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    MokText(
                         text = if (audiencePreview == null) {
                             "پیش‌نمایش دقیق تعداد گیرندگان هدف را استعلام بگیرید"
                         } else {
@@ -359,7 +361,7 @@ fun TargetedNotificationAudienceSelector(
                         fontWeight = FontWeight.Normal
                     )
                     if (audiencePreview != null && audiencePreview.sampleRecipients.isNotEmpty()) {
-                        Text(
+                        MokText(
                             text = "نمونه: ${audiencePreview.sampleRecipients.take(4).joinToString("، ") { it.fullName }}",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
@@ -376,7 +378,7 @@ fun TargetedNotificationAudienceSelector(
                 ) {
                     Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("محاسبه مخاطبان", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                    MokText("محاسبه مخاطبان", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -402,13 +404,13 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
+                MokText(
                     text = "تاریخچه و وضعیت تحویل اعلان‌های هدفمند (${JalaliCalendar.toPersianDigits(maxOf(notifications.size, deliveryLogs.size).toString())})",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "تضمین ایزوله‌سازی مخاطبان هدف و ثبت وضعیت ارسال پوش نوتیفیکیشن",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
@@ -440,12 +442,12 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("عنوان اعلان", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(180.dp))
-                        Text("جامعه هدف", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(180.dp))
-                        Text("تعداد مخاطب", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(90.dp))
-                        Text("توکن پوش", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(90.dp))
-                        Text("وضعیت ارسال", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(130.dp))
-                        Text("زمان ثبت", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(140.dp))
+                        MokText("عنوان اعلان", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(180.dp))
+                        MokText("جامعه هدف", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(180.dp))
+                        MokText("تعداد مخاطب", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(90.dp))
+                        MokText("توکن پوش", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(90.dp))
+                        MokText("وضعیت ارسال", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(130.dp))
+                        MokText("زمان ثبت", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(140.dp))
                     }
                     deliveryLogs.take(25).forEachIndexed { idx, log ->
                         val bg = if (idx % 2 == 0) WarmWhite else CreamBg
@@ -463,14 +465,14 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                                 .testTag("admin_notif_log_row_${log.id}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(log.notificationTitle, style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
-                            Text(log.targetSummary.ifBlank { log.audienceMode }, style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
-                            Text(JalaliCalendar.toPersianDigits(log.targetedRecipientsCount.toString()), style = MaterialTheme.typography.labelSmall, color = TextPrimary, modifier = Modifier.width(90.dp))
-                            Text(JalaliCalendar.toPersianDigits(log.targetedTokensCount.toString()), style = MaterialTheme.typography.labelSmall, color = TextPrimary, modifier = Modifier.width(90.dp))
+                            MokText(log.notificationTitle, style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
+                            MokText(log.targetSummary.ifBlank { log.audienceMode }, style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
+                            MokText(JalaliCalendar.toPersianDigits(log.targetedRecipientsCount.toString()), style = MaterialTheme.typography.labelSmall, color = TextPrimary, modifier = Modifier.width(90.dp))
+                            MokText(JalaliCalendar.toPersianDigits(log.targetedTokensCount.toString()), style = MaterialTheme.typography.labelSmall, color = TextPrimary, modifier = Modifier.width(90.dp))
                             Box(modifier = Modifier.width(130.dp)) {
                                 CrmStatusPill(statusFa, statusColor)
                             }
-                            Text(formatCrmDate(log.dispatchedAt), style = MaterialTheme.typography.labelSmall, color = DeepGold, maxLines = 1, modifier = Modifier.width(140.dp))
+                            MokText(formatCrmDate(log.dispatchedAt), style = MaterialTheme.typography.labelSmall, color = DeepGold, maxLines = 1, modifier = Modifier.width(140.dp))
                         }
                         HorizontalDivider(color = GoldAccent.copy(alpha = 0.2f))
                     }
@@ -493,14 +495,14 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Column(Modifier.fillMaxWidth()) {
-                        Text(n.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text(
+                        MokText(n.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText(
                             text = "$catLabel • $statusFa • مخاطب: ${n.targetSummary.ifBlank { n.audienceMode }} • تحویل: ${n.deliveryStatus}",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
                         )
                     }
-                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    MokText(n.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
                         val verSummary = buildString {
                             if (n.targetVersionName.isNotBlank()) append("نسخه ${JalaliCalendar.toPersianDigits(n.targetVersionName)}")
@@ -509,10 +511,10 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                                 append("(کد ${JalaliCalendar.toPersianDigits(n.targetVersionCode.toString())})")
                             }
                         }
-                        Text("مشخصات نسخه: $verSummary", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.Normal)
+                        MokText("مشخصات نسخه: $verSummary", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.Normal)
                     }
                     if (n.scheduledAt.isNotBlank()) {
-                        Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                        MokText("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                     }
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
                     AdminEntityActionBar(

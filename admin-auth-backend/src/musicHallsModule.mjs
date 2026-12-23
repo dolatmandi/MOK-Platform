@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { buildSfuSessionCredentials } from "./audioRoomModule.mjs";
 import { createCatalogMediaItem } from "./mediaCatalogModule.mjs";
+import { pushSocialReplyNotification } from "./socialInteractionsModule.mjs";
 
 const HALL_STATUSES = new Set(["OPEN", "CLOSED", "SCHEDULED", "LIVE", "ARCHIVED", "INACTIVE"]);
 const EVENT_STATUSES = new Set(["UPCOMING", "OPEN", "LIVE", "ENDED", "DISABLED", "ARCHIVED"]);
@@ -886,7 +887,7 @@ export function toggleHallFollow(authService, { hallId, userAuth = null, guestTo
 }
 
 // --- THREADED COMMENTS, REPORTS & MODERATION ---
-export function listHallComments(authService, { hallId, targetType = "VIDEO", targetId, userAuth = null, guestToken = "", q = "", includeDeleted = false }) {
+export function listHallComments(authService, { hallId, targetType = "VIDEO", targetId, userAuth = null, guestToken = "", q = "", includeDeleted = false, limit = 100, offset = 0 }) {
   const s = ensureStore(authService.state);
   const tType = String(targetType || "VIDEO").toUpperCase();
   const actor = resolveActorIdentity(authService, { userAuth, guestToken });
@@ -906,20 +907,38 @@ export function listHallComments(authService, { hallId, targetType = "VIDEO", ta
     target_type: c.target_type,
     target_id: c.target_id,
     parent_comment_id: c.parent_comment_id || "",
+    reply_to_user_id: c.reply_to_user_id || "",
+    reply_to_name: c.reply_to_name || "",
     author_name: c.author_name,
     author_avatar_url: c.author_avatar_url || "",
     is_registered_user: Boolean(c.is_registered_user),
     is_verified: Boolean(c.is_verified),
     is_admin_reply: Boolean(c.is_admin_reply),
+    is_own_comment: Boolean(viewerActorKey && c.actor_key === viewerActorKey),
     body: c.body,
     likes_count: s.musicHallLikes.filter((l) => l.target_type === "COMMENT" && l.target_id === c.comment_id).length,
     is_liked: Boolean(viewerActorKey && s.musicHallLikes.some((l) => l.target_type === "COMMENT" && l.target_id === c.comment_id && l.actor_key === viewerActorKey)),
+    reply_count: list.filter((x) => x.parent_comment_id === c.comment_id).length,
     is_deleted: Boolean(c.deleted_at),
     created_at: c.created_at,
     created_at_epoch_ms: c.created_at_epoch_ms,
   }));
 
-  return { ok: true, status: 200, data: { total: enriched.length, comments: enriched } };
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 100));
+  const safeOffset = Math.max(0, Number(offset) || 0);
+  const sliced = enriched.slice(safeOffset, safeOffset + safeLimit);
+  const hasMore = safeOffset + safeLimit < enriched.length;
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      total: enriched.length,
+      has_more: hasMore,
+      next_offset: hasMore ? safeOffset + safeLimit : null,
+      comments: sliced,
+    },
+  };
 }
 
 export function postHallComment(authService, { hallId, targetType = "VIDEO", targetId, parentCommentId = "", body, userAuth = null, guestToken = "", guestPayload = null, nowMs = Date.now(), liveBroadcaster = null }) {
@@ -946,13 +965,32 @@ export function postHallComment(authService, { hallId, targetType = "VIDEO", tar
     return { ok: false, status: 403, code: "BLOCKED_IN_HALL", message: "شما در این تالار مجاز به ارسال دیدگاه نیستید." };
   }
 
+  let resolvedParentId = "";
+  let replyToUserId = "";
+  let replyToName = "";
+  const reqParent = cleanText(parentCommentId, 80);
+  if (reqParent) {
+    const parent = s.musicHallComments.find(
+      (x) => !x.deleted_at && x.comment_id === reqParent && x.hall_id === hallId && x.target_type === tType && x.target_id === targetId
+    );
+    if (parent) {
+      resolvedParentId = parent.parent_comment_id || parent.comment_id;
+      replyToUserId = parent.user_id || "";
+      replyToName = parent.author_name || "";
+    } else {
+      resolvedParentId = reqParent;
+    }
+  }
+
   const nowIso = new Date(nowMs).toISOString();
   const comment = {
     comment_id: genId("cmt"),
     hall_id: hallId,
     target_type: tType,
     target_id: targetId,
-    parent_comment_id: cleanText(parentCommentId, 80),
+    parent_comment_id: resolvedParentId,
+    reply_to_user_id: replyToUserId,
+    reply_to_name: replyToName,
     actor_key: actor.actorKey,
     user_id: actor.userId,
     guest_id: actor.guestId,
@@ -968,6 +1006,18 @@ export function postHallComment(authService, { hallId, targetType = "VIDEO", tar
     created_at_epoch_ms: nowMs,
   };
   s.musicHallComments.push(comment);
+
+  if (replyToUserId && replyToUserId !== actor.userId) {
+    pushSocialReplyNotification(s, {
+      targetUserId: replyToUserId,
+      replyAuthorName: actor.displayName,
+      contentType: `HALL_${tType}`,
+      contentId: targetId,
+      commentId: comment.comment_id,
+      excerpt: cleanBody,
+      nowMs,
+    });
+  }
   if (typeof authService._persist === "function") authService._persist();
 
   const publicComment = {
@@ -976,14 +1026,18 @@ export function postHallComment(authService, { hallId, targetType = "VIDEO", tar
     target_type: comment.target_type,
     target_id: comment.target_id,
     parent_comment_id: comment.parent_comment_id,
+    reply_to_user_id: comment.reply_to_user_id,
+    reply_to_name: comment.reply_to_name,
     author_name: comment.author_name,
     author_avatar_url: comment.author_avatar_url,
     is_registered_user: comment.is_registered_user,
     is_verified: comment.is_verified,
     is_admin_reply: comment.is_admin_reply,
+    is_own_comment: true,
     body: comment.body,
     likes_count: 0,
     is_liked: false,
+    reply_count: 0,
     created_at: comment.created_at,
     created_at_epoch_ms: comment.created_at_epoch_ms,
   };
@@ -1002,16 +1056,26 @@ export function postHallComment(authService, { hallId, targetType = "VIDEO", tar
   };
 }
 
-export function deleteHallCommentSoft(authService, { auth, hallId, commentId, nowMs = Date.now(), liveBroadcaster = null }) {
-  if (!auth?.ok || !auth.admin) return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
+export function deleteHallCommentSoft(authService, { auth = null, userAuth = null, guestToken = "", hallId, commentId, nowMs = Date.now(), liveBroadcaster = null }) {
   const s = ensureStore(authService.state);
   const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
-  if (!hall || !canAdminManageHall(auth.admin, hall)) return { ok: false, status: 403, code: "FORBIDDEN_HALL_SCOPE", message: "مجوز حذف دیدگاه در این تالار را ندارید." };
+  if (!hall) return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار یافت نشد." };
   const c = s.musicHallComments.find((x) => x.comment_id === commentId && x.hall_id === hallId && !x.deleted_at);
   if (!c) return { ok: false, status: 404, code: "COMMENT_NOT_FOUND", message: "دیدگاه یافت نشد." };
+
+  const isAllowedAdmin = Boolean(auth?.ok && auth.admin && canAdminManageHall(auth.admin, hall));
+  const actor = !isAllowedAdmin ? resolveActorIdentity(authService, { userAuth, guestToken }) : { ok: false };
+  const isOwner = Boolean(actor.ok && c.actor_key === actor.actorKey);
+
+  if (!isAllowedAdmin && !isOwner) {
+    if (!auth?.ok && !actor.ok) return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت الزامی است." };
+    return { ok: false, status: 403, code: "FORBIDDEN_HALL_SCOPE", message: "مجوز حذف این دیدگاه را ندارید." };
+  }
   c.deleted_at = new Date(nowMs).toISOString();
-  c.deleted_by = String(auth.admin.username || "");
-  appendHallAudit(authService, { admin: auth.admin, hallId, action: "DELETE_COMMENT", targetType: "comment", targetId: commentId, summary: `حذف دیدگاه ${c.author_name}`, nowMs });
+  c.deleted_by = isAllowedAdmin ? String(auth.admin.username || "") : String(actor.actorKey || "");
+  if (isAllowedAdmin) {
+    appendHallAudit(authService, { admin: auth.admin, hallId, action: "DELETE_COMMENT", targetType: "comment", targetId: commentId, summary: `حذف دیدگاه ${c.author_name}`, nowMs });
+  }
   if (typeof authService._persist === "function") authService._persist();
   if (c.target_type === "LIVE" && typeof liveBroadcaster === "function") {
     liveBroadcaster(c.target_id, { type: "LIVE_COMMENT_DELETED", comment_id: commentId });
@@ -1155,10 +1219,11 @@ export function controlHallLive(authService, { auth, hallId, liveId, action, pay
   } else if (act === "TOGGLE_COMMENTS") {
     live.comments_enabled = payload.comments_enabled !== undefined ? Boolean(payload.comments_enabled) : !live.comments_enabled;
   } else if (act === "END") {
+    const alreadyEnded = String(live.status || "").toUpperCase() === "ENDED";
     live.status = "ENDED";
-    live.ended_at = nowIso;
+    if (!alreadyEnded || !live.ended_at) live.ended_at = nowIso;
     if (hall.status === "LIVE") hall.status = "OPEN";
-    if (payload.archive_as_video && payload.recorded_video_url) {
+    if ((!alreadyEnded || !live.archived_media_id) && payload.archive_as_video && payload.recorded_video_url) {
       const vidRes = upsertHallVideo(authService, {
         auth,
         hallId,
@@ -1185,6 +1250,7 @@ export function controlHallLive(authService, { auth, hallId, liveId, action, pay
       type: "LIVE_STATUS",
       live_id: liveId,
       status: live.status,
+      ended_at: live.ended_at || "",
       comments_enabled: live.comments_enabled,
       archived_media_id: live.archived_media_id || "",
     });
@@ -1198,6 +1264,9 @@ export function joinHallLive(authService, { hallId, liveId, userAuth = null, gue
   if (!hall) return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار یافت نشد." };
   const live = s.musicHallLivestreams.find((l) => l.live_id === liveId && l.hall_id === hallId && !l.deleted_at);
   if (!live) return { ok: false, status: 404, code: "LIVE_NOT_FOUND", message: "پخش زنده یافت نشد." };
+  if (String(live.status || "").toUpperCase() === "ENDED") {
+    return { ok: false, status: 410, code: "LIVE_ENDED", message: "این پخش زنده به پایان رسیده است." };
+  }
 
   const actor = resolveActorIdentity(authService, { userAuth, guestToken });
   const viewerKey = actor.ok ? actor.actorKey : `anon_${crypto.randomBytes(4).toString("hex")}`;

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -157,7 +159,7 @@ fun ManagementForumEntryCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "تالار هم‌اندیشی و مدیریت MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = if (canAccessTeamForum) GoldLight else WarmWhite,
@@ -165,7 +167,7 @@ fun ManagementForumEntryCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
+                    MokText(
                         text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی مالک و اعضای مجاز مدیریت MOK",
                         style = MaterialTheme.typography.bodySmall,
                         color = WarmWhite.copy(alpha = 0.90f),
@@ -192,7 +194,7 @@ fun ManagementForumEntryCard(
                         tint = WarmWhite,
                         modifier = Modifier.size(16.dp)
                     )
-                    Text(
+                    MokText(
                         text = statusText,
                         style = MaterialTheme.typography.labelMedium,
                         color = WarmWhite,
@@ -204,7 +206,7 @@ fun ManagementForumEntryCard(
             }
 
             if (helperNote != null) {
-                Text(
+                MokText(
                     text = helperNote,
                     style = MaterialTheme.typography.labelSmall,
                     color = ForumShieldBlueSoft.copy(alpha = 0.92f),
@@ -234,7 +236,7 @@ fun ManagementForumEntryCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
+                MokText(
                     text = if (canAccessTeamForum) "ورود به تالار" else "ورود فعلاً غیرفعال است",
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
@@ -363,13 +365,13 @@ fun TeamForumAccessManagementSection(
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
+        MokText(
             text = "جست‌وجو و دعوت کاربر واقعی",
             style = MaterialTheme.typography.labelLarge,
             color = TextPrimary,
             fontWeight = FontWeight.Normal
         )
-        Text(
+        MokText(
             text = "کاربر را با شماره موبایل، نام کاربری یا شناسه کاربری (User ID) جست‌وجو کرده، مشخصات حساب را بررسی و سپس دسترسی را تأیید کنید.",
             style = MaterialTheme.typography.labelSmall,
             color = TextSecondary
@@ -390,7 +392,7 @@ fun TeamForumAccessManagementSection(
                         onClearLookup?.invoke()
                     }
                 },
-                label = { Text("موبایل، نام کاربری یا User ID", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { MokText("موبایل، نام کاربری یا User ID", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 singleLine = true,
                 modifier = Modifier
                     .weight(1f)
@@ -411,19 +413,19 @@ fun TeamForumAccessManagementSection(
                 } else {
                     Icon(Icons.Default.Search, contentDescription = "جست‌وجوی کاربر", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("جست‌وجو")
+                    MokText("جست‌وجو")
                 }
             }
         }
 
         if (!lookupError.isNullOrBlank()) {
-            Text(
+            MokText(
                 text = lookupError,
                 style = MaterialTheme.typography.labelSmall,
                 color = ErrorRed
             )
         } else if (hasSearched && !lookupLoading && effectiveResults.isEmpty()) {
-            Text(
+            MokText(
                 text = "هیچ حساب کاربری واقعی با این مشخصات یافت نشد.",
                 style = MaterialTheme.typography.labelSmall,
                 color = ErrorRed,
@@ -433,7 +435,7 @@ fun TeamForumAccessManagementSection(
 
         if (effectiveResults.size > 1) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
+                MokText(
                     text = "نتایج یافت‌شده (${effectiveResults.size}) — یک حساب را انتخاب کنید:",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
@@ -457,7 +459,7 @@ fun TeamForumAccessManagementSection(
                             modifier = Modifier.padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = candidate.fullName.ifBlank { candidate.userId },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -468,7 +470,7 @@ fun TeamForumAccessManagementSection(
                                 if (candidate.phone.isNotBlank()) add(candidate.phone)
                                 add("ID: ${candidate.userId}")
                             }.joinToString(" • ")
-                            Text(
+                            MokText(
                                 text = metaLine,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary,
@@ -504,7 +506,7 @@ fun TeamForumAccessManagementSection(
                             tint = if (candidate.isRevoked) ErrorRed else ForumShieldBlue,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
+                        MokText(
                             text = if (candidate.isRevoked) "هشدار: این حساب غیرفعال یا لغو شده است" else "حساب کاربری شناسایی‌شده (لطفاً بررسی کنید)",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (candidate.isRevoked) ErrorRed else DarkBrown,
@@ -512,17 +514,17 @@ fun TeamForumAccessManagementSection(
                         )
                     }
                     if (candidate.fullName.isNotBlank()) {
-                        Text("نام و نام خانوادگی: ${candidate.fullName}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("نام و نام خانوادگی: ${candidate.fullName}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (candidate.phone.isNotBlank()) {
-                        Text("شماره موبایل: ${candidate.phone}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("شماره موبایل: ${candidate.phone}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (candidate.username.isNotBlank()) {
-                        Text("نام کاربری: @${candidate.username.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("نام کاربری: @${candidate.username.removePrefix("@")}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
-                    Text("شناسه کاربری: ${candidate.userId}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    MokText("شناسه کاربری: ${candidate.userId}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     if (candidate.role.isNotBlank()) {
-                        Text("نقش حساب: ${candidate.role}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        MokText("نقش حساب: ${candidate.role}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     }
                     Button(
                         onClick = {
@@ -541,7 +543,7 @@ fun TeamForumAccessManagementSection(
                             .heightIn(min = 48.dp)
                             .testTag(grantButtonTestTag)
                     ) {
-                        Text(
+                        MokText(
                             text = if (candidate.currentForumStatus == "ACTIVE") {
                                 "این کاربر هم‌اکنون دسترسی فعال دارد"
                             } else {
@@ -558,14 +560,14 @@ fun TeamForumAccessManagementSection(
 
         HorizontalDivider(color = GoldHairline.copy(alpha = 0.8f))
 
-        Text(
+        MokText(
             text = "فهرست اعضای مجاز و سابقه دسترسی (${mergedMembers.size})",
             style = MaterialTheme.typography.labelLarge,
             color = TextPrimary,
             fontWeight = FontWeight.Normal
         )
         if (mergedMembers.isEmpty()) {
-            Text(
+            MokText(
                 text = "هیچ کاربر اجرایی خارج از نقش‌های مدیریتی به‌صورت اختصاصی ثبت نشده است.",
                 style = MaterialTheme.typography.labelSmall,
                 color = DeepGold
@@ -595,7 +597,7 @@ fun TeamForumAccessManagementSection(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = member.fullName.ifBlank { member.userId },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary,
@@ -610,7 +612,7 @@ fun TeamForumAccessManagementSection(
                                     color = statusColor.copy(alpha = 0.14f),
                                     border = BorderStroke(0.8.dp, statusColor.copy(alpha = 0.65f))
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = member.status.labelFa,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = statusColor,
@@ -624,7 +626,7 @@ fun TeamForumAccessManagementSection(
                                 if (member.username.isNotBlank()) add("@${member.username.removePrefix("@")}")
                                 add("شناسه: ${member.userId}")
                             }.joinToString(" • ")
-                            Text(
+                            MokText(
                                 text = details,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary,
@@ -635,7 +637,7 @@ fun TeamForumAccessManagementSection(
                                 val dateStr = remember(member.grantedAtMs) {
                                     JalaliCalendar.formatEpochJalaliDate(member.grantedAtMs)
                                 }
-                                Text(
+                                MokText(
                                     text = "تاریخ اعطا: $dateStr",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary
@@ -656,7 +658,7 @@ fun TeamForumAccessManagementSection(
                                                     .heightIn(min = 48.dp)
                                                     .testTag("${disableTagPrefix}${member.userId}")
                                             ) {
-                                                Text("غیرفعال‌سازی", color = FestivalAmber, style = MaterialTheme.typography.labelMedium)
+                                                MokText("غیرفعال‌سازی", color = FestivalAmber, style = MaterialTheme.typography.labelMedium)
                                             }
                                             TextButton(
                                                 onClick = { dispatchAction(member.userId, "REVOKE") },
@@ -664,7 +666,7 @@ fun TeamForumAccessManagementSection(
                                                     .heightIn(min = 48.dp)
                                                     .testTag("${revokeTagPrefix}${member.userId}")
                                             ) {
-                                                Text("لغو دسترسی", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                                                MokText("لغو دسترسی", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                         TeamForumMemberStatus.DISABLED -> {
@@ -675,7 +677,7 @@ fun TeamForumAccessManagementSection(
                                                     .heightIn(min = 48.dp)
                                                     .testTag("${enableTagPrefix}${member.userId}")
                                             ) {
-                                                Text("فعال‌سازی مجدد", color = SuccessGreen, style = MaterialTheme.typography.labelMedium)
+                                                MokText("فعال‌سازی مجدد", color = SuccessGreen, style = MaterialTheme.typography.labelMedium)
                                             }
                                             TextButton(
                                                 onClick = { dispatchAction(member.userId, "REVOKE") },
@@ -683,7 +685,7 @@ fun TeamForumAccessManagementSection(
                                                     .heightIn(min = 48.dp)
                                                     .testTag("${revokeTagPrefix}${member.userId}")
                                             ) {
-                                                Text("لغو دسترسی", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                                                MokText("لغو دسترسی", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                         TeamForumMemberStatus.REVOKED -> {
@@ -694,7 +696,7 @@ fun TeamForumAccessManagementSection(
                                                     .heightIn(min = 48.dp)
                                                     .testTag("${enableTagPrefix}${member.userId}")
                                             ) {
-                                                Text("فعال‌سازی مجدد", color = ForumShieldBlue, style = MaterialTheme.typography.labelMedium)
+                                                MokText("فعال‌سازی مجدد", color = ForumShieldBlue, style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                     }

@@ -83,6 +83,10 @@ fun MokUniversalTextEditorDialog(
         elementId: String,
         sectionId: String,
         onResult: (Result<List<MokCmsAuditLogEntry>>) -> Unit
+    ) -> Unit)? = null,
+    onRollbackText: ((
+        contentKey: String,
+        onDone: (Result<Unit>) -> Unit
     ) -> Unit)? = null
 ) {
     val fieldDrafts = remember(target.componentId, target.fields, currentConfig) {
@@ -391,8 +395,8 @@ fun MokUniversalTextEditorDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("cms_editor_field_${field.textKey}"),
-                    minLines = if (field.multiline) 3 else 1,
-                    maxLines = if (field.multiline) 8 else 3,
+                    minLines = if (field.multiline || currentVal.length > 80 || currentVal.contains('\n')) 5 else 2,
+                    maxLines = 14,
                     label = { Text(field.textKey, style = MaterialTheme.typography.labelSmall) }
                 )
                 Text(
@@ -451,6 +455,36 @@ fun MokUniversalTextEditorDialog(
         }
 
         if (hasAnyOverride) {
+            if (onRollbackText != null && target.fields.size == 1) {
+                val primaryKey = target.fields.first().textKey
+                OutlinedButton(
+                    onClick = {
+                        if (isSubmitting) return@OutlinedButton
+                        errorMessage = null
+                        isSubmitting = true
+                        onRollbackText(primaryKey) { res ->
+                            isSubmitting = false
+                            res.fold(
+                                onSuccess = { onDismiss() },
+                                onFailure = { err ->
+                                    errorMessage = err.localizedMessage ?: "نسخه قبلی برای این متن یافت نشد."
+                                }
+                            )
+                        }
+                    },
+                    enabled = !isSubmitting,
+                    border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.65f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ClassicalNavy),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("cms_editor_rollback_btn")
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("بازگردانی به نسخه قبلی")
+                }
+            }
             OutlinedButton(
                 onClick = {
                     if (isSubmitting) return@OutlinedButton
@@ -478,6 +512,7 @@ fun MokUniversalTextEditorDialog(
                         draftHidden = false
                     }
                 },
+                enabled = !isSubmitting,
                 border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed),
                 modifier = Modifier

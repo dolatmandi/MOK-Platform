@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,7 +79,7 @@ fun ChatBackgroundPickerSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
+        MokText(
             text = "انتخاب پس‌زمینه گفتگو",
             style = MaterialTheme.typography.titleSmall,
             color = palette.headerContent,
@@ -98,7 +100,7 @@ fun ChatBackgroundPickerSection(
             ) {
                 Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("تصویر از گالری", color = palette.accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                MokText("تصویر از گالری", color = palette.accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
             }
             OutlinedButton(
                 onClick = onRestoreDefault,
@@ -110,7 +112,7 @@ fun ChatBackgroundPickerSection(
             ) {
                 Icon(Icons.Default.RestartAlt, contentDescription = null, tint = palette.headerSubtext, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("پیش‌فرض", color = palette.headerContent, style = MaterialTheme.typography.labelMedium)
+                MokText("پیش‌فرض", color = palette.headerContent, style = MaterialTheme.typography.labelMedium)
             }
         }
 
@@ -120,7 +122,7 @@ fun ChatBackgroundPickerSection(
                 FilterChip(
                     selected = selectedCategory == null,
                     onClick = { selectedCategory = null },
-                    label = { Text("همه", style = MaterialTheme.typography.labelSmall) },
+                    label = { MokText("همه", style = MaterialTheme.typography.labelSmall) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = palette.accent.copy(alpha = 0.2f),
                         selectedLabelColor = palette.accent
@@ -135,7 +137,7 @@ fun ChatBackgroundPickerSection(
                 FilterChip(
                     selected = selectedCategory == cat,
                     onClick = { selectedCategory = cat },
-                    label = { Text(cat.labelFa, style = MaterialTheme.typography.labelSmall) },
+                    label = { MokText(cat.labelFa, style = MaterialTheme.typography.labelSmall) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = palette.accent.copy(alpha = 0.2f),
                         selectedLabelColor = palette.accent
@@ -190,7 +192,7 @@ fun ChatBackgroundPickerSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        MokText(
                             text = "تصویر انتخاب‌شده از گالری",
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
@@ -279,7 +281,7 @@ fun ChatBackgroundPickerSection(
                                 .background(Color.Black.copy(alpha = 0.48f))
                                 .padding(horizontal = 4.dp, vertical = 4.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = preset.titleFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,

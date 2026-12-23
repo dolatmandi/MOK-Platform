@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -105,7 +107,7 @@ fun OunBaManStatusBadge(status: OunBaManCampaignStatus, modifier: Modifier = Mod
         border = BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
         modifier = modifier
     ) {
-        Text(
+        MokText(
             text = status.labelFa,
             style = MaterialTheme.typography.labelSmall,
             color = fg,
@@ -132,7 +134,7 @@ fun OunBaManCapacityBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            MokText(
                 text = if (totalCapacity > 0) {
                     JalaliCalendar.toPersianDigits("ظرفیت کل: $totalCapacity • ثبت‌نام‌شده: $registeredCount")
                 } else {
@@ -142,13 +144,13 @@ fun OunBaManCapacityBar(
                 color = TextSecondary
             )
             if (isFull) {
-                Text(
+                MokText(
                     text = "ظرفیت تکمیل است",
                     style = MaterialTheme.typography.labelSmall,
                     color = ErrorRed
                 )
             } else if (remaining >= 0) {
-                Text(
+                MokText(
                     text = JalaliCalendar.toPersianDigits("باقیمانده: $remaining"),
                     style = MaterialTheme.typography.labelSmall,
                     color = TraditionalJade
@@ -210,7 +212,7 @@ fun OunBaManNeedCard(
                 }
             }
 
-            Text(
+            MokText(
                 text = need.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -223,12 +225,12 @@ fun OunBaManNeedCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Default.LocationOn, null, tint = DeepGold, modifier = Modifier.size(16.dp))
-                    Text(need.city, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    MokText(need.city, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 }
             }
 
             if (need.description.isNotBlank()) {
-                Text(need.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                MokText(need.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
             }
 
             // Optional supporting image
@@ -257,35 +259,35 @@ fun OunBaManNeedCard(
             }
 
             if (need.requiredSkills.isNotBlank()) {
-                Text(
+                MokText(
                     text = "مهارت‌ها و توانمندی‌های مورد نیاز: ${need.requiredSkills}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MokRoyalNavy
                 )
             }
             if (need.requiredEquipment.isNotBlank()) {
-                Text(
+                MokText(
                     text = "تجهیزات و امکانات مورد نیاز: ${need.requiredEquipment}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
             }
             if (need.opportunities.isNotBlank()) {
-                Text(
+                MokText(
                     text = "فرصت‌ها و مزایای مشارکت: ${need.opportunities}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TraditionalJade
                 )
             }
             if (need.participationRequirements.isNotBlank()) {
-                Text(
+                MokText(
                     text = "شرایط مشارکت: ${need.participationRequirements}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
             }
             if (need.additionalInfo.isNotBlank()) {
-                Text(
+                MokText(
                     text = need.additionalInfo,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -309,7 +311,7 @@ fun OunBaManNeedCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.Phone, null, tint = DeepGold, modifier = Modifier.size(14.dp))
-                                Text(JalaliCalendar.toPersianDigits(need.contactPhone), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                MokText(JalaliCalendar.toPersianDigits(need.contactPhone), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                             }
                         }
                     }
@@ -321,7 +323,7 @@ fun OunBaManNeedCard(
                         ) {
                             Icon(Icons.Default.Link, null, modifier = Modifier.size(16.dp), tint = DeepGold)
                             Spacer(Modifier.width(4.dp))
-                            Text("مشاهده لینک مرتبط", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            MokText("مشاهده لینک مرتبط", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }
                     }
                 }
@@ -350,7 +352,7 @@ fun OunBaManNeedCard(
             ) {
                 Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(
+                MokText(
                     text = when {
                         need.isFull -> "ظرفیت تکمیل است"
                         status == OunBaManCampaignStatus.PAUSED -> "پذیرش موقتاً متوقف است"
@@ -409,7 +411,7 @@ fun OunBaManVideoCard(
                 }
             }
 
-            Text(
+            MokText(
                 text = video.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -417,7 +419,7 @@ fun OunBaManVideoCard(
             )
 
             if (video.description.isNotBlank()) {
-                Text(
+                MokText(
                     text = video.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary
@@ -425,7 +427,7 @@ fun OunBaManVideoCard(
             }
 
             if (video.explanatoryText.isNotBlank()) {
-                Text(
+                MokText(
                     text = video.explanatoryText,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -439,7 +441,7 @@ fun OunBaManVideoCard(
                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = video.promoText,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -465,7 +467,7 @@ fun OunBaManVideoCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.Phone, null, tint = DeepGold, modifier = Modifier.size(14.dp))
-                                Text(JalaliCalendar.toPersianDigits(video.contactPhone), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                MokText(JalaliCalendar.toPersianDigits(video.contactPhone), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                             }
                         }
                     }
@@ -477,7 +479,7 @@ fun OunBaManVideoCard(
                         ) {
                             Icon(Icons.Default.Link, null, modifier = Modifier.size(16.dp), tint = DeepGold)
                             Spacer(Modifier.width(4.dp))
-                            Text("اطلاعات و لینک بیشتر", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            MokText("اطلاعات و لینک بیشتر", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }
                     }
                 }
@@ -506,7 +508,7 @@ fun OunBaManVideoCard(
             ) {
                 Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(
+                MokText(
                     text = when {
                         video.isFull -> "ظرفیت تکمیل است"
                         effectiveStatus == OunBaManCampaignStatus.PAUSED -> "پذیرش موقتاً متوقف است"
@@ -625,7 +627,7 @@ fun OunBaManCityNeedSubmissionDialog(
                         .heightIn(min = 48.dp)
                         .testTag("obm_city_need_done_btn")
                 ) {
-                    Text("بستن", fontWeight = FontWeight.Normal)
+                    MokText("بستن", fontWeight = FontWeight.Normal)
                 }
             } else {
                 MokFormActionFooter(
@@ -677,7 +679,7 @@ fun OunBaManCityNeedSubmissionDialog(
             }
         }
     ) {
-        Text(
+        MokText(
             text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
             style = MaterialTheme.typography.bodySmall,
             color = TraditionalJade
@@ -697,7 +699,7 @@ fun OunBaManCityNeedSubmissionDialog(
                     tint = TraditionalJade,
                     modifier = Modifier.size(48.dp)
                 )
-                Text(
+                MokText(
                     text = submittedSuccessMsg.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary
@@ -711,7 +713,7 @@ fun OunBaManCityNeedSubmissionDialog(
                     border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.3f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "برای ثبت نیازمندی نیازی به ایجاد حساب کاربری نیست. لطفاً اطلاعات واقعی خود را وارد کنید.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
@@ -720,7 +722,7 @@ fun OunBaManCityNeedSubmissionDialog(
                 }
             }
 
-            Text(
+            MokText(
                 text = "الف) اطلاعات متقاضی",
                 style = MaterialTheme.typography.labelLarge,
                 color = MokDeepNavy,
@@ -729,7 +731,7 @@ fun OunBaManCityNeedSubmissionDialog(
             OutlinedTextField(
                 value = firstName,
                 onValueChange = { firstName = it; errorMsg = null },
-                label = { Text("نام *") },
+                label = { MokText("نام *") },
                 singleLine = true,
                 enabled = !submitting,
                 modifier = Modifier
@@ -739,7 +741,7 @@ fun OunBaManCityNeedSubmissionDialog(
             OutlinedTextField(
                 value = lastName,
                 onValueChange = { lastName = it; errorMsg = null },
-                label = { Text("نام خانوادگی *") },
+                label = { MokText("نام خانوادگی *") },
                 singleLine = true,
                 enabled = !submitting,
                 modifier = Modifier
@@ -749,8 +751,8 @@ fun OunBaManCityNeedSubmissionDialog(
             OutlinedTextField(
                 value = phone,
                 onValueChange = { phone = it; errorMsg = null },
-                label = { Text("شماره تماس *") },
-                placeholder = { Text("مثلاً 09123456789") },
+                label = { MokText("شماره تماس *") },
+                placeholder = { MokText("مثلاً 09123456789") },
                 singleLine = true,
                 enabled = !submitting,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -761,7 +763,7 @@ fun OunBaManCityNeedSubmissionDialog(
 
             HorizontalDivider(color = GoldHairline)
 
-            Text(
+            MokText(
                 text = "ب) اطلاعات نیازمندی موسیقی شهر",
                 style = MaterialTheme.typography.labelLarge,
                 color = MokDeepNavy,
@@ -770,7 +772,7 @@ fun OunBaManCityNeedSubmissionDialog(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it; errorMsg = null },
-                label = { Text("عنوان کاستی موسیقی شهر *") },
+                label = { MokText("عنوان کاستی موسیقی شهر *") },
                 singleLine = true,
                 enabled = !submitting,
                 modifier = Modifier
@@ -780,7 +782,7 @@ fun OunBaManCityNeedSubmissionDialog(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it; errorMsg = null },
-                label = { Text("شرح کاستی *") },
+                label = { MokText("شرح کاستی *") },
                 minLines = 3,
                 enabled = !submitting,
                 modifier = Modifier
@@ -790,7 +792,7 @@ fun OunBaManCityNeedSubmissionDialog(
             OutlinedTextField(
                 value = proposedSolution,
                 onValueChange = { proposedSolution = it; errorMsg = null },
-                label = { Text("پیشنهاد جبران، توانایی‌ها یا امکانات موردنیاز (اختیاری)") },
+                label = { MokText("پیشنهاد جبران، توانایی‌ها یا امکانات موردنیاز (اختیاری)") },
                 minLines = 2,
                 enabled = !submitting,
                 modifier = Modifier
@@ -805,7 +807,7 @@ fun OunBaManCityNeedSubmissionDialog(
                     border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = msg,
                         color = ErrorRed,
                         style = MaterialTheme.typography.bodySmall,
@@ -869,13 +871,13 @@ fun OunBaManParticipationDialog(
             )
         }
     ) {
-        Text(
+        MokText(
             text = targetTitle,
             style = MaterialTheme.typography.labelMedium,
             color = TraditionalJade
         )
         if (targetSubtitle.isNotBlank()) {
-            Text(
+            MokText(
                 text = targetSubtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary
@@ -884,7 +886,7 @@ fun OunBaManParticipationDialog(
         OutlinedTextField(
             value = applicantName,
             onValueChange = { applicantName = it; errorMsg = null },
-            label = { Text("نام و نام خانوادگی") },
+            label = { MokText("نام و نام خانوادگی") },
             singleLine = true,
             enabled = !submitting,
             modifier = Modifier.fillMaxWidth().testTag("obm_part_name_input")
@@ -892,7 +894,7 @@ fun OunBaManParticipationDialog(
         OutlinedTextField(
             value = phone,
             onValueChange = { phone = it; errorMsg = null },
-            label = { Text("شماره تماس") },
+            label = { MokText("شماره تماس") },
             singleLine = true,
             enabled = !submitting,
             modifier = Modifier.fillMaxWidth().testTag("obm_part_phone_input")
@@ -900,7 +902,7 @@ fun OunBaManParticipationDialog(
         OutlinedTextField(
             value = city,
             onValueChange = { city = it },
-            label = { Text("شهر") },
+            label = { MokText("شهر") },
             singleLine = true,
             enabled = !submitting,
             modifier = Modifier.fillMaxWidth()
@@ -908,7 +910,7 @@ fun OunBaManParticipationDialog(
         OutlinedTextField(
             value = skillOrPlan,
             onValueChange = { skillOrPlan = it },
-            label = { Text("توانمندی یا نحوه همکاری (اختیاری)") },
+            label = { MokText("توانمندی یا نحوه همکاری (اختیاری)") },
             singleLine = true,
             enabled = !submitting,
             modifier = Modifier.fillMaxWidth()
@@ -916,13 +918,13 @@ fun OunBaManParticipationDialog(
         OutlinedTextField(
             value = message,
             onValueChange = { message = it },
-            label = { Text("توضیحات یا پیام کوتاه (اختیاری)") },
+            label = { MokText("توضیحات یا پیام کوتاه (اختیاری)") },
             minLines = 2,
             enabled = !submitting,
             modifier = Modifier.fillMaxWidth()
         )
         errorMsg?.let { msg ->
-            Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+            MokText(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

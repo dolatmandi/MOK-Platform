@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
@@ -142,13 +144,13 @@ internal fun UpdateCenterHeaderCard(
                         )
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+                        MokText(
                             text = "مدیریت به‌روزرسانی برنامه",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Normal,
                             color = GoldLight
                         )
-                        Text(
+                        MokText(
                             text = "مرکز کنترل نسخه، محتوا، پیش‌نمایش و انتشار MOK",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Normal,
@@ -166,7 +168,7 @@ internal fun UpdateCenterHeaderCard(
                         color = badgeColor.copy(alpha = 0.92f),
                         border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.25f))
                     ) {
-                        Text(
+                        MokText(
                             text = lifecycleState.labelFa,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Normal,
@@ -183,7 +185,7 @@ internal fun UpdateCenterHeaderCard(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, tint = GoldLight, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("به‌روزرسانی وضعیت", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = GoldLight)
+                        MokText("به‌روزرسانی وضعیت", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = GoldLight)
                     }
                 }
             }
@@ -290,7 +292,7 @@ internal fun UpdateCenterOverviewGrid(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = buildString {
                             append("اطلاعات انتشار سرور")
                             if (serverVersionCode > 0) append(" • کد نسخه ").append(serverVersionCode)
@@ -301,7 +303,7 @@ internal fun UpdateCenterOverviewGrid(
                         fontWeight = FontWeight.Normal,
                         color = MokDeepNavy
                     )
-                    Text(
+                    MokText(
                         text = serverReleaseNotes.ifBlank { "توضیحات انتشاری روی سرور ثبت نشده است." },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal,
@@ -322,8 +324,8 @@ private fun UpdateStatMiniCard(label: String, value: String, modifier: Modifier 
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
-            Text(value, fontSize = 13.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
+            MokText(label, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+            MokText(value, fontSize = 13.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
         }
     }
 }
@@ -367,7 +369,7 @@ internal fun UpdateVideoManagementCard(
         icon = Icons.Default.Videocam
     ) {
         // Section A: Selectable video library (built-in defaults + uploaded custom videos)
-        Text("۱) انتخاب ویدئوی فعال پس‌زمینه:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+        MokText("۱) انتخاب ویدئوی فعال پس‌زمینه:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             presets.forEach { preset ->
                 val selected = video.sourceType == preset.sourceType
@@ -397,8 +399,8 @@ internal fun UpdateVideoManagementCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(preset.label, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
-                            Text("پیش‌فرض برنامه • ${preset.description}", fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                            MokText(preset.label, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+                            MokText("پیش‌فرض برنامه • ${preset.description}", fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
                         }
                         if (selected) {
                             Surface(
@@ -406,7 +408,7 @@ internal fun UpdateVideoManagementCard(
                                 color = GoldAccent.copy(alpha = 0.18f),
                                 border = BorderStroke(0.8.dp, GoldAccent)
                             ) {
-                                Text(
+                                MokText(
                                     text = "انتخاب‌شده",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Normal,
@@ -420,7 +422,7 @@ internal fun UpdateVideoManagementCard(
             }
 
             if (allUploadedVideos.isNotEmpty()) {
-                Text(
+                MokText(
                     text = "ویدئوهای بارگذاری‌شده (${allUploadedVideos.size}):",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Normal,
@@ -455,8 +457,8 @@ internal fun UpdateVideoManagementCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(uploaded.label, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
-                                Text(uploaded.description.ifBlank { "ویدئوی پس‌زمینه بارگذاری‌شده" }, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                                MokText(uploaded.label, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+                                MokText(uploaded.description.ifBlank { "ویدئوی پس‌زمینه بارگذاری‌شده" }, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
                             }
                             if (selected) {
                                 Surface(
@@ -464,7 +466,7 @@ internal fun UpdateVideoManagementCard(
                                     color = GoldAccent.copy(alpha = 0.18f),
                                     border = BorderStroke(0.8.dp, GoldAccent)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "انتخاب‌شده",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Normal,
@@ -493,7 +495,7 @@ internal fun UpdateVideoManagementCard(
         HorizontalDivider(color = MokAdminPalette.Border)
 
         // Section B: Separate upload action (appends new video to selectable list & selects it)
-        Text("۲) بارگذاری ویدئوی جدید و افزودن به فهرست:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+        MokText("۲) بارگذاری ویدئوی جدید و افزودن به فهرست:", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
         var lastUploadedVideoUrl by remember { mutableStateOf("") }
         UniversalMediaUploadField(
             label = "آپلود فایل ویدئوی جدید (MP4 / WebM / MOV — حداکثر ۵۰ مگابایت)",
@@ -552,14 +554,14 @@ internal fun UpdateVideoManagementCard(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("حالت نمایش موبایل", fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                MokText("حالت نمایش موبایل", fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
                 UpdateDisplayModeChips(
                     selected = video.parsedMobileMode,
                     onSelect = { onVideoChange(video.copy(displayModeMobile = it.key)) }
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("حالت نمایش دسکتاپ", fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                MokText("حالت نمایش دسکتاپ", fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
                 UpdateDisplayModeChips(
                     selected = video.parsedDesktopMode,
                     onSelect = { onVideoChange(video.copy(displayModeDesktop = it.key)) }
@@ -568,7 +570,7 @@ internal fun UpdateVideoManagementCard(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
+            MokText(
                 text = "میزان تاریکی لایه روی ویدئو: ${(video.scrimOpacity * 100).toInt()}٪",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
@@ -594,7 +596,7 @@ internal fun UpdateVideoManagementCard(
         ) {
             Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("مشاهده ویدئوی انتخاب‌شده در پیش‌نمایش", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+            MokText("مشاهده ویدئوی انتخاب‌شده در پیش‌نمایش", fontSize = 12.sp, fontWeight = FontWeight.Normal)
         }
     }
 }
@@ -609,7 +611,7 @@ private fun UpdateDisplayModeChips(
             FilterChip(
                 selected = selected == mode,
                 onClick = { onSelect(mode) },
-                label = { Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
+                label = { MokText(label, fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MokDeepNavy,
                     selectedLabelColor = GoldLight
@@ -652,7 +654,7 @@ internal fun UpdateMusicManagementCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("پخش موسیقی در صفحه به‌روزرسانی", fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+            MokText("پخش موسیقی در صفحه به‌روزرسانی", fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
             Switch(
                 checked = audio.enabled,
                 onCheckedChange = { onAudioChange(audio.copy(enabled = it)) },
@@ -678,7 +680,7 @@ internal fun UpdateMusicManagementCard(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
+            MokText(
                 text = "میزان صدای پیش‌فرض: ${(audio.defaultVolume * 100).toInt()}٪",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
@@ -730,7 +732,7 @@ internal fun UpdateMusicManagementCard(
                 ) {
                     Icon(if (isPlayingPreview) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isPlayingPreview) "توقف پخش" else "شنیدن پیش‌نمایش", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                    MokText(if (isPlayingPreview) "توقف پخش" else "شنیدن پیش‌نمایش", fontSize = 12.sp, fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = onRequestDeleteAudio,
@@ -740,7 +742,7 @@ internal fun UpdateMusicManagementCard(
                 ) {
                     Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("حذف موسیقی", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                    MokText("حذف موسیقی", fontSize = 12.sp, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -760,14 +762,14 @@ internal fun UpdateCopyManagementCard(
         OutlinedTextField(
             value = copy.title,
             onValueChange = { onCopyChange(copy.copy(title = it)) },
-            label = { Text("عنوان MOK", fontWeight = FontWeight.Normal) },
+            label = { MokText("عنوان MOK", fontWeight = FontWeight.Normal) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = copy.mainMessage,
             onValueChange = { onCopyChange(copy.copy(mainMessage = it)) },
-            label = { Text("پیام اصلی به کاربران", fontWeight = FontWeight.Normal) },
+            label = { MokText("پیام اصلی به کاربران", fontWeight = FontWeight.Normal) },
             minLines = 2,
             modifier = Modifier.fillMaxWidth().testTag("update_copy_main_message_input")
         )
@@ -775,33 +777,33 @@ internal fun UpdateCopyManagementCard(
             onClick = { onCopyChange(copy.copy(mainMessage = DEFAULT_MOK_UPDATE_MAIN_MESSAGE)) },
             modifier = Modifier.heightIn(min = 48.dp)
         ) {
-            Text("بازگردانی پیام اصلی پیش‌فرض MOK", fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
+            MokText("بازگردانی پیام اصلی پیش‌فرض MOK", fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
         }
         OutlinedTextField(
             value = copy.description,
             onValueChange = { onCopyChange(copy.copy(description = it)) },
-            label = { Text("توضیحات تکمیلی", fontWeight = FontWeight.Normal) },
+            label = { MokText("توضیحات تکمیلی", fontWeight = FontWeight.Normal) },
             minLines = 2,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = copy.downloadingText,
             onValueChange = { onCopyChange(copy.copy(downloadingText = it)) },
-            label = { Text("پیام وضعیت در حال دریافت", fontWeight = FontWeight.Normal) },
+            label = { MokText("پیام وضعیت در حال دریافت", fontWeight = FontWeight.Normal) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = copy.successText,
             onValueChange = { onCopyChange(copy.copy(successText = it)) },
-            label = { Text("پیام موفقیت", fontWeight = FontWeight.Normal) },
+            label = { MokText("پیام موفقیت", fontWeight = FontWeight.Normal) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = copy.errorText,
             onValueChange = { onCopyChange(copy.copy(errorText = it)) },
-            label = { Text("پیام خطا", fontWeight = FontWeight.Normal) },
+            label = { MokText("پیام خطا", fontWeight = FontWeight.Normal) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -809,14 +811,14 @@ internal fun UpdateCopyManagementCard(
             OutlinedTextField(
                 value = copy.primaryButtonText,
                 onValueChange = { onCopyChange(copy.copy(primaryButtonText = it)) },
-                label = { Text("دکمه اصلی", fontWeight = FontWeight.Normal) },
+                label = { MokText("دکمه اصلی", fontWeight = FontWeight.Normal) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
                 value = copy.laterButtonText,
                 onValueChange = { onCopyChange(copy.copy(laterButtonText = it)) },
-                label = { Text("دکمه بعداً", fontWeight = FontWeight.Normal) },
+                label = { MokText("دکمه بعداً", fontWeight = FontWeight.Normal) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -824,7 +826,7 @@ internal fun UpdateCopyManagementCard(
         OutlinedTextField(
             value = copy.retryButtonText,
             onValueChange = { onCopyChange(copy.copy(retryButtonText = it)) },
-            label = { Text("دکمه تلاش مجدد", fontWeight = FontWeight.Normal) },
+            label = { MokText("دکمه تلاش مجدد", fontWeight = FontWeight.Normal) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -849,9 +851,9 @@ internal fun UpdateTelemetryReportCard(telemetry: AppUpdateTelemetrySummary) {
             UpdateStatMiniCard("دستگاه ثبت‌شده", "${telemetry.totalRecordedDevices}", Modifier.weight(1f))
         }
         HorizontalDivider(color = MokAdminPalette.Border)
-        Text("توزیع نسخه‌های فعال کاربران", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+        MokText("توزیع نسخه‌های فعال کاربران", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
         if (telemetry.activeVersionBreakdown.isEmpty()) {
-            Text(
+            MokText(
                 text = "هنوز آماری از نسخه‌های کاربران روی سرور ثبت نشده است.",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Normal,
@@ -863,16 +865,16 @@ internal fun UpdateTelemetryReportCard(telemetry: AppUpdateTelemetrySummary) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("نسخه ${entry.versionLabel}", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
-                    Text("${entry.count} دستگاه", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
+                    MokText("نسخه ${entry.versionLabel}", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+                    MokText("${entry.count} دستگاه", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
                 }
             }
         }
         if (telemetry.recentErrors.isNotEmpty()) {
             HorizontalDivider(color = MokAdminPalette.Border)
-            Text("آخرین خطاهای ثبت‌شده", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.Danger)
+            MokText("آخرین خطاهای ثبت‌شده", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.Danger)
             telemetry.recentErrors.take(5).forEach { err ->
-                Text(
+                MokText(
                     text = "• نسخه ${err.versionName.ifBlank { "-" }}: ${err.message}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal,
@@ -895,7 +897,7 @@ internal fun UpdateHistoryAndAuditCard(
         icon = Icons.Default.History
     ) {
         if (history.isEmpty()) {
-            Text("هنوز نسخه‌ای در تاریخچه انتشار ثبت نشده است.", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+            MokText("هنوز نسخه‌ای در تاریخچه انتشار ثبت نشده است.", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
         } else {
             history.forEach { entry ->
                 Surface(
@@ -910,13 +912,13 @@ internal fun UpdateHistoryAndAuditCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            MokText(
                                 text = "نسخه ${entry.versionName.ifBlank { entry.versionCode.toString() }} (کد ${entry.versionCode})",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MokDeepNavy
                             )
-                            Text(
+                            MokText(
                                 text = if (entry.isRollback) "بازگشت" else if (entry.updateMode == "FORCED") "اجباری" else "اختیاری",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Normal,
@@ -924,7 +926,7 @@ internal fun UpdateHistoryAndAuditCard(
                             )
                         }
                         if (entry.releaseNotes.isNotBlank()) {
-                            Text(entry.releaseNotes, fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                            MokText(entry.releaseNotes, fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
                         }
                         Button(
                             onClick = { onRequestRollback(entry) },
@@ -934,7 +936,7 @@ internal fun UpdateHistoryAndAuditCard(
                         ) {
                             Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("انتخاب برای بازگشت", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
+                            MokText("انتخاب برای بازگشت", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -943,11 +945,11 @@ internal fun UpdateHistoryAndAuditCard(
 
         if (auditLogs.isNotEmpty()) {
             HorizontalDivider(color = MokAdminPalette.Border)
-            Text("ثبت اقدامات حساس مدیران", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+            MokText("ثبت اقدامات حساس مدیران", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
             auditLogs.take(8).forEach { log ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(log.summary, fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
-                    Text(
+                    MokText(log.summary, fontSize = 11.5.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextPrimary)
+                    MokText(
                         text = "${log.actorUsername.ifBlank { "system" }} • ${if (log.timestampMs > 0L) JalaliCalendar.formatEpochJalaliDate(log.timestampMs) else ""}",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Normal,
@@ -984,8 +986,8 @@ internal fun UpdateSectionShell(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
-                    Text(subtitle, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
+                    MokText(title, fontSize = 14.sp, fontWeight = FontWeight.Normal, color = MokDeepNavy)
+                    MokText(subtitle, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = MokAdminPalette.TextSecondary)
                 }
             }
             content()

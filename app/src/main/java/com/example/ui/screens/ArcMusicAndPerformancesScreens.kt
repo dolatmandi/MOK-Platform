@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -178,14 +180,14 @@ fun ArkMusicProgramContent(
                 modifier = Modifier.testTag("ark_music_hero")
             ) {
                 BetmoAccentBadge(text = "برنامه‌های تخصصی استعدادیابی", accentColor = ClassicalNavy)
-                Text(
+                MokText(
                     text = "آرک موزیک | طرح بزرگ استعدادیابی موسیقی",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.testTag("art_music_main_title")
                 )
-                Text(
+                MokText(
                     text = "کشف استعداد • شکوفایی استعداد • پرورش استعداد • ساخت استعداد",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
@@ -211,13 +213,13 @@ fun ArkMusicProgramContent(
                             .testTag("ark_pillar_discovery")
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
+                            MokText(
                                 text = "۱. کشف استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = StageBurgundy,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "این افراد چون دارای استعداد ذاتی هستند در معرض آموزش ناخودآگاه موسیقی قرار می‌گیرند و این افراد در صورت کشف یا افزودن سواد موسیقی به توانایی‌شان می‌توانند بدرخشند. اگر احساس می‌کنید دارای استعداد هستید و منتظر کشف شدن هستید، با شرکت در بخش برندینگ وارد این فاز از آرک موزیک شوید تا برای شما موسیقی، ویدیو و ترک صوتی تهیه شود و شما وارد فضای تولید محتوا شوید. و اگر هنوز شک و شبهه‌ای در توانایی شما وجود داشته باشد، با رفتن به فضای TRYNG و شرکت در رویدادهای مرتبط می‌توانید در این راه قدم بردارید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
@@ -246,7 +248,7 @@ fun ArkMusicProgramContent(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = "BRANDING",
                                             fontFamily = CinzelFontFamily,
                                             style = MaterialTheme.typography.titleSmall.copy(
@@ -257,7 +259,7 @@ fun ArkMusicProgramContent(
                                             textAlign = TextAlign.Center
                                         )
                                         Spacer(Modifier.height(4.dp))
-                                        Text(
+                                        MokText(
                                             text = "آموزش موسیقی BTMO",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextPrimary,
@@ -283,7 +285,7 @@ fun ArkMusicProgramContent(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = "TRYNG",
                                             fontFamily = CinzelFontFamily,
                                             style = MaterialTheme.typography.titleSmall.copy(
@@ -294,7 +296,7 @@ fun ArkMusicProgramContent(
                                             textAlign = TextAlign.Center
                                         )
                                         Spacer(Modifier.height(4.dp))
-                                        Text(
+                                        MokText(
                                             text = "شب‌های موسیقی کرمانشاه",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = WarmWhite,
@@ -316,13 +318,13 @@ fun ArkMusicProgramContent(
                             .testTag("ark_pillar_blooming")
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
+                            MokText(
                                 text = "۲. شکوفایی استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ClassicalNavy,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "این افراد دارای استعدادی ذاتی هستند که به دلایل مختلف پوشیده و پنهان است. از جمله این عوامل، عوامل محیطی، خانوادگی و یا عدم دریافت آموزش صحیحی است. این افراد با شناسایی باید در سیستم LEARNING وارد این فاز از آرک موزیک شوند و برای شکوفا شدن استعدادشان گام بردارند.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
@@ -346,13 +348,13 @@ fun ArkMusicProgramContent(
                             .testTag("ark_pillar_nurturing")
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
+                            MokText(
                                 text = "۳. پرورش استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ClassicalNavy,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "این افراد دارای استعداد هستند اما در صورتی که مانند گیاهان گلخانه مورد مراقبت قرار گیرند شانس موفقیت دارند. یکی از مهمترین مراقبت‌ها آموزش صحیح و درخور شأن این افراد است. با ورود به فاز آموزش بلندمدت و ثمربخش آرک موزیک به رشد و بالندگی خود کمک کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
@@ -370,13 +372,13 @@ fun ArkMusicProgramContent(
                             .testTag("ark_pillar_building")
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
+                            MokText(
                                 text = "۴. ساخت استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ClassicalNavy,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "این افراد دارای استعداد ذاتی نیستند، اما اگر شدیداً دلشان بخواهد که بااستعداد شوند و در جایگاه مستعدها قرار گیرند، این یک نشانه است که نشان می‌دهد آن‌ها دارای یک استعداد با قابلیت ترمیم یا قابلیت تصحیح هستند. با ورود به بخش LEARNING از آرک موزیک و با داشتن یک آموزش بلندمدت و ثمربخش از تمرین‌های ذهنی و فریلنسری که در این بخش موجود است به خودتان کمک کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
@@ -416,7 +418,7 @@ private fun ArtMusicLearningCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
+                MokText(
                     text = "LEARNING",
                     fontFamily = CinzelFontFamily,
                     style = MaterialTheme.typography.titleSmall.copy(
@@ -425,7 +427,7 @@ private fun ArtMusicLearningCard(
                     color = ClassicalNavy,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "آموزش موسیقی BTMO",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextPrimary
@@ -539,14 +541,14 @@ fun ArcSubsectionDetailScreen(
                 accentColor = ClassicalNavy,
                 backgroundImageRes = R.drawable.img_hero_music_world
             ) {
-                Text("ARC MUSIC • ${subsection.title}", style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
-                Text(subsection.description, style = MaterialTheme.typography.bodyMedium, color = WarmWhite.copy(alpha = 0.9f))
+                MokText("ARC MUSIC • ${subsection.title}", style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
+                MokText(subsection.description, style = MaterialTheme.typography.bodyMedium, color = WarmWhite.copy(alpha = 0.9f))
                 LuxuryGoldButton(
                     onClick = { showRequestDialog = true },
                     darkStyle = false,
                     modifier = Modifier.fillMaxWidth().testTag("arc_request_button")
                 ) {
-                    Text("ارسال فرم درخواست / پیگیری ${subsection.title}", fontWeight = FontWeight.Normal)
+                    MokText("ارسال فرم درخواست / پیگیری ${subsection.title}", fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -573,8 +575,8 @@ fun ArcSubsectionDetailScreen(
                                 modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp))
                             )
                         }
-                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text(page.content, style = MaterialTheme.typography.bodyMedium)
+                        MokText(page.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText(page.content, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -731,7 +733,7 @@ fun PerformancesScreen(
                     selected = selectedTypeIndex == idx,
                     onClick = { selectedTypeIndex = idx },
                     text = {
-                        Text(
+                        MokText(
                             text = label,
                             color = if (selectedTypeIndex == idx) GoldLight else WarmWhite.copy(alpha = 0.78f),
                             fontWeight = if (selectedTypeIndex == idx) FontWeight.Normal else FontWeight.Normal
@@ -786,14 +788,14 @@ fun PerformancesScreen(
                                     ) {
                                         Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
                                     }
-                                    Text(
+                                    MokText(
                                         text = "تالارها و مکان‌های برگزاری اجرا",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                 }
-                                Text(
+                                MokText(
                                     text = "در این بخش، تالارها، سالن‌های اجرا، آمفی‌تئاترها و مکان‌های برگزاری جشنواره‌ها و رویدادهای موسیقی معرفی و اطلاع‌رسانی خواهند شد.\n\nهمچنین اطلاعات مربوط به برنامه‌های آینده، جشنواره‌ها، اجراهای هنری و مکان برگزاری آن‌ها از طریق این بخش در اختیار مخاطبان قرار می‌گیرد.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = DarkBrown.copy(alpha = 0.88f)
@@ -898,9 +900,9 @@ fun PerformancesScreen(
                                                 modifier = Modifier.weight(1f),
                                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
-                                                Text(hall.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                                MokText(hall.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                                                 if (hall.address.isNotBlank()) {
-                                                    Text(hall.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    MokText(hall.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
@@ -940,7 +942,7 @@ fun PerformancesScreen(
                                 .fillMaxWidth()
                                 .testTag("club_membership_form_btn")
                         ) {
-                            Text(
+                            MokText(
                                 text = com.example.ui.cms.mokCmsText("perf.club.join_btn", "ثبت فرم عضویت باشگاه تخصصی"),
                                 fontWeight = FontWeight.Normal
                             )
@@ -1023,21 +1025,21 @@ fun PerformancesScreen(
                                                 modifier = Modifier.weight(1f),
                                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
-                                                Text(
+                                                MokText(
                                                     text = venue.name,
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = TextPrimary,
                                                     fontWeight = FontWeight.Normal
                                                 )
                                                 if (venue.styles.isNotBlank()) {
-                                                    Text(
+                                                    MokText(
                                                         text = venue.styles,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = stageAccent,
                                                         fontWeight = FontWeight.Normal
                                                     )
                                                 }
-                                                Text(
+                                                MokText(
                                                     text = "درخواست عضویت، گفت‌وگوی تخصصی و ثبت درخواست اجرا",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = DarkBrown.copy(alpha = 0.78f),
@@ -1310,7 +1312,7 @@ private fun SocietyClubSimpleCard(
                     }
                 }
             }
-            Text(
+            MokText(
                 text = venue.name,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -1455,7 +1457,7 @@ private fun SocietyFestivalNoticeBar(
                 modifier = Modifier.size(16.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MokText(
                     text = notice.title,
                     style = MaterialTheme.typography.labelMedium,
                     color = WarmWhite,
@@ -1464,7 +1466,7 @@ private fun SocietyFestivalNoticeBar(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (notice.dateText.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = notice.dateText,
                         style = MaterialTheme.typography.labelSmall,
                         color = GoldLight.copy(alpha = 0.85f),
@@ -1485,7 +1487,7 @@ private fun SocietyFestivalNoticeBar(
                             color = GoldAccent.copy(alpha = 0.16f),
                             border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.72f))
                         ) {
-                            Text(
+                            MokText(
                                 text = formatCompactClock(remaining),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = GoldLight,
@@ -1567,7 +1569,7 @@ private fun PerfSarayeHousePhotoCard(
                         color = LuxuryBlack.copy(alpha = 0.76f),
                         border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f))
                     ) {
-                        Text(
+                        MokText(
                             text = "شاخه تخصصی",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight,
@@ -1578,7 +1580,7 @@ private fun PerfSarayeHousePhotoCard(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
+                    MokText(
                         text = house.name,
                         style = MaterialTheme.typography.titleMedium,
                         color = GoldLight,
@@ -1586,7 +1588,7 @@ private fun PerfSarayeHousePhotoCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
+                    MokText(
                         text = summaryText,
                         style = MaterialTheme.typography.bodySmall,
                         color = WarmWhite.copy(alpha = 0.90f),
@@ -1645,7 +1647,7 @@ fun VenueDetailScreen(
     val context = LocalContext.current
     if (venue == null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("اطلاعات مکان اجرا یافت نشد.", style = MaterialTheme.typography.titleMedium)
+            MokText("اطلاعات مکان اجرا یافت نشد.", style = MaterialTheme.typography.titleMedium)
         }
         return
     }
@@ -1712,7 +1714,7 @@ fun VenueDetailScreen(
                         modifier = Modifier.fillMaxWidth().height(175.dp).clip(RoundedCornerShape(14.dp))
                     )
                 }
-                Text(venue.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
+                MokText(venue.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
                 if (venue.activityType.isNotBlank()) {
                     BetmoAccentBadge(text = "نوع فعالیت: ${venue.activityType}", accentColor = stageAccent)
                 }
@@ -1726,7 +1728,7 @@ fun VenueDetailScreen(
                         androidx.compose.material3.FilterChip(
                             selected = venueSection == "HALL_LIVE",
                             onClick = { venueSection = "HALL_LIVE" },
-                            label = { Text("پخش زنده، ویدئو و تعامل") },
+                            label = { MokText("پخش زنده، ویدئو و تعامل") },
                             modifier = Modifier.testTag("venue_tab_hall_live")
                         )
                     }
@@ -1735,21 +1737,21 @@ fun VenueDetailScreen(
                     androidx.compose.material3.FilterChip(
                         selected = venueSection == "INFO",
                         onClick = { venueSection = "INFO" },
-                        label = { Text("مشخصات") }
+                        label = { MokText("مشخصات") }
                     )
                 }
                 item {
                     androidx.compose.material3.FilterChip(
                         selected = venueSection == "PRODUCTS",
                         onClick = { venueSection = "PRODUCTS" },
-                        label = { Text("محصولات و خدمات (${venueProducts.size})") }
+                        label = { MokText("محصولات و خدمات (${venueProducts.size})") }
                     )
                 }
                 item {
                     androidx.compose.material3.FilterChip(
                         selected = venueSection == "EVENTS",
                         onClick = { venueSection = "EVENTS" },
-                        label = { Text("برنامه‌ها (${venueEvents.size})") }
+                        label = { MokText("برنامه‌ها (${venueEvents.size})") }
                     )
                 }
             }
@@ -1777,7 +1779,7 @@ fun VenueDetailScreen(
                 if (venueProducts.isEmpty()) {
                     item {
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                            Text(
+                            MokText(
                                 "هنوز محصول یا خدمتی برای این مجموعه ثبت نشده است.",
                                 modifier = Modifier.padding(16.dp),
                                 color = TextPrimary
@@ -1794,7 +1796,7 @@ fun VenueDetailScreen(
                 if (venueEvents.isEmpty()) {
                     item {
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                            Text(
+                            MokText(
                                 venue.upcomingPrograms.ifBlank { "برنامه فعالی در تقویم این مکان ثبت نشده است." },
                                 modifier = Modifier.padding(16.dp),
                                 color = TextPrimary
@@ -1808,8 +1810,8 @@ fun VenueDetailScreen(
                             onClick = { onOpenEvent(ev.id) }
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(ev.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text("${ev.dateText} • ${ev.location}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                                MokText(ev.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("${ev.dateText} • ${ev.location}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                             }
                         }
                     }
@@ -1819,12 +1821,12 @@ fun VenueDetailScreen(
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (venue.description.isNotBlank()) Text(venue.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            if (venue.description.isNotBlank()) MokText(venue.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             MusicalRhythmDivider(accentColor = stageAccent)
-                            if (venue.address.isNotBlank()) Text("نشانی: ${venue.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                            if (venue.capacity.isNotBlank()) Text("ظرفیت: ${venue.capacity}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-                            if (venue.styles.isNotBlank()) Text("سبک‌های موسیقی: ${venue.styles}", style = MaterialTheme.typography.bodyMedium, color = stageAccent)
-                            if (venue.upcomingPrograms.isNotBlank()) Text("برنامه‌های آینده:\n${venue.upcomingPrograms}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            if (venue.address.isNotBlank()) MokText("نشانی: ${venue.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            if (venue.capacity.isNotBlank()) MokText("ظرفیت: ${venue.capacity}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            if (venue.styles.isNotBlank()) MokText("سبک‌های موسیقی: ${venue.styles}", style = MaterialTheme.typography.bodyMedium, color = stageAccent)
+                            if (venue.upcomingPrograms.isNotBlank()) MokText("برنامه‌های آینده:\n${venue.upcomingPrograms}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
 
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 if (venue.phone.isNotBlank()) {
@@ -1835,7 +1837,7 @@ fun VenueDetailScreen(
                                     ) {
                                         Icon(Icons.Default.Call, contentDescription = null, tint = GoldLight)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("تماس")
+                                        MokText("تماس")
                                     }
                                 }
                                 if (venue.reservationLink.isNotBlank()) {
@@ -1844,7 +1846,7 @@ fun VenueDetailScreen(
                                         darkStyle = false,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("لینک رزرو", fontWeight = FontWeight.Normal)
+                                        MokText("لینک رزرو", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -1854,7 +1856,7 @@ fun VenueDetailScreen(
                                     border = BorderStroke(1.dp, stageAccent),
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
-                                    Text("لینک ثبت‌نام اجرا", color = TextPrimary)
+                                    MokText("لینک ثبت‌نام اجرا", color = TextPrimary)
                                 }
                             }
                             OutlinedButton(
@@ -1862,7 +1864,7 @@ fun VenueDetailScreen(
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text("همکاری و عضویت در تشکل‌های مرتبط", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("همکاری و عضویت در تشکل‌های مرتبط", color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                         }
                     }

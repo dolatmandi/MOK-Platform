@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -316,13 +318,13 @@ fun EventCountdownBanner(
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = "شمارش معکوس رویداد",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = bannerSubtitleColor,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = resolvedTitle,
                                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                                 color = bannerTitleColor,
@@ -339,7 +341,7 @@ fun EventCountdownBanner(
                                 border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.6f)),
                                 modifier = Modifier.testTag("countdown_cancelled_badge")
                             ) {
-                                Text(
+                                MokText(
                                     text = "لغو شده",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite,
@@ -355,7 +357,7 @@ fun EventCountdownBanner(
                                 border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.6f)),
                                 modifier = Modifier.testTag("countdown_expired_badge")
                             ) {
-                                Text(
+                                MokText(
                                     text = selectedTimer.expiredMessage.ifBlank { "این رویداد به پایان رسید" },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite,
@@ -370,7 +372,7 @@ fun EventCountdownBanner(
                                 color = GoldAccent.copy(alpha = 0.20f),
                                 border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f))
                             ) {
-                                Text(
+                                MokText(
                                     text = CountdownScope.fromRaw(selectedTimer.categoryScope).titleFa,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = GoldLight,
@@ -391,7 +393,7 @@ fun EventCountdownBanner(
                             FilterChip(
                                 selected = item.id == selectedTimer.id,
                                 onClick = { selectedTimerId = item.id },
-                                label = { Text(item.resolvedTitle(), maxLines = 1) },
+                                label = { MokText(item.resolvedTitle(), maxLines = 1) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = GoldAccent,
                                     selectedLabelColor = MokMidnight,
@@ -410,7 +412,7 @@ fun EventCountdownBanner(
                         color = StageBurgundy.copy(alpha = 0.25f),
                         border = BorderStroke(1.dp, StageBurgundy)
                     ) {
-                        Text(
+                        MokText(
                             text = selectedTimer.cancelledMessage.ifBlank { "این رویداد توسط برگزارکننده لغو شده است." },
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite,
@@ -466,7 +468,7 @@ fun EventCountdownBanner(
                         }
                         "DESCRIPTION" -> {
                             if (showShortDesc && resolvedSubText.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = resolvedSubText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = WarmWhite.copy(alpha = 0.90f)
@@ -496,7 +498,7 @@ fun EventCountdownBanner(
                                             if (dt.isNotBlank()) add(dt)
                                             if (showLocation && resolvedLocation.isNotBlank()) add(resolvedLocation)
                                         }.joinToString(" | ")
-                                        Text(
+                                        MokText(
                                             text = metaText,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = WarmWhite.copy(alpha = 0.92f),
@@ -513,7 +515,7 @@ fun EventCountdownBanner(
                                         .heightIn(min = 48.dp)
                                         .testTag("countdown_details_toggle")
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = if (detailsExpanded) "بستن جزئیات" else "جزئیات رویداد",
                                         color = GoldLight,
                                         fontWeight = FontWeight.Normal
@@ -540,7 +542,7 @@ fun EventCountdownBanner(
                                 ) {
                                     Icon(Icons.Default.Info, contentDescription = null, tint = MokMidnight, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("مشاهده جزئیات کامل رویداد", fontWeight = FontWeight.Normal)
+                                    MokText("مشاهده جزئیات کامل رویداد", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -571,7 +573,7 @@ fun EventCountdownBanner(
                                         tint = DeepGold,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = "مکان: $resolvedLocation",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary,
@@ -580,7 +582,7 @@ fun EventCountdownBanner(
                                 }
                             }
                             if (selectedTimer.description.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = selectedTimer.description,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
@@ -607,7 +609,7 @@ fun EventCountdownBanner(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(resolvedPhone, fontWeight = FontWeight.Normal)
+                                        MokText(resolvedPhone, fontWeight = FontWeight.Normal)
                                     }
                                 }
                                 if (showTicketBtn && resolvedTicketUrl.isNotBlank() && UrlUtils.isSafeWebUrl(resolvedTicketUrl)) {
@@ -627,7 +629,7 @@ fun EventCountdownBanner(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("لینک ثبت‌نام / بلیت", fontWeight = FontWeight.Normal)
+                                        MokText("لینک ثبت‌نام / بلیت", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -637,7 +639,7 @@ fun EventCountdownBanner(
                                     border = BorderStroke(1.dp, DeepGold),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
-                                    Text("لینک مستقیم ثبت‌نام رویداد", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("لینک مستقیم ثبت‌نام رویداد", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                             }
                             if (onOpenAllEvents != null) {
@@ -656,7 +658,7 @@ fun EventCountdownBanner(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("مشاهده برنامه‌ها و رویدادها", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("مشاهده برنامه‌ها و رویدادها", color = TextPrimary, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -688,7 +690,7 @@ private fun CountdownUnitCell(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
+            MokText(
                 text = formatted,
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                 color = if (expired) WarmWhite.copy(alpha = 0.65f) else GoldLight,
@@ -696,7 +698,7 @@ private fun CountdownUnitCell(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag(tag)
             )
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = WarmWhite.copy(alpha = 0.88f),
@@ -781,7 +783,7 @@ fun SlimCampaignCountdownStrip(
                 tint = GoldAccent,
                 modifier = Modifier.size(16.dp)
             )
-            Text(
+            MokText(
                 text = selected.resolvedTitle(),
                 style = MaterialTheme.typography.labelMedium,
                 color = WarmWhite,
@@ -810,7 +812,7 @@ fun SlimCampaignCountdownStrip(
                             tint = GoldLight,
                             modifier = Modifier.size(13.dp)
                         )
-                        Text(
+                        MokText(
                             text = "${safeIndex + 1}/${activeCampaignTimers.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight
@@ -824,7 +826,7 @@ fun SlimCampaignCountdownStrip(
                     color = GoldAccent.copy(alpha = 0.18f),
                     border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.75f))
                 ) {
-                    Text(
+                    MokText(
                         text = formatCompactClock(remaining),
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
@@ -906,7 +908,7 @@ fun SlimEventCountdownBar(
                 tint = GoldAccent,
                 modifier = Modifier.size(16.dp)
             )
-            Text(
+            MokText(
                 text = selected.resolvedTitle(),
                 style = MaterialTheme.typography.labelMedium,
                 color = WarmWhite,
@@ -934,7 +936,7 @@ fun SlimEventCountdownBar(
                     color = GoldAccent.copy(alpha = 0.2f),
                     border = BorderStroke(0.8.dp, GoldAccent)
                 ) {
-                    Text(
+                    MokText(
                         text = formatCompactClock(remaining),
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,

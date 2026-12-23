@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -121,13 +123,13 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = "مدیریت هوشمند متن‌ها و نمایش اجزا (CMS)",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "${MokAppCmsRegistry.textEntries.size} کلید متن • ${MokAppCmsRegistry.visibilityEntries.size} جزء تحت کنترل چشم • ${MokAppCmsRegistry.protectedEntries().size} جزء سیستمی محافظت‌شده",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
@@ -166,13 +168,13 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "نمایش آیکون مداد و چشم روی صفحات واقعی",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "با فعال‌سازی، روی کارت‌ها و بخش‌های برنامه آیکون مداد و چشم ظاهر می‌شود.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.72f)
@@ -194,7 +196,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                     value = state.searchQuery,
                     onValueChange = { state.searchQuery = it },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DeepGold) },
-                    label = { Text("جستجو در کلیدها، متن‌ها یا شناسه بخش‌ها...") },
+                    label = { MokText("جستجو در کلیدها، متن‌ها یا شناسه بخش‌ها...") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -226,7 +228,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                                 }
                             },
                             label = {
-                                Text(
+                                MokText(
                                     text = "${tab.labelFa} ($countLabel)",
                                     fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
                                 )
@@ -251,14 +253,14 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                     FilterChip(
                         selected = state.selectedCategoryId == "ALL",
                         onClick = { state.selectedCategoryId = "ALL" },
-                        label = { Text("همه بخش‌ها") },
+                        label = { MokText("همه بخش‌ها") },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                     MokAppCmsRegistry.categories.forEach { cat ->
                         FilterChip(
                             selected = state.selectedCategoryId == cat.id,
                             onClick = { state.selectedCategoryId = cat.id },
-                            label = { Text(cat.titleFa) },
+                            label = { MokText(cat.titleFa) },
                             modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
@@ -276,7 +278,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                     ) {
                         Icon(Icons.Default.RestartAlt, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("بازگردانی کامل تمام متن‌ها و نمایش اجزا به پیش‌فرض MOK", fontWeight = FontWeight.Normal)
+                        MokText("بازگردانی کامل تمام متن‌ها و نمایش اجزا به پیش‌فرض MOK", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -426,7 +428,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                         .heightIn(min = 48.dp)
                         .testTag("cms_audit_refresh_btn")
                 ) {
-                    Text(if (state.auditLoading) "در حال دریافت تاریخچه..." else "به‌روزرسانی تاریخچه تغییرات سرور")
+                    MokText(if (state.auditLoading) "در حال دریافت تاریخچه..." else "به‌روزرسانی تاریخچه تغییرات سرور")
                 }
             }
             if (!state.auditError.isNullOrBlank()) {
@@ -452,38 +454,38 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = "${log.actorDisplayName.ifBlank { log.actorUsername }} (${log.actorRole})",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = ClassicalNavy,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = log.action,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold
                                 )
                             }
-                            Text(
+                            MokText(
                                 text = "مسیر: ${log.moduleId}/${log.sectionId}/${log.subsectionId} • جزء: ${log.elementId}${if (log.textKey.isNotBlank()) " • کلید: ${log.textKey}" else ""}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.78f)
                             )
                             if (log.previousValue != null || log.newValue != null) {
-                                Text(
+                                MokText(
                                     text = "متن: «${log.previousValue ?: "پیش‌فرض"}» ← «${log.newValue ?: "پیش‌فرض"}»",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
                                 )
                             }
                             if (log.newVisibility != null) {
-                                Text(
+                                MokText(
                                     text = "نمایش: ${log.previousVisibility ?: "VISIBLE"} ← ${log.newVisibility}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (log.newVisibility == "HIDDEN") ErrorRed else TraditionalJade
                                 )
                             }
-                            Text(
+                            MokText(
                                 text = log.createdAt.take(19).replace("T", " "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.6f)
@@ -534,14 +536,14 @@ fun AdminCmsStudioDialogs(
             onDismissRequest = { state.confirmResetAll = false },
             containerColor = WarmWhite,
             title = {
-                Text(
+                MokText(
                     text = "بازگردانی پیش‌فرض CMS",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
-                Text(
+                MokText(
                     text = "آیا تمام متن‌های ویرایش‌شده و وضعیت چشم (مخفی/نمایش) به حالت پیش‌فرض اولیه MOK بازگردانده شوند؟",
                     color = TextPrimary
                 )
@@ -557,7 +559,7 @@ fun AdminCmsStudioDialogs(
                         .heightIn(min = 48.dp)
                         .testTag("cms_studio_reset_confirm_btn")
                 ) {
-                    Text("بازگردانی کامل", fontWeight = FontWeight.Normal)
+                    MokText("بازگردانی کامل", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
@@ -565,7 +567,7 @@ fun AdminCmsStudioDialogs(
                     onClick = { state.confirmResetAll = false },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -584,7 +586,7 @@ private fun CmsSummaryPill(
         border = BorderStroke(1.dp, tint.copy(alpha = 0.3f)),
         modifier = modifier
     ) {
-        Text(
+        MokText(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = tint,
@@ -632,13 +634,13 @@ private fun CmsTextRegistryRow(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    MokText(
                         text = entry.titleFa,
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "${entry.role.titleFa} • کلید: ${entry.textKey}",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
@@ -701,7 +703,7 @@ private fun CmsTextRegistryRow(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    MokText(
                         text = resolved,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
@@ -710,7 +712,7 @@ private fun CmsTextRegistryRow(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (isCustomized) {
-                        Text(
+                        MokText(
                             text = "متن پیش‌فرض: ${entry.defaultText}",
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown.copy(alpha = 0.6f),
@@ -721,7 +723,7 @@ private fun CmsTextRegistryRow(
                 }
             }
             if (entry.descriptionFa.isNotBlank()) {
-                Text(
+                MokText(
                     text = "محل نمایش: ${entry.descriptionFa}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown.copy(alpha = 0.72f),
@@ -735,7 +737,7 @@ private fun CmsTextRegistryRow(
                 } else ""
                 val actorPart = if (lastUpdatedBy.isNotBlank()) "توسط $lastUpdatedBy" else ""
                 val metaLine = listOf("آخرین ویرایش:", datePart, actorPart).filter { it.isNotBlank() }.joinToString(" ")
-                Text(
+                MokText(
                     text = metaLine,
                     style = MaterialTheme.typography.labelSmall,
                     color = ClassicalNavy
@@ -746,7 +748,7 @@ private fun CmsTextRegistryRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "بخش: ${entry.componentId} • وضعیت: ${if (isHidden) "مخفی" else "نمایش"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown.copy(alpha = 0.65f)
@@ -757,7 +759,7 @@ private fun CmsTextRegistryRow(
                         border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f)),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("ویرایش کل بخش", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                        MokText("ویرایش کل بخش", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                 }
             }
@@ -795,7 +797,7 @@ private fun CmsVisibilityRegistryRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = entry.titleFa,
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -805,20 +807,20 @@ private fun CmsVisibilityRegistryRow(
                 if (isHidden) {
                     MokCmsHiddenStatusPill()
                 }
-                Text(
+                MokText(
                     text = entry.descriptionFa,
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.78f)
                 )
                 if (entry.convertedFromDeleteIcon && entry.conversionNoteFa.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = entry.conversionNoteFa,
                         style = MaterialTheme.typography.labelSmall,
                         color = TraditionalJade,
                         fontWeight = FontWeight.Normal
                     )
                 }
-                Text(
+                MokText(
                     text = "شناسه: ${entry.componentId}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
@@ -869,7 +871,7 @@ private fun CmsEmptyCard(message: String) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
             Spacer(Modifier.size(8.dp))
-            Text(
+            MokText(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary

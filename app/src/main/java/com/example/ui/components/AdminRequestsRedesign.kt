@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,7 +110,7 @@ fun CompactAdminRequestRow(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                Text(
+                MokText(
                     text = applicantName.ifBlank { "بدون نام" },
                     style = MokTypography.bodySecondary,
                     fontWeight = FontWeight.Normal,
@@ -118,7 +120,7 @@ fun CompactAdminRequestRow(
                     modifier = Modifier.weight(1f)
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(
+                    MokText(
                         text = JalaliCalendar.toPersianDigits(phoneNumber.ifBlank { "—" }),
                         style = MokTypography.tableCell,
                         fontWeight = FontWeight.Normal,
@@ -147,19 +149,19 @@ fun CompactRequestsListHeader() {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Spacer(Modifier.width(28.dp))
-        Text(
+        MokText(
             text = "نام و نام خانوادگی متقاضی",
             style = MokTypography.tableHeader,
             color = MokAdminPalette.TextOnNavy,
             modifier = Modifier.weight(1f)
         )
-        Text(
+        MokText(
             text = "شماره تماس",
             style = MokTypography.tableHeader,
             color = MokAdminPalette.TextOnNavy,
             modifier = Modifier.width(102.dp)
         )
-        Text(
+        MokText(
             text = "وضعیت",
             style = MokTypography.tableHeader,
             color = MokAdminPalette.TextOnNavy,
@@ -194,8 +196,12 @@ fun AdminRequestDetailDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -218,7 +224,7 @@ fun AdminRequestDetailDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = "بررسی درخواست: ${request.userName.ifBlank { "متقاضی" }}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.TextOnNavy,
@@ -226,7 +232,7 @@ fun AdminRequestDetailDialog(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
+                            MokText(
                                 text = "${request.requestType} • ${request.targetTitle.ifBlank { "عمومی" }}",
                                 style = MokTypography.bodySupporting,
                                 color = MokAdminPalette.TextOnNavyMuted,
@@ -267,7 +273,7 @@ fun AdminRequestDetailDialog(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = "مشخصات متقاضی و درخواست",
                                     style = MokTypography.adminSectionTitle,
                                     color = MokAdminPalette.Navy800,
@@ -318,12 +324,12 @@ fun AdminRequestDetailDialog(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "توضیحات و اطلاعات تکمیلی متقاضی",
                                         style = MokTypography.adminSectionTitle,
                                         color = MokAdminPalette.Navy800
                                     )
-                                    Text(
+                                    MokText(
                                         text = request.description,
                                         style = MokTypography.bodySecondary,
                                         color = MokAdminPalette.TextPrimary
@@ -343,12 +349,12 @@ fun AdminRequestDetailDialog(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "رزومه و سوابق علمی و پژوهشی",
                                         style = MokTypography.adminSectionTitle,
                                         color = MokAdminPalette.Navy800
                                     )
-                                    Text(
+                                    MokText(
                                         text = request.resumeText,
                                         style = MokTypography.bodySecondary,
                                         color = MokAdminPalette.TextPrimary
@@ -368,7 +374,7 @@ fun AdminRequestDetailDialog(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "فایل‌ها و مدارک پیوست (${JalaliCalendar.toPersianDigits(request.attachments.size.toString())})",
                                         style = MokTypography.adminSectionTitle,
                                         color = MokAdminPalette.Navy800
@@ -394,14 +400,14 @@ fun AdminRequestDetailDialog(
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
+                                                    MokText(
                                                         text = att.name.ifBlank { "فایل پیوست" },
                                                         style = MokTypography.bodySecondary,
                                                         color = MokAdminPalette.TextPrimary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
-                                                    Text(
+                                                    MokText(
                                                         text = "$kindLabel • ${JalaliCalendar.toPersianDigits(sizeKb.toString())} کیلوبایت",
                                                         style = MokTypography.bodySupporting,
                                                         color = MokAdminPalette.TextSecondary
@@ -428,7 +434,7 @@ fun AdminRequestDetailDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(Icons.Default.Key, contentDescription = null, tint = MokAdminPalette.Success, modifier = Modifier.size(18.dp))
-                                    Text(
+                                    MokText(
                                         text = "کد ۶ رقمی یک‌بارمصرف: ${request.oneTimeCode}" +
                                             if (request.codeUsedAt.isNotBlank()) " (استفاده‌شده)" else " (فعال)",
                                         style = MokTypography.bodySecondary,
@@ -451,7 +457,7 @@ fun AdminRequestDetailDialog(
                                     modifier = Modifier.padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "سوابق درخواست‌های قبلی کاربر (${JalaliCalendar.toPersianDigits(previousRequests.size.toString())})",
                                         style = MokTypography.adminLabel,
                                         color = MokAdminPalette.Navy800
@@ -462,7 +468,7 @@ fun AdminRequestDetailDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = "${prev.requestType} • ${prev.targetTitle.ifBlank { "عمومی" }}",
                                                 style = MokTypography.bodySupporting,
                                                 color = MokAdminPalette.TextSecondary,
@@ -499,7 +505,7 @@ fun AdminRequestDetailDialog(
                         OutlinedTextField(
                             value = assigneeText,
                             onValueChange = { assigneeText = it },
-                            label = { Text("مسئول پیگیری (اختیاری)") },
+                            label = { MokText("مسئول پیگیری (اختیاری)") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -509,7 +515,7 @@ fun AdminRequestDetailDialog(
                             value = noteText,
                             onValueChange = { noteText = it },
                             label = {
-                                Text(
+                                MokText(
                                     if (showRejectReasonPrompt || selectedDecision == UserRequestStatus.REJECTED)
                                         "علت رد درخواست / توضیح کارشناس"
                                     else
@@ -524,7 +530,7 @@ fun AdminRequestDetailDialog(
                         )
 
                         // Expert 3-Action Decision Panel
-                        Text(
+                        MokText(
                             text = "تصمیم‌گیری کارشناس",
                             style = MokTypography.adminSectionTitle,
                             color = MokAdminPalette.Navy800
@@ -551,7 +557,7 @@ fun AdminRequestDetailDialog(
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                                MokText("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             Button(
                                 onClick = {
@@ -574,7 +580,7 @@ fun AdminRequestDetailDialog(
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                                MokText("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -590,11 +596,11 @@ fun AdminRequestDetailDialog(
                             ) {
                                 Icon(Icons.Default.Pause, contentDescription = null, tint = MokAdminPalette.Info, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Normal)
+                                MokText("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Normal)
                             }
                         }
                         if (showRejectReasonPrompt && noteText.trim().isEmpty()) {
-                            Text(
+                            MokText(
                                 text = "لطفاً دلیل رد درخواست را در کادر بالا وارد کنید و دوباره روی دکمه «رد» بزنید (یا با «ذخیره تغییرات» ثبت کنید).",
                                 style = MokTypography.bodySupporting,
                                 color = MokAdminPalette.Danger,
@@ -618,12 +624,13 @@ fun AdminRequestDetailDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("admin_req_review_save_btn")
                         ) {
-                            Text("ثبت تغییرات و یادداشت", style = MokTypography.buttonPrimary, fontWeight = FontWeight.Normal)
+                            MokText("ثبت تغییرات و یادداشت", style = MokTypography.buttonPrimary, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -647,8 +654,12 @@ fun AdminOrgMembershipDetailDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -670,7 +681,7 @@ fun AdminOrgMembershipDetailDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "عضویت در تشکل: $resolvedName",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.TextOnNavy,
@@ -678,7 +689,7 @@ fun AdminOrgMembershipDetailDialog(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
+                            MokText(
                                 text = "$orgName • ${membership.trackKey}",
                                 style = MokTypography.bodySupporting,
                                 color = MokAdminPalette.TextOnNavyMuted
@@ -734,7 +745,7 @@ fun AdminOrgMembershipDetailDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(Icons.Default.Key, contentDescription = null, tint = MokAdminPalette.Success, modifier = Modifier.size(18.dp))
-                                    Text(
+                                    MokText(
                                         text = "کد ۶ رقمی یک‌بارمصرف: ${membership.oneTimeCode}",
                                         style = MokTypography.bodySecondary,
                                         fontWeight = FontWeight.Normal,
@@ -757,7 +768,7 @@ fun AdminOrgMembershipDetailDialog(
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = "تصمیم‌گیری کارشناس",
                             style = MokTypography.adminSectionTitle,
                             color = MokAdminPalette.Navy800
@@ -778,7 +789,7 @@ fun AdminOrgMembershipDetailDialog(
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                                MokText("تأیید", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             Button(
                                 onClick = {
@@ -791,7 +802,7 @@ fun AdminOrgMembershipDetailDialog(
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                                MokText("رد", style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -804,13 +815,14 @@ fun AdminOrgMembershipDetailDialog(
                             ) {
                                 Icon(Icons.Default.Pause, contentDescription = null, tint = MokAdminPalette.Info, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Normal)
+                                MokText("معلق", style = MokTypography.buttonSecondary, color = MokAdminPalette.Info, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -826,7 +838,7 @@ private fun AuditHistoryEntriesList(entries: List<RequestStatusHistoryEntry>) {
                 border = BorderStroke(0.6.dp, MokAdminPalette.Border),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "• از «$fromLabel» به «$toLabel» | کارشناس: ${entry.adminId.ifBlank { "سیستم" }}" +
                         (if (entry.codeGenerated) " | صدور کد" else "") +
                         (if (entry.timestamp.isNotBlank()) " | ${entry.timestamp.take(19).replace('T', ' ')}" else ""),

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -242,7 +244,7 @@ fun FreeThinkingDebateEventScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Default.EmojiEvents, null, tint = DeepGold)
-                            Text(
+                            MokText(
                                 text = winnerLabel,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
@@ -250,7 +252,7 @@ fun FreeThinkingDebateEventScreen(
                             )
                         }
                         if (topicConfig.finalResultText.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = topicConfig.finalResultText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
@@ -275,13 +277,13 @@ fun FreeThinkingDebateEventScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "نظرسنجی و مشارکت در کرسی آزاداندیشی",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "رای موافق یا مخالف خود را در نظرسنجی ثبت کنید، یا به عنوان سخنران و محقق وارد تیم‌های مناظره شوید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
@@ -307,7 +309,7 @@ fun FreeThinkingDebateEventScreen(
                         ) {
                             Icon(Icons.Default.ThumbUp, contentDescription = "رای موافق", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(EventParticipationRole.DEBATE_VOTE_AGREE.titleFa, fontWeight = FontWeight.Normal)
+                            MokText(EventParticipationRole.DEBATE_VOTE_AGREE.titleFa, fontWeight = FontWeight.Normal)
                         }
 
                         Button(
@@ -326,7 +328,7 @@ fun FreeThinkingDebateEventScreen(
                         ) {
                             Icon(Icons.Default.ThumbDown, contentDescription = "رای مخالف", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(EventParticipationRole.DEBATE_VOTE_DISAGREE.titleFa, fontWeight = FontWeight.Normal)
+                            MokText(EventParticipationRole.DEBATE_VOTE_DISAGREE.titleFa, fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -369,13 +371,13 @@ fun FreeThinkingDebateEventScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("رای موافق: $totalAgreeVotes"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TraditionalJade,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("رای مخالف: $totalDisagreeVotes"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = StageBurgundy,
@@ -398,7 +400,7 @@ fun FreeThinkingDebateEventScreen(
                     ) {
                         Icon(Icons.Default.RecordVoiceOver, null, tint = TraditionalJade, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        MokText(
                             text = EventParticipationRole.DEBATER_AGREE.actionLabelFa,
                             color = TraditionalJade,
                             fontWeight = FontWeight.Normal
@@ -417,7 +419,7 @@ fun FreeThinkingDebateEventScreen(
                     ) {
                         Icon(Icons.Default.RecordVoiceOver, null, tint = StageBurgundy, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        MokText(
                             text = EventParticipationRole.DEBATER_OPPOSE.actionLabelFa,
                             color = StageBurgundy,
                             fontWeight = FontWeight.Normal
@@ -461,7 +463,7 @@ fun FreeThinkingDebateEventScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "سازمان‌دهی گروه‌های موافق و مخالف",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -572,14 +574,14 @@ private fun DebateSideSummaryBlock(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            MokText(
                 text = teamTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = accentColor,
                 fontWeight = FontWeight.Normal
             )
             Surface(shape = RoundedCornerShape(50), color = accentColor.copy(alpha = 0.12f)) {
-                Text(
+                MokText(
                     text = com.example.util.JalaliCalendar.toPersianDigits("$votersCount رأی ثبت‌شده • ${debaters.size} مناظره‌کننده"),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall,
@@ -589,7 +591,7 @@ private fun DebateSideSummaryBlock(
             }
         }
         if (debaters.isEmpty()) {
-            Text(
+            MokText(
                 text = "هنوز سخنران یا محققی در این تیم ثبت نشده است.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
@@ -611,7 +613,7 @@ private fun DebateSideSummaryBlock(
                         color = accentColor.copy(alpha = 0.10f),
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
                     ) {
-                        Text(
+                        MokText(
                             text = "${d.fullName} ($roleText • $statusFa)",
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelMedium,
@@ -654,13 +656,13 @@ private fun DebateParticipationModal(
         containerColor = WarmWhite,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
+                MokText(
                     text = MokEventKey.FREE_THINKING_CHAIRS.titleFa,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = role.actionLabelFa,
                     style = MaterialTheme.typography.labelMedium,
                     color = MokRoyalNavy,
@@ -678,7 +680,7 @@ private fun DebateParticipationModal(
                 OutlinedTextField(
                     value = fullName,
                     onValueChange = { fullName = it; errorMsg = null },
-                    label = { Text("نام و نام خانوادگی") },
+                    label = { MokText("نام و نام خانوادگی") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -687,14 +689,14 @@ private fun DebateParticipationModal(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it; errorMsg = null },
-                    label = { Text("شماره تماس") },
+                    label = { MokText("شماره تماس") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("debate_modal_phone_input")
                 )
                 if (isDebater) {
-                    Text(
+                    MokText(
                         text = "نقش خود را در تیم مناظره انتخاب کنید:",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
@@ -704,7 +706,7 @@ private fun DebateParticipationModal(
                         FilterChip(
                             selected = debaterSubRole == "SPEAKER",
                             onClick = { debaterSubRole = "SPEAKER" },
-                            label = { Text("سخنران") },
+                            label = { MokText("سخنران") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MokRoyalNavy,
                                 selectedLabelColor = WarmWhite
@@ -714,7 +716,7 @@ private fun DebateParticipationModal(
                         FilterChip(
                             selected = debaterSubRole == "RESEARCHER",
                             onClick = { debaterSubRole = "RESEARCHER" },
-                            label = { Text("محقق") },
+                            label = { MokText("محقق") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MokRoyalNavy,
                                 selectedLabelColor = WarmWhite
@@ -726,7 +728,7 @@ private fun DebateParticipationModal(
                 OutlinedTextField(
                     value = statement,
                     onValueChange = { statement = it },
-                    label = { Text(if (isDebater) "خلاصه استدلال یا سوابق پژوهشی" else "دیدگاه کوتاه شما (اختیاری)") },
+                    label = { MokText(if (isDebater) "خلاصه استدلال یا سوابق پژوهشی" else "دیدگاه کوتاه شما (اختیاری)") },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier
@@ -734,7 +736,7 @@ private fun DebateParticipationModal(
                         .testTag("debate_modal_statement_input")
                 )
                 errorMsg?.let { msg ->
-                    Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Normal)
+                    MokText(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Normal)
                 }
             }
         },
@@ -756,7 +758,7 @@ private fun DebateParticipationModal(
                     .heightIn(min = 48.dp)
                     .testTag("debate_modal_submit_btn")
             ) {
-                Text("ثبت درخواست", fontWeight = FontWeight.Normal)
+                MokText("ثبت درخواست", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
@@ -764,7 +766,7 @@ private fun DebateParticipationModal(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("انصراف", color = TextSecondary)
+                MokText("انصراف", color = TextSecondary)
             }
         }
     )
@@ -906,7 +908,7 @@ fun OunBaManEventScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = errorMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = ErrorRed,
@@ -922,7 +924,7 @@ fun OunBaManEventScreen(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = ErrorRed)
                                 Spacer(Modifier.width(4.dp))
-                                Text("تلاش مجدد", color = ErrorRed)
+                                MokText("تلاش مجدد", color = ErrorRed)
                             }
                         }
                     }
@@ -952,13 +954,13 @@ fun OunBaManEventScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "پنل مدیریت پویش اون با من",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = com.example.util.JalaliCalendar.toPersianDigits(
                                     "${visibleNeeds.size} نیاز • ${visibleVideos.size} ویدیو • ${snapshot.submittedNeeds.size} نیازمندی ثبت‌شده • ${snapshot.participations.size} مشارکت"
                                 ),
@@ -977,7 +979,7 @@ fun OunBaManEventScreen(
                         ) {
                             Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("مدیریت جامع", fontWeight = FontWeight.Normal)
+                            MokText("مدیریت جامع", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -997,7 +999,7 @@ fun OunBaManEventScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = accent)
-                        Text(
+                        MokText(
                             text = "ویدیوهای پویش اون با من",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -1009,7 +1011,7 @@ fun OunBaManEventScreen(
                             onClick = { showAdminPanel = true },
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("مدیریت ویدیوها", color = accent)
+                            MokText("مدیریت ویدیوها", color = accent)
                         }
                     }
                 }
@@ -1025,7 +1027,7 @@ fun OunBaManEventScreen(
                             .fillMaxWidth()
                             .testTag("obm_videos_empty")
                     ) {
-                        Text(
+                        MokText(
                             text = "هنوز ویدیویی در پویش اون با من منتشر نشده است. از دکمه «مدیریت جامع» می‌توانید ویدیوی جدید منتشر کنید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
@@ -1057,7 +1059,7 @@ fun OunBaManEventScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Default.VolunteerActivism, contentDescription = null, tint = TraditionalJade)
-                    Text(
+                    MokText(
                         text = "نیازها و فرصت‌های مشارکت پویش",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -1069,7 +1071,7 @@ fun OunBaManEventScreen(
                         onClick = { showAdminPanel = true },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("افزودن / ویرایش", color = TraditionalJade)
+                        MokText("افزودن / ویرایش", color = TraditionalJade)
                     }
                 }
             }
@@ -1085,7 +1087,7 @@ fun OunBaManEventScreen(
                         .fillMaxWidth()
                         .testTag("oun_ba_man_needs_empty")
                 ) {
-                    Text(
+                    MokText(
                         text = "در حال حاضر نیاز یا فرصت فعالی برای مشارکت منتشر نشده است.",
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodySmall,
@@ -1153,13 +1155,13 @@ fun OunBaManEventScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "اگر کاستی یا نیازی در حوزه موسیقی شهر مشاهده می‌کنید، آن را همراه با پیشنهاد خود برای بررسی مدیریت ثبت نمایید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
@@ -1185,7 +1187,7 @@ fun OunBaManEventScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        MokText(
                             text = banner?.buttonLabelOr("primary_cta", "ثبت نیازمندی") ?: "ثبت نیازمندی",
                             fontWeight = FontWeight.Normal
                         )
@@ -1230,13 +1232,13 @@ fun OunBaManEventScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "نیازمندی‌های گروه‌نوازی شهر کرمانشاه",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("$bandNeedsCount نیاز فعال مرتبط با گروه‌نوازی در پویش اون با من"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.88f)
@@ -1255,7 +1257,7 @@ fun OunBaManEventScreen(
                     ) {
                         Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("اتصال به گروه‌نوازی", fontWeight = FontWeight.Normal)
+                        MokText("اتصال به گروه‌نوازی", fontWeight = FontWeight.Normal)
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                     }

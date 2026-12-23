@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -211,13 +213,13 @@ fun LazyListScope.adminEventsModuleSection(
             borderStroke = BorderStroke(1.3.dp, GoldAccent.copy(alpha = 0.65f))
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "مدیریت رویدادها و شمارش معکوس",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "مدیریت یکپارچه تعریف رویداد، تقویم شمسی، پوستر، شمارش معکوس، نمایش در صفحه اصلی و تاریخچه تغییرات",
                     style = MaterialTheme.typography.bodySmall,
                     color = DeepGold
@@ -234,7 +236,7 @@ fun LazyListScope.adminEventsModuleSection(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
                             Spacer(Modifier.width(6.dp))
-                            Text("+ ایجاد رویداد جدید", fontWeight = FontWeight.Normal)
+                            MokText("+ ایجاد رویداد جدید", fontWeight = FontWeight.Normal)
                         }
                     }
                     OutlinedButton(
@@ -245,7 +247,7 @@ fun LazyListScope.adminEventsModuleSection(
                             .heightIn(min = 48.dp)
                             .testTag("admin_create_workshop_btn")
                     ) {
-                        Text("کارگاه جدید", color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("کارگاه جدید", color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                 }
 
@@ -258,7 +260,7 @@ fun LazyListScope.adminEventsModuleSection(
                         FilterChip(
                             selected = activeSubView == sub,
                             onClick = { onSelectSubView(sub) },
-                            label = { Text(sub.titleFa, style = MaterialTheme.typography.labelSmall) },
+                            label = { MokText(sub.titleFa, style = MaterialTheme.typography.labelSmall) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MokDeepNavy,
                                 selectedLabelColor = GoldLight
@@ -281,7 +283,7 @@ fun LazyListScope.adminEventsModuleSection(
                             value = searchQuery,
                             onValueChange = onSearchQueryChange,
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جستجو") },
-                            label = { Text("جستجو در رویدادها (عنوان، شهر، محل، برگزارکننده)") },
+                            label = { MokText("جستجو در رویدادها (عنوان، شهر، محل، برگزارکننده)") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -292,7 +294,7 @@ fun LazyListScope.adminEventsModuleSection(
                                 FilterChip(
                                     selected = selectedTimeFilter == key,
                                     onClick = { onTimeFilterChange(key) },
-                                    label = { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                                    label = { MokText(lbl, style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
                         }
@@ -300,13 +302,13 @@ fun LazyListScope.adminEventsModuleSection(
                             FilterChip(
                                 selected = selectedStatusFilter == "ALL",
                                 onClick = { onStatusFilterChange("ALL") },
-                                label = { Text("همه وضعیت‌ها", style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText("همه وضعیت‌ها", style = MaterialTheme.typography.labelSmall) }
                             )
                             EventLifecycleStatus.entries.forEach { st ->
                                 FilterChip(
                                     selected = selectedStatusFilter == st.key,
                                     onClick = { onStatusFilterChange(st.key) },
-                                    label = { Text(st.titleFa, style = MaterialTheme.typography.labelSmall) }
+                                    label = { MokText(st.titleFa, style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
                         }
@@ -314,13 +316,13 @@ fun LazyListScope.adminEventsModuleSection(
                             FilterChip(
                                 selected = selectedCategoryFilter == "ALL",
                                 onClick = { onCategoryFilterChange("ALL") },
-                                label = { Text("همه دسته‌ها", style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText("همه دسته‌ها", style = MaterialTheme.typography.labelSmall) }
                             )
                             uniqueCategories.forEach { cat ->
                                 FilterChip(
                                     selected = selectedCategoryFilter == cat.id,
                                     onClick = { onCategoryFilterChange(cat.id) },
-                                    label = { Text(cat.title, style = MaterialTheme.typography.labelSmall) }
+                                    label = { MokText(cat.title, style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
                         }
@@ -349,7 +351,7 @@ fun LazyListScope.adminEventsModuleSection(
             if (filteredEvents.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Text(
+                        MokText(
                             text = "هیچ رویدادی با فیلترهای انتخابی یافت نشد.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
@@ -379,21 +381,21 @@ fun LazyListScope.adminEventsModuleSection(
                                     )
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(ev.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                    Text(
+                                    MokText(ev.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText(
                                         text = "$catTitle • ${effStatus.titleFa}${if (ev.featuredOnHome) " • ویژه خانه" else ""}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (effStatus == EventLifecycleStatus.CANCELLED) StageBurgundy else DeepGold,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = "${ev.resolvedDateText()} ${ev.resolvedTimeText()} • ${ev.location.ifBlank { ev.city }}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
                                     )
                                     if (linkedTimer != null) {
                                         val rem = linkedTimer.remainingAt(nowMs)
-                                        Text(
+                                        MokText(
                                             text = if (!linkedTimer.active) "شمارش معکوس متصل: غیرفعال"
                                             else if (rem.isExpired) "شمارش معکوس متصل: سررسید رسیده"
                                             else "شمارش معکوس متصل: ${JalaliCalendar.toPersianDigits("${rem.days} روز و ${rem.hours} ساعت")}",
@@ -467,7 +469,7 @@ fun LazyListScope.adminEventsModuleSection(
                                         FilterChip(
                                             selected = effStatus == targetSt,
                                             onClick = { onUpdateEventStatus(ev.id, targetSt.key) },
-                                            label = { Text(targetSt.titleFa, style = MaterialTheme.typography.labelSmall) },
+                                            label = { MokText(targetSt.titleFa, style = MaterialTheme.typography.labelSmall) },
                                             modifier = Modifier.testTag("admin_ev_status_${ev.id}_${targetSt.key}")
                                         )
                                     }
@@ -481,7 +483,7 @@ fun LazyListScope.adminEventsModuleSection(
             // Preserve Workshops list under Events section
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = GoldAccent.copy(alpha = 0.45f))
-                Text(
+                MokText(
                     text = "کارگاه‌های آموزشی متصل و مستقل (${uniqueWorkshops.size})",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -492,8 +494,8 @@ fun LazyListScope.adminEventsModuleSection(
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("کارگاه: ${ws.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text("${ws.displayTypeOrPriceLabel()} | مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                            MokText("کارگاه: ${ws.title}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText("${ws.displayTypeOrPriceLabel()} | مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                         }
                         IconButton(onClick = { onEditWorkshop(ws) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش کارگاه", tint = DarkBrown) }
                         IconButton(onClick = { onDeleteWorkshop(ws.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف کارگاه", tint = MaterialTheme.colorScheme.error) }
@@ -515,10 +517,10 @@ fun LazyListScope.adminEventsModuleSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
                         Spacer(Modifier.width(8.dp))
-                        Text("افزودن شمارش معکوس رویداد جدید", fontWeight = FontWeight.Normal)
+                        MokText("افزودن شمارش معکوس رویداد جدید", fontWeight = FontWeight.Normal)
                     }
                 } else {
-                    Text("دسترسی مدیریت شمارش معکوس برای این حساب فعال نیست.", color = StageBurgundy)
+                    MokText("دسترسی مدیریت شمارش معکوس برای این حساب فعال نیست.", color = StageBurgundy)
                 }
             }
             val nowMs = ServerClock.nowMs()
@@ -531,8 +533,8 @@ fun LazyListScope.adminEventsModuleSection(
                             Icon(Icons.Default.Timer, contentDescription = null, tint = DeepGold)
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(timer.resolvedTitle(), style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text(
+                                MokText(timer.resolvedTitle(), style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText(
                                     text = buildString {
                                         append(timer.effectivePlacement.titleFa)
                                         if (linkedEv != null) append(" • متصل به: ${linkedEv.title}")
@@ -540,7 +542,7 @@ fun LazyListScope.adminEventsModuleSection(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold
                                 )
-                                Text(
+                                MokText(
                                     text = if (!timer.active) "غیرفعال"
                                     else if (rem.isExpired) "سررسید گذشته: ${timer.expiredMessage}"
                                     else "باقی‌مانده: ${JalaliCalendar.toPersianDigits("${rem.days} روز، ${rem.hours} ساعت، ${rem.minutes} دقیقه")}",
@@ -570,7 +572,7 @@ fun LazyListScope.adminEventsModuleSection(
 
         AdminEventsSubView.POSTERS -> {
             item {
-                Text(
+                MokText(
                     text = "مدیریت پوستر و گالری تصاویر رویدادها (بدون نیاز به حذف رویداد)",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -592,7 +594,7 @@ fun LazyListScope.adminEventsModuleSection(
             item {
                 if (!isOwner) {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                        Text(
+                        MokText(
                             text = "تنظیمات نمایش رویدادها در صفحه اصلی فقط توسط مالک سامانه (OWNER) قابل تغییر است.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = StageBurgundy,
@@ -613,7 +615,7 @@ fun LazyListScope.adminEventsModuleSection(
             item {
                 if (!isOwner) {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                        Text(
+                        MokText(
                             text = "مدیریت دسته‌بندی‌های رویداد فقط در اختیار مالک سامانه (OWNER) است.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = StageBurgundy,
@@ -637,7 +639,7 @@ fun LazyListScope.adminEventsModuleSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    MokText(
                         text = "تاریخچه تغییرات رویدادها و شمارش معکوس",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -657,7 +659,7 @@ fun LazyListScope.adminEventsModuleSection(
             if (eventLogs.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Text(
+                        MokText(
                             text = "هنوز رخداد تغییری برای رویدادها یا شمارش معکوس ثبت نشده است.",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(16.dp)
@@ -668,10 +670,10 @@ fun LazyListScope.adminEventsModuleSection(
                     itemsIndexed(eventLogs, key = { idx, log -> "ev_log_${log.id.ifBlank { idx.toString() }}" }) { _, log ->
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("${log.actionType} • ${log.actorUsername} (${log.actorRole})", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text(log.summary, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText("${log.actionType} • ${log.actorUsername} (${log.actorRole})", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText(log.summary, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 if (log.createdAt.isNotBlank()) {
-                                    Text(log.createdAt, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    MokText(log.createdAt, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 }
                             }
                         }
@@ -774,7 +776,7 @@ private fun PosterManagementCard(
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(event.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText(event.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
             if (event.imageUrl.isNotBlank()) {
                 AsyncImage(
                     model = event.imageUrl,
@@ -798,7 +800,7 @@ private fun PosterManagementCard(
                     ) {
                         Icon(Icons.Default.Image, contentDescription = null, tint = DeepGold)
                         Spacer(Modifier.width(6.dp))
-                        Text("پوستری ثبت نشده است", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                        MokText("پوستری ثبت نشده است", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                     }
                 }
             }
@@ -810,7 +812,7 @@ private fun PosterManagementCard(
                         colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
-                        Text(if (event.imageUrl.isBlank()) "انتخاب پوستر" else "تعویض پوستر", fontWeight = FontWeight.Normal)
+                        MokText(if (event.imageUrl.isBlank()) "انتخاب پوستر" else "تعویض پوستر", fontWeight = FontWeight.Normal)
                     }
                     if (event.imageUrl.isNotBlank()) {
                         OutlinedButton(
@@ -821,17 +823,17 @@ private fun PosterManagementCard(
                             border = BorderStroke(1.dp, StageBurgundy),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text("حذف پوستر", color = StageBurgundy)
+                            MokText("حذف پوستر", color = StageBurgundy)
                         }
                     }
                 }
 
-                Text("گالری تصاویر تکمیلی (${event.galleryImages.size})", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                MokText("گالری تصاویر تکمیلی (${event.galleryImages.size})", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = galleryInput,
                         onValueChange = { galleryInput = it },
-                        label = { Text("نشانی تصویر گالری (https://...)") },
+                        label = { MokText("نشانی تصویر گالری (https://...)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -847,12 +849,12 @@ private fun PosterManagementCard(
                             }
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("افزودن") }
+                    ) { MokText("افزودن") }
                 }
             }
 
             feedback?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                MokText(it, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
             }
         }
     }
@@ -889,32 +891,32 @@ private fun HomeDisplayConfigEditorCard(
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("تنظیمات ویجت «اطلاعیه‌ها و رویدادها» در صفحه اصلی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText("تنظیمات ویجت «اطلاعیه‌ها و رویدادها» در صفحه اصلی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("نمایش ویجت رویدادها در صفحه اصلی", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("نمایش ویجت رویدادها در صفحه اصلی", color = TextPrimary, fontWeight = FontWeight.Normal)
                 Switch(
                     checked = showHomeWidget,
                     onCheckedChange = { showHomeWidget = it },
                     modifier = Modifier.testTag("home_config_toggle_widget")
                 )
             }
-            Text("رویداد اصلی صفحه اول:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            MokText("رویداد اصلی صفحه اول:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(
                     selected = primaryEventId.isBlank(),
                     onClick = { primaryEventId = "" },
-                    label = { Text("خودکار (نزدیک‌ترین رویداد فعال)", style = MaterialTheme.typography.labelSmall) }
+                    label = { MokText("خودکار (نزدیک‌ترین رویداد فعال)", style = MaterialTheme.typography.labelSmall) }
                 )
                 events.forEach { ev ->
                     FilterChip(
                         selected = primaryEventId == ev.id,
                         onClick = { primaryEventId = ev.id },
-                        label = { Text(ev.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                        label = { MokText(ev.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                     )
                 }
             }
             HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-            Text("اجزای قابل نمایش:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            MokText("اجزای قابل نمایش:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             listOf(
                 Triple("نمایش پوستر", showPoster) { v: Boolean -> showPoster = v },
                 Triple("نمایش توضیح کوتاه", showShortDescription) { v: Boolean -> showShortDescription = v },
@@ -925,12 +927,12 @@ private fun HomeDisplayConfigEditorCard(
             ).forEach { (label, checked, setter) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = checked, onCheckedChange = setter)
-                    Text(label, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+                    MokText(label, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
             HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-            Text("ترتیب نمایش بخش‌های کارت در صفحه اصلی:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            MokText("ترتیب نمایش بخش‌های کارت در صفحه اصلی:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             blockOrder.forEachIndexed { idx, key ->
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -941,7 +943,7 @@ private fun HomeDisplayConfigEditorCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${JalaliCalendar.toPersianDigits((idx + 1).toString())}. ${blockLabels[key] ?: key}", modifier = Modifier.weight(1f), color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+                        MokText("${JalaliCalendar.toPersianDigits((idx + 1).toString())}. ${blockLabels[key] ?: key}", modifier = Modifier.weight(1f), color = TextPrimary, style = MaterialTheme.typography.bodySmall)
                         IconButton(
                             enabled = idx > 0,
                             onClick = {
@@ -986,7 +988,7 @@ private fun HomeDisplayConfigEditorCard(
                     .heightIn(min = 48.dp)
                     .testTag("admin_save_home_events_config_btn")
             ) {
-                Text("ذخیره تنظیمات صفحه اصلی", fontWeight = FontWeight.Normal)
+                MokText("ذخیره تنظیمات صفحه اصلی", fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -1004,17 +1006,17 @@ private fun EventCategoriesManagerCard(
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("دسته‌بندی‌های رویداد (${categories.size})", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText("دسته‌بندی‌های رویداد (${categories.size})", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text(if (editingCat == null) "عنوان دسته‌بندی جدید" else "ویرایش عنوان دسته‌بندی") },
+                label = { MokText(if (editingCat == null) "عنوان دسته‌بندی جدید" else "ویرایش عنوان دسته‌بندی") },
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("توضیح کوتاه دسته‌بندی") },
+                label = { MokText("توضیح کوتاه دسته‌بندی") },
                 modifier = Modifier.fillMaxWidth()
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1042,7 +1044,7 @@ private fun EventCategoriesManagerCard(
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 ) {
-                    Text(if (editingCat == null) "افزودن دسته‌بندی" else "به‌روزرسانی دسته", fontWeight = FontWeight.Normal)
+                    MokText(if (editingCat == null) "افزودن دسته‌بندی" else "به‌روزرسانی دسته", fontWeight = FontWeight.Normal)
                 }
                 if (editingCat != null) {
                     OutlinedButton(
@@ -1052,7 +1054,7 @@ private fun EventCategoriesManagerCard(
                             description = ""
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("لغو") }
+                    ) { MokText("لغو") }
                 }
             }
 
@@ -1064,9 +1066,9 @@ private fun EventCategoriesManagerCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(cat.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText(cat.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                             if (cat.description.isNotBlank()) {
-                                Text(cat.description, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                MokText(cat.description, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                             }
                         }
                         IconButton(onClick = {
@@ -1209,7 +1211,7 @@ fun FullEventEditDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 text = if (initial == null) "ایجاد رویداد جدید MOK" else "ویرایش رویداد: ${initial.title}",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -1222,49 +1224,49 @@ fun FullEventEditDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("۱. اطلاعات پایه", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
+                MokText("۱. اطلاعات پایه", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("عنوان رویداد *") },
+                    label = { MokText("عنوان رویداد *") },
                     modifier = Modifier.fillMaxWidth().testTag("event_title_input")
                 )
-                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("زیرعنوان (Subtitle)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = shortDescription, onValueChange = { shortDescription = it }, label = { Text("توضیح کوتاه (برای کارت و صفحه اول)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات کامل رویداد") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { MokText("زیرعنوان (Subtitle)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = shortDescription, onValueChange = { shortDescription = it }, label = { MokText("توضیح کوتاه (برای کارت و صفحه اول)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات کامل رویداد") }, minLines = 3, modifier = Modifier.fillMaxWidth())
 
-                Text("دسته‌بندی رویداد:", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                MokText("دسته‌بندی رویداد:", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     usableCategories.forEach { cat ->
                         FilterChip(
                             selected = categoryId == cat.id,
                             onClick = { categoryId = cat.id },
-                            label = { Text(cat.title, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(cat.title, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
 
-                OutlinedTextField(value = organizer, onValueChange = { organizer = it }, label = { Text("نام برگزارکننده / دبیرخانه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = organizer, onValueChange = { organizer = it }, label = { MokText("نام برگزارکننده / دبیرخانه") }, modifier = Modifier.fillMaxWidth())
                 if (organizations.isNotEmpty()) {
-                    Text("تشکل میزبان (اختیاری):", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                    MokText("تشکل میزبان (اختیاری):", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(
                             selected = organizationId.isBlank(),
                             onClick = { organizationId = "" },
-                            label = { Text("عمومی MOK", style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText("عمومی MOK", style = MaterialTheme.typography.labelSmall) }
                         )
                         organizations.take(6).forEach { org ->
                             FilterChip(
                                 selected = organizationId == org.id,
                                 onClick = { organizationId = org.id },
-                                label = { Text(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
                 }
 
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                Text("۲. زمان‌بندی شمسی و وضعیت انتشار", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
+                MokText("۲. زمان‌بندی شمسی و وضعیت انتشار", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
                 Button(
                     onClick = { pickerTarget = "START" },
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
@@ -1272,7 +1274,7 @@ fun FullEventEditDialog(
                 ) {
                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = GoldLight)
                     Spacer(Modifier.width(6.dp))
-                    Text("زمان شروع (شمسی): $dateText • $timeText")
+                    MokText("زمان شروع (شمسی): $dateText • $timeText")
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1281,14 +1283,14 @@ fun FullEventEditDialog(
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         val endLabel = if (endEpochMs > 0L) JalaliCalendar.formatEpochJalaliDate(endEpochMs, timezoneId) else "تنظیم پایان"
-                        Text(endLabel, style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                        MokText(endLabel, style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                     OutlinedButton(
                         onClick = { pickerTarget = "PUBLISH" },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         val pubLabel = if (publishAtEpochMs > 0L) JalaliCalendar.formatEpochJalaliDate(publishAtEpochMs, timezoneId) else "انتشار زمان‌بندی"
-                        Text(pubLabel, style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                        MokText(pubLabel, style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                 }
 
@@ -1297,28 +1299,28 @@ fun FullEventEditDialog(
                         FilterChip(
                             selected = status == st.key,
                             onClick = { status = st.key },
-                            label = { Text(st.titleFa, style = MaterialTheme.typography.labelSmall) },
+                            label = { MokText(st.titleFa, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.testTag("event_status_chip_${st.key}")
                         )
                     }
                 }
 
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                Text("۳. مکان برگزاری و نشانی", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
-                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("نام تالار / مکان") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = fullAddress, onValueChange = { fullAddress = it }, label = { Text("نشانی دقیق") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = venueNotes, onValueChange = { venueNotes = it }, label = { Text("یادداشت‌های دسترسی و پذیرش") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = mapUrl, onValueChange = { mapUrl = it }, label = { Text("لینک نقشه (https://...)") }, modifier = Modifier.fillMaxWidth())
+                MokText("۳. مکان برگزاری و نشانی", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
+                OutlinedTextField(value = location, onValueChange = { location = it }, label = { MokText("نام تالار / مکان") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = city, onValueChange = { city = it }, label = { MokText("شهر") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = fullAddress, onValueChange = { fullAddress = it }, label = { MokText("نشانی دقیق") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = venueNotes, onValueChange = { venueNotes = it }, label = { MokText("یادداشت‌های دسترسی و پذیرش") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = mapUrl, onValueChange = { mapUrl = it }, label = { MokText("لینک نقشه (https://...)") }, modifier = Modifier.fillMaxWidth())
 
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                Text("۴. ارتباط، بلیت و ثبت‌نام", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
-                OutlinedTextField(value = artistsSummary, onValueChange = { artistsSummary = it }, label = { Text("هنرمندان و بخش‌های شرکت‌کننده") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = organizerPhone, onValueChange = { organizerPhone = it }, label = { Text("تلفن برگزارکننده") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = supportPhone, onValueChange = { supportPhone = it }, label = { Text("تلفن پشتیبانی") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { Text("لینک تهیه بلیت (https://...)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام خارجی (https://...)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = websiteUrl, onValueChange = { websiteUrl = it }, label = { Text("وب‌سایت رویداد (https://...)") }, modifier = Modifier.fillMaxWidth())
+                MokText("۴. ارتباط، بلیت و ثبت‌نام", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
+                OutlinedTextField(value = artistsSummary, onValueChange = { artistsSummary = it }, label = { MokText("هنرمندان و بخش‌های شرکت‌کننده") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = organizerPhone, onValueChange = { organizerPhone = it }, label = { MokText("تلفن برگزارکننده") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = supportPhone, onValueChange = { supportPhone = it }, label = { MokText("تلفن پشتیبانی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { MokText("لینک تهیه بلیت (https://...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { MokText("لینک ثبت‌نام خارجی (https://...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = websiteUrl, onValueChange = { websiteUrl = it }, label = { MokText("وب‌سایت رویداد (https://...)") }, modifier = Modifier.fillMaxWidth())
                 UniversalMediaUploadField(
                     label = "ویدئوی معرفی رویداد",
                     value = videoLink,
@@ -1331,31 +1333,31 @@ fun FullEventEditDialog(
                     onDeleteRemote = onDeleteMedia,
                     testTagPrefix = "full_event_video"
                 )
-                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it }, label = { Text("ظرفیت پذیرش") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = attendanceConditions, onValueChange = { attendanceConditions = it }, label = { Text("شرایط حضور") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = participantFormHint, onValueChange = { participantFormHint = it }, label = { Text("راهنمای فرم شرکت‌کننده") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = spectatorFormHint, onValueChange = { spectatorFormHint = it }, label = { Text("راهنمای فرم تماشاگر") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it }, label = { MokText("ظرفیت پذیرش") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = attendanceConditions, onValueChange = { attendanceConditions = it }, label = { MokText("شرایط حضور") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = participantFormHint, onValueChange = { participantFormHint = it }, label = { MokText("راهنمای فرم شرکت‌کننده") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = spectatorFormHint, onValueChange = { spectatorFormHint = it }, label = { MokText("راهنمای فرم تماشاگر") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = priorityOrderText,
                         onValueChange = { priorityOrderText = it.filter(Char::isDigit) },
-                        label = { Text("اولویت نمایش") },
+                        label = { MokText("اولویت نمایش") },
                         modifier = Modifier.weight(1f)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = featuredOnHome, onCheckedChange = { featuredOnHome = it })
-                            Text("ویژه خانه", style = MaterialTheme.typography.labelSmall)
+                            MokText("ویژه خانه", style = MaterialTheme.typography.labelSmall)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = registrationEnabled, onCheckedChange = { registrationEnabled = it })
-                            Text("ثبت‌نام باز", style = MaterialTheme.typography.labelSmall)
+                            MokText("ثبت‌نام باز", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
 
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                Text("۵. پوستر و گالری تصاویر", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
+                MokText("۵. پوستر و گالری تصاویر", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
                 if (imageUrl.isNotBlank()) {
                     AsyncImage(
                         model = imageUrl,
@@ -1368,20 +1370,20 @@ fun FullEventEditDialog(
                     Button(
                         onClick = { posterPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) { Text(if (imageUrl.isBlank()) "انتخاب پوستر از گالری" else "تعویض پوستر") }
+                    ) { MokText(if (imageUrl.isBlank()) "انتخاب پوستر از گالری" else "تعویض پوستر") }
                     if (imageUrl.isNotBlank()) {
                         OutlinedButton(
                             onClick = { imageUrl = "" },
                             modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("حذف") }
+                        ) { MokText("حذف") }
                     }
                 }
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("یا نشانی پوستر (https://...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { MokText("یا نشانی پوستر (https://...)") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = galleryInput,
                         onValueChange = { galleryInput = it },
-                        label = { Text("افزودن تصویر گالری (https://...)") },
+                        label = { MokText("افزودن تصویر گالری (https://...)") },
                         modifier = Modifier.weight(1f)
                     )
                     Button(
@@ -1395,17 +1397,17 @@ fun FullEventEditDialog(
                             }
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("+") }
+                    ) { MokText("+") }
                 }
                 if (galleryImages.isNotEmpty()) {
-                    Text("تعداد تصاویر گالری: ${galleryImages.size}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                    MokText("تعداد تصاویر گالری: ${galleryImages.size}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                 }
-                posterFeedback?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = DeepGold) }
+                posterFeedback?.let { MokText(it, style = MaterialTheme.typography.labelSmall, color = DeepGold) }
 
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                Text("۶. شمارش معکوس متصل به این رویداد", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
+                MokText("۶. شمارش معکوس متصل به این رویداد", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Normal)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("فعال‌سازی هم‌زمان شمارش معکوس برای این رویداد", style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                    MokText("فعال‌سازی هم‌زمان شمارش معکوس برای این رویداد", style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
                     Switch(
                         checked = enableCountdown,
                         onCheckedChange = { enableCountdown = it },
@@ -1418,22 +1420,22 @@ fun FullEventEditDialog(
                             FilterChip(
                                 selected = timerPlacement == pl.key,
                                 onClick = { timerPlacement = pl.key },
-                                label = { Text(pl.titleFa, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(pl.titleFa, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilterChip(selected = timerShowDays, onClick = { timerShowDays = !timerShowDays }, label = { Text("روز") }, modifier = Modifier.weight(1f))
-                        FilterChip(selected = timerShowHours, onClick = { timerShowHours = !timerShowHours }, label = { Text("ساعت") }, modifier = Modifier.weight(1f))
-                        FilterChip(selected = timerShowMinutes, onClick = { timerShowMinutes = !timerShowMinutes }, label = { Text("دقیقه") }, modifier = Modifier.weight(1f))
-                        FilterChip(selected = timerShowSeconds, onClick = { timerShowSeconds = !timerShowSeconds }, label = { Text("ثانیه") }, modifier = Modifier.weight(1f))
+                        FilterChip(selected = timerShowDays, onClick = { timerShowDays = !timerShowDays }, label = { MokText("روز") }, modifier = Modifier.weight(1f))
+                        FilterChip(selected = timerShowHours, onClick = { timerShowHours = !timerShowHours }, label = { MokText("ساعت") }, modifier = Modifier.weight(1f))
+                        FilterChip(selected = timerShowMinutes, onClick = { timerShowMinutes = !timerShowMinutes }, label = { MokText("دقیقه") }, modifier = Modifier.weight(1f))
+                        FilterChip(selected = timerShowSeconds, onClick = { timerShowSeconds = !timerShowSeconds }, label = { MokText("ثانیه") }, modifier = Modifier.weight(1f))
                     }
-                    OutlinedTextField(value = timerExpiredMsg, onValueChange = { timerExpiredMsg = it }, label = { Text("پیام پس از سررسید رویداد") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = timerCancelledMsg, onValueChange = { timerCancelledMsg = it }, label = { Text("پیام در صورت لغو رویداد") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = timerExpiredMsg, onValueChange = { timerExpiredMsg = it }, label = { MokText("پیام پس از سررسید رویداد") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = timerCancelledMsg, onValueChange = { timerCancelledMsg = it }, label = { MokText("پیام در صورت لغو رویداد") }, modifier = Modifier.fillMaxWidth())
                 }
 
                 validationError?.let {
-                    Text(it, style = MaterialTheme.typography.labelMedium, color = StageBurgundy, fontWeight = FontWeight.Normal)
+                    MokText(it, style = MaterialTheme.typography.labelMedium, color = StageBurgundy, fontWeight = FontWeight.Normal)
                 }
             }
         },
@@ -1536,12 +1538,12 @@ fun FullEventEditDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("event_save_full_btn")
             ) {
-                Text("ذخیره کامل رویداد", fontWeight = FontWeight.Normal)
+                MokText("ذخیره کامل رویداد", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = DeepGold)
+                MokText("انصراف", color = DeepGold)
             }
         }
     )
@@ -1623,7 +1625,7 @@ fun ExtendedTimerEditDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 text = if (initial == null) "افزودن شمارش معکوس رویداد" else "ویرایش شمارش معکوس",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -1637,7 +1639,7 @@ fun ExtendedTimerEditDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (events.isNotEmpty()) {
-                    Text("اتصال به رویداد (اختیاری):", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    MokText("اتصال به رویداد (اختیاری):", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(
                             selected = linkedEventId.isBlank() && linkedCampaignId.isBlank(),
@@ -1645,7 +1647,7 @@ fun ExtendedTimerEditDialog(
                                 linkedEventId = ""
                                 linkedCampaignId = ""
                             },
-                            label = { Text("تایمر مستقل", style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText("تایمر مستقل", style = MaterialTheme.typography.labelSmall) }
                         )
                         events.forEach { ev ->
                             FilterChip(
@@ -1664,13 +1666,13 @@ fun ExtendedTimerEditDialog(
                                     if (ticketUrl.isBlank()) ticketUrl = ev.ticketUrl
                                     if (registrationUrl.isBlank()) registrationUrl = ev.registrationLink
                                 },
-                                label = { Text(ev.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                                label = { MokText(ev.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                             )
                         }
                     }
                 }
                 if (campaigns.isNotEmpty()) {
-                    Text("یا اتصال به پویش فعال (نوار بالای برنامه):", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    MokText("یا اتصال به پویش فعال (نوار بالای برنامه):", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         campaigns.filter { it.isActiveCampaign }.forEach { camp ->
                             FilterChip(
@@ -1683,7 +1685,7 @@ fun ExtendedTimerEditDialog(
                                     if (displayTitle.isBlank()) displayTitle = camp.title
                                     if (subText.isBlank()) subText = camp.summary
                                 },
-                                label = { Text(camp.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                label = { MokText(camp.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                 modifier = Modifier.testTag("timer_campaign_chip_${camp.id}")
                             )
                         }
@@ -1693,11 +1695,11 @@ fun ExtendedTimerEditDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("عنوان رویداد / تایمر *") },
+                    label = { MokText("عنوان رویداد / تایمر *") },
                     modifier = Modifier.fillMaxWidth().testTag("timer_title_input")
                 )
-                OutlinedTextField(value = displayTitle, onValueChange = { displayTitle = it }, label = { Text("تیتر نمایشی در ویجت") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = subText, onValueChange = { subText = it }, label = { Text("زیرمتن کوتاه ویجت") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = displayTitle, onValueChange = { displayTitle = it }, label = { MokText("تیتر نمایشی در ویجت") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = subText, onValueChange = { subText = it }, label = { MokText("زیرمتن کوتاه ویجت") }, modifier = Modifier.fillMaxWidth())
 
                 Button(
                     onClick = { pickerMode = "TARGET" },
@@ -1706,62 +1708,62 @@ fun ExtendedTimerEditDialog(
                 ) {
                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = GoldLight)
                     Spacer(Modifier.width(6.dp))
-                    Text("زمان هدف (شمسی): $eventDateText • $eventTimeText")
+                    MokText("زمان هدف (شمسی): $eventDateText • $eventTimeText")
                 }
 
                 OutlinedButton(
                     onClick = { pickerMode = "DISPLAY_START" },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
-                    Text(
+                    MokText(
                         if (displayStartEpochMs > 0L)
                             "شروع نمایش تایمر: ${JalaliCalendar.formatEpochJalaliDate(displayStartEpochMs)}"
                         else "تنظیم زمان شروع نمایش تایمر (اختیاری)"
                     )
                 }
 
-                Text("محل نمایش:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                MokText("محل نمایش:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TimerDisplayPlacement.entries.forEach { pl ->
                         FilterChip(
                             selected = displayPlacement == pl.key,
                             onClick = { displayPlacement = pl.key },
-                            label = { Text(pl.titleFa, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(pl.titleFa, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
 
-                Text("بخش‌های نمایشی ساعت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                MokText("بخش‌های نمایشی ساعت:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(selected = showDays, onClick = { showDays = !showDays }, label = { Text("روز") }, modifier = Modifier.weight(1f))
-                    FilterChip(selected = showHours, onClick = { showHours = !showHours }, label = { Text("ساعت") }, modifier = Modifier.weight(1f))
-                    FilterChip(selected = showMinutes, onClick = { showMinutes = !showMinutes }, label = { Text("دقیقه") }, modifier = Modifier.weight(1f))
-                    FilterChip(selected = showSeconds, onClick = { showSeconds = !showSeconds }, label = { Text("ثانیه") }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = showDays, onClick = { showDays = !showDays }, label = { MokText("روز") }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = showHours, onClick = { showHours = !showHours }, label = { MokText("ساعت") }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = showMinutes, onClick = { showMinutes = !showMinutes }, label = { MokText("دقیقه") }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = showSeconds, onClick = { showSeconds = !showSeconds }, label = { MokText("ثانیه") }, modifier = Modifier.weight(1f))
                 }
 
-                Text("بخش نمایش در برنامه:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                MokText("بخش نمایش در برنامه:", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     CountdownScope.entries.forEach { sc ->
                         FilterChip(
                             selected = categoryScope == sc.key,
                             onClick = { categoryScope = sc.key },
-                            label = { Text(sc.titleFa, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(sc.titleFa, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
 
-                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("مکان برگزاری") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("شماره تماس هماهنگی") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { Text("لینک تهیه بلیت (https://...)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = registrationUrl, onValueChange = { registrationUrl = it }, label = { Text("لینک ثبت‌نام (https://...)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = expiredMessage, onValueChange = { expiredMessage = it }, label = { Text("پیام پایان شمارش") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = cancelledMessage, onValueChange = { cancelledMessage = it }, label = { Text("پیام لغو رویداد") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = location, onValueChange = { location = it }, label = { MokText("مکان برگزاری") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { MokText("شماره تماس هماهنگی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { MokText("لینک تهیه بلیت (https://...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = registrationUrl, onValueChange = { registrationUrl = it }, label = { MokText("لینک ثبت‌نام (https://...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = expiredMessage, onValueChange = { expiredMessage = it }, label = { MokText("پیام پایان شمارش") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = cancelledMessage, onValueChange = { cancelledMessage = it }, label = { MokText("پیام لغو رویداد") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال و قابل نمایش")
+                    MokText("فعال و قابل نمایش")
                 }
-                errorMsg?.let { Text(it, color = StageBurgundy, style = MaterialTheme.typography.labelSmall) }
+                errorMsg?.let { MokText(it, color = StageBurgundy, style = MaterialTheme.typography.labelSmall) }
             }
         },
         confirmButton = {
@@ -1812,12 +1814,12 @@ fun ExtendedTimerEditDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("timer_save_btn")
             ) {
-                Text("ذخیره تایمر", fontWeight = FontWeight.Normal)
+                MokText("ذخیره تایمر", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = DeepGold)
+                MokText("انصراف", color = DeepGold)
             }
         }
     )

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -81,103 +83,60 @@ fun MokSafeFormDialog(
     footerContent: @Composable RowScope.() -> Unit,
     bodyContent: @Composable ColumnScope.() -> Unit
 ) {
-    Dialog(
+    MokAdaptiveDialog(
         onDismissRequest = { if (dismissEnabled) onDismiss() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnClickOutside = false
-        )
-    ) {
-        val view = LocalView.current
-        SideEffect {
-            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            @Suppress("DEPRECATION")
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.56f))
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val dialogMaxHeight = maxHeight
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = containerColor,
-                    border = BorderStroke(1.2.dp, MetallicGoldBrush),
-                    shadowElevation = 10.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 580.dp)
-                        .heightIn(max = dialogMaxHeight)
-                        .testTag(dialogTestTag)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        // Pinned header
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(headerColor)
-                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = WarmWhite,
-                                fontWeight = FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { if (dismissEnabled) onDismiss() },
-                                enabled = dismissEnabled,
-                                modifier = Modifier.testTag("${dialogTestTag}_close_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "بستن",
-                                    tint = WarmWhite
-                                )
-                            }
-                        }
-
-                        // Scrollable form body constrained so footer stays pinned in portrait
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                .testTag(bodyTestTag),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            content = bodyContent
+        dismissOnClickOutside = false,
+        dismissOnBackPress = dismissEnabled,
+        maxWidth = 580.dp,
+        horizontalPadding = 12.dp,
+        verticalPadding = 12.dp,
+        contentAlignment = Alignment.Center
+    ) { safeMaxHeight ->
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = containerColor,
+            border = BorderStroke(1.2.dp, MetallicGoldBrush),
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = safeMaxHeight)
+                .testTag(dialogTestTag)
+        ) {
+            AdaptiveScrollableForm(
+                containerColor = containerColor,
+                applySafeDrawingInsets = false,
+                bodyTestTag = bodyTestTag,
+                headerContent = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(headerColor)
+                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MokText(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = WarmWhite,
+                            fontWeight = FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
                         )
-
-                        // Pinned footer (single safeDrawing inset source on outer container avoids double padding)
-                        HorizontalDivider(color = GoldHairline)
-                        Surface(
-                            color = containerColor,
-                            modifier = Modifier.fillMaxWidth()
+                        IconButton(
+                            onClick = { if (dismissEnabled) onDismiss() },
+                            enabled = dismissEnabled,
+                            modifier = Modifier.testTag("${dialogTestTag}_close_btn")
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                content = footerContent
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "بستن",
+                                tint = WarmWhite
                             )
                         }
                     }
-                }
-            }
+                },
+                footerContent = footerContent,
+                bodyContent = bodyContent
+            )
         }
     }
 }
@@ -202,7 +161,7 @@ fun RowScope.MokFormActionFooter(
             .heightIn(min = 48.dp)
             .testTag(cancelTestTag)
     ) {
-        Text(cancelLabel, color = DeepGold)
+        MokText(cancelLabel, color = DeepGold)
     }
     Button(
         onClick = { if (!isSubmitting && submitEnabled) onSubmit() },
@@ -224,9 +183,9 @@ fun RowScope.MokFormActionFooter(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("در حال ثبت...")
+            MokText("در حال ثبت...")
         } else {
-            Text(submitLabel)
+            MokText(submitLabel)
         }
     }
 }

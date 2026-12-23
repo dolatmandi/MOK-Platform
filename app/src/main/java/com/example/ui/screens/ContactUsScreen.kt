@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -120,20 +122,20 @@ fun ContactUsScreen(
                         )
                     }
                     Column {
-                        Text(
+                        MokText(
                             text = contactSettings.academyName,
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "ارتباط با پشتیبانی و هماهنگی تشکل‌های موسیقی کرمانشاه",
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite.copy(alpha = 0.9f)
                         )
                     }
                 }
-                Text(
+                MokText(
                     text = contactSettings.aboutText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.94f)
@@ -145,13 +147,13 @@ fun ContactUsScreen(
             StaggeredLuxuryReveal(index = 0) {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
+                        MokText(
                             text = "راهنمای پشتیبانی و پاسخگویی",
                             style = MaterialTheme.typography.titleMedium,
                             color = DeepGold,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = contactSettings.supportText.ifBlank { stringResource(R.string.btmo_default_support_text) },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
@@ -162,7 +164,7 @@ fun ContactUsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.Person, contentDescription = null, tint = DeepGold)
-                            Text(
+                            MokText(
                                 text = if (contactSettings.teacherName.isNotBlank()) {
                                     "مسئول هماهنگی و پشتیبانی: ${contactSettings.teacherName}"
                                 } else {
@@ -180,7 +182,7 @@ fun ContactUsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, tint = DeepGold)
-                                Text("ساعات پاسخگویی: ${contactSettings.workingHours}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                MokText("ساعات پاسخگویی: ${contactSettings.workingHours}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             }
                         }
 
@@ -190,7 +192,7 @@ fun ContactUsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = DeepGold)
-                                Text("نشانی: ${contactSettings.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                MokText("نشانی: ${contactSettings.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             }
                         }
 
@@ -203,9 +205,9 @@ fun ContactUsScreen(
                         ) {
                             Icon(Icons.Default.Call, contentDescription = null, tint = LuxuryBlack)
                             Spacer(Modifier.width(8.dp))
-                            Text("تماس مستقیم: ", color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText("تماس مستقیم: ", color = TextPrimary, fontWeight = FontWeight.Normal)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(contactSettings.primaryPhone, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText(contactSettings.primaryPhone, color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -226,10 +228,10 @@ fun ContactUsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, tint = DeepGold)
-                            Text("ما را دنبال کنید", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText("ما را دنبال کنید", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
                         if (activeSocialLinks.isEmpty()) {
-                            Text(
+                            MokText(
                                 text = "لینک‌های رسمی شبکه‌های اجتماعی پس از ثبت توسط مدیریت MOK در این بخش نمایش داده می‌شوند.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
@@ -252,8 +254,8 @@ fun ContactUsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Column {
-                                            Text(item.platform, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
-                                            Text(item.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                            MokText(item.platform, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
+                                            MokText(item.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                         }
                                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = item.title, tint = DeepGold)
                                     }
@@ -270,8 +272,8 @@ fun ContactUsScreen(
             StaggeredLuxuryReveal(index = 2) {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("فرم ارسال پیام و پشتیبانی", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text(
+                        MokText("فرم ارسال پیام و پشتیبانی", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText(
                             text = "پیام شما در پایگاه داده مرکزی ثبت می‌شود و در پنل مدیریت مجموعه قابل پیگیری است.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
@@ -279,7 +281,7 @@ fun ContactUsScreen(
                         OutlinedTextField(
                             value = name,
                             onValueChange = { name = it; errorText = null },
-                            label = { Text("نام و نام خانوادگی") },
+                            label = { MokText("نام و نام خانوادگی") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -288,7 +290,7 @@ fun ContactUsScreen(
                         OutlinedTextField(
                             value = phone,
                             onValueChange = { phone = it; errorText = null },
-                            label = { Text("شماره تماس") },
+                            label = { MokText("شماره تماس") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -297,7 +299,7 @@ fun ContactUsScreen(
                         OutlinedTextField(
                             value = message,
                             onValueChange = { message = it; errorText = null },
-                            label = { Text("متن پیام") },
+                            label = { MokText("متن پیام") },
                             minLines = 3,
                             maxLines = 6,
                             modifier = Modifier
@@ -305,7 +307,7 @@ fun ContactUsScreen(
                                 .testTag("contact_message_input")
                         )
                         if (errorText != null) {
-                            Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            MokText(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                         LuxuryGoldButton(
                             onClick = {
@@ -326,7 +328,7 @@ fun ContactUsScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = GoldLight)
                             Spacer(Modifier.width(8.dp))
-                            Text("ارسال پیام", fontWeight = FontWeight.Normal)
+                            MokText("ارسال پیام", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

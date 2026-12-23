@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -326,7 +328,7 @@ fun UnifiedAdminCenterWorkspace(
                         border = BorderStroke(0.8.dp, MokAdminPalette.Navy700.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = centerFeedback,
                             color = MokAdminPalette.Navy900,
                             modifier = Modifier.padding(10.dp)
@@ -543,7 +545,7 @@ fun UnifiedAdminCenterWorkspace(
                             if (currentDestination.routeId == "MEMBERSHIPS_REJECTED" || currentDestination.routeId == "MEMBERSHIPS_REVOKED_EXPIRED") {
                                 item {
                                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                                        Text(
+                                        MokText(
                                             text = "${currentDestination.title}: ${filteredByRoute.size} رکورد",
                                             color = TextPrimary,
                                             modifier = Modifier.padding(12.dp)

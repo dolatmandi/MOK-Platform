@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,22 +103,22 @@ fun ArtistEditDialog(
             )
         }
     ) {
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام و نام خانوادگی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = instrument, onValueChange = { instrument = it }, label = { Text("ساز یا تخصص") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Text("دسته‌بندی:", style = MaterialTheme.typography.labelMedium)
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { MokText("نام و نام خانوادگی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = instrument, onValueChange = { instrument = it }, label = { MokText("ساز یا تخصص") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        MokText("دسته‌بندی:", style = MaterialTheme.typography.labelMedium)
         instrumentCategories.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { cat ->
                     FilterChip(
                         selected = categoryId == cat.id,
                         onClick = { categoryId = cat.id },
-                        label = { Text(cat.title, style = MaterialTheme.typography.labelSmall) }
+                        label = { MokText(cat.title, style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
         }
-        OutlinedTextField(value = biography, onValueChange = { biography = it }, label = { Text("بیوگرافی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = resume, onValueChange = { resume = it }, label = { Text("سوابق هنری و نمونه اجرا") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = biography, onValueChange = { biography = it }, label = { MokText("بیوگرافی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = resume, onValueChange = { resume = it }, label = { MokText("سوابق هنری و نمونه اجرا") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         UniversalMediaUploadField(
             label = "تصویر هنرمند",
             value = imageUrl,
@@ -141,11 +143,11 @@ fun ArtistEditDialog(
             onDeleteRemote = onDeleteMedia,
             testTagPrefix = "artist_video"
         )
-        OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("لینک شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس مجاز") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { MokText("لینک شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { MokText("اطلاعات تماس مجاز") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = active, onCheckedChange = { active = it })
-            Text("فعال")
+            MokText("فعال")
         }
     }
 }
@@ -216,26 +218,26 @@ fun VenueEditDialog(
             )
         }
     ) {
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام تالار / کلوب / باشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { MokText("نام تالار / کلوب / باشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SeedData.venueTypes.forEach { (code, label) ->
-                FilterChip(selected = venueType == code, onClick = { venueType = code }, label = { Text(label) })
+                FilterChip(selected = venueType == code, onClick = { venueType = code }, label = { MokText(label) })
             }
         }
         SeedData.performanceGenres.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { (gk, gl) ->
-                    FilterChip(selected = genreKey == gk, onClick = { genreKey = gk }, label = { Text(gl, style = MaterialTheme.typography.labelSmall) })
+                    FilterChip(selected = genreKey == gk, onClick = { genreKey = gk }, label = { MokText(gl, style = MaterialTheme.typography.labelSmall) })
                 }
             }
         }
-        OutlinedTextField(value = activityType, onValueChange = { activityType = it }, label = { Text("نوع فعالیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("ظرفیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = styles, onValueChange = { styles = it }, label = { Text("سبک‌های موسیقی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = upcomingPrograms, onValueChange = { upcomingPrograms = it }, label = { Text("برنامه‌های آینده") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = activityType, onValueChange = { activityType = it }, label = { MokText("نوع فعالیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = address, onValueChange = { address = it }, label = { MokText("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { MokText("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { MokText("ظرفیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = styles, onValueChange = { styles = it }, label = { MokText("سبک‌های موسیقی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = upcomingPrograms, onValueChange = { upcomingPrograms = it }, label = { MokText("برنامه‌های آینده") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         UniversalMediaUploadField(
             label = "تصویر مکان اجرا",
             value = imageUrl,
@@ -248,11 +250,11 @@ fun VenueEditDialog(
             onDeleteRemote = onDeleteMedia,
             testTagPrefix = "venue_image"
         )
-        OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = reservationLink, onValueChange = { reservationLink = it }, label = { Text("لینک رزرو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { MokText("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = reservationLink, onValueChange = { reservationLink = it }, label = { MokText("لینک رزرو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = active, onCheckedChange = { active = it })
-            Text("فعال")
+            MokText("فعال")
         }
     }
 }
@@ -317,12 +319,12 @@ fun StoreEditDialog(
             )
         }
     ) {
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام نمایشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = products, onValueChange = { products = it }, label = { Text("محصولات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { MokText("نام نمایشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = address, onValueChange = { address = it }, label = { MokText("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { MokText("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = products, onValueChange = { products = it }, label = { MokText("محصولات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = services, onValueChange = { services = it }, label = { MokText("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         UniversalMediaUploadField(
             label = "لوگوی نمایشگاه",
             value = logoUrl,
@@ -347,11 +349,11 @@ fun StoreEditDialog(
             onDeleteRemote = onDeleteMedia,
             testTagPrefix = "store_image"
         )
-        OutlinedTextField(value = website, onValueChange = { website = it }, label = { Text("وب‌سایت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = website, onValueChange = { website = it }, label = { MokText("وب‌سایت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { MokText("شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = active, onCheckedChange = { active = it })
-            Text("فعال")
+            MokText("فعال")
         }
     }
 }
@@ -432,22 +434,22 @@ fun CampaignEditDialog(
             )
         }
     ) {
-        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان پویش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان پویش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("RED", "DARK", "BLUE", "GREEN").forEach { c ->
-                FilterChip(selected = colorCategory == c, onClick = { colorCategory = c }, label = { Text(c) })
+                FilterChip(selected = colorCategory == c, onClick = { colorCategory = c }, label = { MokText(c) })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = ounBaMan, onCheckedChange = { ounBaMan = it })
-            Text("مرتبط با ساختار «اون با من»")
+            MokText("مرتبط با ساختار «اون با من»")
         }
-        OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("معرفی کوتاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات کامل") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = goals, onValueChange = { goals = it }, label = { Text("اهداف") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { Text("شرایط مشارکت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { MokText("معرفی کوتاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات کامل") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = goals, onValueChange = { goals = it }, label = { MokText("اهداف") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { MokText("شرایط مشارکت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
-        Text("نیازمندی‌های ساز و پارت‌بندی:", style = MaterialTheme.typography.labelLarge, color = NavyBlue)
+        MokText("نیازمندی‌های ساز و پارت‌بندی:", style = MaterialTheme.typography.labelLarge, color = NavyBlue)
         requirements.forEachIndexed { idx, req ->
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -460,14 +462,14 @@ fun CampaignEditDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${req.instrument} — ${req.count} نفر")
+                        MokText("${req.instrument} — ${req.count} نفر")
                         if (req.parts.isNotEmpty()) {
-                            Text(req.parts.joinToString("، "), style = MaterialTheme.typography.labelSmall)
+                            MokText(req.parts.joinToString("، "), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     TextButton(onClick = {
                         requirements = requirements.filterIndexed { i, _ -> i != idx }
-                    }) { Text("حذف") }
+                    }) { MokText("حذف") }
                 }
             }
         }
@@ -475,14 +477,14 @@ fun CampaignEditDialog(
             OutlinedTextField(
                 value = newReqInstrument,
                 onValueChange = { newReqInstrument = it },
-                label = { Text("نام ساز (مثلاً ویولن)") },
+                label = { MokText("نام ساز (مثلاً ویولن)") },
                 singleLine = true,
                 modifier = Modifier.weight(2f)
             )
             OutlinedTextField(
                 value = newReqCountText,
                 onValueChange = { newReqCountText = it.filter { ch -> ch.isDigit() } },
-                label = { Text("تعداد") },
+                label = { MokText("تعداد") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -490,7 +492,7 @@ fun CampaignEditDialog(
         OutlinedTextField(
             value = newReqPartsText,
             onValueChange = { newReqPartsText = it },
-            label = { Text("پارت‌ها با ویرگول (مثلاً ویولن ۱، ویولن ۲، ویولن ۳)") },
+            label = { MokText("پارت‌ها با ویرگول (مثلاً ویولن ۱، ویولن ۲، ویولن ۳)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -514,19 +516,19 @@ fun CampaignEditDialog(
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("افزودن نیازمندی ساز") }
+        ) { MokText("افزودن نیازمندی ساز") }
 
         OutlinedTextField(
             value = linkedVenuesText,
             onValueChange = { linkedVenuesText = it },
-            label = { Text("تالارهای همکار (با ویرگول جدا شود)") },
+            label = { MokText("تالارهای همکار (با ویرگول جدا شود)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { Text("تاریخ شروع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = endDate, onValueChange = { endDate = it }, label = { Text("تاریخ پایان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = participationLink, onValueChange = { participationLink = it }, label = { Text("لینک مشارکت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { MokText("تاریخ شروع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = endDate, onValueChange = { endDate = it }, label = { MokText("تاریخ پایان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { MokText("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = participationLink, onValueChange = { participationLink = it }, label = { MokText("لینک مشارکت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         UniversalMediaUploadField(
             label = "پوستر / تصویر پویش",
             value = imageUrl,
@@ -539,10 +541,10 @@ fun CampaignEditDialog(
             onDeleteRemote = onDeleteMedia,
             testTagPrefix = "campaign_image"
         )
-        OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { MokText("اطلاعات تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = active, onCheckedChange = { active = it })
-            Text("فعال (ACTIVE) — در صورت غیرفعال بودن، کدر و مشارکت بسته می‌شود")
+            MokText("فعال (ACTIVE) — در صورت غیرفعال بودن، کدر و مشارکت بسته می‌شود")
         }
     }
 }
@@ -603,26 +605,26 @@ fun ExternalLinkEditDialog(
             )
         }
     ) {
-        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان لینک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("نشانی URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان لینک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = url, onValueChange = { url = it }, label = { MokText("نشانی URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         types.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { t ->
-                    FilterChip(selected = linkType == t, onClick = { linkType = t }, label = { Text(t, style = MaterialTheme.typography.labelSmall) })
+                    FilterChip(selected = linkType == t, onClick = { linkType = t }, label = { MokText(t, style = MaterialTheme.typography.labelSmall) })
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = openMode == "IN_APP", onClick = { openMode = "IN_APP" }, label = { Text("باز شدن درون برنامه") })
-            FilterChip(selected = openMode == "EXTERNAL", onClick = { openMode = "EXTERNAL" }, label = { Text("مرورگر اصلی") })
+            FilterChip(selected = openMode == "IN_APP", onClick = { openMode = "IN_APP" }, label = { MokText("باز شدن درون برنامه") })
+            FilterChip(selected = openMode == "EXTERNAL", onClick = { openMode = "EXTERNAL" }, label = { MokText("مرورگر اصلی") })
         }
-        OutlinedTextField(value = categoryId, onValueChange = { categoryId = it }, label = { Text("شناسه بخش یا صفحه مرتبط") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = publishDate, onValueChange = { publishDate = it }, label = { Text("تاریخ انتشار (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = expiresAt, onValueChange = { expiresAt = it }, label = { Text("تاریخ انقضا (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = categoryId, onValueChange = { categoryId = it }, label = { MokText("شناسه بخش یا صفحه مرتبط") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = publishDate, onValueChange = { publishDate = it }, label = { MokText("تاریخ انتشار (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = expiresAt, onValueChange = { expiresAt = it }, label = { MokText("تاریخ انقضا (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = active, onCheckedChange = { active = it })
-            Text("فعال")
+            MokText("فعال")
         }
     }
 }
@@ -643,6 +645,19 @@ fun NewsPostEditDialog(
     var publisherName by remember { mutableStateOf(initial?.publisherName ?: "روابط عمومی MOK") }
     var publishedAtText by remember { mutableStateOf(initial?.publishedAtText ?: "امروز") }
     var imageUrl by remember { mutableStateOf(initial?.imageUrl ?: "") }
+    var albumDrafts by remember(initial?.id) {
+        val seedUrls = initial?.resolvedImageUrls().orEmpty()
+        mutableStateOf(
+            seedUrls.mapIndexed { idx, url ->
+                com.example.data.model.AlbumImageDraft(
+                    localId = "news_img_${idx}_${url.hashCode()}",
+                    remoteUrl = url,
+                    status = com.example.data.model.AlbumUploadStatus.UPLOADED,
+                    progress = 1f
+                )
+            }
+        )
+    }
     var videoUrl by remember { mutableStateOf(initial?.videoUrl ?: "") }
     var downloadUrl by remember { mutableStateOf(initial?.downloadUrl ?: "") }
     var externalLink by remember { mutableStateOf(initial?.externalLink ?: "") }
@@ -668,6 +683,12 @@ fun NewsPostEditDialog(
                 onCancel = onDismiss,
                 onSubmit = {
                     if (title.isNotBlank()) {
+                        val uploadedAlbumUrls = albumDrafts
+                            .filter { it.status == com.example.data.model.AlbumUploadStatus.UPLOADED && it.remoteUrl.isNotBlank() }
+                            .map { it.remoteUrl.trim() }
+                        val finalAlbumUrls = (if (uploadedAlbumUrls.isNotEmpty()) uploadedAlbumUrls else listOfNotNull(imageUrl.trim().takeIf { it.isNotBlank() }))
+                            .distinct()
+                        val finalCover = finalAlbumUrls.firstOrNull().orEmpty().ifBlank { imageUrl.trim() }
                         onSave(
                             NewsPost(
                                 id = initial?.id ?: "",
@@ -677,8 +698,9 @@ fun NewsPostEditDialog(
                                 category = category,
                                 publisherName = publisherName,
                                 publishedAtText = publishedAtText,
-                                mediaType = mediaType,
-                                imageUrl = imageUrl,
+                                mediaType = if (finalAlbumUrls.isNotEmpty() && mediaType == "TEXT") "IMAGE" else mediaType,
+                                imageUrl = finalCover,
+                                imageUrls = finalAlbumUrls,
                                 videoUrl = videoUrl,
                                 downloadUrl = downloadUrl,
                                 externalLink = externalLink,
@@ -697,36 +719,53 @@ fun NewsPostEditDialog(
             )
         }
     ) {
-        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان خبر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("خلاصه خبر") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن کامل خبر") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        Text("دسته‌بندی خبر:", style = MaterialTheme.typography.labelMedium)
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان خبر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { MokText("خلاصه خبر") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = body, onValueChange = { body = it }, label = { MokText("متن کامل خبر") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        MokText("دسته‌بندی خبر:", style = MaterialTheme.typography.labelMedium)
         cats.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { c ->
                     FilterChip(
                         selected = category == c.key,
                         onClick = { category = c.key },
-                        label = { Text(c.titleFa, style = MaterialTheme.typography.labelSmall) }
+                        label = { MokText(c.titleFa, style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
         }
-        Text("نوع رسانه:", style = MaterialTheme.typography.labelMedium)
+        MokText("نوع رسانه:", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             mediaTypes.forEach { mt ->
-                FilterChip(selected = mediaType == mt, onClick = { mediaType = mt }, label = { Text(mt, style = MaterialTheme.typography.labelSmall) })
+                FilterChip(selected = mediaType == mt, onClick = { mediaType = mt }, label = { MokText(mt, style = MaterialTheme.typography.labelSmall) })
             }
         }
-        OutlinedTextField(value = publisherName, onValueChange = { publisherName = it }, label = { Text("منتشرکننده") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = publishedAtText, onValueChange = { publishedAtText = it }, label = { Text("تاریخ / برچسب زمان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = publisherName, onValueChange = { publisherName = it }, label = { MokText("منتشرکننده") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = publishedAtText, onValueChange = { publishedAtText = it }, label = { MokText("تاریخ / برچسب زمان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        com.example.ui.components.social.MultiImagePickerAndPreview(
+            label = "آلبوم تصاویر خبر",
+            folder = "news-images",
+            drafts = albumDrafts,
+            onDraftsChange = { next ->
+                albumDrafts = next
+                val firstUploaded = next.firstOrNull {
+                    it.status == com.example.data.model.AlbumUploadStatus.UPLOADED && it.remoteUrl.isNotBlank()
+                }?.remoteUrl
+                if (!firstUploaded.isNullOrBlank()) {
+                    imageUrl = firstUploaded
+                }
+            },
+            onUploadMedia = onUploadMedia,
+            maxItems = com.example.data.model.DEFAULT_MAX_ALBUM_IMAGES,
+            testTagPrefix = "news_album_picker"
+        )
         UniversalMediaUploadField(
-            label = "تصویر خبر",
+            label = "تصویر شاخص / افزودن با لینک",
             value = imageUrl,
             onValueChange = { imageUrl = it },
             kind = MediaUploadKind.IMAGE,
             folder = "news-images",
-            primaryButtonLabel = "بارگذاری تصویر خبر",
+            primaryButtonLabel = "بارگذاری تصویر شاخص",
             optionalUrlLabel = "یا لینک تصویر خبر (اختیاری)",
             onUpload = onUploadMedia,
             onDeleteRemote = onDeleteMedia,
@@ -756,14 +795,14 @@ fun NewsPostEditDialog(
             onDeleteRemote = onDeleteMedia,
             testTagPrefix = "news_document"
         )
-        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی خبر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { MokText("لینک خارجی خبر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = pinned, onCheckedChange = { pinned = it })
-            Text("خبر برگزیده / سنجاق‌شده")
+            MokText("خبر برگزیده / سنجاق‌شده")
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = published, onCheckedChange = { published = it })
-            Text("منتشر شده")
+            MokText("منتشر شده")
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -301,19 +303,19 @@ fun LazyListScope.adminCardColorThemeSection(
                             tint = studioIcon,
                             modifier = Modifier.size(22.dp)
                         )
-                        Text(
+                        MokText(
                             text = "مدیریت جامع رنگ و ظاهر اپلیکیشن MOK",
                             style = MaterialTheme.typography.titleMedium,
                             color = studioTitle,
                             fontWeight = FontWeight.Normal
                         )
                     }
-                    Text(
+                    MokText(
                         text = "تمامی صفحات، نوارهای ناوبری، دکمه‌ها، کارت‌ها، بنرها، دیالوگ‌ها و فرم‌ها ($totalRegistered جزء ثبت‌شده) به‌صورت مستقل با دایره رنگ، HSV، گرادیانت، کد HEX و ۱۰ پالت استاندارد قابل شخصی‌سازی هستند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = studioBody
                     )
-                    Text(
+                    MokText(
                         text = "تنظیمات فعال فعلی: $customizedCount مورد • خوانایی و کنتراست WCAG به‌صورت خودکار پایش می‌شود.",
                         style = MaterialTheme.typography.labelSmall,
                         color = GoldAccent,
@@ -336,7 +338,7 @@ fun LazyListScope.adminCardColorThemeSection(
                             state.targetMode = mode
                             state.hexValidationError = null
                         },
-                        label = { Text(mode.labelFa, fontWeight = FontWeight.Normal) },
+                        label = { MokText(mode.labelFa, fontWeight = FontWeight.Normal) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("theme_mode_${mode.key.lowercase()}")
@@ -432,7 +434,7 @@ fun LazyListScope.adminCardColorThemeSection(
     )
 
     item(key = "admin_card_theme_palettes_title") {
-        Text(
+        MokText(
             text = "۱۰ پالت رنگی استاندارد MOK (اعمال روی «${state.selectedRole.titleFa}»)",
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
@@ -475,7 +477,7 @@ private fun ThemeSectionTargetSelectorCard(state: CardColorThemeEditorState) {
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
+            MokText(
                 text = "انتخاب بخش یا ماژول هدف (${MokThemeSections.all.size} بخش)",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
@@ -504,7 +506,7 @@ private fun ThemeSectionTargetSelectorCard(state: CardColorThemeEditorState) {
                                 )
                             }
                         } else null,
-                        label = { Text(sec.titleFa, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { MokText(sec.titleFa, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("theme_section_chip_${sec.id}")
@@ -512,7 +514,7 @@ private fun ThemeSectionTargetSelectorCard(state: CardColorThemeEditorState) {
                 }
             }
             MokThemeSections.all.firstOrNull { it.id == selectedSectionId }?.let { activeSec ->
-                Text(
+                MokText(
                     text = activeSec.subtitleFa,
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.72f)
@@ -537,7 +539,7 @@ private fun ThemeQuickSlotsAndSearchCard(state: CardColorThemeEditorState) {
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
+            MokText(
                 text = "دسترسی سریع کادرهای پرکاربرد",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
@@ -568,7 +570,7 @@ private fun ThemeQuickSlotsAndSearchCard(state: CardColorThemeEditorState) {
                                 )
                             }
                         } else null,
-                        label = { Text(slot.titleFa, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { MokText(slot.titleFa, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("theme_card_slot_${slot.cardId}")
@@ -578,7 +580,7 @@ private fun ThemeQuickSlotsAndSearchCard(state: CardColorThemeEditorState) {
 
             HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
 
-            Text(
+            MokText(
                 text = "فهرست کامل و کشویی اجزای برنامه (${MokAppColorRegistry.entries.size} صفحه و کامپوننت)",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
@@ -588,7 +590,7 @@ private fun ThemeQuickSlotsAndSearchCard(state: CardColorThemeEditorState) {
                 value = state.registrySearchQuery,
                 onValueChange = { state.registrySearchQuery = it },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DeepGold) },
-                label = { Text("جستجو در صفحات، نوارها، دکمه‌ها، فرم‌ها و دیالوگ‌ها...") },
+                label = { MokText("جستجو در صفحات، نوارها، دکمه‌ها، فرم‌ها و دیالوگ‌ها...") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -627,13 +629,13 @@ private fun ThemeRegistryCategoryHeaderCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MokText(
                     text = "${category.titleFa} (${entries.size})",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = category.subtitleFa,
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown.copy(alpha = 0.7f),
@@ -650,7 +652,7 @@ private fun ThemeRegistryCategoryHeaderCard(
                         shape = RoundedCornerShape(50),
                         color = DeepGold
                     ) {
-                        Text(
+                        MokText(
                             text = "$customizedInCat فعال",
                             style = MaterialTheme.typography.labelSmall,
                             color = WarmWhite,
@@ -703,13 +705,13 @@ private fun ThemeRegistryEntryRowCard(
                     .border(1.dp, GoldAccent.copy(alpha = 0.55f), CircleShape)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MokText(
                     text = entry.titleFa,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isSelected) GoldLight else DarkBrown,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = entry.descriptionFa,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isSelected) WarmWhite.copy(alpha = 0.8f) else DarkBrown.copy(alpha = 0.68f),
@@ -744,13 +746,13 @@ private fun ThemeCustomCardIdInputCard(state: CardColorThemeEditorState) {
             OutlinedTextField(
                 value = state.customCardIdInput,
                 onValueChange = { state.customCardIdInput = it },
-                label = { Text("شناسه کادر یا جزء سفارشی (اختیاری - مثلاً org_intro_student)") },
+                label = { MokText("شناسه کادر یا جزء سفارشی (اختیاری - مثلاً org_intro_student)") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("theme_custom_card_id_input")
             )
-            Text(
+            MokText(
                 text = "هدف فعال: ${state.currentTargetTitleFa} (${state.effectiveCardId})",
                 style = MaterialTheme.typography.labelSmall,
                 color = DeepGold,
@@ -775,13 +777,13 @@ private fun ThemePropertyRoleSelectorCard(state: CardColorThemeEditorState) {
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
+            MokText(
                 text = "انتخاب ویژگی رنگ برای «${state.currentTargetTitleFa}»",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "هر ویژگی کاملاً مستقل است؛ تغییر رنگ یک ویژگی، رنگ سایر بخش‌ها یا دکمه‌ها را خراب نمی‌کند.",
                 style = MaterialTheme.typography.labelSmall,
                 color = DarkBrown.copy(alpha = 0.72f)
@@ -814,7 +816,7 @@ private fun ThemePropertyRoleSelectorCard(state: CardColorThemeEditorState) {
                             }
                         } else null,
                         label = {
-                            Text(
+                            MokText(
                                 text = role.shortTitleFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
@@ -902,7 +904,7 @@ private fun ThemeLivePreviewCard(
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Column {
-                                    Text(
+                                    MokText(
                                         text = "پیش‌نمایش زنده: ${state.currentTargetTitleFa}",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = previewResolved.titleColor,
@@ -910,7 +912,7 @@ private fun ThemeLivePreviewCard(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(
+                                    MokText(
                                         text = "زیرعنوان و جزئیات جزء",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = previewResolved.subtitleColor
@@ -921,7 +923,7 @@ private fun ThemeLivePreviewCard(
                                 shape = RoundedCornerShape(50),
                                 color = previewResolved.badgeContainerColor
                             ) {
-                                Text(
+                                MokText(
                                     text = previewResolved.scope.labelFa,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = previewResolved.badgeContentColor,
@@ -931,7 +933,7 @@ private fun ThemeLivePreviewCard(
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = "نمونه متن اصلی و خوانایی خودکار بر اساس سطح روشنایی رنگ (${previewResolved.resolvedHex}).",
                             style = MaterialTheme.typography.bodySmall,
                             color = previewResolved.primaryTextColor
@@ -961,7 +963,7 @@ private fun ThemeLivePreviewCard(
                                         tint = previewResolved.buttonContentColor,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = "دکمه نمونه",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = previewResolved.buttonContentColor,
@@ -974,7 +976,7 @@ private fun ThemeLivePreviewCard(
                                 color = previewResolved.selectedColor.copy(alpha = 0.22f),
                                 border = BorderStroke(1.dp, previewResolved.selectedColor)
                             ) {
-                                Text(
+                                MokText(
                                     text = "انتخاب‌شده",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = previewResolved.primaryTextColor,
@@ -987,7 +989,7 @@ private fun ThemeLivePreviewCard(
                                 color = previewResolved.unselectedColor.copy(alpha = 0.14f),
                                 border = BorderStroke(1.dp, previewResolved.unselectedColor.copy(alpha = 0.5f))
                             ) {
-                                Text(
+                                MokText(
                                     text = "عادی",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = previewResolved.unselectedColor,
@@ -999,7 +1001,7 @@ private fun ThemeLivePreviewCard(
                                 color = previewResolved.pressedColor,
                                 border = BorderStroke(1.dp, previewResolved.borderColor.copy(alpha = 0.5f))
                             ) {
-                                Text(
+                                MokText(
                                     text = "فشرده",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = previewResolved.primaryTextColor,
@@ -1014,14 +1016,14 @@ private fun ThemeLivePreviewCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val contrastStr = String.format(Locale.US, "%.1f:1", previewResolved.contrastRatio)
-                            Text(
+                            MokText(
                                 text = "کنتراست خوانایی: $contrastStr • متن ${if (previewResolved.isDarkSurface) "روشن" else "تیره"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (previewResolved.readabilityWarning) ErrorRed else previewResolved.primaryTextColor,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.testTag("theme_preview_contrast_label")
                             )
-                            Text(
+                            MokText(
                                 text = currentTargetOverride?.displayLabelFa() ?: "بدون رنگ اختصاصی",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = previewResolved.subtitleColor,
@@ -1062,7 +1064,7 @@ private fun ThemeSaveResetActionsCard(
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("ذخیره و اعمال", fontWeight = FontWeight.Normal)
+                MokText("ذخیره و اعمال", fontWeight = FontWeight.Normal)
             }
             OutlinedButton(
                 onClick = { state.applyOverrideToTarget(null) },
@@ -1074,7 +1076,7 @@ private fun ThemeSaveResetActionsCard(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("بازنشانی مورد", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("بازنشانی مورد", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -1092,7 +1094,7 @@ private fun ThemeSaveResetActionsCard(
         ) {
             Icon(Icons.Default.Delete, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("بازنشانی کامل همه رنگ‌ها به پیش‌فرض MOK", color = ErrorRed, fontWeight = FontWeight.Normal)
+            MokText("بازنشانی کامل همه رنگ‌ها به پیش‌فرض MOK", color = ErrorRed, fontWeight = FontWeight.Normal)
         }
     }
 }
@@ -1110,7 +1112,7 @@ private fun ActiveOverridesSummaryCard(state: CardColorThemeEditorState) {
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
+            MokText(
                 text = "تغییرات فعال سراسر اپلیکیشن",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
@@ -1169,13 +1171,13 @@ private fun PaletteRowCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = palette.nameFa,
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = palette.nameEn,
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold,
@@ -1231,7 +1233,7 @@ private fun PaletteRowCard(
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
-                            Text(
+                            MokText(
                                 text = hex.removePrefix("#"),
                                 color = swatchTextColor,
                                 style = com.example.ui.theme.MokTypography.badge,
@@ -1281,7 +1283,7 @@ private fun ActiveOverrideRow(
                     .border(1.dp, DarkBrown.copy(alpha = 0.35f), CircleShape)
             )
             Column {
-                Text(
+                MokText(
                     text = label,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary,
@@ -1289,7 +1291,7 @@ private fun ActiveOverrideRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                MokText(
                     text = override.displayLabelFa(),
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown.copy(alpha = 0.7f),

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,13 +76,13 @@ fun PaykarhaHubScreen(
         item {
             BetmoSectionHeroCard(accentColor = DeepGold) {
                 BetmoAccentBadge(text = "بخش اصلی MOK", accentColor = GoldAccent)
-                Text(
+                MokText(
                     text = "پای‌کارها",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "دسترسی یکپارچه به شاخه‌های مستقل همکاری و مشارکت در جامعه موسیقی کرمانشاه",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
@@ -174,7 +176,7 @@ private fun PaykarhaPathCard(
                 Column(modifier = Modifier.weight(1f)) {
                     BetmoAccentBadge(text = badge, accentColor = accentColor)
                     Spacer(Modifier.height(4.dp))
-                    Text(
+                    MokText(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -182,7 +184,7 @@ private fun PaykarhaPathCard(
                     )
                 }
             }
-            Text(
+            MokText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.85f)
@@ -192,7 +194,7 @@ private fun PaykarhaPathCard(
                 darkStyle = true,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(buttonLabel, fontWeight = FontWeight.Normal)
+                MokText(buttonLabel, fontWeight = FontWeight.Normal)
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = GoldLight)
             }

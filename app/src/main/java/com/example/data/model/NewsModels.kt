@@ -34,6 +34,7 @@ data class NewsPost(
     val publishedAtText: String = "",
     val mediaType: String = "TEXT", // TEXT, IMAGE, VIDEO, APARAT
     val imageUrl: String = "",
+    val imageUrls: List<String> = emptyList(),
     val videoUrl: String = "",
     val downloadUrl: String = "",
     val externalLink: String = "",
@@ -44,7 +45,17 @@ data class NewsPost(
     val sortOrder: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    /**
+     * Backward-compatible resolver: prefers ordered multi-image album,
+     * falling back to legacy single imageUrl without losing existing posts.
+     */
+    fun resolvedImageUrls(): List<String> {
+        val cleaned = imageUrls.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleaned.isNotEmpty()) return cleaned
+        return if (imageUrl.isNotBlank()) listOf(imageUrl.trim()) else emptyList()
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

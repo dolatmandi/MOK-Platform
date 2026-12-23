@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -174,13 +176,13 @@ fun FreeThinkingChairsScreen(
                             text = mokCmsText("chairs.hero.badge", "گفتگو و هم‌اندیشی جامعه موسیقی"),
                             accentColor = ClassicalNavy
                         )
-                        Text(
+                        MokText(
                             text = mokCmsText("chairs.hero.title", "کرسی‌های آزاداندیشی موسیقی کرمانشاه"),
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = mokCmsText(
                                 "chairs.hero.desc",
                                 "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید."
@@ -208,7 +210,7 @@ fun FreeThinkingChairsScreen(
                             ) {
                                 Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = LuxuryBlack)
                                 Spacer(Modifier.width(8.dp))
-                                Text(
+                                MokText(
                                     mokCmsText("chairs.hero.cta_btn", "پیشنهاد موضوع جدید برای کرسی"),
                                     fontWeight = FontWeight.Normal,
                                     color = TextPrimary
@@ -242,7 +244,7 @@ fun FreeThinkingChairsScreen(
                                 .testTag("chairs_empty_state")
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
+                                MokText(
                                     text = mokCmsText(
                                         "chairs.empty.title",
                                         "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است."
@@ -251,7 +253,7 @@ fun FreeThinkingChairsScreen(
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = mokCmsText(
                                         "chairs.empty.desc",
                                         "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد."
@@ -296,7 +298,7 @@ fun FreeThinkingChairsScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.Forum, contentDescription = null, tint = ClassicalNavy)
-                                    Text(
+                                    MokText(
                                         text = chair.title,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary,
@@ -308,7 +310,7 @@ fun FreeThinkingChairsScreen(
                                     color = TraditionalJade.copy(alpha = 0.14f),
                                     border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.5f))
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = chairStatusLabelFa(chair.status),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TraditionalJade,
@@ -319,7 +321,7 @@ fun FreeThinkingChairsScreen(
                             }
 
                             if (chair.topic.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "موضوع کرسی: ${chair.topic}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DeepGold,
@@ -327,7 +329,7 @@ fun FreeThinkingChairsScreen(
                                 )
                             }
                             if (chair.description.isNotBlank()) {
-                                Text(chair.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText(chair.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                             if (chair.dateText.isNotBlank() || chair.timeText.isNotBlank()) {
                                 Row(
@@ -335,7 +337,7 @@ fun FreeThinkingChairsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Default.Schedule, contentDescription = null, tint = FestivalAmber, modifier = Modifier.size(16.dp))
-                                    Text(
+                                    MokText(
                                         text = listOf(chair.dateText, chair.timeText).filter { it.isNotBlank() }.joinToString(" • "),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TextPrimary,
@@ -349,7 +351,7 @@ fun FreeThinkingChairsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
-                                    Text("مکان: ${chair.location}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText("مکان: ${chair.location}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                             }
                             if (chair.moderatorName.isNotBlank()) {
@@ -358,7 +360,7 @@ fun FreeThinkingChairsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Default.Person, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(16.dp))
-                                    Text(
+                                    MokText(
                                         text = "دبیر کرسی: ${chair.moderatorName} (ظرفیت ${chair.capacity} نفر)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = DarkBrown.copy(alpha = 0.85f)
@@ -368,7 +370,7 @@ fun FreeThinkingChairsScreen(
 
                             // Side-by-side speaker banners
                             if (chair.speakers.isNotEmpty()) {
-                                Text(
+                                MokText(
                                     text = "سخنرانان نشست:",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -422,7 +424,7 @@ fun FreeThinkingChairsScreen(
                                                         }
                                                     }
                                                 }
-                                                Text(
+                                                MokText(
                                                     text = speaker.name,
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = TextPrimary,
@@ -431,7 +433,7 @@ fun FreeThinkingChairsScreen(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 if (speaker.info.isNotBlank()) {
-                                                    Text(
+                                                    MokText(
                                                         text = speaker.info,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = DeepGold,
@@ -463,7 +465,7 @@ fun FreeThinkingChairsScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(Icons.Default.BarChart, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(18.dp))
-                                        Text(
+                                        MokText(
                                             text = "نظرسنجی موضوع کرسی",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = TextPrimary,
@@ -489,7 +491,7 @@ fun FreeThinkingChairsScreen(
                                         ) {
                                             Icon(Icons.Default.ThumbUp, contentDescription = "رای موافق", modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("رای موافق", fontWeight = FontWeight.Normal)
+                                            MokText("رای موافق", fontWeight = FontWeight.Normal)
                                         }
                                         Button(
                                             onClick = { onVoteChair(chair.id, false) },
@@ -504,7 +506,7 @@ fun FreeThinkingChairsScreen(
                                         ) {
                                             Icon(Icons.Default.ThumbDown, contentDescription = "رای مخالف", modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("رای مخالف", fontWeight = FontWeight.Normal)
+                                            MokText("رای مخالف", fontWeight = FontWeight.Normal)
                                         }
                                     }
 
@@ -547,13 +549,13 @@ fun FreeThinkingChairsScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = "رای موافق: $agreePct٪ (${chair.agreeCount} رأی)",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = TraditionalJade,
                                                 fontWeight = FontWeight.Normal
                                             )
-                                            Text(
+                                            MokText(
                                                 text = "رای مخالف: $disagreePct٪ (${chair.disagreeCount} رأی)",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = ErrorRed,
@@ -576,7 +578,7 @@ fun FreeThinkingChairsScreen(
                                                 modifier = Modifier.padding(10.dp),
                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Text(
+                                                MokText(
                                                     text = "می‌توانید دیدگاه خود را در مناظره مطرح کنید؛ نقش حضور خود را انتخاب و ثبت‌نام کنید:",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = TextPrimary,
@@ -600,7 +602,7 @@ fun FreeThinkingChairsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .testTag("chair_disagree_participant_btn_${chair.id}")
                                                     ) {
-                                                        Text("شرکت‌کننده", color = ClassicalNavy, fontWeight = FontWeight.Normal, maxLines = 1)
+                                                        MokText("شرکت‌کننده", color = ClassicalNavy, fontWeight = FontWeight.Normal, maxLines = 1)
                                                     }
                                                     OutlinedButton(
                                                         onClick = {
@@ -616,7 +618,7 @@ fun FreeThinkingChairsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .testTag("chair_disagree_supporter_btn_${chair.id}")
                                                     ) {
-                                                        Text("موافق", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
+                                                        MokText("موافق", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
                                                     }
                                                     OutlinedButton(
                                                         onClick = {
@@ -632,7 +634,7 @@ fun FreeThinkingChairsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .testTag("chair_disagree_speaker_btn_${chair.id}")
                                                     ) {
-                                                        Text("سخنران", color = DeepGold, fontWeight = FontWeight.Normal, maxLines = 1)
+                                                        MokText("سخنران", color = DeepGold, fontWeight = FontWeight.Normal, maxLines = 1)
                                                     }
                                                 }
                                             }
@@ -664,7 +666,7 @@ fun FreeThinkingChairsScreen(
                                 ) {
                                     Icon(Icons.Default.EventSeat, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ثبت‌نام به‌عنوان شرکت‌کننده (تماشاگر)", fontWeight = FontWeight.Normal)
+                                    MokText("ثبت‌نام به‌عنوان شرکت‌کننده (تماشاگر)", fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -682,7 +684,7 @@ fun FreeThinkingChairsScreen(
                                 ) {
                                     Icon(Icons.Default.Mic, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ثبت‌نام به‌عنوان سخنران", color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                                    MokText("ثبت‌نام به‌عنوان سخنران", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                                 }
                             }
                             if (canManageThisChair && onSaveChair != null) {
@@ -710,14 +712,14 @@ fun FreeThinkingChairsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "سوابق ثبت‌نام و پیشنهادهای من (${myRegistrations.size})",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         if (myRegistrations.isEmpty()) {
-                            Text(
+                            MokText(
                                 text = "هنوز ثبت‌نام حضوری، درخواست سخنرانی یا پیشنهاد موضوعی ثبت نکرده‌اید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.75f)
@@ -738,14 +740,14 @@ fun FreeThinkingChairsScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = reg.chairTitle.ifBlank { reg.proposedTopic.ifBlank { "درخواست کرسی" } },
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = TextPrimary,
                                                 fontWeight = FontWeight.Normal,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            Text(
+                                            MokText(
                                                 text = chairRegStatusFa(reg.status),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = when (reg.status.uppercase()) {
@@ -756,16 +758,16 @@ fun FreeThinkingChairsScreen(
                                                 fontWeight = FontWeight.Normal
                                             )
                                         }
-                                        Text(
+                                        MokText(
                                             text = "نوع: ${chairRegKindFa(reg.registrationKind)} • ${reg.fullName}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = DeepGold
                                         )
                                         if (reg.proposedTopic.isNotBlank()) {
-                                            Text("موضوع: ${reg.proposedTopic}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                            MokText("موضوع: ${reg.proposedTopic}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                         }
                                         if (reg.adminNote.isNotBlank()) {
-                                            Text(
+                                            MokText(
                                                 text = "پاسخ مدیریت: ${reg.adminNote}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TraditionalJade,
@@ -799,7 +801,7 @@ fun FreeThinkingChairsScreen(
                             contentDescription = "ضبط ویدئویی مناظره",
                             tint = ClassicalNavy
                         )
-                        Text(
+                        MokText(
                             text = "این مناظره با حضور داوران و متخصصان این حوزه ضبط شده و ویدیوی آن برای تماشاچیان بارگذاری خواهد شد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -899,14 +901,14 @@ private fun ChairRegistrationDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(titleText, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+            MokText(titleText, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
         },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                MokText(
                     text = if (resolvedName.isNotBlank() || resolvedPhone.isNotBlank()) {
                         "اطلاعات تماس شما از پروفایل به‌صورت خودکار جای‌گذاری شد؛ تغییرات این فرم پروفایل اصلی را تغییر نمی‌دهد."
                     } else {
@@ -919,7 +921,7 @@ private fun ChairRegistrationDialog(
                 OutlinedTextField(
                     value = fullName,
                     onValueChange = { fullName = it; errorText = null },
-                    label = { Text("نام و نام خانوادگی") },
+                    label = { MokText("نام و نام خانوادگی") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -928,7 +930,7 @@ private fun ChairRegistrationDialog(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it; errorText = null },
-                    label = { Text("شماره تماس (مثال: 09181234567)") },
+                    label = { MokText("شماره تماس (مثال: 09181234567)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier
@@ -939,7 +941,7 @@ private fun ChairRegistrationDialog(
                     OutlinedTextField(
                         value = proposedTopic,
                         onValueChange = { proposedTopic = it; errorText = null },
-                        label = { Text(if (state.registrationKind == "TOPIC_PROPOSAL") "عنوان موضوع پیشنهادی" else "محور سخنرانی شما") },
+                        label = { MokText(if (state.registrationKind == "TOPIC_PROPOSAL") "عنوان موضوع پیشنهادی" else "محور سخنرانی شما") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -949,7 +951,7 @@ private fun ChairRegistrationDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("توضیحات تکمیلی (اختیاری)") },
+                    label = { MokText("توضیحات تکمیلی (اختیاری)") },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier
@@ -957,7 +959,7 @@ private fun ChairRegistrationDialog(
                         .testTag("chair_form_notes")
                 )
                 if (!errorText.isNullOrBlank()) {
-                    Text(
+                    MokText(
                         text = errorText!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = ErrorRed,
@@ -982,12 +984,12 @@ private fun ChairRegistrationDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.testTag("chair_form_submit")
             ) {
-                Text("ارسال ثبت‌نام", fontWeight = FontWeight.Normal)
+                MokText("ارسال ثبت‌نام", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = DeepGold)
+                MokText("انصراف", color = DeepGold)
             }
         }
     )

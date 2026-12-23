@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -123,13 +125,13 @@ fun AdminOunBaManCityNeedsSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
+                MokText(
                     text = "نیازمندی‌های ثبت‌شده پویش «آن با من»",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = JalaliCalendar.toPersianDigits("${submittedNeeds.size} مورد کل • $newCount مورد جدید"),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
@@ -145,7 +147,7 @@ fun AdminOunBaManCityNeedsSection(
                 ) {
                     Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp), tint = MokDeepNavy)
                     Spacer(Modifier.width(4.dp))
-                    Text(
+                    MokText(
                         text = if (sortNewestFirst) "جدیدترین" else "قدیمی‌ترین",
                         style = MaterialTheme.typography.labelSmall,
                         color = MokDeepNavy
@@ -169,7 +171,7 @@ fun AdminOunBaManCityNeedsSection(
                 selected = statusFilter == "ALL",
                 onClick = { statusFilter = "ALL" },
                 label = {
-                    Text(
+                    MokText(
                         JalaliCalendar.toPersianDigits("همه (${submittedNeeds.size})"),
                         style = MaterialTheme.typography.labelSmall
                     )
@@ -185,7 +187,7 @@ fun AdminOunBaManCityNeedsSection(
                     selected = statusFilter == st.key,
                     onClick = { statusFilter = st.key },
                     label = {
-                        Text(
+                        MokText(
                             JalaliCalendar.toPersianDigits("${st.labelFa} ($count)"),
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -207,7 +209,7 @@ fun AdminOunBaManCityNeedsSection(
                     .fillMaxWidth()
                     .testTag("admin_obm_city_needs_empty")
             ) {
-                Text(
+                MokText(
                     text = if (submittedNeeds.isEmpty()) {
                         "هنوز نیازمندی‌ای در پویش «آن با من» ثبت نشده است."
                     } else {
@@ -269,7 +271,7 @@ private fun AdminSubmittedCityNeedCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = item.title,
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -281,12 +283,12 @@ private fun AdminSubmittedCityNeedCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = item.displayFullName,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary
                         )
-                        Text(
+                        MokText(
                             text = "• ${formatCityNeedDate(item)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
@@ -295,7 +297,7 @@ private fun AdminSubmittedCityNeedCard(
                             shape = RoundedCornerShape(8.dp),
                             color = statusColor.copy(alpha = 0.14f)
                         ) {
-                            Text(
+                            MokText(
                                 text = item.parsedStatus.labelFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = statusColor,
@@ -306,7 +308,7 @@ private fun AdminSubmittedCityNeedCard(
                             shape = RoundedCornerShape(8.dp),
                             color = if (item.isGuest) Color(0xFF7A6D5D).copy(alpha = 0.12f) else TraditionalJade.copy(alpha = 0.12f)
                         ) {
-                            Text(
+                            MokText(
                                 text = if (item.isGuest) "مهمان" else "حساب کاربری",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (item.isGuest) TextSecondary else TraditionalJade,
@@ -346,7 +348,7 @@ private fun AdminSubmittedCityNeedCard(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "اطلاعات هویتی و تماس ثبت‌کننده",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MokDeepNavy,
@@ -362,7 +364,7 @@ private fun AdminSubmittedCityNeedCard(
                                     tint = TraditionalJade,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "${item.firstName} ${item.lastName}".trim().ifBlank { item.displayFullName },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextPrimary
@@ -373,14 +375,14 @@ private fun AdminSubmittedCityNeedCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.Phone, contentDescription = null, tint = MokDeepNavy, modifier = Modifier.size(16.dp))
-                                Text(
+                                MokText(
                                     text = JalaliCalendar.toPersianDigits(item.phone.ifBlank { "ثبت نشده" }),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
                                 )
                             }
                             if (item.userId.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "شناسه کاربری: ${item.userId}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary
@@ -391,29 +393,29 @@ private fun AdminSubmittedCityNeedCard(
 
                     // 2. Full Need Details
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
+                        MokText(
                             text = "عنوان کاستی موسیقی شهر",
                             style = MaterialTheme.typography.labelLarge,
                             color = MokDeepNavy,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = item.title.ifBlank { "—" },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
                         )
-                        Text(
+                        MokText(
                             text = "تاریخ و ساعت ثبت: ${formatCityNeedDate(item)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )
-                        Text(
+                        MokText(
                             text = "شرح کامل کاستی موسیقی شهر",
                             style = MaterialTheme.typography.labelLarge,
                             color = MokDeepNavy,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = item.description.ifBlank { "—" },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
@@ -429,13 +431,13 @@ private fun AdminSubmittedCityNeedCard(
                                     modifier = Modifier.padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "پیشنهاد جبران، توانایی‌ها یا امکانات موردنیاز",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TraditionalJade,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = item.proposedSolution,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
@@ -461,7 +463,7 @@ private fun AdminSubmittedCityNeedCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.History, contentDescription = null, tint = MokDeepNavy, modifier = Modifier.size(18.dp))
-                                Text(
+                                MokText(
                                     text = "سابقه واقعی کاربر در پایگاه داده",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MokDeepNavy,
@@ -470,7 +472,7 @@ private fun AdminSubmittedCityNeedCard(
                             }
                             val ctx = item.applicantContext
                             if (!ctx.hasAccount) {
-                                Text(
+                                MokText(
                                     text = "این نیازمندی بدون حساب کاربری (مهمان) ثبت شده است و سابقه حساب کاربری ندارد.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
@@ -481,10 +483,10 @@ private fun AdminSubmittedCityNeedCard(
                                         if (ctx.city.isNotBlank()) add("شهر: ${ctx.city}")
                                         if (ctx.primaryInstrument.isNotBlank()) add("ساز/تخصص: ${ctx.primaryInstrument}")
                                     }.joinToString(" • ")
-                                    Text(profileBits, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                    MokText(profileBits, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 }
                                 if (!ctx.hasAnyHistory) {
-                                    Text(
+                                    MokText(
                                         text = "برای این حساب کاربری تاکنون عضویت، مشارکت یا درخواست قبلی ثبت نشده است.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary
@@ -506,7 +508,7 @@ private fun AdminSubmittedCityNeedCard(
 
                     // 4. Status & Admin Notes
                     HorizontalDivider(color = GoldHairline)
-                    Text(
+                    MokText(
                         text = "مدیریت وضعیت و یادداشت بررسی",
                         style = MaterialTheme.typography.labelLarge,
                         color = MokDeepNavy,
@@ -520,7 +522,7 @@ private fun AdminSubmittedCityNeedCard(
                             FilterChip(
                                 selected = selectedStatus == st,
                                 onClick = { selectedStatus = st; feedbackMsg = null },
-                                label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) },
+                                label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = cityNeedStatusColor(st),
                                     selectedLabelColor = WarmWhite
@@ -531,7 +533,7 @@ private fun AdminSubmittedCityNeedCard(
                     OutlinedTextField(
                         value = notesDraft,
                         onValueChange = { notesDraft = it; feedbackMsg = null },
-                        label = { Text("یادداشت داخلی مدیر") },
+                        label = { MokText("یادداشت داخلی مدیر") },
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -559,10 +561,10 @@ private fun AdminSubmittedCityNeedCard(
                     ) {
                         Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (saving) "در حال ذخیره..." else "ذخیره وضعیت و یادداشت", fontWeight = FontWeight.Normal)
+                        MokText(if (saving) "در حال ذخیره..." else "ذخیره وضعیت و یادداشت", fontWeight = FontWeight.Normal)
                     }
                     feedbackMsg?.let { (ok, msg) ->
-                        Text(
+                        MokText(
                             text = msg,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (ok) SuccessGreen else ErrorRed
@@ -572,7 +574,7 @@ private fun AdminSubmittedCityNeedCard(
                     // 5. Status History
                     if (item.statusHistory.isNotEmpty()) {
                         HorizontalDivider(color = GoldHairline)
-                        Text(
+                        MokText(
                             text = "تاریخچه تغییرات وضعیت",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary
@@ -584,7 +586,7 @@ private fun AdminSubmittedCityNeedCard(
                                 val t = JalaliCalendar.formatEpochJalaliTime(ev.atMs)
                                 JalaliCalendar.toPersianDigits(listOf(d, t).filter { it.isNotBlank() }.joinToString(" ساعت "))
                             } else ""
-                            Text(
+                            MokText(
                                 text = "• $stLabel ${if (evDate.isNotBlank()) "($evDate)" else ""}${if (ev.actorName.isNotBlank()) " — ${ev.actorName}" else ""}${if (ev.note.isNotBlank()) ": ${ev.note}" else ""}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
@@ -600,14 +602,14 @@ private fun AdminSubmittedCityNeedCard(
 @Composable
 private fun HistoryGroup(title: String, items: List<OunBaManCityNeedHistoryItem>) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
+        MokText(
             text = JalaliCalendar.toPersianDigits("$title (${items.size}):"),
             style = MaterialTheme.typography.labelMedium,
             color = TextPrimary,
             fontWeight = FontWeight.Normal
         )
         items.take(10).forEach { entry ->
-            Text(
+            MokText(
                 text = "• ${entry.title}${if (entry.status.isNotBlank()) " (${entry.status})" else ""}",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary

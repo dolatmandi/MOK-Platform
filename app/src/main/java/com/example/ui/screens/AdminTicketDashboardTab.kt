@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -146,14 +148,14 @@ fun LazyListScope.adminTicketDashboardSection(
                 ) {
                     Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold)
                     Column {
-                        Text(
+                        MokText(
                             text = "داشبورد مدیریت و پاسخگویی تیکت‌ها",
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("admin_ticket_dashboard_title")
                         )
-                        Text(
+                        MokText(
                             text = "پیگیری ساختاریافته، ارجاع به مدیران، پاسخ متنی و صوتی و یادداشت‌های داخلی",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
@@ -240,7 +242,7 @@ private fun TicketSearchAndFiltersCard(
                         searchDraft = it
                         onQueryChange { cur -> cur.copy(q = it, page = 1) }
                     },
-                    label = { Text("جستجو با نام کاربر، موبایل، شماره تیکت یا موضوع...") },
+                    label = { MokText("جستجو با نام کاربر، موبایل، شماره تیکت یا موضوع...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جستجوی تیکت", tint = DeepGold) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("admin_ticket_search_input")
@@ -321,7 +323,7 @@ private fun TicketSearchAndFiltersCard(
                         }.format(Date(ms))
                         onQueryChange { it.copy(dateFrom = if (it.dateFrom.isBlank()) sevenDaysAgo else "", page = 1) }
                     },
-                    label = { Text("۷ روز اخیر", style = MaterialTheme.typography.labelSmall) },
+                    label = { MokText("۷ روز اخیر", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.testTag("admin_ticket_date_7d")
                 )
 
@@ -332,7 +334,7 @@ private fun TicketSearchAndFiltersCard(
                     },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ticket_reset_filters_btn")
                 ) {
-                    Text("بازنشانی فیلترها", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                    MokText("بازنشانی فیلترها", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -383,7 +385,7 @@ private fun TicketSpreadsheetTableCard(
                         modifier = Modifier.width(900.dp).padding(24.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
+                        MokText(
                             text = "هیچ تیکتی مطابق فیلتر انتخابی ثبت نشده است.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = DeepGold
@@ -406,14 +408,14 @@ private fun TicketSpreadsheetTableCard(
                         ) {
                             // 1. Ticket ID
                             Column(Modifier.width(115.dp).padding(end = 6.dp)) {
-                                Text(
+                                MokText(
                                     text = JalaliCalendar.toPersianDigits(codeText),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ClassicalNavy,
                                     fontWeight = FontWeight.Normal,
                                     maxLines = 1
                                 )
-                                Text(
+                                MokText(
                                     text = prioFa,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = prioColor,
@@ -423,7 +425,7 @@ private fun TicketSpreadsheetTableCard(
 
                             // 2. User name & mobile
                             Column(Modifier.width(175.dp).padding(end = 6.dp)) {
-                                Text(
+                                MokText(
                                     text = ticket.userName.ifBlank { "کاربر MOK" },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -431,7 +433,7 @@ private fun TicketSpreadsheetTableCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
+                                MokText(
                                     text = JalaliCalendar.toPersianDigits(ticket.phone.ifBlank { "—" }),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold,
@@ -441,7 +443,7 @@ private fun TicketSpreadsheetTableCard(
 
                             // 3. Subject & category
                             Column(Modifier.width(220.dp).padding(end = 6.dp)) {
-                                Text(
+                                MokText(
                                     text = ticket.subject,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -449,7 +451,7 @@ private fun TicketSpreadsheetTableCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
+                                MokText(
                                     text = buildString {
                                         append(ticketCategoryLabel(ticket.category))
                                         if (ticket.messagesCount > 0) append(" • ${JalaliCalendar.toPersianDigits(ticket.messagesCount.toString())} پیام")
@@ -463,7 +465,7 @@ private fun TicketSpreadsheetTableCard(
                             }
 
                             // 4. Submission date
-                            Text(
+                            MokText(
                                 text = formatCrmDate(ticket.createdAtText),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary,
@@ -477,7 +479,7 @@ private fun TicketSpreadsheetTableCard(
                             }
 
                             // 6. Assigned admin
-                            Text(
+                            MokText(
                                 text = ticket.assignedAdminTitle.ifBlank {
                                     ticket.assignedAdminUsername.ifBlank { "تخصیص‌نیافته" }
                                 },
@@ -490,7 +492,7 @@ private fun TicketSpreadsheetTableCard(
                             )
 
                             // 7. Last response date
-                            Text(
+                            MokText(
                                 text = formatCrmDate(ticket.lastResponseAtText.ifBlank { ticket.createdAtText }),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
@@ -534,9 +536,9 @@ private fun TicketSpreadsheetTableCard(
                     border = BorderStroke(1.dp, GoldAccent),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ticket_prev_page_btn")
                 ) {
-                    Text("صفحه قبلی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
+                    MokText("صفحه قبلی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                 }
-                Text(
+                MokText(
                     text = "صفحه ${JalaliCalendar.toPersianDigits(page.page.toString())} از ${JalaliCalendar.toPersianDigits(page.totalPages.toString())} • کل: ${JalaliCalendar.toPersianDigits(page.total.toString())} تیکت",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextPrimary,
@@ -549,7 +551,7 @@ private fun TicketSpreadsheetTableCard(
                     border = BorderStroke(1.dp, GoldAccent),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ticket_next_page_btn")
                 ) {
-                    Text("صفحه بعدی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
+                    MokText("صفحه بعدی", color = TextPrimary, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -558,7 +560,7 @@ private fun TicketSpreadsheetTableCard(
 
 @Composable
 private fun TicketHeaderCell(title: String, width: Dp) {
-    Text(
+    MokText(
         text = title,
         style = MaterialTheme.typography.labelMedium,
         color = GoldLight,
@@ -587,7 +589,7 @@ private fun TicketSortHeaderCell(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text(
+        MokText(
             text = title,
             style = MaterialTheme.typography.labelMedium,
             color = if (active) GoldAccent else GoldLight,
@@ -633,8 +635,12 @@ fun AdminTicketWorkspaceDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = WarmWhite,
@@ -654,7 +660,7 @@ fun AdminTicketWorkspaceDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = "${resolvedTicket.ticketCode.ifBlank { resolvedTicket.id }} • ${resolvedTicket.subject}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
@@ -662,7 +668,7 @@ fun AdminTicketWorkspaceDialog(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
+                            MokText(
                                 text = "${resolvedTicket.userName} (${JalaliCalendar.toPersianDigits(resolvedTicket.phone)}) • ثبت: ${formatCrmDate(resolvedTicket.createdAtText)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.85f)
@@ -683,7 +689,7 @@ fun AdminTicketWorkspaceDialog(
                                 ) {
                                     Icon(Icons.Default.Delete, contentDescription = "حذف تیکت", modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("حذف تیکت", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                    MokText("حذف تیکت", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                 }
                             }
                             IconButton(
@@ -707,7 +713,7 @@ fun AdminTicketWorkspaceDialog(
                     if (isLoading) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = DeepGold)
-                            Text("در حال بارگذاری سابقه کامل تیکت...", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            MokText("در حال بارگذاری سابقه کامل تیکت...", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }
                     }
 
@@ -778,11 +784,11 @@ fun AdminTicketWorkspaceDialog(
 
                             if (resolvedTicket.statusHistory.isNotEmpty()) {
                                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                                Text("سابقه تغییر وضعیت تیکت:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("سابقه تغییر وضعیت تیکت:", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                 resolvedTicket.statusHistory.takeLast(5).forEach { h ->
                                     val fromLabel = if (h.fromStatus.isBlank()) "ایجاد" else ticketStatusPersian(h.fromStatus)
                                     val toLabel = ticketStatusPersian(h.toStatus)
-                                    Text(
+                                    MokText(
                                         text = "• $fromLabel ← $toLabel (${h.actorUsername.ifBlank { h.actorRole }})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = DeepGold
@@ -793,14 +799,14 @@ fun AdminTicketWorkspaceDialog(
                     }
 
                     // Conversation History
-                    Text(
+                    MokText(
                         text = "تاریخچه مکالمه با کاربر (${JalaliCalendar.toPersianDigits(resolvedMessages.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                     if (resolvedMessages.isEmpty()) {
-                        Text("هنوز پیامی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                        MokText("هنوز پیامی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                     } else {
                         resolvedMessages.forEach { m ->
                             Surface(
@@ -814,14 +820,14 @@ fun AdminTicketWorkspaceDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = if (m.isAdmin) "پشتیبانی (${m.senderName})" else m.senderName,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (m.isAdmin) TraditionalJade else DeepGold,
                                             fontWeight = FontWeight.Normal
                                         )
                                         val msgTime = formatCrmDate(m.createdAtText)
-                                        Text(msgTime, style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.65f))
+                                        MokText(msgTime, style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.65f))
                                     }
                                     if (m.isVoiceMessage && m.audioUrl.isNotBlank()) {
                                         VoiceMessagePlayerRow(
@@ -833,7 +839,7 @@ fun AdminTicketWorkspaceDialog(
                                         )
                                     }
                                     if (m.body.isNotBlank() && (!m.isVoiceMessage || m.body != "پیام صوتی")) {
-                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                        MokText(m.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                     }
                                 }
                             }
@@ -845,7 +851,7 @@ fun AdminTicketWorkspaceDialog(
                         OutlinedTextField(
                             value = replyDraft,
                             onValueChange = { replyDraft = it },
-                            label = { Text("پاسخ رسمی به کاربر") },
+                            label = { MokText("پاسخ رسمی به کاربر") },
                             minLines = 2,
                             modifier = Modifier.weight(1f).testTag("admin_ticket_reply_input")
                         )
@@ -891,7 +897,7 @@ fun AdminTicketWorkspaceDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.Lock, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(16.dp))
-                                Text(
+                                MokText(
                                     text = "یادداشت‌های داخلی مدیران (محرمانه • غیرقابل مشاهده برای کاربر)",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = StageBurgundy,
@@ -899,7 +905,7 @@ fun AdminTicketWorkspaceDialog(
                                 )
                             }
                             if (resolvedTicket.internalNotes.isEmpty()) {
-                                Text("یادداشت داخلی ثبت نشده است.", style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.7f))
+                                MokText("یادداشت داخلی ثبت نشده است.", style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.7f))
                             } else {
                                 resolvedTicket.internalNotes.forEach { note ->
                                     Surface(
@@ -913,15 +919,15 @@ fun AdminTicketWorkspaceDialog(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text(
+                                                MokText(
                                                     text = "${note.authorTitle.ifBlank { note.authorUsername }} (${note.authorRole})",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = StageBurgundy,
                                                     fontWeight = FontWeight.Normal
                                                 )
-                                                Text(formatCrmDate(note.createdAt), style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                                MokText(formatCrmDate(note.createdAt), style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                             }
-                                            Text(note.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                            MokText(note.note, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                         }
                                     }
                                 }
@@ -930,7 +936,7 @@ fun AdminTicketWorkspaceDialog(
                                 OutlinedTextField(
                                     value = internalNoteDraft,
                                     onValueChange = { internalNoteDraft = it },
-                                    label = { Text("افزودن یادداشت داخلی جدید") },
+                                    label = { MokText("افزودن یادداشت داخلی جدید") },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f).testTag("admin_ticket_internal_note_input")
                                 )
@@ -944,7 +950,7 @@ fun AdminTicketWorkspaceDialog(
                                     colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ticket_add_note_btn")
                                 ) {
-                                    Text("ثبت یادداشت", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                    MokText("ثبت یادداشت", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -952,5 +958,6 @@ fun AdminTicketWorkspaceDialog(
                 }
             }
         }
+    }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -149,13 +151,13 @@ fun LazyListScope.adminAuditLogsRedesignedSection(
             ) {
                 Icon(Icons.Default.History, contentDescription = null, tint = DarkBrown)
                 Column {
-                    Text(
+                    MokText(
                         text = "گزارش ممیزی امنیتی مدیران (${JalaliCalendar.toPersianDigits(auditLogs.size.toString())})",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "نمای فشرده به‌تفکیک مدیر • برای جزئیات روی هر ردیف بزنید",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
@@ -189,7 +191,7 @@ fun LazyListScope.adminAuditLogsRedesignedSection(
                     tint = MokAdminPalette.Navy800,
                     modifier = Modifier.size(16.dp)
                 )
-                Text(
+                MokText(
                     text = "گزارش‌های امنیتی تنها از داده‌های واقعی سرور ثبت می‌شوند و غیرقابل ویرایش یا حذف هستند.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MokAdminPalette.Navy900
@@ -227,7 +229,7 @@ fun LazyListScope.adminAuditLogsRedesignedSection(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("جستجو با نام، شماره تماس، نقش، آی‌پی یا نوع عملیات...") },
+                placeholder = { MokText("جستجو با نام، شماره تماس، نقش، آی‌پی یا نوع عملیات...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
@@ -251,14 +253,14 @@ fun LazyListScope.adminAuditLogsRedesignedSection(
                 FilterChip(
                     selected = sortNewestFirst,
                     onClick = { sortNewestFirst = !sortNewestFirst },
-                    label = { Text(if (sortNewestFirst) "جدیدترین اول" else "قدیمی‌ترین اول") },
+                    label = { MokText(if (sortNewestFirst) "جدیدترین اول" else "قدیمی‌ترین اول") },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
                 actionTypes.take(10).forEach { act ->
                     FilterChip(
                         selected = actionFilter == act,
                         onClick = { actionFilter = act },
-                        label = { Text(if (act == "ALL") "همه عملیات‌ها" else act) },
+                        label = { MokText(if (act == "ALL") "همه عملیات‌ها" else act) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MokAdminPalette.Navy900,
                             selectedLabelColor = MokAdminPalette.TextOnNavy
@@ -270,7 +272,7 @@ fun LazyListScope.adminAuditLogsRedesignedSection(
 
             if (groups.isEmpty()) {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                    Text(
+                    MokText(
                         text = if (auditLogs.isEmpty()) {
                             "هنوز رویدادی در گزارش ممیزی ثبت نشده است."
                         } else {
@@ -336,14 +338,14 @@ private fun AdminAuditGroupCard(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = group.fullName,
                         style = MokTypography.adminSectionTitle,
                         color = MokAdminPalette.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
+                    MokText(
                         text = group.roleLabel,
                         style = MokTypography.bodySupporting,
                         color = MokAdminPalette.TextSecondary,
@@ -352,7 +354,7 @@ private fun AdminAuditGroupCard(
                     )
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(
+                    MokText(
                         text = JalaliCalendar.toPersianDigits(group.phone.ifBlank { "ثبت‌نشده" }),
                         style = MokTypography.tableCell,
                         color = MokAdminPalette.TextSecondary,
@@ -363,7 +365,7 @@ private fun AdminAuditGroupCard(
                     shape = RoundedCornerShape(8.dp),
                     color = MokAdminPalette.Navy50
                 ) {
-                    Text(
+                    MokText(
                         text = JalaliCalendar.toPersianDigits(group.logs.size.toString()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MokAdminPalette.Navy900,
@@ -414,7 +416,7 @@ private fun AdminAuditGroupCard(
                         }
                     }
 
-                    Text(
+                    MokText(
                         text = "تاریخچه فعالیت‌ها (${JalaliCalendar.toPersianDigits(group.logs.size.toString())} رکورد)",
                         style = MokTypography.adminLabel,
                         color = MokAdminPalette.Navy900
@@ -440,7 +442,7 @@ private fun AdminAuditGroupCard(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = log.actionType.ifBlank { "ACTION" },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MokAdminPalette.Navy900,
@@ -452,7 +454,7 @@ private fun AdminAuditGroupCard(
                                         color = if (isFailure) MaterialTheme.colorScheme.errorContainer else TraditionalJade.copy(alpha = 0.14f),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = if (isFailure) "ناموفق / مسدود" else "موفق",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (isFailure) MaterialTheme.colorScheme.error else TraditionalJade,
@@ -462,20 +464,20 @@ private fun AdminAuditGroupCard(
                                 }
                                 val details = log.changeDetails.ifBlank { log.summary }
                                 if (details.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = "جزئیات تغییرات: $details",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
                                     )
                                 }
                                 if (log.targetType.isNotBlank() || log.targetId.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = "هدف: ${log.targetType} (${log.targetId.ifBlank { "—" }})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MokAdminPalette.TextSecondary
                                     )
                                 }
-                                Text(
+                                MokText(
                                     text = "IP: ${log.ipAddress.ifBlank { "ثبت‌نشده" }} • زمان: ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt, log.createdAt)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold

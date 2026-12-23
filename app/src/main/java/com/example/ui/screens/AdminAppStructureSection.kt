@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,7 +114,7 @@ fun LazyListScope.adminAppStructureSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = "مدیریت ساختار برنامه (Server-Driven)",
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
@@ -123,7 +125,7 @@ fun LazyListScope.adminAppStructureSection(
                         } else {
                             "در حال دریافت ساختار از سرور..."
                         }
-                        Text(
+                        MokText(
                             text = verText,
                             style = MaterialTheme.typography.labelSmall,
                             color = WarmWhite.copy(alpha = 0.88f)
@@ -145,7 +147,7 @@ fun LazyListScope.adminAppStructureSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("بخش جدید", fontWeight = FontWeight.Normal)
+                        MokText("بخش جدید", fontWeight = FontWeight.Normal)
                     }
                     Button(
                         onClick = { uiState.showPublishDialog = true },
@@ -155,7 +157,7 @@ fun LazyListScope.adminAppStructureSection(
                     ) {
                         Icon(Icons.Default.Publish, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("انتشار نسخه", fontWeight = FontWeight.Normal)
+                        MokText("انتشار نسخه", fontWeight = FontWeight.Normal)
                     }
                 }
                 Row(
@@ -170,7 +172,7 @@ fun LazyListScope.adminAppStructureSection(
                     ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, tint = GoldLight, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("پیش‌نمایش", color = GoldLight)
+                        MokText("پیش‌نمایش", color = GoldLight)
                     }
                     OutlinedButton(
                         onClick = { uiState.showHistoryDialog = true },
@@ -180,7 +182,7 @@ fun LazyListScope.adminAppStructureSection(
                     ) {
                         Icon(Icons.Default.History, contentDescription = null, tint = GoldLight, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("نسخه‌ها (${state?.history?.size ?: 0})", color = GoldLight)
+                        MokText("نسخه‌ها (${state?.history?.size ?: 0})", color = GoldLight)
                     }
                 }
             }
@@ -196,9 +198,9 @@ fun LazyListScope.adminAppStructureSection(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("کلیدهای کنترل قابلیت (Feature Flags)", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("کلیدهای کنترل قابلیت (Feature Flags)", style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("منوهای پویای سروری", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("منوهای پویای سروری", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         Switch(
                             checked = state.featureFlags.dynamicMenusEnabled,
                             onCheckedChange = { checked ->
@@ -207,7 +209,7 @@ fun LazyListScope.adminAppStructureSection(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("نمایش بخش کارگاه‌ها", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("نمایش بخش کارگاه‌ها", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         Switch(
                             checked = state.featureFlags.workshopsEnabled,
                             onCheckedChange = { checked ->
@@ -240,13 +242,13 @@ fun LazyListScope.adminAppStructureSection(
                             modifier = Modifier.size(20.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = node.title + if (!node.enabled) " (مخفی)" else "",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (node.enabled) DarkBrown else TextSecondary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "${node.placement} • ${node.targetType} • دسترسی: ${node.visibleToRoles.joinToString(",")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
@@ -352,7 +354,7 @@ fun AdminAppStructureDialogs(
 
         AlertDialog(
             onDismissRequest = { uiState.editingNode = null },
-            title = { Text(if (uiState.isCreatingNew) "افزودن بخش جدید" else "ویرایش بخش ساختار") },
+            title = { MokText(if (uiState.isCreatingNew) "افزودن بخش جدید" else "ویرایش بخش ساختار") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -362,30 +364,30 @@ fun AdminAppStructureDialogs(
                         value = id,
                         onValueChange = { if (uiState.isCreatingNew) id = it },
                         enabled = uiState.isCreatingNew,
-                        label = { Text("شناسه پایدار (انگلیسی)") },
+                        label = { MokText("شناسه پایدار (انگلیسی)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("structure_node_id_input")
                     )
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان بخش") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("structure_node_title_input"))
-                    OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("زیرعنوان (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات / متن صفحه پویا") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = parentId, onValueChange = { parentId = it }, label = { Text("شناسه والد (خالی = سطح اصلی)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("محل نمایش:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { MokText("عنوان بخش") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("structure_node_title_input"))
+                    OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { MokText("زیرعنوان (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("توضیحات / متن صفحه پویا") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = parentId, onValueChange = { parentId = it }, label = { MokText("شناسه والد (خالی = سطح اصلی)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    MokText("محل نمایش:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppStructureDefaults.allowedPlacements.forEach { (key, label) ->
-                            FilterChip(selected = placement == key, onClick = { placement = key }, label = { Text(label) })
+                            FilterChip(selected = placement == key, onClick = { placement = key }, label = { MokText(label) })
                         }
                     }
-                    Text("نوع مقصد:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                    MokText("نوع مقصد:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppStructureDefaults.allowedTargetTypes.forEach { (key, label) ->
-                            FilterChip(selected = targetType == key, onClick = { targetType = key }, label = { Text(label) })
+                            FilterChip(selected = targetType == key, onClick = { targetType = key }, label = { MokText(label) })
                         }
                     }
-                    OutlinedTextField(value = targetRoute, onValueChange = { targetRoute = it }, label = { Text("مسیر داخلی یا نشانی HTTPS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = iconKey, onValueChange = { iconKey = it }, label = { Text("کلید آیکون (مثلاً star, event, hub)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("نشانی تصویر/بنر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("سطح دسترسی:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                    OutlinedTextField(value = targetRoute, onValueChange = { targetRoute = it }, label = { MokText("مسیر داخلی یا نشانی HTTPS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = iconKey, onValueChange = { iconKey = it }, label = { MokText("کلید آیکون (مثلاً star, event, hub)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { MokText("نشانی تصویر/بنر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    MokText("سطح دسترسی:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppStructureDefaults.allowedRoles.forEach { (roleKey, label) ->
                             val isSelected = roleKey in selectedRoles
@@ -394,12 +396,12 @@ fun AdminAppStructureDialogs(
                                 onClick = {
                                     selectedRoles = if (isSelected && selectedRoles.size > 1) selectedRoles - roleKey else selectedRoles + roleKey
                                 },
-                                label = { Text(label) }
+                                label = { MokText(label) }
                             )
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("فعال و قابل نمایش")
+                        MokText("فعال و قابل نمایش")
                         Switch(checked = enabled, onCheckedChange = { enabled = it })
                     }
                 }
@@ -428,10 +430,10 @@ fun AdminAppStructureDialogs(
                         }
                     },
                     modifier = Modifier.testTag("structure_node_save_btn")
-                ) { Text("ذخیره در پیش‌نویس") }
+                ) { MokText("ذخیره در پیش‌نویس") }
             },
             dismissButton = {
-                TextButton(onClick = { uiState.editingNode = null }) { Text("انصراف") }
+                TextButton(onClick = { uiState.editingNode = null }) { MokText("انصراف") }
             }
         )
     }
@@ -440,11 +442,15 @@ fun AdminAppStructureDialogs(
         var note by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { uiState.showPublishDialog = false },
-            title = { Text("انتشار نسخه جدید ساختار برنامه") },
+            title = { MokText("انتشار نسخه جدید ساختار برنامه") },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("با انتشار، تغییرات بدون نیاز به APK جدید برای تمام کاربران ارسال می‌شود.")
-                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("توضیح نسخه (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                    MokText("با انتشار، تغییرات بدون نیاز به APK جدید برای تمام کاربران ارسال می‌شود.")
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { MokText("توضیح نسخه (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                }
                 }
             },
             confirmButton = {
@@ -454,10 +460,10 @@ fun AdminAppStructureDialogs(
                         uiState.showPublishDialog = false
                     },
                     modifier = Modifier.testTag("structure_confirm_publish_btn")
-                ) { Text("انتشار نهایی") }
+                ) { MokText("انتشار نهایی") }
             },
             dismissButton = {
-                TextButton(onClick = { uiState.showPublishDialog = false }) { Text("انصراف") }
+                TextButton(onClick = { uiState.showPublishDialog = false }) { MokText("انصراف") }
             }
         )
     }
@@ -465,7 +471,7 @@ fun AdminAppStructureDialogs(
     if (uiState.showPreviewDialog && state != null) {
         AlertDialog(
             onDismissRequest = { uiState.showPreviewDialog = false },
-            title = { Text("پیش‌نمایش پیش‌نویس (${state.draftNodes.count { it.enabled }} بخش فعال)") },
+            title = { MokText("پیش‌نمایش پیش‌نویس (${state.draftNodes.count { it.enabled }} بخش فعال)") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     state.draftNodes.filter { it.enabled }.sortedBy { it.sortOrder }.forEach { n ->
@@ -475,23 +481,23 @@ fun AdminAppStructureDialogs(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(AppStructureDefaults.resolveIcon(n.iconKey), contentDescription = null, modifier = Modifier.size(16.dp), tint = DeepGold)
-                            Text("${n.title} (${n.placement})", style = MaterialTheme.typography.bodySmall)
+                            MokText("${n.title} (${n.placement})", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { uiState.showPreviewDialog = false }) { Text("بستن") } }
+            confirmButton = { TextButton(onClick = { uiState.showPreviewDialog = false }) { MokText("بستن") } }
         )
     }
 
     if (uiState.showHistoryDialog && state != null) {
         AlertDialog(
             onDismissRequest = { uiState.showHistoryDialog = false },
-            title = { Text("تاریخچه نسخه‌ها و بازگشت (Rollback)") },
+            title = { MokText("تاریخچه نسخه‌ها و بازگشت (Rollback)") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.history.isEmpty()) {
-                        Text("هنوز نسخه قبلی ثبت نشده است.")
+                        MokText("هنوز نسخه قبلی ثبت نشده است.")
                     } else {
                         state.history.forEach { rev ->
                             Surface(
@@ -506,20 +512,20 @@ fun AdminAppStructureDialogs(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("نسخه ${rev.version} (${rev.nodeCount} بخش)", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.bodySmall)
-                                        if (rev.note.isNotBlank()) Text(rev.note, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        MokText("نسخه ${rev.version} (${rev.nodeCount} بخش)", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.bodySmall)
+                                        if (rev.note.isNotBlank()) MokText(rev.note, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                     }
                                     TextButton(onClick = {
                                         onRollback(rev.version)
                                         uiState.showHistoryDialog = false
-                                    }) { Text("بازگشت") }
+                                    }) { MokText("بازگشت") }
                                 }
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { uiState.showHistoryDialog = false }) { Text("بستن") } }
+            confirmButton = { TextButton(onClick = { uiState.showHistoryDialog = false }) { MokText("بستن") } }
         )
     }
 }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -150,7 +152,7 @@ fun LazyListScope.adminMemberCrmSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "تمامی کاربران MOK",
                                 style = MokTypography.cardTitle,
                                 color = MokAdminPalette.Navy900,
@@ -163,7 +165,7 @@ fun LazyListScope.adminMemberCrmSection(
                             } else {
                                 "جدول فشرده کاربران، شماره‌ها، پروفایل و اشتراک‌ها"
                             }
-                            Text(
+                            MokText(
                                 text = matchedDisplay,
                                 style = MokTypography.bodySupporting,
                                 color = MokAdminPalette.TextMuted,
@@ -189,7 +191,7 @@ fun LazyListScope.adminMemberCrmSection(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text(
+                                MokText(
                                     text = "${JalaliCalendar.toPersianDigits(duplicateScan.totalDuplicatePhones.toString())} تکراری",
                                     color = MokAdminPalette.Danger,
                                     style = MokTypography.buttonSecondary,
@@ -236,7 +238,7 @@ fun LazyListScope.adminMemberCrmSection(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            MokText(
                                 text = "ایجاد کاربر / تشکیل پروفایل جدید",
                                 style = MokTypography.buttonSecondary,
                                 fontWeight = FontWeight.Normal
@@ -334,7 +336,7 @@ fun LazyListScope.adminMemberCrmSection(
                     ) {
                         Icon(Icons.Default.TableView, contentDescription = "خروجی اکسل کاربران", tint = MokAdminPalette.Success, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("خروجی Excel کاربران", color = MokAdminPalette.Success, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                        MokText("خروجی Excel کاربران", color = MokAdminPalette.Success, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { onExportXlsx(XlsxExportDataset.ADMINS) },
@@ -344,7 +346,7 @@ fun LazyListScope.adminMemberCrmSection(
                     ) {
                         Icon(Icons.Default.Download, contentDescription = "خروجی اکسل مدیران", tint = MokAdminPalette.Navy700, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("خروجی Excel مدیران", color = MokAdminPalette.Navy700, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                        MokText("خروجی Excel مدیران", color = MokAdminPalette.Navy700, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                     }
                     if (duplicateScan.totalDuplicatePhones > 0 && canManageUsers) {
                         Button(
@@ -355,7 +357,7 @@ fun LazyListScope.adminMemberCrmSection(
                         ) {
                             Icon(Icons.Default.MergeType, contentDescription = "بررسی و ادغام دستی شماره‌های تکراری", modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(
+                            MokText(
                                 "بررسی ${JalaliCalendar.toPersianDigits(duplicateScan.totalDuplicatePhones.toString())} شماره تکراری",
                                 style = MokTypography.buttonSecondary,
                                 fontWeight = FontWeight.Normal
@@ -471,7 +473,7 @@ private fun CrmSearchAndFiltersCard(
                 searchDraft = it
                 onQueryChange { cur -> cur.copy(q = it, page = 1) }
             },
-            placeholder = { Text("جست‌وجو بر اساس نام، نام خانوادگی، شماره تماس، نام کاربری، شهر یا ساز...", style = MokTypography.bodySecondary) },
+            placeholder = { MokText("جست‌وجو بر اساس نام، نام خانوادگی، شماره تماس، نام کاربری، شهر یا ساز...", style = MokTypography.bodySecondary) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جستجوی عضو", tint = MokAdminPalette.Navy700, modifier = Modifier.size(18.dp)) },
             singleLine = true,
             shape = RoundedCornerShape(8.dp),
@@ -506,7 +508,7 @@ private fun CrmSearchAndFiltersCard(
                 FilterChip(
                     selected = isSelected,
                     onClick = { onQueryChange { it.copy(sortBy = sortKey, sortDir = sortDir, page = 1) } },
-                    label = { Text(lbl, style = MokTypography.chipLabel) },
+                    label = { MokText(lbl, style = MokTypography.chipLabel) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("crm_sort_preset_$sortKey")
@@ -522,7 +524,7 @@ private fun CrmSearchAndFiltersCard(
                         .heightIn(min = 48.dp)
                         .testTag("crm_quick_reset_filters_btn")
                 ) {
-                    Text("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                    MokText("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -536,7 +538,7 @@ private fun CrmSearchAndFiltersCard(
             headerTag = "crm_toggle_filters_btn",
             contentPaddingDp = 10
         ) {
-            Text("وضعیت اشتراک و انقضا:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
+            MokText("وضعیت اشتراک و انقضا:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(
                     "ALL" to "همه اشتراک‌ها",
@@ -550,7 +552,7 @@ private fun CrmSearchAndFiltersCard(
                     FilterChip(
                         selected = query.subscriptionFilter == subKey,
                         onClick = { onQueryChange { it.copy(subscriptionFilter = subKey, page = 1) } },
-                        label = { Text(lbl, style = MokTypography.chipLabel) },
+                        label = { MokText(lbl, style = MokTypography.chipLabel) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("crm_filter_subscription_$subKey")
@@ -558,7 +560,7 @@ private fun CrmSearchAndFiltersCard(
                 }
             }
 
-            Text("وضعیت تشکیل پروفایل:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
+            MokText("وضعیت تشکیل پروفایل:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(
                     "ALL" to "همه کاربران",
@@ -568,7 +570,7 @@ private fun CrmSearchAndFiltersCard(
                     FilterChip(
                         selected = query.profileStatusFilter == profKey,
                         onClick = { onQueryChange { it.copy(profileStatusFilter = profKey, page = 1) } },
-                        label = { Text(lbl, style = MokTypography.chipLabel) },
+                        label = { MokText(lbl, style = MokTypography.chipLabel) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("crm_filter_profile_$profKey")
@@ -576,7 +578,7 @@ private fun CrmSearchAndFiltersCard(
                 }
             }
 
-            Text("نوع عضویت و حساب:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
+            MokText("نوع عضویت و حساب:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(
                     "ALL" to "همه کاربران",
@@ -593,13 +595,13 @@ private fun CrmSearchAndFiltersCard(
                                 it.copy(accountCategory = catKey, includeAdmins = true, page = 1)
                             }
                         },
-                        label = { Text(lbl, style = MokTypography.chipLabel) },
+                        label = { MokText(lbl, style = MokTypography.chipLabel) },
                         modifier = Modifier.testTag("crm_filter_category_$catKey")
                     )
                 }
             }
 
-            Text("دسته‌بندی بخش MOK:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
+            MokText("دسته‌بندی بخش MOK:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(
                     "ALL" to "همه بخش‌ها",
@@ -612,7 +614,7 @@ private fun CrmSearchAndFiltersCard(
                     FilterChip(
                         selected = query.sectionType == key,
                         onClick = { onQueryChange { it.copy(sectionType = key, sectionId = "", page = 1) } },
-                        label = { Text(lbl, style = MokTypography.chipLabel) },
+                        label = { MokText(lbl, style = MokTypography.chipLabel) },
                         modifier = Modifier.testTag("crm_filter_section_type_$key")
                     )
                 }
@@ -626,14 +628,14 @@ private fun CrmSearchAndFiltersCard(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("crm_filter_community_dropdown")
                     ) {
-                        Text("مقصد انتخابی: $selectedCommunityTitle", color = MokAdminPalette.TextPrimary, style = MokTypography.buttonSecondary)
+                        MokText("مقصد انتخابی: $selectedCommunityTitle", color = MokAdminPalette.TextPrimary, style = MokTypography.buttonSecondary)
                     }
                     DropdownMenu(
                         expanded = showCommunityMenu,
                         onDismissRequest = { showCommunityMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("همه مقصدها / جوامع") },
+                            text = { MokText("همه مقصدها / جوامع") },
                             onClick = {
                                 showCommunityMenu = false
                                 onQueryChange { it.copy(sectionId = "", page = 1) }
@@ -641,7 +643,7 @@ private fun CrmSearchAndFiltersCard(
                         )
                         communityOptions.distinctBy { it.id }.forEach { opt ->
                             DropdownMenuItem(
-                                text = { Text(opt.title) },
+                                text = { MokText(opt.title) },
                                 onClick = {
                                     showCommunityMenu = false
                                     onQueryChange { it.copy(sectionId = opt.id, page = 1) }
@@ -652,7 +654,7 @@ private fun CrmSearchAndFiltersCard(
                 }
             }
 
-            Text("وضعیت تأیید کارشناسی و حساب:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
+            MokText("وضعیت تأیید کارشناسی و حساب:", style = MokTypography.adminLabel, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(
                     "ALL" to "همه عضویت‌ها",
@@ -664,7 +666,7 @@ private fun CrmSearchAndFiltersCard(
                     FilterChip(
                         selected = query.membershipStatus == st,
                         onClick = { onQueryChange { it.copy(membershipStatus = st, page = 1) } },
-                        label = { Text(lbl, style = MokTypography.chipLabel) },
+                        label = { MokText(lbl, style = MokTypography.chipLabel) },
                         modifier = Modifier.testTag("crm_filter_membership_$st")
                     )
                 }
@@ -675,7 +677,7 @@ private fun CrmSearchAndFiltersCard(
                     FilterChip(
                         selected = query.accountStatus == st,
                         onClick = { onQueryChange { it.copy(accountStatus = if (it.accountStatus == st) "ALL" else st, page = 1) } },
-                        label = { Text(lbl, style = MokTypography.chipLabel) },
+                        label = { MokText(lbl, style = MokTypography.chipLabel) },
                         modifier = Modifier.testTag("crm_filter_account_$st")
                     )
                 }
@@ -690,7 +692,7 @@ private fun CrmSearchAndFiltersCard(
                             it.copy(registeredFrom = if (it.registeredFrom.isBlank()) sevenDaysAgoIso else "", page = 1)
                         }
                     },
-                    label = { Text("ثبت‌نام ۷ روز اخیر", style = MokTypography.chipLabel) },
+                    label = { MokText("ثبت‌نام ۷ روز اخیر", style = MokTypography.chipLabel) },
                     modifier = Modifier.testTag("crm_filter_reg_7d")
                 )
                 FilterChip(
@@ -700,7 +702,7 @@ private fun CrmSearchAndFiltersCard(
                             it.copy(inactiveDaysMin = if (it.inactiveDaysMin == "30") "" else "30", page = 1)
                         }
                     },
-                    label = { Text("غیرفعال >=۳۰ روز", style = MokTypography.chipLabel) },
+                    label = { MokText("غیرفعال >=۳۰ روز", style = MokTypography.chipLabel) },
                     modifier = Modifier.testTag("crm_filter_inactive_30d")
                 )
                 TextButton(
@@ -710,7 +712,7 @@ private fun CrmSearchAndFiltersCard(
                     },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("crm_reset_filters_btn")
                 ) {
-                    Text("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                    MokText("پاک‌کردن فیلترها", color = MokAdminPalette.Danger, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -744,7 +746,7 @@ private fun CrmBulkActionsBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "${JalaliCalendar.toPersianDigits(selectedCount.toString())} کاربر انتخاب شده است",
                     style = MokTypography.adminSectionTitle,
                     color = MokAdminPalette.TextOnNavy
@@ -753,7 +755,7 @@ private fun CrmBulkActionsBar(
                     onClick = onClearSelection,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("لغو انتخاب", color = MokAdminPalette.TextOnNavyMuted, style = MokTypography.buttonSecondary)
+                    MokText("لغو انتخاب", color = MokAdminPalette.TextOnNavyMuted, style = MokTypography.buttonSecondary)
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -769,7 +771,7 @@ private fun CrmBulkActionsBar(
                         colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Success, contentColor = MokAdminPalette.TextOnNavy),
                         shape = RoundedCornerShape(7.dp),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("crm_bulk_activate_users_btn")
-                    ) { Text("فعال‌سازی حساب‌ها", style = MokTypography.buttonSecondary) }
+                    ) { MokText("فعال‌سازی حساب‌ها", style = MokTypography.buttonSecondary) }
                     Button(
                         onClick = {
                             pendingConfirm = PendingBulkConfirm(
@@ -781,7 +783,7 @@ private fun CrmBulkActionsBar(
                         colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Danger, contentColor = MokAdminPalette.TextOnNavy),
                         shape = RoundedCornerShape(7.dp),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("crm_bulk_suspend_users_btn")
-                    ) { Text("تعلیق حساب‌ها", style = MokTypography.buttonSecondary) }
+                    ) { MokText("تعلیق حساب‌ها", style = MokTypography.buttonSecondary) }
                 }
                 if (canManageMemberships) {
                     Button(
@@ -795,7 +797,7 @@ private fun CrmBulkActionsBar(
                         colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Info, contentColor = MokAdminPalette.TextOnNavy),
                         shape = RoundedCornerShape(7.dp),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("crm_bulk_approve_memberships_btn")
-                    ) { Text("تأیید عضویت‌های معلق", style = MokTypography.buttonSecondary) }
+                    ) { MokText("تأیید عضویت‌های معلق", style = MokTypography.buttonSecondary) }
                 }
                 if (canSendNotifications) {
                     OutlinedButton(
@@ -806,7 +808,7 @@ private fun CrmBulkActionsBar(
                     ) {
                         Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MokAdminPalette.TextOnNavy, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("اعلان هدفمند", color = MokAdminPalette.TextOnNavy, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                        MokText("اعلان هدفمند", color = MokAdminPalette.TextOnNavy, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -818,7 +820,7 @@ private fun CrmBulkActionsBar(
             onDismissRequest = { pendingConfirm = null },
             containerColor = MokAdminPalette.Surface,
             title = {
-                Text(
+                MokText(
                     confirm.title,
                     color = MokAdminPalette.Navy900,
                     fontWeight = FontWeight.Normal,
@@ -826,9 +828,12 @@ private fun CrmBulkActionsBar(
                 )
             },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(confirm.message, color = MokAdminPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
-                    Text(
+                    MokText(confirm.message, color = MokAdminPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                    MokText(
                         text = "نمونه منتخبین: ${selectedMembers.take(3).joinToString("، ") { it.fullName }}",
                         style = MokTypography.bodySupporting,
                         color = MokAdminPalette.Navy700
@@ -836,10 +841,11 @@ private fun CrmBulkActionsBar(
                     OutlinedTextField(
                         value = bulkNote,
                         onValueChange = { bulkNote = it },
-                        label = { Text("علت یا یادداشت اقدام (ثبت در لاگ ممیزی)") },
+                        label = { MokText("علت یا یادداشت اقدام (ثبت در لاگ ممیزی)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
                 }
             },
             confirmButton = {
@@ -851,10 +857,10 @@ private fun CrmBulkActionsBar(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Navy800, contentColor = MokAdminPalette.TextOnNavy),
                     modifier = Modifier.testTag("crm_bulk_confirm_execute_btn")
-                ) { Text("تأیید و اجرا", fontWeight = FontWeight.Normal) }
+                ) { MokText("تأیید و اجرا", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingConfirm = null }) { Text("انصراف", color = MokAdminPalette.TextSecondary) }
+                TextButton(onClick = { pendingConfirm = null }) { MokText("انصراف", color = MokAdminPalette.TextSecondary) }
             }
         )
     }
@@ -969,7 +975,7 @@ private fun CrmSpreadsheetTableCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = if (compactCardMode) {
                         "نمای فشرده موبایل • ${JalaliCalendar.toPersianDigits(page.members.size.toString())} ردیف"
                     } else {
@@ -992,7 +998,7 @@ private fun CrmSpreadsheetTableCard(
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(
+                    MokText(
                         text = if (compactCardMode) "جدول اکسل" else "نمای کارتی",
                         style = MokTypography.badge,
                         fontWeight = FontWeight.Normal,
@@ -1006,7 +1012,7 @@ private fun CrmSpreadsheetTableCard(
                 // Ultra-compact mobile card view fallback
                 if (page.members.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                        Text("هیچ کاربری مطابق فیلترهای انتخابی یافت نشد.", style = MokTypography.bodySecondary, color = MokAdminPalette.TextMuted)
+                        MokText("هیچ کاربری مطابق فیلترهای انتخابی یافت نشد.", style = MokTypography.bodySecondary, color = MokAdminPalette.TextMuted)
                     }
                 } else {
                     page.members.forEachIndexed { idx, member ->
@@ -1028,7 +1034,7 @@ private fun CrmSpreadsheetTableCard(
                                         onCheckedChange = { onToggleSelectUser(member.userId) },
                                         modifier = Modifier.testTag("crm_row_checkbox_${member.userId}")
                                     )
-                                    Text(
+                                    MokText(
                                         text = member.fullName.ifBlank { "—" },
                                         style = MokTypography.bodySecondary,
                                         fontWeight = FontWeight.Normal,
@@ -1044,17 +1050,17 @@ private fun CrmSpreadsheetTableCard(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                        Text(JalaliCalendar.toPersianDigits(member.phone.ifBlank { "—" }), style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+                                        MokText(JalaliCalendar.toPersianDigits(member.phone.ifBlank { "—" }), style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
                                     }
-                                    Text(subCols.membershipTypeLabel, style = MokTypography.bodySupporting, color = MokAdminPalette.Navy700, fontWeight = FontWeight.Normal)
-                                    Text(subCols.remainingDaysText, style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+                                    MokText(subCols.membershipTypeLabel, style = MokTypography.bodySupporting, color = MokAdminPalette.Navy700, fontWeight = FontWeight.Normal)
+                                    MokText(subCols.remainingDaysText, style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(start = 48.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(member.categoriesSummary.ifBlank { "عمومی" }, style = MokTypography.bodySupporting, color = MokAdminPalette.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Text(accLbl, style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+                                    MokText(member.categoriesSummary.ifBlank { "عمومی" }, style = MokTypography.bodySupporting, color = MokAdminPalette.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    MokText(accLbl, style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
                                 }
                             }
                         }
@@ -1120,7 +1126,7 @@ private fun CrmSpreadsheetTableCard(
                                 .padding(20.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            Text(
+                            MokText(
                                 text = "هیچ کاربری مطابق با فیلترهای انتخابی یافت نشد.",
                                 style = MokTypography.bodySecondary,
                                 color = MokAdminPalette.TextMuted
@@ -1173,7 +1179,7 @@ private fun CrmSpreadsheetTableCard(
                                 Column(
                                     modifier = Modifier.width(156.dp).padding(horizontal = 6.dp, vertical = 4.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = member.fullName.ifBlank { "بدون نام" },
                                         style = MokTypography.tableCell,
                                         fontWeight = FontWeight.Normal,
@@ -1186,7 +1192,7 @@ private fun CrmSpreadsheetTableCard(
                                         member.profileCompletedBy.equals("ADMIN", true) -> "پروفایل: ادمین"
                                         else -> "پروفایل: کاربر"
                                     }
-                                    Text(
+                                    MokText(
                                         text = if (member.hasDuplicatePhone) "$profileStatusCaption • شماره تکراری" else profileStatusCaption,
                                         style = MokTypography.badge,
                                         color = when {
@@ -1203,7 +1209,7 @@ private fun CrmSpreadsheetTableCard(
                                 // 2. شماره تماس
                                 Box(modifier = Modifier.width(122.dp).padding(horizontal = 6.dp)) {
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                        Text(
+                                        MokText(
                                             text = JalaliCalendar.toPersianDigits(member.phone.ifBlank { "—" }),
                                             style = MokTypography.tableCell,
                                             color = MokAdminPalette.TextPrimary,
@@ -1244,7 +1250,7 @@ private fun CrmSpreadsheetTableCard(
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     if (subCols.remainingDaysText == "—") {
-                                        Text("—", style = MokTypography.tableCell, color = MokAdminPalette.TextMuted, modifier = Modifier.padding(start = 4.dp))
+                                        MokText("—", style = MokTypography.tableCell, color = MokAdminPalette.TextMuted, modifier = Modifier.padding(start = 4.dp))
                                     } else {
                                         MokAdminStatusBadge(
                                             label = subCols.remainingDaysText,
@@ -1314,9 +1320,9 @@ private fun CrmSpreadsheetTableCard(
                     shape = RoundedCornerShape(7.dp),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("crm_prev_page_btn")
                 ) {
-                    Text("قبلی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                    MokText("قبلی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
-                Text(
+                MokText(
                     text = "صفحه ${JalaliCalendar.toPersianDigits(page.page.toString())}/${JalaliCalendar.toPersianDigits(page.totalPages.toString())} • ${JalaliCalendar.toPersianDigits(page.total.toString())} کاربر",
                     style = MokTypography.bodySupporting,
                     color = MokAdminPalette.TextPrimary,
@@ -1330,7 +1336,7 @@ private fun CrmSpreadsheetTableCard(
                     shape = RoundedCornerShape(7.dp),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("crm_next_page_btn")
                 ) {
-                    Text("بعدی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
+                    MokText("بعدی", color = MokAdminPalette.Navy800, style = MokTypography.buttonSecondary, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -1354,7 +1360,7 @@ private fun ExcelTextCell(
     color: Color,
     bold: Boolean = false
 ) {
-    Text(
+    MokText(
         text = text.ifBlank { "—" },
         style = MokTypography.tableCell,
         fontWeight = if (bold) FontWeight.Normal else FontWeight.Normal,
@@ -1367,7 +1373,7 @@ private fun ExcelTextCell(
 
 @Composable
 private fun CrmHeaderCell(title: String, width: Dp) {
-    Text(
+    MokText(
         text = title,
         style = MokTypography.tableHeader,
         color = MokAdminPalette.TextOnNavy,
@@ -1396,7 +1402,7 @@ private fun CrmSortHeaderCell(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(
+        MokText(
             text = title,
             style = MokTypography.tableHeader,
             color = if (active) Color(0xFF93C5FD) else MokAdminPalette.TextOnNavy,
@@ -1450,7 +1456,7 @@ private fun DuplicatePhoneManualMergeDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.WarningAmber, contentDescription = "هشدار شماره تکراری", tint = MokAdminPalette.Danger)
-                Text("بررسی شماره‌های تکراری و ادغام دستی", color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
+                MokText("بررسی شماره‌های تکراری و ادغام دستی", color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
             }
         },
         text = {
@@ -1460,13 +1466,13 @@ private fun DuplicatePhoneManualMergeDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                MokText(
                     text = "ادغام خودکار هرگز انجام نمی‌شود. تنها با انتخاب صریح حساب اصلی، ذکر دلیل و تأیید مدیر مجاز و ثبت در گزارش ممیزی انجام می‌گیرد.",
                     style = MokTypography.bodySupporting,
                     color = MokAdminPalette.Danger
                 )
                 if (activeGroup == null) {
-                    Text("شماره تکراری یافت نشد.", style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.TextPrimary)
+                    MokText("شماره تکراری یافت نشد.", style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.TextPrimary)
                 } else {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1479,18 +1485,18 @@ private fun DuplicatePhoneManualMergeDialog(
                                     selectedGroupIndex = idx
                                     confirmChecked = false
                                 },
-                                label = { Text("${JalaliCalendar.toPersianDigits(grp.normalizedPhone)} (${grp.duplicateCount})") }
+                                label = { MokText("${JalaliCalendar.toPersianDigits(grp.normalizedPhone)} (${grp.duplicateCount})") }
                             )
                         }
                     }
                     if (userAccounts.size < 2) {
-                        Text(
+                        MokText(
                             text = "حداقل دو حساب کاربری غیرمدیر با این شماره برای ادغام لازم است.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MokAdminPalette.Warning
                         )
                     } else {
-                        Text("انتخاب حساب اصلی (نگهدارنده سوابق):", style = MokTypography.adminLabel, fontWeight = FontWeight.Normal, color = MokAdminPalette.Navy900)
+                        MokText("انتخاب حساب اصلی (نگهدارنده سوابق):", style = MokTypography.adminLabel, fontWeight = FontWeight.Normal, color = MokAdminPalette.Navy900)
                         userAccounts.forEach { acc ->
                             Row(
                                 modifier = Modifier
@@ -1510,23 +1516,23 @@ private fun DuplicatePhoneManualMergeDialog(
                                     }
                                 })
                                 Column(Modifier.weight(1f)) {
-                                    Text("${acc.fullName} (${acc.userId})", style = MokTypography.bodySecondary, color = MokAdminPalette.TextPrimary, fontWeight = FontWeight.Normal)
-                                    Text("${acc.roleLabel} • ${acc.membershipCount} عضویت", style = MokTypography.bodySupporting, color = MokAdminPalette.TextMuted)
+                                    MokText("${acc.fullName} (${acc.userId})", style = MokTypography.bodySecondary, color = MokAdminPalette.TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText("${acc.roleLabel} • ${acc.membershipCount} عضویت", style = MokTypography.bodySupporting, color = MokAdminPalette.TextMuted)
                                 }
                             }
                         }
-                        Text("حساب ثانویه برای انتقال عضویت‌ها و مسدودسازی: $secondaryId", style = MokTypography.bodySupporting, color = MokAdminPalette.Navy700)
+                        MokText("حساب ثانویه برای انتقال عضویت‌ها و مسدودسازی: $secondaryId", style = MokTypography.bodySupporting, color = MokAdminPalette.Navy700)
                         OutlinedTextField(
                             value = resolvedPhone,
                             onValueChange = { resolvedPhone = it },
-                            label = { Text("شماره تماس نهایی حساب") },
+                            label = { MokText("شماره تماس نهایی حساب") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = mergeReason,
                             onValueChange = { mergeReason = it },
-                            label = { Text("دلیل ادغام (ثبت الزامی در ممیزی) *") },
+                            label = { MokText("دلیل ادغام (ثبت الزامی در ممیزی) *") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("crm_merge_reason_input")
                         )
@@ -1536,7 +1542,7 @@ private fun DuplicatePhoneManualMergeDialog(
                                 onCheckedChange = { confirmChecked = it },
                                 modifier = Modifier.testTag("crm_merge_confirm_checkbox")
                             )
-                            Text("انتقال عضویت‌ها و غیرفعال‌سازی حساب ثانویه را تأیید می‌کنم.", style = MokTypography.bodySecondary, color = MokAdminPalette.TextPrimary)
+                            MokText("انتقال عضویت‌ها و غیرفعال‌سازی حساب ثانویه را تأیید می‌کنم.", style = MokTypography.bodySecondary, color = MokAdminPalette.TextPrimary)
                         }
                     }
                 }
@@ -1548,11 +1554,11 @@ private fun DuplicatePhoneManualMergeDialog(
                 enabled = canSubmit,
                 colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Danger, contentColor = MokAdminPalette.TextOnNavy),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("crm_merge_confirm_btn")
-            ) { Text("اجرای ادغام دستی") }
+            ) { MokText("اجرای ادغام دستی") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = MokAdminPalette.TextSecondary)
+                MokText("انصراف", color = MokAdminPalette.TextSecondary)
             }
         }
     )

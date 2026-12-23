@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -186,7 +188,7 @@ fun MessageList(
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                             .testTag("chat_load_older_messages_btn")
                     ) {
-                        Text(
+                        MokText(
                             text = "بارگذاری پیام‌های قدیمی‌تر",
                             color = palette.accent,
                             fontWeight = FontWeight.Normal
@@ -213,7 +215,7 @@ fun MessageList(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = if (activeRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
                                         "هنوز پیامی در تالار هم‌اندیشی و مدیریت MOK ثبت نشده است"
                                     } else {
@@ -224,7 +226,7 @@ fun MessageList(
                                     fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center
                                 )
-                                Text(
+                                MokText(
                                     text = "نخستین پیام متنی، یادداشت صوتی، تصویر یا فایل تمرین خود را ارسال کنید.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.headerSubtext,
@@ -338,7 +340,7 @@ private fun DateSeparatorChip(
             shape = RoundedCornerShape(14.dp),
             color = palette.dateChipBg
         ) {
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.dateChipText,

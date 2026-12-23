@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -204,7 +206,7 @@ fun AdminPhoneSubscriptionPanel(
             ) {
                 Icon(Icons.Default.NotificationsActive, contentDescription = "بررسی انقضا", tint = MokAdminPalette.Warning, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("اعلان انقضا", style = MokTypography.buttonSecondary, color = MokAdminPalette.Warning, fontWeight = FontWeight.Normal)
+                MokText("اعلان انقضا", style = MokTypography.buttonSecondary, color = MokAdminPalette.Warning, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -212,7 +214,7 @@ fun AdminPhoneSubscriptionPanel(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("جست‌وجو با شماره، نام، سبک یا مسیر گروه‌نوازی...", style = MokTypography.bodySecondary) },
+            placeholder = { MokText("جست‌وجو با شماره، نام، سبک یا مسیر گروه‌نوازی...", style = MokTypography.bodySecondary) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MokAdminPalette.Navy700, modifier = Modifier.size(18.dp)) },
             singleLine = true,
             shape = RoundedCornerShape(8.dp),
@@ -237,7 +239,7 @@ fun AdminPhoneSubscriptionPanel(
                     FilterChip(
                         selected = activeCategory == key,
                         onClick = { onCategoryChange(key) },
-                        label = { Text(label, style = MokTypography.chipLabel) },
+                        label = { MokText(label, style = MokTypography.chipLabel) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("admin_membership_filter_$key")
@@ -263,7 +265,7 @@ fun AdminPhoneSubscriptionPanel(
                 border = BorderStroke(0.7.dp, MokAdminPalette.Border),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "درخواست یا اشتراکی در این دسته‌بندی یافت نشد.",
                     style = MokTypography.bodySecondary,
                     color = MokAdminPalette.TextMuted,
@@ -324,9 +326,9 @@ fun AdminPhoneSubscriptionPanel(
                         ) {
                             Box(modifier = Modifier.width(136.dp).padding(horizontal = 6.dp)) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(displayName, style = MokTypography.tableCell, color = MokAdminPalette.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    MokText(displayName, style = MokTypography.tableCell, color = MokAdminPalette.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (rec.isDuplicate) {
-                                        Text(
+                                        MokText(
                                             text = "تکراری ×${JalaliCalendar.toPersianDigits(rec.duplicateCount.coerceAtLeast(2).toString())}",
                                             style = MokTypography.bodySupporting,
                                             color = MokAdminPalette.Danger,
@@ -338,7 +340,7 @@ fun AdminPhoneSubscriptionPanel(
                             SubVerticalLine()
                             Box(modifier = Modifier.width(118.dp).padding(horizontal = 6.dp)) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Text(JalaliCalendar.toPersianDigits(rec.userPhone.ifBlank { "—" }), style = MokTypography.tableCell, color = MokAdminPalette.TextSecondary, maxLines = 1)
+                                    MokText(JalaliCalendar.toPersianDigits(rec.userPhone.ifBlank { "—" }), style = MokTypography.tableCell, color = MokAdminPalette.TextSecondary, maxLines = 1)
                                 }
                             }
                             SubVerticalLine()
@@ -410,19 +412,19 @@ fun AdminPhoneSubscriptionPanel(
                         modifier = Modifier.padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "${UnifiedMembershipCountdown.actionLabelFa(log.action)} • ${log.actorUsername.ifBlank { "system" }}",
                             style = MokTypography.adminLabel,
                             color = MokAdminPalette.Navy900,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "${UnifiedMembershipCountdown.statusLabelFa(log.previousStatus)} ← ${UnifiedMembershipCountdown.statusLabelFa(log.newStatus)} ${if (log.note.isNotBlank()) "— ${log.note}" else ""}",
                             style = MokTypography.bodySupporting,
                             color = MokAdminPalette.TextSecondary
                         )
                         if (log.createdAt.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = JalaliCalendar.formatIsoDateTimeJalali(log.createdAt, log.createdAt),
                                 style = MokTypography.bodySupporting,
                                 color = MokAdminPalette.TextMuted
@@ -470,8 +472,12 @@ private fun SubscriptionActionDialog(
     )
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -495,8 +501,8 @@ private fun SubscriptionActionDialog(
                             .joinToString(" ")
                             .ifBlank { record.userName.ifBlank { "کاربر" } }
                         Column(Modifier.weight(1f)) {
-                            Text(headerName, color = MokAdminPalette.TextOnNavy, fontWeight = FontWeight.Normal, style = MaterialTheme.typography.titleSmall)
-                            Text(record.entitlementTitleFa, color = MokAdminPalette.TextOnNavyMuted, style = MokTypography.bodySupporting)
+                            MokText(headerName, color = MokAdminPalette.TextOnNavy, fontWeight = FontWeight.Normal, style = MaterialTheme.typography.titleSmall)
+                            MokText(record.entitlementTitleFa, color = MokAdminPalette.TextOnNavyMuted, style = MokTypography.bodySupporting)
                         }
                         MokAdminStatusBadge(UnifiedMembershipCountdown.statusLabelFa(effStatus), effStatus)
                         IconButton(onClick = onDismiss) {
@@ -531,7 +537,7 @@ private fun SubscriptionActionDialog(
                                 border = BorderStroke(1.dp, MokAdminPalette.Danger),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = "هشدار درخواست تکراری: برای این شماره و همین مسیر ${JalaliCalendar.toPersianDigits(record.duplicateCount.coerceAtLeast(2).toString())} درخواست مشابه ثبت شده است.",
                                     style = MokTypography.bodySupporting,
                                     color = MokAdminPalette.Danger,
@@ -557,7 +563,7 @@ private fun SubscriptionActionDialog(
                                 border = BorderStroke(1.dp, MokAdminPalette.Warning),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
+                                MokText(
                                     text = "هشدار مغایرت هویتی: اطلاعات ثبت‌شده در این درخواست با پروفایل پایه کاربر تفاوت دارد.",
                                     style = MokTypography.bodySupporting,
                                     color = MokAdminPalette.TextPrimary,
@@ -570,7 +576,7 @@ private fun SubscriptionActionDialog(
                             OutlinedTextField(
                                 value = note,
                                 onValueChange = { note = it; rejectReasonMissing = false },
-                                label = { Text("توضیح کارشناس / علت رد (در صورت رد الزامی)") },
+                                label = { MokText("توضیح کارشناس / علت رد (در صورت رد الزامی)") },
                                 minLines = 2,
                                 maxLines = 3,
                                 modifier = Modifier
@@ -578,7 +584,7 @@ private fun SubscriptionActionDialog(
                                     .testTag("admin_sub_note_input")
                             )
                             if (rejectReasonMissing) {
-                                Text(
+                                MokText(
                                     text = "برای رد درخواست، لطفاً علت رد را در کادر بالا وارد کنید.",
                                     style = MokTypography.bodySupporting,
                                     color = MokAdminPalette.Danger,
@@ -594,7 +600,7 @@ private fun SubscriptionActionDialog(
                                     ) {
                                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(
+                                        MokText(
                                             text = if (isRenewalRequest) "تأیید و تمدید ۳۰ روزه" else "تأیید و فعال‌سازی",
                                             fontWeight = FontWeight.Normal
                                         )
@@ -605,7 +611,7 @@ private fun SubscriptionActionDialog(
                                         onClick = { onPerformAction("ACTIVATE_PERMANENT", note.trim()) },
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_perm_${record.id}")
                                     ) {
-                                        Text("فعال‌سازی دائمی", color = MokAdminPalette.Navy800, fontWeight = FontWeight.Normal)
+                                        MokText("فعال‌سازی دائمی", color = MokAdminPalette.Navy800, fontWeight = FontWeight.Normal)
                                     }
                                 }
                                 if (record.requiresSubscription && record.status != "PENDING") {
@@ -617,7 +623,7 @@ private fun SubscriptionActionDialog(
                                         colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Navy800, contentColor = MokAdminPalette.TextOnNavy),
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_30d_${record.id}")
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = if (record.status == "ACTIVE" || record.status == "EXPIRED") "تمدید ۳۰ روزه" else "فعال‌سازی ۳۰ روزه",
                                             fontWeight = FontWeight.Normal
                                         )
@@ -635,7 +641,7 @@ private fun SubscriptionActionDialog(
                                         border = BorderStroke(1.dp, MokAdminPalette.Danger),
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_reject_${record.id}")
                                     ) {
-                                        Text("رد درخواست", color = MokAdminPalette.Danger, fontWeight = FontWeight.Normal)
+                                        MokText("رد درخواست", color = MokAdminPalette.Danger, fontWeight = FontWeight.Normal)
                                     }
                                 }
                                 if (record.status == "ACTIVE") {
@@ -644,7 +650,7 @@ private fun SubscriptionActionDialog(
                                         border = BorderStroke(1.dp, MokAdminPalette.Danger.copy(alpha = 0.7f)),
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_deactivate_${record.id}")
                                     ) {
-                                        Text("غیرفعال‌سازی", color = MokAdminPalette.Danger, fontWeight = FontWeight.Normal)
+                                        MokText("غیرفعال‌سازی", color = MokAdminPalette.Danger, fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -653,6 +659,7 @@ private fun SubscriptionActionDialog(
                 }
             }
         }
+    }
     }
 }
 
@@ -684,7 +691,7 @@ private fun AdminEnsembleHierarchyFilterCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "دسته‌بندی درختی گروه‌نوازی (۴ سطح)",
                     style = MokTypography.adminLabel,
                     color = MokAdminPalette.Navy900,
@@ -697,7 +704,7 @@ private fun AdminEnsembleHierarchyFilterCard(
                             .heightIn(min = 48.dp)
                             .testTag("admin_ensemble_clear_filters_btn")
                     ) {
-                        Text("پاک‌کردن فیلترها", style = MokTypography.chipLabel, color = MokAdminPalette.Danger)
+                        MokText("پاک‌کردن فیلترها", style = MokTypography.chipLabel, color = MokAdminPalette.Danger)
                     }
                 }
             }
@@ -716,12 +723,12 @@ private fun AdminEnsembleHierarchyFilterCard(
                 MokAdminKpiTile("تکراری", counts.duplicates, MokAdminPalette.Danger)
             }
 
-            Text("سطح ۱ — شاخه اصلی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            MokText("سطح ۱ — شاخه اصلی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(
                     selected = filters.pillarId.isBlank(),
                     onClick = { onChange(filters.copy(pillarId = "")) },
-                    label = { Text("همه شاخه‌ها", style = MokTypography.chipLabel) },
+                    label = { MokText("همه شاخه‌ها", style = MokTypography.chipLabel) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_pillar_all")
                 )
                 BandPillarId.entries.forEach { pillar ->
@@ -733,18 +740,18 @@ private fun AdminEnsembleHierarchyFilterCard(
                             val next = if (filters.pillarId.equals(pillar.key, ignoreCase = true)) "" else pillar.key
                             onChange(filters.copy(pillarId = next))
                         },
-                        label = { Text(label, style = MokTypography.chipLabel) },
+                        label = { MokText(label, style = MokTypography.chipLabel) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_pillar_${pillar.key}")
                     )
                 }
             }
 
-            Text("سطح ۲ — سبک / دسته‌بندی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            MokText("سطح ۲ — سبک / دسته‌بندی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(
                     selected = filters.categoryId.isBlank(),
                     onClick = { onChange(filters.copy(categoryId = "", subCategoryId = "")) },
-                    label = { Text("همه سبک‌ها", style = MokTypography.chipLabel) },
+                    label = { MokText("همه سبک‌ها", style = MokTypography.chipLabel) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_cat_all")
                 )
                 EnsembleCategoryLabels.forEach { (catId, titleFa) ->
@@ -756,18 +763,18 @@ private fun AdminEnsembleHierarchyFilterCard(
                             val next = if (filters.categoryId.equals(catId, ignoreCase = true)) "" else catId
                             onChange(filters.copy(categoryId = next, subCategoryId = ""))
                         },
-                        label = { Text(label, style = MokTypography.chipLabel) },
+                        label = { MokText(label, style = MokTypography.chipLabel) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_cat_$catId")
                     )
                 }
             }
 
-            Text("سطح ۳ — گروه سنی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            MokText("سطح ۳ — گروه سنی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(
                     selected = filters.ageGroupKey.isBlank(),
                     onClick = { onChange(filters.copy(ageGroupKey = "")) },
-                    label = { Text("همه سنین", style = MokTypography.chipLabel) },
+                    label = { MokText("همه سنین", style = MokTypography.chipLabel) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_age_all")
                 )
                 BandAgeGroup.entries.forEach { age ->
@@ -779,19 +786,19 @@ private fun AdminEnsembleHierarchyFilterCard(
                             val next = if (filters.ageGroupKey.equals(age.key, ignoreCase = true)) "" else age.key
                             onChange(filters.copy(ageGroupKey = next))
                         },
-                        label = { Text(label, style = MokTypography.chipLabel) },
+                        label = { MokText(label, style = MokTypography.chipLabel) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_age_${age.key}")
                     )
                 }
             }
 
             if (subCategories.isNotEmpty()) {
-                Text("سطح ۴ — نوع فعالیت / زیرشاخه:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+                MokText("سطح ۴ — نوع فعالیت / زیرشاخه:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(
                         selected = filters.subCategoryId.isBlank(),
                         onClick = { onChange(filters.copy(subCategoryId = "")) },
-                        label = { Text("همه فعالیت‌ها", style = MokTypography.chipLabel) },
+                        label = { MokText("همه فعالیت‌ها", style = MokTypography.chipLabel) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_sub_all")
                     )
                     subCategories.forEach { (_, subId, titleFa) ->
@@ -803,32 +810,32 @@ private fun AdminEnsembleHierarchyFilterCard(
                                 val next = if (filters.subCategoryId.equals(subId, ignoreCase = true)) "" else subId
                                 onChange(filters.copy(subCategoryId = next))
                             },
-                            label = { Text(label, style = MokTypography.chipLabel) },
+                            label = { MokText(label, style = MokTypography.chipLabel) },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_sub_$subId")
                         )
                     }
                 }
             }
 
-            Text("نوع درخواست:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            MokText("نوع درخواست:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("" to "همه", "MEMBERSHIP" to "درخواست عضویت", "RENEWAL" to "تمدید عضویت").forEach { (kindKey, label) ->
                     FilterChip(
                         selected = filters.requestKind.equals(kindKey, ignoreCase = true),
                         onClick = { onChange(filters.copy(requestKind = kindKey)) },
-                        label = { Text(label, style = MokTypography.chipLabel) },
+                        label = { MokText(label, style = MokTypography.chipLabel) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_kind_${kindKey.ifBlank { "all" }}")
                     )
                 }
             }
 
-            Text("وضعیت و مرتب‌سازی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
+            MokText("وضعیت و مرتب‌سازی:", style = MokTypography.bodySupporting, color = MokAdminPalette.TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("ALL" to "همه وضعیت‌ها", "PENDING" to "در انتظار", "ACTIVE" to "فعال", "REJECTED" to "ردشده", "EXPIRED" to "منقضی").forEach { (stKey, label) ->
                     FilterChip(
                         selected = filters.status.equals(stKey, ignoreCase = true),
                         onClick = { onChange(filters.copy(status = stKey)) },
-                        label = { Text(label, style = MokTypography.chipLabel) },
+                        label = { MokText(label, style = MokTypography.chipLabel) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_status_$stKey")
                     )
                 }
@@ -838,7 +845,7 @@ private fun AdminEnsembleHierarchyFilterCard(
                     FilterChip(
                         selected = filters.sortBy == sortKey,
                         onClick = { onChange(filters.copy(sortBy = sortKey)) },
-                        label = { Text(label, style = MokTypography.chipLabel) },
+                        label = { MokText(label, style = MokTypography.chipLabel) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ens_sort_$sortKey")
                     )
                 }
@@ -854,7 +861,7 @@ private fun SubVerticalLine(color: Color = MokAdminPalette.GridLine) {
 
 @Composable
 private fun SubHeaderCell(title: String, width: Dp) {
-    Text(
+    MokText(
         text = title,
         style = MokTypography.tableHeader,
         color = MokAdminPalette.TextOnNavy,
@@ -866,7 +873,7 @@ private fun SubHeaderCell(title: String, width: Dp) {
 
 @Composable
 private fun SubTextCell(text: String, width: Dp, color: Color, bold: Boolean = false) {
-    Text(
+    MokText(
         text = text.ifBlank { "—" },
         style = MokTypography.tableCell,
         fontWeight = if (bold) FontWeight.Normal else FontWeight.Normal,

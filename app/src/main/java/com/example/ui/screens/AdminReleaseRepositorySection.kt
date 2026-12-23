@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -192,13 +194,13 @@ fun AdminReleaseRepositorySection(
                 ) {
                     Icon(Icons.Default.FolderOpen, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(20.dp))
                     Column {
-                        Text(
+                        MokText(
                             text = "مخزن مرکزی نسخه‌ها روی سرور",
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Normal,
                             color = MokDeepNavy
                         )
-                        Text(
+                        MokText(
                             text = "نگهداری امن فایل‌ها، بررسی SHA-256 و بازگشت اضطراری",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Normal,
@@ -244,7 +246,7 @@ fun AdminReleaseRepositorySection(
                                     tint = if (folder.exists) Color(0xFF1F6F5B) else MokAdminPalette.Danger,
                                     modifier = Modifier.size(13.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = folder.name,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Normal,
@@ -269,7 +271,7 @@ fun AdminReleaseRepositorySection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    MokText(
                         text = "حجم ذخیره‌شده: ${formatBytesFa(snapshot.totalStoredBytes)}",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Normal,
@@ -280,7 +282,7 @@ fun AdminReleaseRepositorySection(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(Icons.Default.Backup, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(15.dp))
-                        Text(
+                        MokText(
                             text = "${snapshot.backups.size} پشتیبان آماده بازگشت",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Normal,
@@ -294,7 +296,7 @@ fun AdminReleaseRepositorySection(
 
             // Upload Candidate Release to staging/
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "بارگذاری نسخه جدید در فضای انتظار (staging)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
@@ -306,7 +308,7 @@ fun AdminReleaseRepositorySection(
                     border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "بارگذاری فایل فقط نسخه را در پوشه staging ذخیره می‌کند و برای کاربران فعال نمی‌شود؛ پس از بررسی صحت فایل و تأیید نهایی شما منتشر خواهد شد.",
                         fontSize = 11.5.sp,
                         lineHeight = 18.sp,
@@ -335,7 +337,7 @@ fun AdminReleaseRepositorySection(
                 ) {
                     Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
+                    MokText(
                         text = if (selectedFileBytes != null) {
                             "$selectedFileName (${formatBytesFa(selectedFileBytes!!.size.toLong())})"
                         } else {
@@ -350,14 +352,14 @@ fun AdminReleaseRepositorySection(
                     OutlinedTextField(
                         value = uploadVersionName,
                         onValueChange = { uploadVersionName = it },
-                        label = { Text("نام نسخه (مثلاً 1.3)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
+                        label = { MokText("نام نسخه (مثلاً 1.3)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("release_repo_version_name_input")
                     )
                     OutlinedTextField(
                         value = uploadVersionCodeText,
                         onValueChange = { v -> uploadVersionCodeText = v.filter { it.isDigit() } },
-                        label = { Text("کد نسخه (عدد)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
+                        label = { MokText("کد نسخه (عدد)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("release_repo_version_code_input")
                     )
@@ -366,7 +368,7 @@ fun AdminReleaseRepositorySection(
                 OutlinedTextField(
                     value = uploadMinCodeText,
                     onValueChange = { v -> uploadMinCodeText = v.filter { it.isDigit() } },
-                    label = { Text("حداقل کد نسخه مجاز (اختیاری)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
+                    label = { MokText("حداقل کد نسخه مجاز (اختیاری)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -379,7 +381,7 @@ fun AdminReleaseRepositorySection(
                         FilterChip(
                             selected = uploadMode == mode,
                             onClick = { uploadMode = mode },
-                            label = { Text(mode.labelFa, fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
+                            label = { MokText(mode.labelFa, fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MokDeepNavy,
                                 selectedLabelColor = GoldLight
@@ -392,7 +394,7 @@ fun AdminReleaseRepositorySection(
                 OutlinedTextField(
                     value = uploadNotes,
                     onValueChange = { uploadNotes = it },
-                    label = { Text("توضیحات تغییرات این نسخه", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
+                    label = { MokText("توضیحات تغییرات این نسخه", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
@@ -401,13 +403,13 @@ fun AdminReleaseRepositorySection(
                 OutlinedTextField(
                     value = uploadExpectedSha,
                     onValueChange = { uploadExpectedSha = it },
-                    label = { Text("امضای SHA-256 مورد انتظار (اختیاری)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
+                    label = { MokText("امضای SHA-256 مورد انتظار (اختیاری)", fontSize = 11.5.sp, fontWeight = FontWeight.Normal) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (!localUploadError.isNullOrBlank()) {
-                    Text(
+                    MokText(
                         text = localUploadError!!,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Normal,
@@ -423,7 +425,7 @@ fun AdminReleaseRepositorySection(
                             trackColor = MokAdminPalette.Border,
                             modifier = Modifier.fillMaxWidth().height(6.dp)
                         )
-                        Text(
+                        MokText(
                             text = "در حال ارسال به فضای انتظار سرور: ${(uploadProgress * 100f).toInt()}٪",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Normal,
@@ -468,21 +470,21 @@ fun AdminReleaseRepositorySection(
                 ) {
                     Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("بارگذاری در staging (بدون فعال‌سازی)", fontSize = 13.sp, fontWeight = FontWeight.Normal)
+                    MokText("بارگذاری در staging (بدون فعال‌سازی)", fontSize = 13.sp, fontWeight = FontWeight.Normal)
                 }
             }
 
             HorizontalDivider(color = MokAdminPalette.Border)
 
             // Staged / Verified Candidates awaiting approval
-            Text(
+            MokText(
                 text = "نسخه‌های در انتظار بررسی و تأیید (${snapshot.stagedReleases.size})",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
                 color = MokDeepNavy
             )
             if (snapshot.stagedReleases.isEmpty()) {
-                Text(
+                MokText(
                     text = "در حال حاضر هیچ فایل نسخه‌ای در فضای staging وجود ندارد.",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
@@ -505,14 +507,14 @@ fun AdminReleaseRepositorySection(
             HorizontalDivider(color = MokAdminPalette.Border)
 
             // Published & Healthy Archived Releases
-            Text(
+            MokText(
                 text = "نسخه فعال و نسخه‌های سالم قبلی (${snapshot.publishedReleases.size})",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
                 color = MokDeepNavy
             )
             if (snapshot.publishedReleases.isEmpty()) {
-                Text(
+                MokText(
                     text = "هنوز هیچ فایل نسخه‌ای در پوشه releases منتشر نشده است.",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
@@ -542,9 +544,9 @@ fun AdminReleaseRepositorySection(
         AlertDialog(
             onDismissRequest = { pendingPromote = null },
             modifier = Modifier.testTag("release_repo_promote_dialog"),
-            title = { Text("تأیید نهایی انتشار رسمی نسخه", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
+            title = { MokText("تأیید نهایی انتشار رسمی نسخه", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
             text = {
-                Text(
+                MokText(
                     text = "نسخه ${rel.versionName.ifBlank { rel.versionCode.toString() }} (کد ${rel.versionCode}) پس از ذخیره خودکار نسخه پشتیبان به پوشه releases منتقل شده و برای کاربران فعال می‌شود. امضای SHA-256: ${rel.shortSha256}",
                     fontSize = 12.5.sp,
                     lineHeight = 20.sp,
@@ -568,11 +570,11 @@ fun AdminReleaseRepositorySection(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("release_repo_promote_confirm_btn")
-                ) { Text("تأیید و انتشار رسمی", fontWeight = FontWeight.Normal) }
+                ) { MokText("تأیید و انتشار رسمی", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingPromote = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -582,9 +584,9 @@ fun AdminReleaseRepositorySection(
     pendingDelete?.let { rel ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("حذف فایل نسخه در انتظار", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
+            title = { MokText("حذف فایل نسخه در انتظار", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
             text = {
-                Text(
+                MokText(
                     text = "آیا از حذف فایل ${rel.fileName} از فضای انتظار (staging) اطمینان دارید؟",
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Normal
@@ -599,11 +601,11 @@ fun AdminReleaseRepositorySection(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Danger, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("حذف فایل", fontWeight = FontWeight.Normal) }
+                ) { MokText("حذف فایل", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -614,9 +616,9 @@ fun AdminReleaseRepositorySection(
         AlertDialog(
             onDismissRequest = { pendingRollback = null },
             modifier = Modifier.testTag("release_repo_rollback_dialog"),
-            title = { Text("تأیید بازگشت به نسخه سالم قبلی", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
+            title = { MokText("تأیید بازگشت به نسخه سالم قبلی", fontWeight = FontWeight.Normal, color = MokDeepNavy) },
             text = {
-                Text(
+                MokText(
                     text = "آیا مطمئن هستید که مخزن مرکزی و وضعیت انتشار کاربران به نسخه سالم ${rel.versionName.ifBlank { rel.versionCode.toString() }} بازگردانده شود؟ پیش از بازگشت، از وضعیت فعلی پشتیبان گرفته می‌شود.",
                     fontSize = 12.5.sp,
                     lineHeight = 20.sp,
@@ -632,11 +634,11 @@ fun AdminReleaseRepositorySection(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("release_repo_rollback_confirm_btn")
-                ) { Text("تأیید بازگشت", fontWeight = FontWeight.Normal) }
+                ) { MokText("تأیید بازگشت", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRollback = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", fontWeight = FontWeight.Normal)
+                    MokText("انصراف", fontWeight = FontWeight.Normal)
                 }
             }
         )
@@ -682,7 +684,7 @@ private fun ReleaseManifestRowCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "نسخه ${manifest.versionName.ifBlank { manifest.versionCode.toString() }} (کد ${manifest.versionCode})",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
@@ -698,7 +700,7 @@ private fun ReleaseManifestRowCard(
                     },
                     border = if (manifest.status in listOf("STAGED", "ARCHIVED")) BorderStroke(0.7.dp, MokAdminPalette.Border) else null
                 ) {
-                    Text(
+                    MokText(
                         text = manifest.statusLabelFa,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Normal,
@@ -708,14 +710,14 @@ private fun ReleaseManifestRowCard(
                 }
             }
 
-            Text(
+            MokText(
                 text = "${manifest.fileName} • ${manifest.sizeLabelFa}" + if (dateLabel.isNotBlank()) " • $dateLabel" else "",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Normal,
                 color = MokAdminPalette.TextSecondary
             )
             if (manifest.sha256.isNotBlank()) {
-                Text(
+                MokText(
                     text = "SHA-256: ${manifest.shortSha256}",
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Normal,
@@ -723,7 +725,7 @@ private fun ReleaseManifestRowCard(
                 )
             }
             if (manifest.releaseNotes.isNotBlank()) {
-                Text(
+                MokText(
                     text = manifest.releaseNotes,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Normal,
@@ -743,7 +745,7 @@ private fun ReleaseManifestRowCard(
                 ) {
                     Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("بررسی صحت", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
+                    MokText("بررسی صحت", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
                 }
 
                 if (!isPublishedArea && onPromote != null) {
@@ -759,7 +761,7 @@ private fun ReleaseManifestRowCard(
                     ) {
                         Icon(Icons.Default.Publish, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("انتشار رسمی", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
+                        MokText("انتشار رسمی", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
                     }
                 }
 
@@ -776,7 +778,7 @@ private fun ReleaseManifestRowCard(
                     ) {
                         Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("بازگشت نسخه", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
+                        MokText("بازگشت نسخه", fontSize = 11.5.sp, fontWeight = FontWeight.Normal)
                     }
                 }
 

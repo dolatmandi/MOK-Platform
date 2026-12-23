@@ -1,5 +1,7 @@
 package com.example.ui.components.socialspace
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -127,7 +129,7 @@ fun SocialSpaceMembersPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("social_space_members_search"),
-            placeholder = { Text("جستجو در اعضا...") },
+            placeholder = { MokText("جستجو در اعضا...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
@@ -169,14 +171,14 @@ fun SocialSpaceMembersPane(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = tab.labelFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) palette.onActiveBlue else palette.textPrimary,
                             fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
                         )
                         if (count > 0) {
-                            Text(
+                            MokText(
                                 text = formatPersianNumber(count),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) palette.onActiveBlue else palette.activeBlue,
@@ -198,7 +200,7 @@ fun SocialSpaceMembersPane(
                     palette = palette
                 )
             } else if (pendingRequests.isNotEmpty()) {
-                Text(
+                MokText(
                     text = "درخواست‌های عضویت (${formatPersianNumber(pendingRequests.size)})",
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary,
@@ -240,9 +242,9 @@ fun SocialSpaceMembersPane(
                         ) {
                             MemberAvatarCircle(blk.avatarUrl, blk.displayName, palette.danger.copy(alpha = 0.14f), palette.danger)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(blk.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+                                MokText(blk.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                                 if (blk.reason.isNotBlank()) {
-                                    Text(blk.reason, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2)
+                                    MokText(blk.reason, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2)
                                 }
                             }
                             OutlinedButton(
@@ -253,7 +255,7 @@ fun SocialSpaceMembersPane(
                             ) {
                                 Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("رفع مسدودیت", style = MaterialTheme.typography.labelMedium)
+                                MokText("رفع مسدودیت", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -327,7 +329,7 @@ private fun MemberRowCard(
             MemberAvatarCircle(member.avatarUrl, member.displayName, badgeBg, badgeFg)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
+                    MokText(
                         text = member.displayName.ifBlank { "عضو MOK" },
                         style = MaterialTheme.typography.bodyLarge,
                         color = palette.textPrimary,
@@ -337,7 +339,7 @@ private fun MemberRowCard(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Surface(shape = RoundedCornerShape(8.dp), color = badgeBg) {
-                        Text(
+                        MokText(
                             text = member.customTitle.ifBlank { member.roleLabelFa },
                             style = MaterialTheme.typography.labelSmall,
                             color = badgeFg,
@@ -351,7 +353,7 @@ private fun MemberRowCard(
                     member.primaryInstrument.takeIf { it.isNotBlank() }
                 ).joinToString(" • ")
                 if (meta.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = meta,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textMuted,
@@ -371,7 +373,7 @@ private fun MemberRowCard(
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (showRoleAction) {
                             DropdownMenuItem(
-                                text = { Text("تغییر نقش") },
+                                text = { MokText("تغییر نقش") },
                                 leadingIcon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
@@ -381,7 +383,7 @@ private fun MemberRowCard(
                         }
                         if (showRemoveAction) {
                             DropdownMenuItem(
-                                text = { Text("حذف از مجموعه", color = palette.danger) },
+                                text = { MokText("حذف از مجموعه", color = palette.danger) },
                                 leadingIcon = { Icon(Icons.Default.PersonRemove, contentDescription = null, tint = palette.danger) },
                                 onClick = {
                                     menuOpen = false
@@ -391,7 +393,7 @@ private fun MemberRowCard(
                         }
                         if (showBlockAction) {
                             DropdownMenuItem(
-                                text = { Text("مسدودسازی", color = palette.danger) },
+                                text = { MokText("مسدودسازی", color = palette.danger) },
                                 leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, tint = palette.danger) },
                                 onClick = {
                                     menuOpen = false
@@ -424,19 +426,19 @@ private fun PendingRequestCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MemberAvatarCircle(request.avatarUrl, request.displayName, palette.warning.copy(alpha = 0.16f), palette.warning)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(request.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Normal)
+                    MokText(request.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                     val sub = listOfNotNull(
                         request.publicUsername.takeIf { it.isNotBlank() }?.let { "@${it.removePrefix("@")}" },
                         request.primaryInstrument.takeIf { it.isNotBlank() },
                         request.maskedPhone.takeIf { it.isNotBlank() }
                     ).joinToString(" • ")
                     if (sub.isNotBlank()) {
-                        Text(sub, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                        MokText(sub, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     }
                 }
             }
             if (request.requestNote.isNotBlank()) {
-                Text(request.requestNote, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                MokText(request.requestNote, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
@@ -448,7 +450,7 @@ private fun PendingRequestCard(
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("تأیید", fontWeight = FontWeight.Normal)
+                    MokText("تأیید", fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = onReject,
@@ -460,7 +462,7 @@ private fun PendingRequestCard(
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("رد", fontWeight = FontWeight.Normal)
+                    MokText("رد", fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -488,7 +490,7 @@ private fun MemberAvatarCircle(
                 applyDefaultTag = false
             )
         } else {
-            Text(
+            MokText(
                 text = displayName.trim().take(1).ifBlank { "ع" },
                 style = MaterialTheme.typography.titleMedium,
                 color = fg,

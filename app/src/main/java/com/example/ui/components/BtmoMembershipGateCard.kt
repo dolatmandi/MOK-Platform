@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -167,14 +169,14 @@ fun BtmoMembershipGateCard(
                         }
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+                        MokText(
                             text = statusTitle,
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.testTag("${tagPrefix}_title")
                         )
-                        Text(
+                        MokText(
                             text = "سامانه احراز عضویت BTMO",
                             style = MaterialTheme.typography.labelSmall,
                             color = accentColor
@@ -182,7 +184,7 @@ fun BtmoMembershipGateCard(
                     }
                 }
 
-                Text(
+                MokText(
                     text = bodyText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
@@ -210,14 +212,14 @@ fun BtmoMembershipGateCard(
                                 modifier = Modifier.size(20.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = "درخواست اجراکنندگی شما: ${existingApplication.status.titleFa}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = TextPrimary
                                 )
                                 if (existingApplication.reviewerNotes.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = existingApplication.reviewerNotes,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
@@ -245,7 +247,7 @@ fun BtmoMembershipGateCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("بررسی مجدد وضعیت BTMO")
+                            MokText("بررسی مجدد وضعیت BTMO")
                         }
                     }
 
@@ -270,7 +272,7 @@ fun BtmoMembershipGateCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(unlockedActionLabel)
+                                MokText(unlockedActionLabel)
                             }
                         }
                     }
@@ -309,7 +311,7 @@ fun BtmoMembershipGateCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(primaryLabel)
+                                MokText(primaryLabel)
                             }
                             if (isAuthenticated) {
                                 OutlinedButton(
@@ -326,7 +328,7 @@ fun BtmoMembershipGateCard(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("استعلام مجدد از BTMO")
+                                    MokText("استعلام مجدد از BTMO")
                                 }
                             }
                         }

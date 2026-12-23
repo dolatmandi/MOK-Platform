@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -82,6 +84,7 @@ import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
+import androidx.compose.foundation.verticalScroll
 
 data class UnifiedSpaceArtistProfile(
     val id: String,
@@ -263,7 +266,7 @@ fun ArtistDirectoryAndProfileSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -278,7 +281,7 @@ fun ArtistDirectoryAndProfileSection(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("جستجو بر اساس نام، ساز یا نقش هنری") },
+                label = { MokText("جستجو بر اساس نام، ساز یا نقش هنری") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = accentColor) },
                 singleLine = true,
                 modifier = Modifier
@@ -297,7 +300,7 @@ fun ArtistDirectoryAndProfileSection(
                         FilterChip(
                             selected = selectedInstrumentFilter == chip,
                             onClick = { selectedInstrumentFilter = chip },
-                            label = { Text(chip, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(chip, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -312,7 +315,7 @@ fun ArtistDirectoryAndProfileSection(
                         .fillMaxWidth()
                         .testTag("${testTagPrefix}_artists_empty")
                 ) {
-                    Text(
+                    MokText(
                         text = if (profiles.isEmpty()) emptyMessage else "هنرمندی با این مشخصات یافت نشد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f),
@@ -361,7 +364,7 @@ fun ArtistDirectoryAndProfileSection(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Text(
+                                MokText(
                                     text = profile.name,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
@@ -369,7 +372,7 @@ fun ArtistDirectoryAndProfileSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
+                                MokText(
                                     text = "${profile.primaryInstrument} • ${profile.artisticRole}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
@@ -377,7 +380,7 @@ fun ArtistDirectoryAndProfileSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
+                                MokText(
                                     text = profile.bio,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown.copy(alpha = 0.78f),
@@ -453,14 +456,14 @@ fun UnifiedArtistProfileDialog(
                     )
                 }
                 Column {
-                    Text(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, color = TextPrimary)
-                    Text("${profile.primaryInstrument} — ${profile.artisticRole}", style = MaterialTheme.typography.labelMedium, color = accentColor)
+                    MokText(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, color = TextPrimary)
+                    MokText("${profile.primaryInstrument} — ${profile.artisticRole}", style = MaterialTheme.typography.labelMedium, color = accentColor)
                 }
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = profile.bio,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary
@@ -479,7 +482,7 @@ fun UnifiedArtistProfileDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.MusicNote, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
-                            Text(
+                            MokText(
                                 text = "خانه ساز: ${profile.houseTitle}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextPrimary,
@@ -500,7 +503,7 @@ fun UnifiedArtistProfileDialog(
                                 color = ClassicalNavy.copy(alpha = 0.1f),
                                 border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.3f))
                             ) {
-                                Text(
+                                MokText(
                                     text = cTitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ClassicalNavy,
@@ -513,21 +516,21 @@ fun UnifiedArtistProfileDialog(
                 }
                 if (profile.resumeSummary.isNotBlank() || profile.recordedPerformances.isNotEmpty()) {
                     HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                    Text(
+                    MokText(
                         text = "سوابق و اجراهای ثبت‌شده",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                     if (profile.resumeSummary.isNotBlank()) {
-                        Text(
+                        MokText(
                             text = profile.resumeSummary,
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown.copy(alpha = 0.85f)
                         )
                     }
                     profile.recordedPerformances.take(3).forEach { media ->
-                        Text(
+                        MokText(
                             text = "• ${media.title}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TraditionalJade,
@@ -543,15 +546,15 @@ fun UnifiedArtistProfileDialog(
                     onClick = onOpenFullArtistPage,
                     colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WarmWhite)
                 ) {
-                    Text("صفحه کامل هنرمند")
+                    MokText("صفحه کامل هنرمند")
                 }
             } else {
-                TextButton(onClick = onDismiss) { Text("بستن") }
+                TextButton(onClick = onDismiss) { MokText("بستن") }
             }
         },
         dismissButton = {
             if (profile.sourceArtistId.isNotBlank()) {
-                TextButton(onClick = onDismiss) { Text("بستن") }
+                TextButton(onClick = onDismiss) { MokText("بستن") }
             }
         }
     )
@@ -584,7 +587,7 @@ fun SpaceDiscussionPreviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -595,7 +598,7 @@ fun SpaceDiscussionPreviewCard(
                     accentColor = accentColor
                 )
             }
-            Text(
+            MokText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.85f)
@@ -606,7 +609,7 @@ fun SpaceDiscussionPreviewCard(
                     color = ParchmentCream.copy(alpha = 0.7f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "هنوز پیامی ثبت نشده است؛ در اتاق گفتگو می‌توانید پیام، نت موسیقی یا فایل تمرین ارسال کنید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.8f),
@@ -629,7 +632,7 @@ fun SpaceDiscussionPreviewCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
+                                MokText(
                                     text = msg.senderName,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
@@ -638,7 +641,7 @@ fun SpaceDiscussionPreviewCard(
                                 if (msg.attachmentName.isNotBlank() || msg.attachmentUrl.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.AttachFile, contentDescription = null, tint = DeepGold, modifier = Modifier.size(13.dp))
-                                        Text(
+                                        MokText(
                                             text = msg.attachmentName.ifBlank { "فایل/نت" },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = DeepGold
@@ -646,7 +649,7 @@ fun SpaceDiscussionPreviewCard(
                                     }
                                 }
                             }
-                            Text(
+                            MokText(
                                 text = msg.text.ifBlank { msg.sharedWorkTitle },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -658,7 +661,7 @@ fun SpaceDiscussionPreviewCard(
                 }
             }
             if (!canEnterChat && lockedReason.isNotBlank()) {
-                Text(
+                MokText(
                     text = lockedReason,
                     style = MaterialTheme.typography.labelMedium,
                     color = FestivalAmber,
@@ -680,7 +683,7 @@ fun SpaceDiscussionPreviewCard(
             ) {
                 Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(buttonLabel, fontWeight = FontWeight.Normal)
+                MokText(buttonLabel, fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -716,7 +719,7 @@ fun SpacePieceProposalsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = sectionTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -728,7 +731,7 @@ fun SpacePieceProposalsSection(
                     accentColor = accentColor
                 )
             }
-            Text(
+            MokText(
                 text = sectionSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.85f)
@@ -744,7 +747,7 @@ fun SpacePieceProposalsSection(
             ) {
                 Icon(Icons.Default.MusicNote, contentDescription = null, tint = accentColor)
                 Spacer(Modifier.width(6.dp))
-                Text(
+                MokText(
                     text = "پیشنهاد قطعه جدید / فراخوان هم‌نوازی",
                     color = accentColor,
                     fontWeight = FontWeight.Normal
@@ -759,7 +762,7 @@ fun SpacePieceProposalsSection(
                         .fillMaxWidth()
                         .testTag("${testTagPrefix}_proposals_empty")
                 ) {
-                    Text(
+                    MokText(
                         text = "هنوز قطعه یا فراخوان هم‌نوازی در این فضا ثبت نشده است. اولین پیشنهاد را ثبت کنید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.8f),
@@ -787,13 +790,13 @@ fun SpacePieceProposalsSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                    MokText(
                                         text = prop.pieceTitle,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = "پیشنهاددهنده: ${prop.proposerName} (${prop.proposerInstrument})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = DarkBrown.copy(alpha = 0.72f)
@@ -809,19 +812,19 @@ fun SpacePieceProposalsSection(
                                 )
                             }
                             if (prop.composerOrStyle.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "سبک / آهنگساز / گروه: ${prop.composerOrStyle}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor
                                 )
                             }
-                            Text(
+                            MokText(
                                 text = prop.description,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.88f)
                             )
                             if (prop.neededInstruments.isNotEmpty()) {
-                                Text(
+                                MokText(
                                     text = "سازهای موردنیاز: ${prop.neededInstruments.joinToString(" • ")}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextPrimary,
@@ -829,7 +832,7 @@ fun SpacePieceProposalsSection(
                                 )
                             }
                             if (prop.interestedMembersSummary.isNotEmpty()) {
-                                Text(
+                                MokText(
                                     text = "علاقه‌مندان (${JalaliCalendar.toPersianDigits(prop.interestedMembersSummary.size.toString())}): ${prop.interestedMembersSummary.joinToString("، ")}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TraditionalJade,
@@ -843,7 +846,7 @@ fun SpacePieceProposalsSection(
                                 ) {
                                     Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("مشاهده نت یا نمونه صوتی", style = MaterialTheme.typography.labelMedium)
+                                    MokText("مشاهده نت یا نمونه صوتی", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                             Row(
@@ -865,7 +868,7 @@ fun SpacePieceProposalsSection(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text(
+                                    MokText(
                                         text = if (isInterested) "اعلام آمادگی شد" else "علاقه‌مندم",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (isInterested) TraditionalJade else accentColor
@@ -881,7 +884,7 @@ fun SpacePieceProposalsSection(
                                     ) {
                                         Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("تشکیل گروه", style = MaterialTheme.typography.labelMedium)
+                                        MokText("تشکیل گروه", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -896,7 +899,7 @@ fun SpacePieceProposalsSection(
                                 ) {
                                     Icon(Icons.Default.TheaterComedy, contentDescription = null, tint = LuxuryBlack, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(
+                                    MokText(
                                         text = "ثبت درخواست اجرای گروهی در MOK برای این قطعه",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = TextPrimary,
@@ -936,7 +939,7 @@ fun SubmitPieceProposalDialog(
         containerColor = CreamBg,
         modifier = Modifier.testTag("piece_proposal_dialog"),
         title = {
-            Text(
+            MokText(
                 text = if (isHouseMode) "فراخوان هم‌نوازی / پیشنهاد قطعه ($spaceTitle)"
                 else "پیشنهاد قطعه و تشکیل گروه در $spaceTitle",
                 fontWeight = FontWeight.Normal,
@@ -944,42 +947,46 @@ fun SubmitPieceProposalDialog(
             )
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = pieceTitle,
                     onValueChange = { pieceTitle = it },
-                    label = { Text("نام قطعه یا پروژه *") },
+                    label = { MokText("نام قطعه یا پروژه *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("proposal_title_input")
                 )
                 OutlinedTextField(
                     value = composerOrStyle,
                     onValueChange = { composerOrStyle = it },
-                    label = { Text("آهنگساز / دستگاه / سبک یا نام پیشنهادی گروه") },
+                    label = { MokText("آهنگساز / دستگاه / سبک یا نام پیشنهادی گروه") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("proposal_style_input")
                 )
                 OutlinedTextField(
                     value = neededInstrumentsText,
                     onValueChange = { neededInstrumentsText = it },
-                    label = { Text("سازهای موردنیاز (مثلاً: تار، ویولن، دف، آواز)") },
+                    label = { MokText("سازهای موردنیاز (مثلاً: تار، ویولن، دف، آواز)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("proposal_instruments_input")
                 )
                 OutlinedTextField(
                     value = sheetMusicUrl,
                     onValueChange = { sheetMusicUrl = it },
-                    label = { Text("لینک نت / فایل راهنما (اختیاری)") },
+                    label = { MokText("لینک نت / فایل راهنما (اختیاری)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("proposal_sheet_input")
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("توضیحات تمرین، گام/کوک و سطح موردانتظار *") },
+                    label = { MokText("توضیحات تمرین، گام/کوک و سطح موردانتظار *") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("proposal_desc_input")
                 )
+            }
             }
         },
         confirmButton = {
@@ -994,11 +1001,11 @@ fun SubmitPieceProposalDialog(
                 enabled = pieceTitle.trim().length >= 2 && description.trim().length >= 3,
                 modifier = Modifier.testTag("proposal_submit_btn")
             ) {
-                Text("ثبت پیشنهاد")
+                MokText("ثبت پیشنهاد")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
+            TextButton(onClick = onDismiss) { MokText("انصراف") }
         }
     )
 }

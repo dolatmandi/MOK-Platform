@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +102,7 @@ fun ClubNineStageRequestCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = request.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -117,7 +119,7 @@ fun ClubNineStageRequestCard(
                 )
             }
             if (request.ensembleName.isNotBlank() || request.groupMembersSummary.isNotBlank()) {
-                Text(
+                MokText(
                     text = buildString {
                         if (request.ensembleName.isNotBlank()) append("گروه: ${request.ensembleName}")
                         if (request.ensembleName.isNotBlank() && request.groupMembersSummary.isNotBlank()) append(" • ")
@@ -127,7 +129,7 @@ fun ClubNineStageRequestCard(
                     color = accentColor
                 )
             }
-            Text(
+            MokText(
                 text = request.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.85f)
@@ -139,7 +141,7 @@ fun ClubNineStageRequestCard(
                     .testTag("club_request_pipeline_${request.id}"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
+                MokText(
                     text = "فرآیند ۹ مرحله‌ای اجرا و پشتیبانی MOK",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold,
@@ -162,7 +164,7 @@ fun ClubNineStageRequestCard(
                             },
                             modifier = Modifier.size(14.dp)
                         )
-                        Text(
+                        MokText(
                             text = stage.labelFa,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isCurrent) accentColor else if (completed) DarkBrown else DarkBrown.copy(alpha = 0.52f),
@@ -177,7 +179,7 @@ fun ClubNineStageRequestCard(
                     color = ParchmentCream.copy(alpha = 0.8f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "آموزش و آماده‌سازی MOK: ${request.trainingSupportNote}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -193,19 +195,19 @@ fun ClubNineStageRequestCard(
                 ) {
                     Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (request.hallAssignment.isNotBlank()) {
-                            Text("تالار اجرا: ${request.hallAssignment}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                            MokText("تالار اجرا: ${request.hallAssignment}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.Normal)
                         }
                         if (request.scheduledDateTimeText.isNotBlank()) {
-                            Text("زمان اجرا: ${request.scheduledDateTimeText}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                            MokText("زمان اجرا: ${request.scheduledDateTimeText}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         }
                         if (request.equipmentNeeds.isNotBlank()) {
-                            Text("تجهیزات هماهنگ‌شده: ${request.equipmentNeeds}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                            MokText("تجهیزات هماهنگ‌شده: ${request.equipmentNeeds}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         }
                     }
                 }
             }
             if (request.adminNote.isNotBlank()) {
-                Text(
+                MokText(
                     text = "پاسخ مدیریت: ${request.adminNote}",
                     style = MaterialTheme.typography.labelMedium,
                     color = TraditionalJade,
@@ -219,7 +221,7 @@ fun ClubNineStageRequestCard(
                 ) {
                     Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("مشاهده فیلم منتشرشده این اجرا در آرشیو کلوب")
+                    MokText("مشاهده فیلم منتشرشده این اجرا در آرشیو کلوب")
                 }
             }
         }
@@ -253,21 +255,21 @@ fun ClubTrainingAndLogisticsCards(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Default.School, contentDescription = null, tint = TraditionalJade)
-                Text(
+                MokText(
                     text = "۷. آموزش و پشتیبانی تیم MOK",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             }
-            Text(
+            MokText(
                 text = "گروه‌های تشکیل‌شده پس از تأیید درخواست اجرا، از مشاوره تنظیم، تمرین گروهی با مربیان منتخب و آماده‌سازی صحنه‌ای MOK بهره‌مند می‌شوند.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.88f)
             )
             if (activeTrainingNotes.isNotEmpty()) {
                 activeTrainingNotes.forEach { line ->
-                    Text("• $line", style = MaterialTheme.typography.labelMedium, color = TraditionalJade, fontWeight = FontWeight.Normal)
+                    MokText("• $line", style = MaterialTheme.typography.labelMedium, color = TraditionalJade, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -288,14 +290,14 @@ fun ClubTrainingAndLogisticsCards(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Default.Build, contentDescription = null, tint = ClassicalNavy)
-                Text(
+                MokText(
                     text = "۸. هماهنگی تالار و تجهیزات",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             }
-            Text(
+            MokText(
                 text = "تأمین سیستم صوت، تجهیزات صحنه، تخصیص تالار اجرا و زمان‌بندی فیلم‌برداری رسمی اجراها توسط دبیرخانه فنی MOK انجام می‌شود.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.88f)
@@ -308,10 +310,10 @@ fun ClubTrainingAndLogisticsCards(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(req.title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            if (req.hallAssignment.isNotBlank()) Text("تالار: ${req.hallAssignment}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy)
-                            if (req.scheduledDateTimeText.isNotBlank()) Text("زمان: ${req.scheduledDateTimeText}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                            if (req.equipmentNeeds.isNotBlank()) Text("تجهیزات: ${req.equipmentNeeds}", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.8f))
+                            MokText(req.title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            if (req.hallAssignment.isNotBlank()) MokText("تالار: ${req.hallAssignment}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy)
+                            if (req.scheduledDateTimeText.isNotBlank()) MokText("زمان: ${req.scheduledDateTimeText}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            if (req.equipmentNeeds.isNotBlank()) MokText("تجهیزات: ${req.equipmentNeeds}", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.8f))
                         }
                     }
                 }
@@ -355,7 +357,7 @@ fun LazyListScope.clubVideoArchiveAndCommentsSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
-                        Text(
+                        MokText(
                             text = "۹ و ۱۰. آرشیو فیلم اجراهای کلوب و نظرات کاربران",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -376,7 +378,7 @@ fun LazyListScope.clubVideoArchiveAndCommentsSection(
                             .fillMaxWidth()
                             .testTag("club_archive_empty_state")
                     ) {
-                        Text(
+                        MokText(
                             text = "هنوز فیلم اجرای تأییدشده‌ای برای «$clubTitle» منتشر نشده است. پس از برگزاری و تدوین اجراهای گروهی کلوب، فیلم‌ها در همین بخش منتشر می‌شوند.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown.copy(alpha = 0.85f),
@@ -474,14 +476,14 @@ private fun ClubArchiveVideoHeaderCard(
                     )
                 }
             }
-            Text(
+            MokText(
                 text = video.title,
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
             if (video.description.isNotBlank()) {
-                Text(
+                MokText(
                     text = video.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.85f)
@@ -498,9 +500,9 @@ private fun ClubArchiveVideoHeaderCard(
             ) {
                 Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
+                MokText("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
             }
-            Text(
+            MokText(
                 text = "نظرات و بازخورد کاربران (${JalaliCalendar.toPersianDigits(commentsCount.toString())})",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
@@ -539,7 +541,7 @@ private fun ClubArchiveSingleCommentRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "${comment.userName} • ${comment.createdAtText}",
                     style = MaterialTheme.typography.labelSmall,
                     color = accentColor,
@@ -550,11 +552,11 @@ private fun ClubArchiveSingleCommentRow(
                         onClick = { onDeleteComment(comment.id) },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                     ) {
-                        Text("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
+                        MokText("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
-            Text(
+            MokText(
                 text = comment.body,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextPrimary
@@ -575,7 +577,7 @@ private fun ClubArchiveSingleCommentRow(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(
+                    MokText(
                         text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
                         style = MaterialTheme.typography.labelSmall
                     )
@@ -587,7 +589,7 @@ private fun ClubArchiveSingleCommentRow(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("پاسخ", style = MaterialTheme.typography.labelSmall)
+                    MokText("پاسخ", style = MaterialTheme.typography.labelSmall)
                 }
             }
             if (showReplyInput) {
@@ -599,7 +601,7 @@ private fun ClubArchiveSingleCommentRow(
                     OutlinedTextField(
                         value = replyDraft,
                         onValueChange = { replyDraft = it },
-                        placeholder = { Text("پاسخ به ${comment.userName}...") },
+                        placeholder = { MokText("پاسخ به ${comment.userName}...") },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("archive_reply_input_${comment.id}")
                     )
@@ -640,7 +642,7 @@ private fun ClubArchiveSingleCommentRow(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "پاسخ ${reply.userName} • ${reply.createdAtText}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = ClassicalNavy,
@@ -658,13 +660,13 @@ private fun ClubArchiveSingleCommentRow(
                                                 modifier = Modifier.size(14.dp)
                                             )
                                         }
-                                        Text(
+                                        MokText(
                                             text = JalaliCalendar.toPersianDigits("${reply.likedByUserIds.size}"),
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     }
                                 }
-                                Text(
+                                MokText(
                                     text = reply.body,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
@@ -693,7 +695,7 @@ private fun ClubArchiveCommentComposerCard(
         OutlinedTextField(
             value = commentDraft,
             onValueChange = { commentDraft = it },
-            placeholder = { Text("نظر یا بازخورد خود درباره این اجرا را بنویسید...") },
+            placeholder = { MokText("نظر یا بازخورد خود درباره این اجرا را بنویسید...") },
             singleLine = true,
             modifier = Modifier
                 .weight(1f)
@@ -752,7 +754,7 @@ fun ClubVideoArchiveAndCommentsSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
-                    Text(
+                    MokText(
                         text = "۹ و ۱۰. آرشیو فیلم اجراهای کلوب و نظرات کاربران",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -774,7 +776,7 @@ fun ClubVideoArchiveAndCommentsSection(
                         .fillMaxWidth()
                         .testTag("club_archive_empty_state")
                 ) {
-                    Text(
+                    MokText(
                         text = "هنوز فیلم اجرای تأییدشده‌ای برای «$clubTitle» منتشر نشده است. پس از برگزاری و تدوین اجراهای گروهی کلوب، فیلم‌ها در همین بخش منتشر می‌شوند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f),
@@ -861,14 +863,14 @@ private fun ClubArchiveVideoCard(
                     )
                 }
             }
-            Text(
+            MokText(
                 text = video.title,
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
             if (video.description.isNotBlank()) {
-                Text(
+                MokText(
                     text = video.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.85f)
@@ -890,7 +892,7 @@ private fun ClubArchiveVideoCard(
                 ) {
                     Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
+                    MokText("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = {
@@ -909,12 +911,12 @@ private fun ClubArchiveVideoCard(
                 ) {
                     Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری ویدئو", tint = accentColor, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("اشتراک", color = accentColor, fontWeight = FontWeight.Normal)
+                    MokText("اشتراک", color = accentColor, fontWeight = FontWeight.Normal)
                 }
             }
 
             HorizontalDivider(color = DeepGold.copy(alpha = 0.22f))
-            Text(
+            MokText(
                 text = "نظرات و بازخورد کاربران (${JalaliCalendar.toPersianDigits(videoComments.size.toString())})",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
@@ -937,7 +939,7 @@ private fun ClubArchiveVideoCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            MokText(
                                 text = "${comment.userName} • ${comment.createdAtText}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accentColor,
@@ -948,11 +950,11 @@ private fun ClubArchiveVideoCard(
                                     onClick = { onDeleteComment(comment.id) },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                 ) {
-                                    Text("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
+                                    MokText("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
-                        Text(
+                        MokText(
                             text = comment.body,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -973,7 +975,7 @@ private fun ClubArchiveVideoCard(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text(
+                                MokText(
                                     text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -985,7 +987,7 @@ private fun ClubArchiveVideoCard(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("پاسخ", style = MaterialTheme.typography.labelSmall)
+                                MokText("پاسخ", style = MaterialTheme.typography.labelSmall)
                             }
                         }
 
@@ -1010,13 +1012,13 @@ private fun ClubArchiveVideoCard(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(
+                                                MokText(
                                                     text = "پاسخ ${reply.userName}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = TraditionalJade,
                                                     fontWeight = FontWeight.Normal
                                                 )
-                                                Text(reply.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                                MokText(reply.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                             }
                                             IconButton(
                                                 onClick = { onToggleLikeComment(reply.id) },
@@ -1050,7 +1052,7 @@ private fun ClubArchiveVideoCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = "در حال پاسخ به ${target.userName}: ${target.body}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary,
@@ -1073,7 +1075,7 @@ private fun ClubArchiveVideoCard(
                     OutlinedTextField(
                         value = commentDraft,
                         onValueChange = { commentDraft = it },
-                        label = { Text(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود درباره اجرا را بنویسید...") },
+                        label = { MokText(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود درباره اجرا را بنویسید...") },
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
@@ -1106,7 +1108,7 @@ private fun ClubArchiveVideoCard(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = BargRizanVideoSorter.COMMENT_PROFILE_INCOMPLETE_MESSAGE,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -1119,7 +1121,7 @@ private fun ClubArchiveVideoCard(
                                 .heightIn(min = 48.dp)
                                 .testTag("archive_comment_complete_profile_btn_${video.id}")
                         ) {
-                            Text("تکمیل پروفایل", fontWeight = FontWeight.Normal)
+                            MokText("تکمیل پروفایل", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,13 +77,13 @@ fun OptionalAppUpdateDialog(
                     tint = TraditionalJade
                 )
                 Column {
-                    Text(
+                    MokText(
                         text = "نسخه جدید برنامه MOK منتشر شد",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "نسخه ${JalaliCalendar.toPersianDigits(latestVerDisplay)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = TraditionalJade,
@@ -105,12 +107,12 @@ fun OptionalAppUpdateDialog(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "نسخه فعلی شما: ${JalaliCalendar.toPersianDigits(evaluation.installedVersionName)} (کد ${JalaliCalendar.toPersianDigits(evaluation.installedVersionCode.toString())})",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary
                         )
-                        Text(
+                        MokText(
                             text = "نسخه جدید سرور: ${JalaliCalendar.toPersianDigits(latestVerDisplay)}${
                                 if (cfg.latestVersionCode > 0) " (کد ${JalaliCalendar.toPersianDigits(cfg.latestVersionCode.toString())})" else ""
                             }",
@@ -119,7 +121,7 @@ fun OptionalAppUpdateDialog(
                             fontWeight = FontWeight.Normal
                         )
                         if (cfg.releaseDateText.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "تاریخ انتشار: ${cfg.releaseDateText}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.75f)
@@ -130,20 +132,20 @@ fun OptionalAppUpdateDialog(
 
                 if (cfg.releaseNotes.isNotBlank()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
+                        MokText(
                             text = "تغییرات این نسخه:",
                             style = MaterialTheme.typography.labelMedium,
                             color = ClassicalNavy,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = cfg.releaseNotes,
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
                         )
                     }
                 } else {
-                    Text(
+                    MokText(
                         text = "بهبود عملکرد، پایداری و امکانات جدید در نسخه تازه‌ی پلتفرم MOK آماده دریافت است.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
@@ -155,7 +157,7 @@ fun OptionalAppUpdateDialog(
                     color = GoldLight.copy(alpha = 0.22f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "پس از نصب نسخه جدید، حساب کاربری و اطلاعات شما کاملاً حفظ شده و نسخه جدید به‌صورت خودکار بررسی می‌شود.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextPrimary,
@@ -185,7 +187,7 @@ fun OptionalAppUpdateDialog(
                 ) {
                     Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Normal)
+                    MokText(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Normal)
                 }
             }
         },
@@ -196,7 +198,7 @@ fun OptionalAppUpdateDialog(
                     .heightIn(min = 48.dp)
                     .testTag("app_update_optional_dismiss_btn")
             ) {
-                Text("بعداً یادآوری کن", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("بعداً یادآوری کن", color = TextPrimary, fontWeight = FontWeight.Normal)
             }
         }
     )
@@ -236,13 +238,13 @@ fun ForcedAppUpdateBlockingDialog(
                     tint = StageBurgundy
                 )
                 Column {
-                    Text(
+                    MokText(
                         text = "به‌روزرسانی ضروری برنامه MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = StageBurgundy,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "برای ادامه استفاده، نسخه ${JalaliCalendar.toPersianDigits(latestVerDisplay)} الزامی است",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextPrimary,
@@ -266,12 +268,12 @@ fun ForcedAppUpdateBlockingDialog(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "نسخه نصب‌شده فعلی: ${JalaliCalendar.toPersianDigits(evaluation.installedVersionName)} (کد ${JalaliCalendar.toPersianDigits(evaluation.installedVersionCode.toString())})",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary
                         )
-                        Text(
+                        MokText(
                             text = "نسخه جدید مورد نیاز: ${JalaliCalendar.toPersianDigits(latestVerDisplay)}${
                                 if (cfg.latestVersionCode > 0) " (کد ${JalaliCalendar.toPersianDigits(cfg.latestVersionCode.toString())})" else ""
                             }",
@@ -281,14 +283,14 @@ fun ForcedAppUpdateBlockingDialog(
                         )
                         if (cfg.minSupportedVersionCode > 0 || cfg.minSupportedVersionName.isNotBlank()) {
                             val minStr = cfg.minSupportedVersionName.ifBlank { cfg.minSupportedVersionCode.toString() }
-                            Text(
+                            MokText(
                                 text = "حداقل نسخه مجاز سرور: ${JalaliCalendar.toPersianDigits(minStr)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary
                             )
                         }
                         if (cfg.releaseDateText.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "تاریخ انتشار: ${cfg.releaseDateText}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.78f)
@@ -299,20 +301,20 @@ fun ForcedAppUpdateBlockingDialog(
 
                 if (cfg.releaseNotes.isNotBlank()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
+                        MokText(
                             text = "توضیحات نسخه جدید:",
                             style = MaterialTheme.typography.labelMedium,
                             color = ClassicalNavy,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = cfg.releaseNotes,
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
                         )
                     }
                 } else {
-                    Text(
+                    MokText(
                         text = "نسخه فعلی شما دیگر پشتیبانی نمی‌شود. لطفاً برای دسترسی امن و کامل، آخرین نسخه برنامه MOK را دریافت و نصب کنید.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
@@ -341,7 +343,7 @@ fun ForcedAppUpdateBlockingDialog(
                         ) {
                             Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Normal)
+                            MokText(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(
                             onClick = { UrlUtils.openExternalBrowser(context, cfg.downloadUrl) },
@@ -351,10 +353,10 @@ fun ForcedAppUpdateBlockingDialog(
                         ) {
                             Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("باز کردن لینک در مرورگر", style = com.example.ui.theme.MokTypography.buttonSecondary)
+                            MokText("باز کردن لینک در مرورگر", style = com.example.ui.theme.MokTypography.buttonSecondary)
                         }
                     } else {
-                        Text(
+                        MokText(
                             text = "لینک دریافت نسخه جدید هنوز توسط مدیریت ثبت نشده است؛ پس از ثبت لینک، دکمه دانلود فعال خواهد شد.",
                             style = MaterialTheme.typography.labelSmall,
                             color = StageBurgundy
@@ -371,7 +373,7 @@ fun ForcedAppUpdateBlockingDialog(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(
+                        MokText(
                             text = if (isChecking) "در حال استعلام از سرور..." else "بررسی مجدد وضعیت نسخه از سرور",
                             style = com.example.ui.theme.MokTypography.buttonSecondary
                         )
@@ -392,7 +394,7 @@ fun ForcedAppUpdateBlockingDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            MokText(
                                 text = "تنظیمات به‌روزرسانی مدیران",
                                 color = ClassicalNavy,
                                 style = com.example.ui.theme.MokTypography.buttonSecondary,

@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -117,8 +119,9 @@ fun ChatSettingsScreenDialog(
 
     Dialog(
         onDismissRequest = dismissWithoutApplying,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(scrimAlpha = 0f, backdropColor = draftPalette.composerFieldBg) {
         BackHandler(onBack = dismissWithoutApplying)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
@@ -155,7 +158,7 @@ fun ChatSettingsScreenDialog(
                                         tint = draftPalette.headerContent
                                     )
                                 }
-                                Text(
+                                MokText(
                                     text = "ظاهر و پس‌زمینه گفتگو",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = draftPalette.headerContent,
@@ -178,7 +181,7 @@ fun ChatSettingsScreenDialog(
                                     .testTag("chat_settings_apply_btn")
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(" اعمال", fontWeight = FontWeight.Normal)
+                                MokText(" اعمال", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -192,7 +195,7 @@ fun ChatSettingsScreenDialog(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "پیش‌نمایش زنده گفتگو",
                             style = MaterialTheme.typography.titleSmall,
                             color = draftPalette.headerContent,
@@ -246,6 +249,7 @@ fun ChatSettingsScreenDialog(
                     }
                 }
             }
+        }
         }
     }
 }

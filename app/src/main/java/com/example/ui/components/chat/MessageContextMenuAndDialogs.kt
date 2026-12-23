@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -106,7 +108,13 @@ fun MessageContextMenuDialog(
     val blockKey = message.senderId.ifBlank { message.senderUsername }
     val emojis = allowedReactions.ifEmpty { listOf("👍", "❤️", "😂", "😮", "😢", "👏🎉", "🔥", "🙏") }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss,
+            outerHorizontalPadding = 16.dp,
+            outerVerticalPadding = 12.dp
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -152,7 +160,7 @@ fun MessageContextMenuDialog(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
-                                        Text(emoji, style = MaterialTheme.typography.titleMedium)
+                                        MokText(emoji, style = MaterialTheme.typography.titleMedium)
                                     }
                                 }
                             }
@@ -295,6 +303,7 @@ fun MessageContextMenuDialog(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -318,7 +327,7 @@ private fun ContextActionRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Text(
+        MokText(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = if (tint == palette.errorTint) palette.errorTint else palette.headerContent,
@@ -343,8 +352,12 @@ fun ForwardRoomPickerDialog(
     }
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -361,7 +374,7 @@ fun ForwardRoomPickerDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "هدایت ${messageCount} پیام به...",
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.headerContent,
@@ -370,7 +383,7 @@ fun ForwardRoomPickerDialog(
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        placeholder = { Text("جستجوی گفتگو...", color = palette.composerHint) },
+                        placeholder = { MokText("جستجوی گفتگو...", color = palette.composerHint) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.headerSubtext) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -407,7 +420,7 @@ fun ForwardRoomPickerDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = room.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = palette.headerContent,
@@ -427,12 +440,13 @@ fun ForwardRoomPickerDialog(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = onDismiss) {
-                            Text("انصراف", color = palette.accent)
+                            MokText("انصراف", color = palette.accent)
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -455,8 +469,9 @@ fun ChatImageLightboxDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(scrimAlpha = 0f, backdropColor = Color(0xFF0A0D12)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 color = Color(0xFF0A0D12),
@@ -475,7 +490,7 @@ fun ChatImageLightboxDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = if (imageUrls.size > 1) "${currentIndex + 1} از ${imageUrls.size}" else "نمایش تصویر",
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White,
@@ -545,7 +560,7 @@ fun ChatImageLightboxDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (caption.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = caption,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f),
@@ -578,6 +593,7 @@ fun ChatImageLightboxDialog(
                     }
                 }
             }
+        }
         }
     }
 }

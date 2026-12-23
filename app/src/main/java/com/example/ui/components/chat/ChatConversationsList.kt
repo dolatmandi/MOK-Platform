@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -187,7 +189,7 @@ fun ChatConversationsList(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Text(
+                MokText(
                     text = "گفتگوها",
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.headerContent,
@@ -198,7 +200,7 @@ fun ChatConversationsList(
                         shape = RoundedCornerShape(8.dp),
                         color = palette.accent.copy(alpha = 0.14f)
                     ) {
-                        Text(
+                        MokText(
                             text = connectionStatus.labelFa,
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.accent,
@@ -242,7 +244,7 @@ fun ChatConversationsList(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    MokText(
                         text = "گروه / خصوصی",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.headerContent,
@@ -257,7 +259,7 @@ fun ChatConversationsList(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
             placeholder = {
-                Text(
+                MokText(
                     text = "جستجو در گفتگوها و آخرین پیام‌ها...",
                     color = palette.composerHint,
                     maxLines = 1,
@@ -315,7 +317,7 @@ fun ChatConversationsList(
                     selected = selectedCategory == key,
                     onClick = { onSelectedCategoryChange(key) },
                     label = {
-                        Text(
+                        MokText(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Normal
@@ -356,13 +358,13 @@ fun ChatConversationsList(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "گفتگویی با این مشخصات یافت نشد",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.headerContent,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "عبارت جستجو یا دسته‌بندی را تغییر دهید یا یک گفتگوی جدید بسازید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.headerSubtext
@@ -519,7 +521,7 @@ private fun ConversationListCard(
                             )
                         }
                         else -> {
-                            Text(
+                            MokText(
                                 text = room.title.trim().take(1).ifBlank { "گ" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = avatarBg,
@@ -551,7 +553,7 @@ private fun ConversationListCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = room.title,
                         style = MaterialTheme.typography.titleSmall,
                         color = palette.headerContent,
@@ -564,7 +566,7 @@ private fun ConversationListCard(
                         shape = RoundedCornerShape(6.dp),
                         color = palette.composerFieldBg
                     ) {
-                        Text(
+                        MokText(
                             text = typeLabelFa,
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.headerSubtext,
@@ -576,7 +578,7 @@ private fun ConversationListCard(
                 // Typing or Last Message Row
                 if (typingUsers.isNotEmpty()) {
                     val typer = typingUsers.first().displayName.ifBlank { "عضو" }
-                    Text(
+                    MokText(
                         text = "$typer در حال نوشتن...",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.accent,
@@ -593,7 +595,7 @@ private fun ConversationListCard(
                         else -> ""
                     }
                     val previewBody = buildLastMessagePreviewText(lastMessage)
-                    Text(
+                    MokText(
                         text = "$senderPrefix$previewBody",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (unreadCount > 0) palette.headerContent else palette.headerSubtext,
@@ -602,7 +604,7 @@ private fun ConversationListCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 } else {
-                    Text(
+                    MokText(
                         text = room.description.ifBlank { "برای آغاز گفتگو لمس کنید" },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.headerSubtext,
@@ -661,7 +663,7 @@ private fun ConversationListCard(
                         }
                         val formattedTime = formatConversationListTime(lastMessage)
                         if (formattedTime.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = formattedTime,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (unreadCount > 0) palette.accent else palette.headerSubtext,
@@ -692,7 +694,7 @@ private fun ConversationListCard(
                             contentColor = palette.onAccent,
                             modifier = Modifier.testTag("chat_room_unread_${room.id}")
                         ) {
-                            Text(
+                            MokText(
                                 text = JalaliCalendar.toPersianDigits(
                                     if (unreadCount > 99) "+99" else unreadCount.toString()
                                 ),

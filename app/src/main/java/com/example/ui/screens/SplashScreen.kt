@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -269,7 +271,7 @@ fun SplashScreen(
                             )
                         }
 
-                        Text(
+                        MokText(
                             text = "MOK",
                             fontFamily = CinzelFontFamily,
                             style = MaterialTheme.typography.titleLarge,
@@ -285,7 +287,7 @@ fun SplashScreen(
                             shadowElevation = 5.dp,
                             modifier = Modifier.goldShimmerSweep(durationMillis = 4000)
                         ) {
-                            Text(
+                            MokText(
                                 text = stringResource(R.string.btmo_persian_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
@@ -295,7 +297,7 @@ fun SplashScreen(
                             )
                         }
 
-                        Text(
+                        MokText(
                             text = com.example.ui.cms.mokCmsText(
                                 "home.hero.subtitle",
                                 "تشکل‌ها، گروه‌نوازی، اجراها، آموزش و فعالیت‌های موسیقی استان کرمانشاه"
@@ -359,13 +361,13 @@ fun SplashScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = com.example.ui.cms.mokCmsText("home.hero.title", "باشگاه‌ها"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = com.example.ui.cms.mokCmsText("home.hero.desc", "به تولیدات موسیقی کرمانشاه گوش بسپارید."),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (splashClubsColors.hasTextOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.primaryTextColor else WarmWhite.copy(alpha = 0.90f)
@@ -422,13 +424,13 @@ fun SplashScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = com.example.ui.cms.mokCmsText("home.active_ensembles.title", "گروه‌نوازی‌های فعال"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = com.example.ui.cms.mokCmsText("home.active_ensembles.desc", "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (splashClubsColors.hasTextOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.primaryTextColor else WarmWhite.copy(alpha = 0.90f)
@@ -488,14 +490,14 @@ fun SplashScreen(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = dynNode.title,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = GoldLight,
                                                 fontWeight = FontWeight.Normal
                                             )
                                             if (dynNode.subtitle.isNotBlank()) {
-                                                Text(
+                                                MokText(
                                                     text = dynNode.subtitle,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = WarmWhite.copy(alpha = 0.90f)
@@ -539,7 +541,7 @@ fun SplashScreen(
                             }
                         }
 
-                        Text(
+                        MokText(
                             text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
@@ -595,7 +597,7 @@ fun SplashScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Text(
+                                MokText(
                                     text = "ورود به عنوان مهمان",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Normal,
@@ -690,7 +692,7 @@ private fun SplashQuickRow(
                         )
                     }
                     Spacer(modifier = Modifier.height(if (tile.showSubtitle && tile.subtitle.isNotBlank()) 4.dp else 6.dp))
-                    Text(
+                    MokText(
                         text = tile.label,
                         style = MaterialTheme.typography.labelSmall,
                         color = tileTextColor,
@@ -701,7 +703,7 @@ private fun SplashQuickRow(
                     )
                     if (tile.showSubtitle && tile.subtitle.isNotBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
+                        MokText(
                             text = tile.subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = tileSubtitleColor,

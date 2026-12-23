@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -132,8 +134,12 @@ fun CrmMemberDetailDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MokAdminPalette.Surface,
@@ -158,7 +164,7 @@ fun CrmMemberDetailDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = resolvedMember.fullName.ifBlank { "پرونده کاربر MOK" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.TextOnNavy,
@@ -167,7 +173,7 @@ fun CrmMemberDetailDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             val unameDisplay = resolvedMember.publicUsername.ifBlank { resolvedMember.adminUsername }
-                            Text(
+                            MokText(
                                 text = buildString {
                                     append(JalaliCalendar.toPersianDigits(resolvedMember.phone.ifBlank { "—" }))
                                     if (unameDisplay.isNotBlank()) append(" • @$unameDisplay")
@@ -201,7 +207,7 @@ fun CrmMemberDetailDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = DeepGold)
-                            Text("در حال همگام‌سازی جزئیات کامل پرونده از سرور...", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            MokText("در حال همگام‌سازی جزئیات کامل پرونده از سرور...", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }
                     }
 
@@ -235,7 +241,7 @@ fun CrmMemberDetailDialog(
                                     CrmStatusPill("شماره تکراری شناسایی‌شده", StageBurgundy)
                                 }
                             }
-                            Text(
+                            MokText(
                                 text = "ثبت‌نام: ${formatCrmDate(resolvedMember.createdAt.ifBlank { resolvedMember.registrationDate })} • آخرین فعالیت: ${formatCrmDate(resolvedMember.lastActiveAt)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.8f)
@@ -246,14 +252,14 @@ fun CrmMemberDetailDialog(
                                 resolvedMember.primaryInstrument.takeIf { it.isNotBlank() }?.let { "ساز: $it" }
                             ).joinToString(" • ")
                             if (profileDetailsText.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = profileDetailsText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold
                                 )
                             }
                             if (resolvedMember.bio.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "معرفی: ${resolvedMember.bio}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown.copy(alpha = 0.85f)
@@ -265,7 +271,7 @@ fun CrmMemberDetailDialog(
                                     resolvedMember.subscriptionDaysRemaining > 0 -> "${JalaliCalendar.toPersianDigits(resolvedMember.subscriptionDaysRemaining.toString())} روز باقیمانده"
                                     else -> ""
                                 }
-                                Text(
+                                MokText(
                                     text = buildString {
                                         append("اشتراک: ")
                                         append(resolvedMember.subscriptionTitle.ifBlank { "اشتراک فعال" })
@@ -291,7 +297,7 @@ fun CrmMemberDetailDialog(
                                     ) {
                                         Icon(Icons.Default.Call, contentDescription = "تماس تلفنی با عضو", tint = TraditionalJade, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("تماس", color = TraditionalJade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                        MokText("تماس", color = TraditionalJade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -309,7 +315,7 @@ fun CrmMemberDetailDialog(
                                     ) {
                                         Icon(Icons.Default.Sms, contentDescription = "ارسال پیامک به عضو", tint = ClassicalNavy, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("پیامک", color = ClassicalNavy, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                        MokText("پیامک", color = ClassicalNavy, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                     }
                                 }
                                 if (canSendNotifications) {
@@ -320,7 +326,7 @@ fun CrmMemberDetailDialog(
                                     ) {
                                         Icon(Icons.Default.NotificationsActive, contentDescription = "ارسال اعلان به عضو", modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("ارسال اعلان هدفمند", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                        MokText("ارسال اعلان هدفمند", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                     }
                                 }
                                 if (canManageUsers && onUpdateMemberProfile != null) {
@@ -335,7 +341,7 @@ fun CrmMemberDetailDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
-                                        Text(
+                                        MokText(
                                             text = if (resolvedMember.isProfileCreated) "ویرایش پروفایل" else "تشکیل پروفایل",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Normal
@@ -355,7 +361,7 @@ fun CrmMemberDetailDialog(
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = WarmWhite),
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_detail_activate_user_btn")
-                                        ) { Text("فعال‌سازی حساب", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal) }
+                                        ) { MokText("فعال‌سازی حساب", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal) }
                                     } else {
                                         OutlinedButton(
                                             onClick = {
@@ -368,7 +374,7 @@ fun CrmMemberDetailDialog(
                                             },
                                             border = BorderStroke(1.dp, ErrorRed),
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_detail_suspend_user_btn")
-                                        ) { Text("تعلیق حساب", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal) }
+                                        ) { MokText("تعلیق حساب", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal) }
                                     }
                                 }
                             }
@@ -379,21 +385,21 @@ fun CrmMemberDetailDialog(
                         OutlinedTextField(
                             value = noteInput,
                             onValueChange = { noteInput = it },
-                            label = { Text("یادداشت مدیریتی برای ثبت در سابقه / لاگ ممیزی") },
+                            label = { MokText("یادداشت مدیریتی برای ثبت در سابقه / لاگ ممیزی") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("crm_detail_admin_note_input")
                         )
                     }
 
                     // Independent Memberships History
-                    Text(
+                    MokText(
                         text = "عضویت‌های ثبت‌شده در بخش‌های MOK (${JalaliCalendar.toPersianDigits(resolvedMember.memberships.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
                     if (resolvedMember.memberships.isEmpty()) {
-                        Text("هنوز عضویتی برای این کاربر در بخش‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                        MokText("هنوز عضویتی برای این کاربر در بخش‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                     } else {
                         resolvedMember.memberships.forEach { m ->
                             CrmMembershipCardRow(
@@ -412,7 +418,7 @@ fun CrmMemberDetailDialog(
                     val userTickets = detail?.tickets.orEmpty()
                     if (userTickets.isNotEmpty()) {
                         HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                        Text(
+                        MokText(
                             text = "سوابق تیکت‌های عضو (${JalaliCalendar.toPersianDigits(userTickets.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
@@ -430,8 +436,8 @@ fun CrmMemberDetailDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("${tk.ticketCode.ifBlank { tk.id }} • ${tk.subject}", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                        Text("${tk.category} • ${formatCrmDate(tk.createdAtText)}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                        MokText("${tk.ticketCode.ifBlank { tk.id }} • ${tk.subject}", style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                        MokText("${tk.category} • ${formatCrmDate(tk.createdAtText)}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                     }
                                     CrmStatusPill(ticketStatusPersian(tk.status), ClassicalNavy)
                                 }
@@ -443,14 +449,14 @@ fun CrmMemberDetailDialog(
                     val auditLogs = detail?.auditLogs.orEmpty()
                     if (auditLogs.isNotEmpty()) {
                         HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                        Text(
+                        MokText(
                             text = "گزارش ممیزی اقدامات مدیریتی (${JalaliCalendar.toPersianDigits(auditLogs.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         auditLogs.take(6).forEach { log ->
-                            Text(
+                            MokText(
                                 text = "• ${log.actionType} توسط ${log.actorUsername}: ${log.summary} (${formatCrmDate(log.createdAt)})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.8f)
@@ -461,13 +467,14 @@ fun CrmMemberDetailDialog(
             }
         }
     }
+    }
 
     pendingConfirm?.let { (title, message, onConfirm) ->
         AlertDialog(
             onDismissRequest = { pendingConfirm = null },
             containerColor = WarmWhite,
-            title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Normal) },
-            text = { Text(message, color = TextPrimary, style = MaterialTheme.typography.bodyMedium) },
+            title = { MokText(title, color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { MokText(message, color = TextPrimary, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -476,10 +483,10 @@ fun CrmMemberDetailDialog(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.testTag("crm_detail_confirm_action_btn")
-                ) { Text("تأیید و اجرا", fontWeight = FontWeight.Normal) }
+                ) { MokText("تأیید و اجرا", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingConfirm = null }) { Text("انصراف", color = TextPrimary) }
+                TextButton(onClick = { pendingConfirm = null }) { MokText("انصراف", color = TextPrimary) }
             }
         )
     }
@@ -521,7 +528,7 @@ private fun CrmMembershipCardRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = stColor, modifier = Modifier.size(16.dp))
-                    Text(
+                    MokText(
                         text = "${entry.sectionTypeLabel}: ${entry.sectionTitle}",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -532,13 +539,13 @@ private fun CrmMembershipCardRow(
                 }
                 CrmStatusPill(stLabel, stColor)
             }
-            Text(
+            MokText(
                 text = "ثبت: ${formatCrmDate(entry.createdAt)}${if (entry.reviewedBy.isNotBlank()) " • بررسی: ${entry.reviewedBy}" else ""}${if (entry.subUnit.isNotBlank()) " • زیرشاخه: ${entry.subUnit}" else ""}",
                 style = MaterialTheme.typography.labelSmall,
                 color = DeepGold
             )
             if (entry.adminNote.isNotBlank()) {
-                Text("یادداشت: ${entry.adminNote}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                MokText("یادداشت: ${entry.adminNote}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
             }
             if (canManageMemberships && entry.id.isNotBlank()) {
                 FlowRow(
@@ -556,7 +563,7 @@ private fun CrmMembershipCardRow(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_membership_approve_${entry.id}")
-                        ) { Text(if (entry.status in setOf("EXPIRED", "REVOKED", "CANCELLED")) "تمدید ۳۰ روزه" else "تأیید / فعال‌سازی", style = MaterialTheme.typography.labelSmall) }
+                        ) { MokText(if (entry.status in setOf("EXPIRED", "REVOKED", "CANCELLED")) "تمدید ۳۰ روزه" else "تأیید / فعال‌سازی", style = MaterialTheme.typography.labelSmall) }
                     }
                     if (entry.status == "ACTIVE") {
                         OutlinedButton(
@@ -569,7 +576,7 @@ private fun CrmMembershipCardRow(
                             },
                             border = BorderStroke(1.dp, TraditionalJade),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_membership_renew_${entry.id}")
-                        ) { Text("تمدید ۳۰ روزه", color = TraditionalJade, style = MaterialTheme.typography.labelSmall) }
+                        ) { MokText("تمدید ۳۰ روزه", color = TraditionalJade, style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(
                             onClick = {
                                 onAction(
@@ -580,7 +587,7 @@ private fun CrmMembershipCardRow(
                             },
                             border = BorderStroke(1.dp, ErrorRed),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_membership_suspend_${entry.id}")
-                        ) { Text("لغو عضویت", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
+                        ) { MokText("لغو عضویت", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
                     }
                     if (entry.status == "PENDING") {
                         OutlinedButton(
@@ -593,7 +600,7 @@ private fun CrmMembershipCardRow(
                             },
                             border = BorderStroke(1.dp, ErrorRed),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_membership_reject_${entry.id}")
-                        ) { Text("رد درخواست", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
+                        ) { MokText("رد درخواست", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }
@@ -609,7 +616,7 @@ internal fun CrmStatusPill(text: String, color: Color, modifier: Modifier = Modi
         border = BorderStroke(0.8.dp, color.copy(alpha = 0.4f)),
         modifier = modifier
     ) {
-        Text(
+        MokText(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = color,

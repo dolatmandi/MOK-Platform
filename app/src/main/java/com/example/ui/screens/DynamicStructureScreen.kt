@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -126,14 +128,14 @@ fun DynamicStructureScreen(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = node.title,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
                             if (node.subtitle.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = node.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = WarmWhite.copy(alpha = 0.88f)
@@ -163,7 +165,7 @@ fun DynamicStructureScreen(
                     shape = RoundedCornerShape(14.dp),
                     borderStroke = BorderStroke(1.dp, GoldHairline)
                 ) {
-                    Text(
+                    MokText(
                         text = node.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
@@ -175,7 +177,7 @@ fun DynamicStructureScreen(
 
         if (children.isNotEmpty()) {
             item {
-                Text(
+                MokText(
                     text = "زیرمجموعه‌ها (${children.size})",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -214,14 +216,14 @@ fun DynamicStructureScreen(
                             }
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = child.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             if (child.subtitle.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = child.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
@@ -245,7 +247,7 @@ fun DynamicStructureScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = GoldLight)
                     Spacer(Modifier.width(6.dp))
-                    Text("مشاهده صفحه", fontWeight = FontWeight.Normal)
+                    MokText("مشاهده صفحه", fontWeight = FontWeight.Normal)
                 }
             }
         } else if (node.targetType.equals("INTERNAL_ROUTE", ignoreCase = true) && node.targetRoute.isNotBlank()) {
@@ -255,7 +257,7 @@ fun DynamicStructureScreen(
                     darkStyle = true,
                     modifier = Modifier.fillMaxWidth().testTag("dynamic_open_internal_route_btn")
                 ) {
-                    Text("ورود به بخش ${node.title}", fontWeight = FontWeight.Normal)
+                    MokText("ورود به بخش ${node.title}", fontWeight = FontWeight.Normal)
                 }
             }
         } else if (node.description.isBlank()) {
@@ -266,7 +268,7 @@ fun DynamicStructureScreen(
                     border = BorderStroke(1.dp, GoldHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "هنوز محتوا یا زیرمجموعه‌ای برای این بخش منتشر نشده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,

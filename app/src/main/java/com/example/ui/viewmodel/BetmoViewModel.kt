@@ -5753,6 +5753,56 @@ class BetmoViewModel(
         }
     }
 
+    fun refreshGlobalCmsTexts(locale: String = "fa") {
+        viewModelScope.launch {
+            com.example.auth.MokCmsApiClient.fetchPublicTexts(locale = locale).onSuccess { remoteTexts ->
+                if (remoteTexts.isNotEmpty()) {
+                    val current = cmsConfig.value
+                    val merged = current.copy(
+                        textOverrides = current.textOverrides + remoteTexts
+                    )
+                    repository.community.applyLocalCmsConfig(merged)
+                    preferencesRepository?.saveCmsConfig(merged)
+                }
+            }
+        }
+    }
+
+    fun rollbackCmsTextServer(
+        contentKey: String,
+        locale: String = "fa",
+        onDone: (Result<Unit>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        val token = session.token
+        if (!canManageCms() || token.isBlank()) {
+            val err = SecurityException("برای بازگردانی متن باید با حساب مدیر وارد شوید.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onDone(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            com.example.auth.MokCmsApiClient.rollbackText(
+                token = token,
+                contentKey = contentKey,
+                locale = locale
+            ).fold(
+                onSuccess = { serverCfg ->
+                    if (serverCfg != null) {
+                        repository.community.applyLocalCmsConfig(serverCfg)
+                        preferencesRepository?.saveCmsConfig(serverCfg)
+                    }
+                    _toastMessage.tryEmit("متن به نسخه قبلی بازگردانده شد.")
+                    onDone(Result.success(Unit))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بازگردانی نسخه قبلی متن")
+                    onDone(Result.failure(err))
+                }
+            )
+        }
+    }
+
     fun saveCmsConfig(
         config: com.example.ui.cms.MokCmsConfig,
         successToast: String = "تغییرات متن و وضعیت نمایش با موفقیت ذخیره و اعمال شد."

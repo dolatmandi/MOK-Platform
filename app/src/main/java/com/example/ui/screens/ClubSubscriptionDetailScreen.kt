@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +79,8 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.TextPrimary
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 @Composable
 fun ClubSubscriptionDetailScreen(
@@ -156,7 +160,7 @@ fun ClubSubscriptionDetailScreen(
                     text = venue.styles.ifBlank { "کلوب تخصصی موسیقی MOK" },
                     accentColor = stageAccent
                 )
-                Text(
+                MokText(
                     text = venue.name,
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
@@ -178,7 +182,7 @@ fun ClubSubscriptionDetailScreen(
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (sampleEvents.isNotEmpty()) {
-                                Text(
+                                MokText(
                                     text = "رویدادها و اجراهای مرتبط",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DeepGold,
@@ -190,7 +194,7 @@ fun ClubSubscriptionDetailScreen(
                                         border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.5f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("${ev.title} • ${ev.dateText}", color = TextPrimary)
+                                        MokText("${ev.title} • ${ev.dateText}", color = TextPrimary)
                                     }
                                 }
                             }
@@ -206,7 +210,7 @@ fun ClubSubscriptionDetailScreen(
                                 ) {
                                     Icon(Icons.Default.Forum, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ورود مدیریتی به اتاق گفت‌وگوی کلوب", fontWeight = FontWeight.Normal)
+                                    MokText("ورود مدیریتی به اتاق گفت‌وگوی کلوب", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -229,7 +233,7 @@ fun ClubSubscriptionDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Default.Verified, contentDescription = null, tint = TraditionalJade)
-                            Text(
+                            MokText(
                                 text = if (isActiveAdmin && !isActiveMember) {
                                     "دسترسی مدیریتی کامل به ${venue.name}"
                                 } else {
@@ -251,7 +255,7 @@ fun ClubSubscriptionDetailScreen(
                         ) {
                             Icon(Icons.Default.Forum, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به گفت‌وگوی اختصاصی ${venue.name}", fontWeight = FontWeight.Normal)
+                            MokText("ورود به گفت‌وگوی اختصاصی ${venue.name}", fontWeight = FontWeight.Normal)
                         }
 
                         Row(
@@ -267,7 +271,7 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.AddCircleOutline, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text("درخواست اجرا", fontWeight = FontWeight.Normal)
+                                MokText("درخواست اجرا", fontWeight = FontWeight.Normal)
                             }
 
                             OutlinedButton(
@@ -280,13 +284,13 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.Lightbulb, contentDescription = null, tint = DeepGold)
                                 Spacer(Modifier.width(4.dp))
-                                Text("ثبت ایده موسیقی", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("ثبت ایده موسیقی", color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                         }
 
                         if (clubRequests.isNotEmpty()) {
                             HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                            Text(
+                            MokText(
                                 text = "درخواست‌ها و ایده‌های ثبت‌شده شما",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
@@ -308,7 +312,7 @@ fun ClubSubscriptionDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
+                                            MokText(
                                                 text = req.title,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = TextPrimary,
@@ -318,7 +322,7 @@ fun ClubSubscriptionDetailScreen(
                                                 color = DeepGold.copy(alpha = 0.16f),
                                                 shape = RoundedCornerShape(999.dp)
                                             ) {
-                                                Text(
+                                                MokText(
                                                     text = req.statusTitleFa(),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = TextPrimary,
@@ -332,12 +336,12 @@ fun ClubSubscriptionDetailScreen(
                                         } else {
                                             "درخواست برگزاری اجرا و هماهنگی تالار/فیلم‌برداری"
                                         }
-                                        Text(kindFa, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                        MokText(kindFa, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                         if (req.description.isNotBlank()) {
-                                            Text(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                            MokText(req.description, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                         }
                                         if (req.adminNote.isNotBlank()) {
-                                            Text(
+                                            MokText(
                                                 text = "پاسخ مدیریت: ${req.adminNote}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TraditionalJade,
@@ -351,7 +355,7 @@ fun ClubSubscriptionDetailScreen(
 
                         if (sampleEvents.isNotEmpty()) {
                             HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                            Text(
+                            MokText(
                                 text = "آرشیو اجراها و برنامه‌های ویژه اعضا",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
@@ -363,7 +367,7 @@ fun ClubSubscriptionDetailScreen(
                                     border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.55f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("${ev.title} • ${ev.dateText}", color = TextPrimary)
+                                    MokText("${ev.title} • ${ev.dateText}", color = TextPrimary)
                                 }
                             }
                         }
@@ -388,13 +392,13 @@ fun ClubSubscriptionDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(
+                            MokText(
                                 text = "عضویت در کلوب",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "عضویت در ${venue.name}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
@@ -424,7 +428,7 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = TraditionalJade)
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
+                                    MokText(
                                         text = "عضویت شما در ${venue.name} فعال است • دسترسی کامل به گفت‌وگو و ثبت درخواست‌های اجرایی کلوب برای شما باز است.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary,
@@ -436,7 +440,7 @@ fun ClubSubscriptionDetailScreen(
                                         border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.5f)),
                                         modifier = Modifier.testTag("club_detail_btmo_eligible_badge")
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = "مجاز برای BTMO",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TraditionalJade,
@@ -454,7 +458,7 @@ fun ClubSubscriptionDetailScreen(
                             border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "درخواست عضویت شما ثبت شده و در انتظار تأیید مدیریت است. تا زمان تأیید، حالت پیش‌نمایش محدود فعال خواهد بود.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -468,7 +472,7 @@ fun ClubSubscriptionDetailScreen(
                             border = BorderStroke(1.dp, Color(0xFF9C2B2E).copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "درخواست عضویت قبلی شما تأیید نشده یا لغو شده است. در صورت نیاز می‌توانید مجدداً درخواست عضویت ثبت کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF7A1C1F),
@@ -493,7 +497,7 @@ fun ClubSubscriptionDetailScreen(
                         ) {
                             Icon(Icons.Default.Lock, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(
+                            MokText(
                                 text = if (isPending) "به‌روزرسانی درخواست عضویت" else "درخواست عضویت",
                                 fontWeight = FontWeight.Normal
                             )
@@ -600,7 +604,7 @@ internal fun ClubExecutiveRequestDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("club_exec_request_dialog"),
         title = {
-            Text(
+            MokText(
                 text = if (isIdea) "ثبت ایده موسیقی در $clubTitle" else "درخواست برگزاری اجرا در $clubTitle",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Normal,
@@ -608,6 +612,9 @@ internal fun ClubExecutiveRequestDialog(
             )
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isIdea) {
                     Surface(
@@ -615,7 +622,7 @@ internal fun ClubExecutiveRequestDialog(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = "توجه: هماهنگی تالار، تجهیزات و فیلم‌برداری پس از بررسی تیم اجرایی و توافقات لازم انجام می‌شود و به‌معنای اجرای رایگان قطعی نیست.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -627,7 +634,7 @@ internal fun ClubExecutiveRequestDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text(if (isIdea) "عنوان ایده موسیقایی" else "عنوان برنامه / گروه اجرایی") },
+                    label = { MokText(if (isIdea) "عنوان ایده موسیقایی" else "عنوان برنامه / گروه اجرایی") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -638,14 +645,14 @@ internal fun ClubExecutiveRequestDialog(
                     OutlinedTextField(
                         value = preferredCity,
                         onValueChange = { preferredCity = it },
-                        label = { Text("شهر یا محل پیشنهادی") },
+                        label = { MokText("شهر یا محل پیشنهادی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = equipmentNeeds,
                         onValueChange = { equipmentNeeds = it },
-                        label = { Text("نیازهای صوتی / تجهیزاتی") },
+                        label = { MokText("نیازهای صوتی / تجهیزاتی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -657,7 +664,7 @@ internal fun ClubExecutiveRequestDialog(
                             checked = needsFilming,
                             onCheckedChange = { needsFilming = it }
                         )
-                        Text(
+                        MokText(
                             text = "درخواست بررسی امکان فیلم‌برداری و ضبط اجرا",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
@@ -668,12 +675,13 @@ internal fun ClubExecutiveRequestDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("توضیحات کامل و زمان پیشنهادی") },
+                    label = { MokText("توضیحات کامل و زمان پیشنهادی") },
                     maxLines = 4,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("club_exec_desc_input")
                 )
+            }
             }
         },
         confirmButton = {
@@ -693,12 +701,12 @@ internal fun ClubExecutiveRequestDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.testTag("club_exec_submit_confirm")
             ) {
-                Text("ثبت درخواست", fontWeight = FontWeight.Normal)
+                MokText("ثبت درخواست", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = TextPrimary)
+                MokText("انصراف", color = TextPrimary)
             }
         }
     )

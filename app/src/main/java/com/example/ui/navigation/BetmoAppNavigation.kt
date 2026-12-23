@@ -772,11 +772,15 @@ private fun BetmoMainPortal(
     val pendingBtmoReturnLabel by viewModel.pendingBtmoReturnLabel.collectAsStateWithLifecycle()
     var inlineCmsEditMode by rememberSaveable { mutableStateOf(false) }
     var activeCmsEditTarget by remember { mutableStateOf<MokCmsEditableTarget?>(null) }
+    var showCmsScreenInspector by remember { mutableStateOf(false) }
     var pendingCmsEdits by remember {
         mutableStateOf<Map<String, Triple<MokCmsEditableTarget, Map<String, String>, Boolean?>>>(emptyMap())
     }
     var isSavingGlobalCms by remember { mutableStateOf(false) }
     var showUnsavedCmsExitDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        viewModel.refreshGlobalCmsTexts()
+    }
     val flushPendingCmsEdits: (Boolean) -> Unit = { exitAfterSave ->
         val entries = pendingCmsEdits.entries.toList()
         if (entries.isEmpty()) {
@@ -1324,6 +1328,33 @@ private fun BetmoMainPortal(
     val activeSectionId = remember(currentRoute) {
         MokThemeSections.sectionIdForRoute(currentRoute)
     }
+    val activeCmsScreenScope = remember(currentRoute) {
+        com.example.ui.cms.resolveCmsScreenScope(currentRoute)
+    }
+    LaunchedEffect(activeCmsScreenScope) {
+        com.example.ui.cms.MokCmsActiveTextRegistry.setScreen(activeCmsScreenScope)
+    }
+    val effectiveCmsConfig = remember(cmsConfig, pendingCmsEdits) {
+        if (pendingCmsEdits.isEmpty()) {
+            cmsConfig
+        } else {
+            var mergedTexts = cmsConfig.textOverrides
+            var mergedVisibility = cmsConfig.visibilityOverrides
+            pendingCmsEdits.values.forEach { (t, vals, hiddenFlag) ->
+                vals.forEach { (k, v) ->
+                    mergedTexts = if (v.isBlank()) mergedTexts - k else mergedTexts + (k to v)
+                }
+                if (hiddenFlag != null) {
+                    mergedVisibility = mergedVisibility + (
+                        t.componentId to com.example.ui.cms.MokComponentVisibility(
+                            isHidden = hiddenFlag
+                        )
+                    )
+                }
+            }
+            cmsConfig.copy(textOverrides = mergedTexts, visibilityOverrides = mergedVisibility)
+        }
+    }
 
     CompositionLocalProvider(
         LocalOpenNewsAction provides {
@@ -1339,27 +1370,8 @@ private fun BetmoMainPortal(
             }
         ),
         LocalMokCardThemeConfig provides cardThemeConfig,
-        LocalMokCmsConfig provides remember(cmsConfig, pendingCmsEdits) {
-            if (pendingCmsEdits.isEmpty()) {
-                cmsConfig
-            } else {
-                var mergedTexts = cmsConfig.textOverrides
-                var mergedVisibility = cmsConfig.visibilityOverrides
-                pendingCmsEdits.values.forEach { (t, vals, hiddenFlag) ->
-                    vals.forEach { (k, v) ->
-                        mergedTexts = if (v.isBlank()) mergedTexts - k else mergedTexts + (k to v)
-                    }
-                    if (hiddenFlag != null) {
-                        mergedVisibility = mergedVisibility + (
-                            t.componentId to com.example.ui.cms.MokComponentVisibility(
-                                isHidden = hiddenFlag
-                            )
-                        )
-                    }
-                }
-                cmsConfig.copy(textOverrides = mergedTexts, visibilityOverrides = mergedVisibility)
-            }
-        },
+        LocalMokCmsConfig provides effectiveCmsConfig,
+        com.example.ui.cms.LocalMokScreenScope provides activeCmsScreenScope,
         LocalMokCmsAdminEditor provides MokCmsAdminEditorController(
             canEditCms = viewModel.canManageCms(),
             inlineEditMode = inlineCmsEditMode && viewModel.canManageCms(),
@@ -1400,6 +1412,14 @@ private fun BetmoMainPortal(
                 } else {
                     inlineCmsEditMode = false
                 }
+            },
+            onOpenScreenInspector = {
+                if (viewModel.canManageCms()) {
+                    showCmsScreenInspector = true
+                }
+            },
+            onRollbackText = { contentKey, onDone ->
+                viewModel.rollbackCmsTextServer(contentKey = contentKey, onDone = onDone)
             }
         ),
         LocalMokSectionId provides activeSectionId,
@@ -1490,8 +1510,10 @@ private fun BetmoMainPortal(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = mokCmsText("chrome.drawer.header_title", stringResource(R.string.btmo_persian_title)),
+                                com.example.ui.cms.MokText(
+                                    text = stringResource(R.string.btmo_persian_title),
+                                    contentKey = "chrome.drawer.header_title",
+                                    cmsRole = com.example.ui.cms.MokCmsTextRole.TITLE,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = drawerHeaderTitle,
                                     fontWeight = FontWeight.Normal,
@@ -1512,7 +1534,14 @@ private fun BetmoMainPortal(
                     Spacer(Modifier.height(6.dp))
 
                     NavigationDrawerItem(
-                        label = { Text("پروفایل کاربری", fontWeight = if (currentRoute == BetmoRoutes.PROFILE) FontWeight.Normal else FontWeight.Normal) },
+                        label = {
+                            com.example.ui.cms.MokText(
+                                text = "پروفایل کاربری",
+                                contentKey = "chrome.drawer.item_profile",
+                                cmsRole = com.example.ui.cms.MokCmsTextRole.MENU_LABEL,
+                                fontWeight = FontWeight.Normal
+                            )
+                        },
                         selected = currentRoute == BetmoRoutes.PROFILE,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1526,7 +1555,13 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("پای‌کارها (سفیران، Angels، اطلس‌ها)") },
+                        label = {
+                            com.example.ui.cms.MokText(
+                                text = "پای‌کارها (سفیران، Angels، اطلس‌ها)",
+                                contentKey = "chrome.drawer.item_paykarha",
+                                cmsRole = com.example.ui.cms.MokCmsTextRole.MENU_LABEL
+                            )
+                        },
                         selected = currentRoute == BetmoRoutes.PAYKARHA,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1540,7 +1575,13 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("آموزش موسیقی BTMO") },
+                        label = {
+                            com.example.ui.cms.MokText(
+                                text = "آموزش موسیقی BTMO",
+                                contentKey = "chrome.drawer.item_music_education",
+                                cmsRole = com.example.ui.cms.MokCmsTextRole.MENU_LABEL
+                            )
+                        },
                         selected = currentRoute == BetmoRoutes.ABOUT_BTMO,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1554,7 +1595,13 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("CLINIC MUSIC (کلینیک موزیک)") },
+                        label = {
+                            com.example.ui.cms.MokText(
+                                text = "CLINIC MUSIC (کلینیک موزیک)",
+                                contentKey = "chrome.drawer.item_clinic_music",
+                                cmsRole = com.example.ui.cms.MokCmsTextRole.MENU_LABEL
+                            )
+                        },
                         selected = currentRoute == BetmoRoutes.CLINIC_MUSIC,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1568,7 +1615,14 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("ورودی لابی MOK", fontWeight = if (currentRoute == BetmoRoutes.LANDING) FontWeight.Normal else FontWeight.Normal) },
+                        label = {
+                            com.example.ui.cms.MokText(
+                                text = "ورودی لابی MOK",
+                                contentKey = "chrome.drawer.item_landing",
+                                cmsRole = com.example.ui.cms.MokCmsTextRole.MENU_LABEL,
+                                fontWeight = FontWeight.Normal
+                            )
+                        },
                         selected = currentRoute == BetmoRoutes.LANDING,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1588,11 +1642,13 @@ private fun BetmoMainPortal(
                         if (isMenuHidden && !canManageCmsMenus) return@forEach
                         val targetRoute = routeForMenuSlug(menu.slug) ?: BetmoRoutes.customCategory(menu.id)
                         val selected = currentRoute == targetRoute
-                        val menuLabel = mokCmsText("chrome.drawer.item_${menu.slug.replace('-', '_')}", menu.title)
+                        val menuKey = "chrome.drawer.item_${menu.slug.replace('-', '_')}"
                         NavigationDrawerItem(
                             label = {
-                                Text(
-                                    text = if (isMenuHidden) "$menuLabel (مخفی)" else menuLabel,
+                                com.example.ui.cms.MokText(
+                                    text = if (isMenuHidden) "${menu.title} (مخفی)" else menu.title,
+                                    contentKey = menuKey,
+                                    cmsRole = com.example.ui.cms.MokCmsTextRole.MENU_LABEL,
                                     fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal
                                 )
                             },
@@ -6327,7 +6383,8 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
                                     onSaveNewsPost = { post -> viewModel.saveNewsPost(post) },
-                                    onDeleteNewsPost = { id -> viewModel.deleteNewsPost(id) }
+                                    onDeleteNewsPost = { id -> viewModel.deleteNewsPost(id) },
+                                    onUploadMedia = viewModel::uploadMediaWithResult
                                 )
                             }
 
@@ -6811,8 +6868,9 @@ private fun BetmoMainPortal(
             onDismissRequest = {
                 dynamicNodeStack = if (dynamicNodeStack.size > 1) dynamicNodeStack.dropLast(1) else emptyList()
             },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(scrimAlpha = 0f, backdropColor = androidx.compose.material3.MaterialTheme.colorScheme.background) {
             com.example.ui.screens.DynamicStructureScreen(
                 node = currentNode,
                 structure = appStructure,
@@ -6842,6 +6900,7 @@ private fun BetmoMainPortal(
                     navigateToElevatorFloorKey(route.uppercase())
                 }
             )
+            }
         }
     }
 
@@ -6894,10 +6953,21 @@ private fun BetmoMainPortal(
         )
     }
 
+    if (showCmsScreenInspector && viewModel.canManageCms()) {
+        com.example.ui.cms.MokCmsScreenInspectorSheet(
+            screenId = activeCmsScreenScope,
+            cmsConfig = effectiveCmsConfig,
+            onSelectTarget = { target ->
+                activeCmsEditTarget = target
+            },
+            onDismiss = { showCmsScreenInspector = false }
+        )
+    }
+
     activeCmsEditTarget?.let { target ->
         MokUniversalTextEditorDialog(
             target = target,
-            currentConfig = cmsConfig,
+            currentConfig = effectiveCmsConfig,
             onSave = { updated ->
                 viewModel.saveCmsConfig(updated)
                 pendingCmsEdits = pendingCmsEdits - target.componentId
@@ -6905,24 +6975,18 @@ private fun BetmoMainPortal(
             },
             onDismiss = { activeCmsEditTarget = null },
             onSaveElementServer = { t, values, hidden, restoreAll, onDone ->
-                if (inlineCmsEditMode && !restoreAll) {
-                    // Queue changes locally during Global Edit mode until user clicks Save Changes
-                    pendingCmsEdits = pendingCmsEdits + (t.componentId to Triple(t, values, hidden))
-                    onDone(Result.success(Unit))
-                } else {
-                    viewModel.saveCmsElementServer(
-                        target = t,
-                        fieldValues = values,
-                        isHidden = hidden,
-                        restoreAll = restoreAll,
-                        onDone = { res ->
-                            if (res.isSuccess && restoreAll) {
-                                pendingCmsEdits = pendingCmsEdits - t.componentId
-                            }
-                            onDone(res)
+                viewModel.saveCmsElementServer(
+                    target = t,
+                    fieldValues = values,
+                    isHidden = hidden,
+                    restoreAll = restoreAll,
+                    onDone = { res ->
+                        if (res.isSuccess) {
+                            pendingCmsEdits = pendingCmsEdits - t.componentId
                         }
-                    )
-                }
+                        onDone(res)
+                    }
+                )
             },
             onLoadAuditLogs = { elId, secId, onRes ->
                 viewModel.fetchCmsAuditLogs(
@@ -6930,6 +6994,17 @@ private fun BetmoMainPortal(
                     sectionId = secId,
                     limit = 50,
                     onResult = onRes
+                )
+            },
+            onRollbackText = { contentKey, onDone ->
+                viewModel.rollbackCmsTextServer(
+                    contentKey = contentKey,
+                    onDone = { res ->
+                        if (res.isSuccess) {
+                            pendingCmsEdits = pendingCmsEdits - target.componentId
+                        }
+                        onDone(res)
+                    }
                 )
             }
         )
@@ -6999,12 +7074,11 @@ private fun BetmoMainPortal(
     if (appUpdateEvaluation.shouldForceBlock && !isInsideAdminRoute) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = {},
-            properties = androidx.compose.ui.window.DialogProperties(
-                usePlatformDefaultWidth = false,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false,
                 dismissOnBackPress = false,
-                dismissOnClickOutside = false
-            )
+                dismissOnClickOutside = false, decorFitsSystemWindows = false)
         ) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(scrimAlpha = 0f, backdropColor = androidx.compose.ui.graphics.Color(0xFF0A0D12)) {
             com.example.ui.components.MokUpdateScreenContent(
                 video = appUpdateEvaluation.config.video,
                 audio = appUpdateEvaluation.config.audio,
@@ -7041,6 +7115,7 @@ private fun BetmoMainPortal(
                     com.example.util.AppReleaseDownloader.openSystemDownloads(context)
                 }
             )
+            }
         }
     } else if (
         appUpdateEvaluation.shouldShowOptionalPrompt &&

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -145,13 +147,13 @@ fun StudentSchoolSectorScreen(
                     backgroundImageRes = R.drawable.img_hero_music_world
                 ) {
                     BetmoAccentBadge(text = "بخش تشکل‌های دانش‌آموزی", accentColor = TraditionalJade)
-                    Text(
+                    MokText(
                         text = "تشکلهای دانشآموزی موسیقی کرمانشاه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = studentOrg?.description?.ifBlank {
                             "پایگاه ویژه دانش‌آموزان، مدارس، هنرستان‌ها و خانواده‌ها با ۴ مسیر شفاف و امکان عضویت هم‌زمان."
                         } ?: "پایگاه ویژه دانش‌آموزان و هنرستان‌های موسیقی با ۴ مسیر عضویت شفاف.",
@@ -170,7 +172,7 @@ fun StudentSchoolSectorScreen(
                                 .height(48.dp)
                                 .testTag("student_sector_smart_profile_btn")
                         ) {
-                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", color = GoldLight, fontWeight = FontWeight.Normal)
+                            MokText("پروفایل هوشمند عضویت در تشکل‌های MOK", color = GoldLight, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -199,14 +201,14 @@ fun StudentSchoolSectorScreen(
             if (otherStudentOrgs.isNotEmpty()) {
                 item {
                     MusicalRhythmDivider(accentColor = TraditionalJade)
-                    Text("تشکل‌های ثبت‌شده در بخش دانش‌آموزی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("تشکل‌های ثبت‌شده در بخش دانش‌آموزی", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
                 items(otherStudentOrgs, key = { it.id }) { org ->
                     BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenOrganization(org.id) }) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(org.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                Text(org.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
+                                MokText(org.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText(org.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                             }
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                         }

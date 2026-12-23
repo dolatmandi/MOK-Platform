@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,7 +105,13 @@ fun TelegramAvatarActionSheetDialog(
     var confirmDelete by remember { mutableStateOf(false) }
     var busyAction by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = { if (!busyAction) onDismiss() }) {
+    Dialog(onDismissRequest = { if (!busyAction) onDismiss() }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = { if (!busyAction) onDismiss() },
+            outerHorizontalPadding = 16.dp,
+            outerVerticalPadding = 12.dp
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -136,14 +144,14 @@ fun TelegramAvatarActionSheetDialog(
                             )
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = displayName.ifBlank { "تصویر پروفایل" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             if (publicUsername.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "@${publicUsername.removePrefix("@")}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DeepGold,
@@ -248,13 +256,14 @@ fun TelegramAvatarActionSheetDialog(
             }
         }
     }
+    }
 
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = WarmWhite,
-            title = { Text("حذف تصویر پروفایل", color = TextPrimary, fontWeight = FontWeight.Normal) },
-            text = { Text("آیا مطمئن هستید که می‌خواهید تصویر پروفایل خود را حذف کنید؟", color = TextPrimary) },
+            title = { MokText("حذف تصویر پروفایل", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            text = { MokText("آیا مطمئن هستید که می‌خواهید تصویر پروفایل خود را حذف کنید؟", color = TextPrimary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -265,12 +274,12 @@ fun TelegramAvatarActionSheetDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
                     modifier = Modifier.testTag("avatar_action_delete_confirm")
                 ) {
-                    Text("حذف تصویر", fontWeight = FontWeight.Normal)
+                    MokText("حذف تصویر", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -305,7 +314,7 @@ private fun AvatarOptionRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.45f), modifier = Modifier.size(22.dp))
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (enabled) DarkBrown else DarkBrown.copy(alpha = 0.5f),
@@ -334,8 +343,9 @@ fun ProfileAvatarFullscreenViewerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(scrimAlpha = 0f, backdropColor = LuxuryBlack) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 color = LuxuryBlack,
@@ -355,14 +365,14 @@ fun ProfileAvatarFullscreenViewerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = displayName.ifBlank { "تصویر پروفایل" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
                             if (publicUsername.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = "@${publicUsername.removePrefix("@")}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = WarmWhite.copy(alpha = 0.8f)
@@ -440,7 +450,7 @@ fun ProfileAvatarFullscreenViewerDialog(
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("ذخیره", color = GoldLight)
+                            MokText("ذخیره", color = GoldLight)
                         }
                         OutlinedButton(
                             onClick = {
@@ -462,7 +472,7 @@ fun ProfileAvatarFullscreenViewerDialog(
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("اشتراک", color = GoldLight)
+                            MokText("اشتراک", color = GoldLight)
                         }
                         if (canEdit && onChangePhoto != null) {
                             OutlinedButton(
@@ -477,7 +487,7 @@ fun ProfileAvatarFullscreenViewerDialog(
                             ) {
                                 Icon(Icons.Default.CameraAlt, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("تغییر", color = GoldLight)
+                                MokText("تغییر", color = GoldLight)
                             }
                         }
                         if (canEdit && onDeletePhoto != null) {
@@ -493,12 +503,13 @@ fun ProfileAvatarFullscreenViewerDialog(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("حذف", color = ErrorRed)
+                                MokText("حذف", color = ErrorRed)
                             }
                         }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -518,8 +529,12 @@ fun PublicUsernameEditDialog(
 
     Dialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = { if (!saving) onDismiss() }
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -544,7 +559,7 @@ fun PublicUsernameEditDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.AlternateEmail, contentDescription = null, tint = DeepGold)
-                            Text(
+                            MokText(
                                 text = "تنظیم نام کاربری عمومی",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
@@ -560,7 +575,7 @@ fun PublicUsernameEditDialog(
                         }
                     }
 
-                    Text(
+                    MokText(
                         text = "نام کاربری عمومی (مانند @soheil_mok) شناسه قابل مشاهده شما در پروفایل و گفتگوهاست و باید یکتا باشد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.8f)
@@ -572,12 +587,12 @@ fun PublicUsernameEditDialog(
                             input = it.lowercase()
                             errorText = null
                         },
-                        label = { Text("نام کاربری عمومی") },
-                        leadingIcon = { Text("@", fontWeight = FontWeight.Normal, color = DeepGold) },
+                        label = { MokText("نام کاربری عمومی") },
+                        leadingIcon = { MokText("@", fontWeight = FontWeight.Normal, color = DeepGold) },
                         singleLine = true,
                         isError = liveValidationError != null || errorText != null,
                         supportingText = {
-                            Text(
+                            MokText(
                                 text = errorText ?: liveValidationError
                                 ?: "فقط حروف کوچک انگلیسی (a-z)، اعداد (0-9) و زیرخط (_)؛ ۳ تا ۲۴ کاراکتر"
                             )
@@ -597,7 +612,7 @@ fun PublicUsernameEditDialog(
                             onClick = onDismiss,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("انصراف", color = TextPrimary)
+                            MokText("انصراف", color = TextPrimary)
                         }
                         Button(
                             enabled = !saving && liveValidationError == null && liveNormalized.length >= 3,
@@ -618,12 +633,13 @@ fun PublicUsernameEditDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("public_username_save_btn")
                         ) {
-                            Text(if (saving) "در حال بررسی..." else "ثبت نام کاربری")
+                            MokText(if (saving) "در حال بررسی..." else "ثبت نام کاربری")
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -638,7 +654,13 @@ fun PublicMemberProfileDialog(
     var showFullAvatar by remember { mutableStateOf(false) }
     val profile: PublicMemberProfile = state.profile ?: return
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss,
+            outerHorizontalPadding = 16.dp,
+            outerVerticalPadding = 12.dp
+        ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -660,7 +682,7 @@ fun PublicMemberProfileDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = "پروفایل عمومی عضو",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -699,7 +721,7 @@ fun PublicMemberProfileDialog(
                             )
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
+                            MokText(
                                 text = profile.displayName.ifBlank { "عضو جامعه MOK" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
@@ -707,7 +729,7 @@ fun PublicMemberProfileDialog(
                                 modifier = Modifier.testTag("public_member_display_name")
                             )
                             if (profile.formattedUsername.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = profile.formattedUsername,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DeepGold,
@@ -730,7 +752,7 @@ fun PublicMemberProfileDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = DeepGold, strokeWidth = 2.dp)
-                            Text("در حال دریافت اطلاعات عمومی...", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            MokText("در حال دریافت اطلاعات عمومی...", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                         }
                     }
 
@@ -754,8 +776,8 @@ fun PublicMemberProfileDialog(
                         }
                         if (profile.goalSummary.isNotBlank()) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("معرفی و هدف هنری", style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.7f))
-                                Text(profile.goalSummary, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                MokText("معرفی و هدف هنری", style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.7f))
+                                MokText(profile.goalSummary, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
                         }
                         if (viewerIsAdminOrOwner && profile.internalUserId.isNotBlank()) {
@@ -764,7 +786,7 @@ fun PublicMemberProfileDialog(
                     }
 
                     if (!state.errorMessage.isNullOrBlank() && profile.positionLabel.isBlank() && profile.primaryInstrument.isBlank()) {
-                        Text(
+                        MokText(
                             text = "جزئیات تکمیلی در حال حاضر در دسترس نیست.",
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown.copy(alpha = 0.65f)
@@ -787,12 +809,13 @@ fun PublicMemberProfileDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("public_member_direct_chat_btn")
                         ) {
-                            Text("ارسال پیام خصوصی", fontWeight = FontWeight.Normal)
+                            MokText("ارسال پیام خصوصی", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
             }
         }
+    }
     }
 
     if (showFullAvatar && profile.avatarUrl.isNotBlank()) {
@@ -813,7 +836,7 @@ private fun PublicProfileInfoRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+        MokText(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
+        MokText(text = value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
     }
 }

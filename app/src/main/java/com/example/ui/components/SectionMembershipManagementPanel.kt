@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,6 +80,8 @@ import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.MokAdminPalette
 import com.example.ui.theme.TextPrimary
 import com.example.util.JalaliCalendar
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 private val ApproveGreen = Color(0xFF1B8E3E)
 private val RejectRed = Color(0xFFC62828)
@@ -202,7 +206,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
-                        Text(
+                        MokText(
                             text = "مدیریت تأیید عضویت و اعتبار ۳۰ روزه MOK",
                             style = MaterialTheme.typography.titleMedium,
                             color = MokAdminPalette.TextOnNavy,
@@ -216,7 +220,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                         Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی فهرست عضویت", tint = MokAdminPalette.TextOnNavy)
                     }
                 }
-                Text(
+                MokText(
                     text = "تأیید هر عضویت به‌صورت مستقل و برای بازه ۳۰ روزه ثبت می‌شود. پس از اتمام مهلت ۳۰ روزه، دسترسی به‌صورت خودکار منقضی شده و نیازمند تمدید یا بررسی مدیر است.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MokAdminPalette.TextOnNavyMuted
@@ -292,14 +296,14 @@ fun LazyListScope.sectionMembershipManagementSection(
                     selected = activeSubTab == "LISTS",
                     onClick = { onSelectSubTab("LISTS") },
                     leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null) },
-                    label = { Text("فهرست‌های عضویت") },
+                    label = { MokText("فهرست‌های عضویت") },
                     modifier = Modifier.testTag("section_subtab_lists")
                 )
                 FilterChip(
                     selected = activeSubTab == "AUDIT",
                     onClick = { onSelectSubTab("AUDIT") },
                     leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                    label = { Text("تاریخچه ممیزی (${auditLogs.size})") },
+                    label = { MokText("تاریخچه ممیزی (${auditLogs.size})") },
                     modifier = Modifier.testTag("section_subtab_audit")
                 )
                 if (activeSubTab == "LISTS") {
@@ -312,7 +316,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                                 contentDescription = null
                             )
                         },
-                        label = { Text(if (useTableView) "نمای جدول CRM" else "نمای کارت‌ها") },
+                        label = { MokText(if (useTableView) "نمای جدول CRM" else "نمای کارت‌ها") },
                         modifier = Modifier.testTag("section_view_mode_toggle")
                     )
                 }
@@ -351,7 +355,7 @@ fun LazyListScope.sectionMembershipManagementSection(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
-                label = { Text("جستجو بر اساس نام عضو، شماره تماس یا نام ساختار") },
+                label = { MokText("جستجو بر اساس نام عضو، شماره تماس یا نام ساختار") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -363,7 +367,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                 PendingSectionHeaderCard(count = pendingRows.size)
                 if (pendingRows.isEmpty()) {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Text(
+                        MokText(
                             text = "درخواست عضویت در انتظار بررسی برای این فیلتر وجود ندارد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -415,7 +419,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                 }
                 if (displayedActive.isEmpty()) {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Text(
+                        MokText(
                             text = if (expiringSoonOnly) "عضویت نزدیک به انقضایی یافت نشد." else "هنوز عضو فعال و تأییدشده‌ای در این ساختار ثبت نشده است.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -448,14 +452,14 @@ fun LazyListScope.sectionMembershipManagementSection(
                 containerColor = WarmWhite,
                 modifier = Modifier.testTag("section_action_confirm_dialog"),
                 title = {
-                    Text(
+                    MokText(
                         text = "تأیید عضویت ۳۰ روزه • ${row.userName.ifBlank { row.userId }}",
                         color = ApproveGreen,
                         fontWeight = FontWeight.Normal
                     )
                 },
                 text = {
-                    Text(
+                    MokText(
                         text = "آیا مطمئن هستید که عضویت در «${row.sectionTitle}» را برای مدت ۳۰ روز آینده تأیید و فعال می‌کنید؟",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
@@ -470,11 +474,11 @@ fun LazyListScope.sectionMembershipManagementSection(
                         colors = ButtonDefaults.buttonColors(containerColor = ApproveGreen, contentColor = Color.White),
                         modifier = Modifier.testTag("section_action_confirm_btn")
                     ) {
-                        Text("تأیید و فعال‌سازی ۳۰ روزه", fontWeight = FontWeight.Normal)
+                        MokText("تأیید و فعال‌سازی ۳۰ روزه", fontWeight = FontWeight.Normal)
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { approveTargetRow = null }) { Text("انصراف", color = TextPrimary) }
+                    TextButton(onClick = { approveTargetRow = null }) { MokText("انصراف", color = TextPrimary) }
                 }
             )
         }
@@ -585,7 +589,7 @@ fun LazyListScope.sectionMembershipManagementSection(
         if (visibleLogs.isEmpty()) {
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                    Text(
+                    MokText(
                         text = "هنوز رویداد ممیزی برای این فیلتر ثبت نشده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -597,21 +601,21 @@ fun LazyListScope.sectionMembershipManagementSection(
             items(visibleLogs, key = { "sec_audit_${it.id}" }) { log ->
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(12.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
+                        MokText(
                             text = "${log.action} • ${log.sectionType.persianLabel} (${log.sectionId})",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = "وضعیت: ${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus} • کاربر: ${log.userId}",
                             style = MaterialTheme.typography.bodySmall,
                             color = DeepGold
                         )
                         if (log.note.isNotBlank()) {
-                            Text("یادداشت: ${log.note}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("یادداشت: ${log.note}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         }
-                        Text(
+                        MokText(
                             text = "اقدام‌کننده: ${log.actorUsername} (${log.actorRole}) • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -634,7 +638,7 @@ fun LazyListScope.sectionMembershipManagementSection(
         if (pendingList.isEmpty()) {
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                    Text(
+                    MokText(
                         text = "درخواست عضویت در انتظار بررسی برای این بخش وجود ندارد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -660,7 +664,7 @@ fun LazyListScope.sectionMembershipManagementSection(
         if (activeList.isEmpty()) {
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                    Text(
+                    MokText(
                         text = "هنوز عضو فعال و تأییدشده‌ای در این بخش ثبت نشده است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -690,7 +694,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                     .height(48.dp)
                     .testTag("section_toggle_restricted_btn")
             ) {
-                Text(
+                MokText(
                     text = if (showSuspendedList) {
                         "بستن فهرست معلق / ردشده / لغوشده / منقضی (${restrictedRows.size})"
                     } else {
@@ -741,7 +745,7 @@ private fun PendingSectionHeaderCard(count: Int) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.HourglassTop, contentDescription = null, tint = DarkBrown)
-                Text(
+                MokText(
                     text = "درخواست‌های عضویت در انتظار بررسی",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -752,7 +756,7 @@ private fun PendingSectionHeaderCard(count: Int) {
                 color = FestivalAmber,
                 shape = RoundedCornerShape(999.dp)
             ) {
-                Text(
+                MokText(
                     text = "${JalaliCalendar.toPersianDigits(count.toString())} مورد",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
@@ -786,7 +790,7 @@ private fun ActiveSectionHeaderCard(count: Int) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = ApproveGreen)
-                Text(
+                MokText(
                     text = "اعضای فعال و تأییدشده",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -797,7 +801,7 @@ private fun ActiveSectionHeaderCard(count: Int) {
                 color = ApproveGreen,
                 shape = RoundedCornerShape(999.dp)
             ) {
-                Text(
+                MokText(
                     text = "${JalaliCalendar.toPersianDigits(count.toString())} عضو فعال",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
@@ -842,13 +846,13 @@ private fun CountPill(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
+            MokText(
                 text = JalaliCalendar.toPersianDigits(count.toString()),
                 style = MaterialTheme.typography.titleMedium,
                 color = GoldLight,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = if (totalHint != count && totalHint > 0) "$label (کل: $totalHint)" else label,
                 style = MaterialTheme.typography.labelSmall,
                 color = WarmWhite.copy(alpha = 0.9f)
@@ -907,13 +911,13 @@ private fun SectionMembershipRowCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = item.userName.ifBlank { item.userId },
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "${item.sectionType.persianLabel}: ${item.sectionTitle.ifBlank { item.sectionId }}",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold,
@@ -925,7 +929,7 @@ private fun SectionMembershipRowCard(
                     shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                 ) {
-                    Text(
+                    MokText(
                         text = item.effectiveStatus().persianLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
@@ -937,7 +941,7 @@ private fun SectionMembershipRowCard(
 
             if (item.endAtMs > 0L) {
                 val endLabel = JalaliCalendar.epochMsToJalaliParts(item.endAtMs).formattedDate()
-                Text(
+                MokText(
                     text = "اعتبار ۳۰ روزه تا $endLabel (${JalaliCalendar.toPersianDigits(item.remainingDaysAt().toString())} روز باقیمانده)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TraditionalJade,
@@ -946,7 +950,7 @@ private fun SectionMembershipRowCard(
             }
 
             if (item.userPhone.isNotBlank() || item.trackKey.isNotBlank()) {
-                Text(
+                MokText(
                     text = buildString {
                         if (item.userPhone.isNotBlank()) append("تماس: ${item.userPhone}")
                         if (item.trackKey.isNotBlank()) {
@@ -960,14 +964,14 @@ private fun SectionMembershipRowCard(
                 )
             }
             if (item.requestNote.isNotBlank()) {
-                Text(
+                MokText(
                     text = "توضیح درخواست‌کننده: ${item.requestNote}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary
                 )
             }
             if (item.adminNote.isNotBlank()) {
-                Text(
+                MokText(
                     text = "یادداشت مدیر: ${item.adminNote}",
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor
@@ -988,7 +992,7 @@ private fun SectionMembershipRowCard(
                     ) {
                         Icon(Icons.Default.Autorenew, contentDescription = "تمدید عضویت")
                         Spacer(Modifier.width(4.dp))
-                        Text("تمدید", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
+                        MokText("تمدید", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                     }
                 } else {
                     Button(
@@ -1007,7 +1011,7 @@ private fun SectionMembershipRowCard(
                     ) {
                         Icon(Icons.Default.CheckCircle, contentDescription = "تأیید عضویت")
                         Spacer(Modifier.width(4.dp))
-                        Text("تأیید", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
+                        MokText("تأیید", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
@@ -1030,7 +1034,7 @@ private fun SectionMembershipRowCard(
                         contentDescription = redAction.buttonLabel
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(
+                    MokText(
                         text = if (redAction == SectionManagementAction.REVOKE) "لغو" else "رد",
                         fontWeight = FontWeight.Normal,
                         style = MaterialTheme.typography.labelMedium
@@ -1057,7 +1061,7 @@ private fun SectionMembershipRowCard(
                         contentDescription = blueAction.buttonLabel
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(
+                    MokText(
                         text = if (blueAction == SectionManagementAction.SUSPEND) "تعلیق" else "بررسی",
                         fontWeight = FontWeight.Normal,
                         style = MaterialTheme.typography.labelMedium
@@ -1082,13 +1086,16 @@ private fun SectionMembershipRowCard(
             containerColor = WarmWhite,
             modifier = Modifier.testTag("section_action_confirm_dialog"),
             title = {
-                Text(
+                MokText(
                     text = "${action.buttonLabel} • ${item.userName.ifBlank { item.userId }}",
                     color = actionColor,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 val promptMessage = when (action) {
                     SectionManagementAction.APPROVE -> "آیا مطمئن هستید که می‌خواهید عضویت این کاربر را به مدت ۳۰ روز در این بخش تأیید و فعال کنید؟"
                     SectionManagementAction.REJECT -> "آیا مطمئن هستید که می‌خواهید این درخواست عضویت را رد کنید؟ ذکر دلیل رد الزامی است."
@@ -1098,7 +1105,7 @@ private fun SectionMembershipRowCard(
                     SectionManagementAction.RENEW -> "اعتبار عضویت برای ۳۰ روز دیگر تمدید خواهد شد."
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    MokText(
                         text = "$promptMessage\n\nبخش: ${item.sectionType.persianLabel} «${item.sectionTitle.ifBlank { item.sectionId }}»",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
@@ -1110,18 +1117,19 @@ private fun SectionMembershipRowCard(
                             if (it.trim().isNotBlank()) rejectReasonError = false
                         },
                         isError = rejectReasonError,
-                        label = { Text(if (requiresNote) "دلیل رد درخواست (الزامی)" else "یادداشت یا دلیل مدیر (اختیاری)") },
+                        label = { MokText(if (requiresNote) "دلیل رد درخواست (الزامی)" else "یادداشت یا دلیل مدیر (اختیاری)") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("section_action_note_input")
                     )
                     if (rejectReasonError) {
-                        Text(
+                        MokText(
                             text = "لطفاً دلیل رد درخواست را وارد کنید.",
                             style = MaterialTheme.typography.labelSmall,
                             color = RejectRed
                         )
                     }
+                }
                 }
             },
             confirmButton = {
@@ -1140,7 +1148,7 @@ private fun SectionMembershipRowCard(
                     colors = ButtonDefaults.buttonColors(containerColor = actionColor, contentColor = Color.White),
                     modifier = Modifier.testTag("section_action_confirm_btn")
                 ) {
-                    Text("تأیید عملیات: ${action.buttonLabel}", fontWeight = FontWeight.Normal)
+                    MokText("تأیید عملیات: ${action.buttonLabel}", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
@@ -1148,7 +1156,7 @@ private fun SectionMembershipRowCard(
                     pendingConfirmAction = null
                     rejectReasonError = false
                 }) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -1199,13 +1207,13 @@ fun SectionMembershipUserCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = "وضعیت عضویت مستقل در ${sectionType.persianLabel}",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = sectionTitle.ifBlank { sectionId },
                         style = MaterialTheme.typography.labelMedium,
                         color = DeepGold
@@ -1216,7 +1224,7 @@ fun SectionMembershipUserCard(
                     shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                 ) {
-                    Text(
+                    MokText(
                         text = status?.persianLabel ?: "عضویت ثبت نشده",
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
@@ -1234,7 +1242,7 @@ fun SectionMembershipUserCard(
                     val endTxt = membership?.endAtMs?.takeIf { it > 0L }?.let {
                         " تا ${JalaliCalendar.epochMsToJalaliParts(it).formattedDate()} ($rem روز باقیمانده)"
                     }.orEmpty()
-                    Text(
+                    MokText(
                         text = "عضویت شما در این ${sectionType.persianLabel} فعال$endTxt و دسترسی به اتاق‌های صوتی خصوصی و امکانات اعضا برقرار است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TraditionalJade
@@ -1247,7 +1255,7 @@ fun SectionMembershipUserCard(
                         border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = "اعتبار ۳۰ روزه عضویت شما در این ${sectionType.persianLabel} به پایان رسیده است. می‌توانید مجدداً درخواست تمدید یا عضویت ثبت کنید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -1262,7 +1270,7 @@ fun SectionMembershipUserCard(
                         border = BorderStroke(1.dp, ReviewBlue.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = "عضویت شما در این ${sectionType.persianLabel} موقتاً معلق شده است؛ سوابق شما محفوظ بوده اما تا رفع تعلیق امکان استفاده از دسترسی‌های اختصاصی این بخش وجود ندارد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ReviewBlue,
@@ -1277,7 +1285,7 @@ fun SectionMembershipUserCard(
                         border = BorderStroke(1.dp, RejectRed.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
+                        MokText(
                             text = if (status == SectionMembershipStatus.REVOKED) {
                                 "عضویت شما در این ${sectionType.persianLabel} لغو شده است. در صورت نیاز می‌توانید درخواست بررسی مجدد ارسال کنید."
                             } else {
@@ -1290,14 +1298,14 @@ fun SectionMembershipUserCard(
                     }
                 }
                 SectionMembershipStatus.PENDING, SectionMembershipStatus.UNDER_REVIEW -> {
-                    Text(
+                    MokText(
                         text = "درخواست عضویت شما فقط برای همین ${sectionType.persianLabel} ثبت شده و در انتظار تصمیم مستقل مدیر این بخش است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
                     )
                 }
                 null -> {
-                    Text(
+                    MokText(
                         text = "عضویت در هر بخش کاملاً مستقل است؛ درخواست عضویت در «$sectionTitle» فقط برای همین بخش بررسی و ذخیره می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
@@ -1306,7 +1314,7 @@ fun SectionMembershipUserCard(
             }
 
             if (membership != null && membership.adminNote.isNotBlank()) {
-                Text(
+                MokText(
                     text = "پاسخ مدیریت: ${membership.adminNote}",
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor
@@ -1328,7 +1336,7 @@ fun SectionMembershipUserCard(
                         .heightIn(min = 48.dp)
                         .testTag("section_membership_request_btn_${sectionType.wireValue}_$sectionId")
                 ) {
-                    Text(
+                    MokText(
                         text = if (status == null) {
                             "درخواست عضویت در $sectionTitle"
                         } else {
@@ -1346,13 +1354,16 @@ fun SectionMembershipUserCard(
             onDismissRequest = { showRequestDialog = false },
             containerColor = WarmWhite,
             title = {
-                Text(
+                MokText(
                     text = "درخواست عضویت در ${sectionType.persianLabel}: $sectionTitle",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
                 )
             },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 val summaryContact = buildString {
                     if (portalSession.displayName.isNotBlank()) append(portalSession.displayName)
                     if (portalSession.phone.isNotBlank()) {
@@ -1365,7 +1376,7 @@ fun SectionMembershipUserCard(
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    MokText(
                         text = "این درخواست فقط برای بخش «$sectionTitle» ثبت می‌شود و عضویت سایر بخش‌ها را تغییر نمی‌دهد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary
@@ -1377,7 +1388,7 @@ fun SectionMembershipUserCard(
                             border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "مشخصات ارسالی با درخواست (اسنپ‌شات مستقل): $summaryContact",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
@@ -1388,12 +1399,13 @@ fun SectionMembershipUserCard(
                     OutlinedTextField(
                         value = noteInput,
                         onValueChange = { noteInput = it },
-                        label = { Text("توضیح یا معرفی کوتاه (اختیاری)") },
+                        label = { MokText("توضیح یا معرفی کوتاه (اختیاری)") },
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("section_membership_request_note_input")
                     )
+                }
                 }
             },
             confirmButton = {
@@ -1406,12 +1418,12 @@ fun SectionMembershipUserCard(
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                     modifier = Modifier.testTag("section_membership_request_confirm_btn")
                 ) {
-                    Text("ارسال درخواست", fontWeight = FontWeight.Normal)
+                    MokText("ارسال درخواست", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showRequestDialog = false }) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )

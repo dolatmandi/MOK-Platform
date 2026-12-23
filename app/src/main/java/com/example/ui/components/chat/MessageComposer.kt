@@ -1,5 +1,7 @@
 package com.example.ui.components.chat
 
+import com.example.ui.cms.MokText
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
@@ -313,7 +315,7 @@ fun MessageComposer(
                     color = palette.errorTint.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth().testTag("chat_room_disabled_banner")
                 ) {
-                    Text(
+                    MokText(
                         text = isRoomDisabledBanner,
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.errorTint,
@@ -329,7 +331,7 @@ fun MessageComposer(
                     color = palette.errorTint.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth().testTag("chat_user_banned_banner")
                 ) {
-                    Text(
+                    MokText(
                         text = isUserBanBanner,
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.errorTint,
@@ -353,8 +355,8 @@ fun MessageComposer(
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("در حال ویرایش پیام", style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Normal)
-                            Text(target.text, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            MokText("در حال ویرایش پیام", style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Normal)
+                            MokText(target.text, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = onCancelEdit, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Close, contentDescription = "لغو ویرایش", tint = palette.headerSubtext, modifier = Modifier.size(18.dp))
@@ -382,13 +384,13 @@ fun MessageComposer(
                                 .background(palette.accent, RoundedCornerShape(2.dp))
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "پاسخ به ${target.senderName}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.accent,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = target.text.ifBlank { target.attachmentName.ifBlank { target.messageType } },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.headerContent,
@@ -417,9 +419,9 @@ fun MessageComposer(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(lp.domain.ifBlank { lp.url }, style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Normal)
+                            MokText(lp.domain.ifBlank { lp.url }, style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Normal)
                             if (lp.title.isNotBlank()) {
-                                Text(lp.title, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                MokText(lp.title, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         IconButton(onClick = onDismissLinkPreview, modifier = Modifier.size(48.dp)) {
@@ -458,14 +460,14 @@ fun MessageComposer(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = "در حال بارگذاری ${chatUploadState.fileName} (${formatBubbleFileSize(chatUploadState.sizeBytes)})",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.headerContent,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = onCancelUpload) {
-                                    Text("لغو", color = palette.errorTint)
+                                    MokText("لغو", color = palette.errorTint)
                                 }
                             }
                             LinearProgressIndicator(
@@ -488,7 +490,7 @@ fun MessageComposer(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = "آماده ارسال: ${chatUploadState.fileName} (${formatBubbleFileSize(chatUploadState.sizeBytes)})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.checkRead,
@@ -512,13 +514,13 @@ fun MessageComposer(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
+                            MokText(
                                 text = chatUploadState.message,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.errorTint,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = onClearUpload) { Text("بستن", color = palette.errorTint) }
+                            TextButton(onClick = onClearUpload) { MokText("بستن", color = palette.errorTint) }
                         }
                     }
                 }
@@ -529,7 +531,7 @@ fun MessageComposer(
                 OutlinedTextField(
                     value = attachmentUrl,
                     onValueChange = onAttachmentUrlChange,
-                    label = { Text("نشانی فایل صوت/ویدئو/اثر") },
+                    label = { MokText("نشانی فایل صوت/ویدئو/اثر") },
                     trailingIcon = {
                         IconButton(onClick = onCloseManualUrlField) {
                             Icon(Icons.Default.Close, contentDescription = "بستن")
@@ -547,7 +549,7 @@ fun MessageComposer(
             }
 
             recorderError?.let { err ->
-                Text(
+                MokText(
                     text = err,
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.errorTint,
@@ -582,7 +584,7 @@ fun MessageComposer(
                                 tint = palette.errorTint,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(
+                            MokText(
                                 text = JalaliCalendar.toPersianDigits(formatDurationSec(elapsedSeconds)),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = palette.errorTint,
@@ -632,7 +634,7 @@ fun MessageComposer(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پیام صوتی", modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("ارسال", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
+                                MokText("ارسال", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -672,7 +674,7 @@ fun MessageComposer(
                                 value = messageText,
                                 onValueChange = onMessageTextChange,
                                 placeholder = {
-                                    Text(
+                                    MokText(
                                         text = if (editingMessage != null) "متن ویرایش‌شده..." else "پیام خود را بنویسید...",
                                         color = palette.composerHint
                                     )
@@ -776,7 +778,7 @@ fun MessageComposer(
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(emoji, style = MaterialTheme.typography.titleMedium)
+                                    MokText(emoji, style = MaterialTheme.typography.titleMedium)
                                 }
                             }
                         }

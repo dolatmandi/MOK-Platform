@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -126,13 +128,13 @@ fun AdminFullControlHomeCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = "منوی جامع مدیریت MOK (۸ بخش اصلی)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MokAdminPalette.Navy900
                     )
-                    Text(
+                    MokText(
                         text = "آمار زنده پایگاه داده و دسترسی مستقیم به CMS و درخواست‌های هر زیرشاخه",
                         style = MaterialTheme.typography.bodySmall,
                         color = MokAdminPalette.TextMuted
@@ -165,7 +167,7 @@ fun AdminFullControlHomeCard(
                     border = BorderStroke(1.dp, MokAdminPalette.DangerBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = errorMessage,
                         color = MokAdminPalette.Danger,
                         style = MaterialTheme.typography.bodySmall,
@@ -195,7 +197,7 @@ fun AdminFullControlHomeCard(
                     tint = MokAdminPalette.Navy800
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
+                MokText(
                     text = "مدیریت مرکزی تمامی درخواست‌ها (All Requests: ${stats.totalRequests})",
                     color = MokAdminPalette.Navy800,
                     fontWeight = FontWeight.Bold
@@ -203,7 +205,7 @@ fun AdminFullControlHomeCard(
             }
 
             if (overview.sections.isEmpty() && !isLoading) {
-                Text(
+                MokText(
                     text = "در حال دریافت ساختار بخش‌های مجاز از سرور...",
                     style = MaterialTheme.typography.bodySmall,
                     color = MokAdminPalette.TextMuted,
@@ -279,13 +281,13 @@ private fun CompactLiveStatBox(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
+            MokText(
                 text = count.toString(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = accent
             )
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MokAdminPalette.TextSecondary,
@@ -336,13 +338,13 @@ private fun FullControlCategoryAccordion(
                         modifier = Modifier.size(20.dp)
                     )
                     Column {
-                        Text(
+                        MokText(
                             text = category.titleFa,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MokAdminPalette.Navy900
                         )
-                        Text(
+                        MokText(
                             text = "${category.subBranches.size} زیرشاخه مدیریتی",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.TextMuted
@@ -366,7 +368,7 @@ private fun FullControlCategoryAccordion(
                     HorizontalDivider(color = MokAdminPalette.Border)
                     val grouped = category.subBranches.groupBy { it.groupFa }
                     grouped.forEach { (groupTitle, items) ->
-                        Text(
+                        MokText(
                             text = groupTitle,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
@@ -397,21 +399,21 @@ private fun FullControlCategoryAccordion(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = sub.titleFa,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Medium,
                                             color = MokAdminPalette.TextPrimary
                                         )
                                         if (isDraft) {
-                                            Text(
+                                            MokText(
                                                 text = "پیش‌نویس",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MokAdminPalette.Warning
                                             )
                                         }
                                         if (reqCount > 0 && sub.sectionKey != "ALL") {
-                                            Text(
+                                            MokText(
                                                 text = "($reqCount)",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MokAdminPalette.Info,
@@ -536,9 +538,9 @@ fun AdminFullControlSectionWorkspace(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "بازگشت")
                     Spacer(Modifier.width(4.dp))
-                    Text("بازگشت")
+                    MokText("بازگشت")
                 }
-                Text(
+                MokText(
                     text = subBranch.titleFa,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -569,7 +571,7 @@ fun AdminFullControlSectionWorkspace(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = if (subBranch.isShared) {
                                 "منبع مشترک (Single Source of Truth) — هر تغییر اینجا در تمام منوهای مرتبط اعمال می‌شود."
                             } else {
@@ -591,7 +593,7 @@ fun AdminFullControlSectionWorkspace(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("درخواست‌های این بخش", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                MokText("درخواست‌های این بخش", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (subBranch.legacyTileKey.isNotBlank() && subBranch.legacyTileKey != "CENTRAL_ALL_REQUESTS") {
                                 OutlinedButton(
@@ -603,7 +605,7 @@ fun AdminFullControlSectionWorkspace(
                                 ) {
                                     Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("ماژول تخصصی", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    MokText("ماژول تخصصی", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -619,7 +621,7 @@ fun AdminFullControlSectionWorkspace(
                         border = BorderStroke(1.dp, MokAdminPalette.DangerBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(errorMessage, color = MokAdminPalette.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                        MokText(errorMessage, color = MokAdminPalette.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
                     }
                 }
             }
@@ -632,7 +634,7 @@ fun AdminFullControlSectionWorkspace(
                         border = BorderStroke(1.dp, MokAdminPalette.SuccessBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("تغییرات صفحه با موفقیت در پایگاه داده ذخیره شد.", color = MokAdminPalette.Success, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                        MokText("تغییرات صفحه با موفقیت در پایگاه داده ذخیره شد.", color = MokAdminPalette.Success, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
                     }
                 }
             }
@@ -649,13 +651,13 @@ fun AdminFullControlSectionWorkspace(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("اطلاعات اصلی و انتشار صفحه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
+                        MokText("اطلاعات اصلی و انتشار صفحه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("فعال بودن بخش در برنامه", style = MaterialTheme.typography.bodyMedium)
+                            MokText("فعال بودن بخش در برنامه", style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = active, onCheckedChange = { if (canEdit) active = it }, enabled = canEdit)
                         }
                         Row(
@@ -663,21 +665,21 @@ fun AdminFullControlSectionWorkspace(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("منتشر شده (قابل مشاهده برای کاربران)", style = MaterialTheme.typography.bodyMedium)
+                            MokText("منتشر شده (قابل مشاهده برای کاربران)", style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = published, onCheckedChange = { if (canEdit) published = it }, enabled = canEdit)
                         }
                         OutlinedTextField(
                             value = pageTitle,
                             onValueChange = { pageTitle = it },
                             enabled = canEdit,
-                            label = { Text("عنوان صفحه") },
+                            label = { MokText("عنوان صفحه") },
                             modifier = Modifier.fillMaxWidth().testTag("cms_page_title_input")
                         )
                         OutlinedTextField(
                             value = subtitle,
                             onValueChange = { subtitle = it },
                             enabled = canEdit,
-                            label = { Text("زیرعنوان / شعار کوتاه") },
+                            label = { MokText("زیرعنوان / شعار کوتاه") },
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -685,14 +687,14 @@ fun AdminFullControlSectionWorkspace(
                             onValueChange = { description = it },
                             enabled = canEdit,
                             minLines = 3,
-                            label = { Text("توضیحات اصلی و معرفی") },
+                            label = { MokText("توضیحات اصلی و معرفی") },
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = announcementText,
                             onValueChange = { announcementText = it },
                             enabled = canEdit,
-                            label = { Text("متن اطلاعیه / پیام ویژه") },
+                            label = { MokText("متن اطلاعیه / پیام ویژه") },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -704,7 +706,7 @@ fun AdminFullControlSectionWorkspace(
                                 value = imageUrl,
                                 onValueChange = { imageUrl = it },
                                 enabled = canEdit,
-                                label = { Text("نشانی تصویر کاور (https://...)") },
+                                label = { MokText("نشانی تصویر کاور (https://...)") },
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
@@ -718,20 +720,20 @@ fun AdminFullControlSectionWorkspace(
                             }
                         }
                         if (pickedLocalMediaNote.isNotBlank()) {
-                            Text(pickedLocalMediaNote, style = MaterialTheme.typography.labelSmall, color = MokAdminPalette.Warning)
+                            MokText(pickedLocalMediaNote, style = MaterialTheme.typography.labelSmall, color = MokAdminPalette.Warning)
                         }
                         OutlinedTextField(
                             value = primaryBtnLabel,
                             onValueChange = { primaryBtnLabel = it },
                             enabled = canEdit,
-                            label = { Text("متن دکمه اقدام اصلی") },
+                            label = { MokText("متن دکمه اقدام اصلی") },
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = secondaryBtnLabel,
                             onValueChange = { secondaryBtnLabel = it },
                             enabled = canEdit,
-                            label = { Text("متن دکمه فرعی") },
+                            label = { MokText("متن دکمه فرعی") },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -750,7 +752,7 @@ fun AdminFullControlSectionWorkspace(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("ترتیب و فعال/غیرفعال‌سازی بخش‌های صفحه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
+                        MokText("ترتیب و فعال/غیرفعال‌سازی بخش‌های صفحه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
                         val labelMap = DEFAULT_SECTION_BLOCKS.toMap()
                         sectionOrder.forEachIndexed { idx, key ->
                             val isDisabled = disabledSections.contains(key)
@@ -769,7 +771,7 @@ fun AdminFullControlSectionWorkspace(
                                         }
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(labelMap[key] ?: key, style = MaterialTheme.typography.bodySmall)
+                                    MokText(labelMap[key] ?: key, style = MaterialTheme.typography.bodySmall)
                                 }
                                 Row {
                                     IconButton(
@@ -814,7 +816,7 @@ fun AdminFullControlSectionWorkspace(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("کارت‌ها و کادرهای محتوایی (${cards.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
+                            MokText("کارت‌ها و کادرهای محتوایی (${cards.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
                             if (canEdit) {
                                 TextButton(
                                     onClick = {
@@ -830,7 +832,7 @@ fun AdminFullControlSectionWorkspace(
                                     modifier = Modifier.testTag("cms_add_card_btn")
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Text("افزودن کارت")
+                                    MokText("افزودن کارت")
                                 }
                             }
                         }
@@ -847,7 +849,7 @@ fun AdminFullControlSectionWorkspace(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("کارت #${idx + 1}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        MokText("کارت #${idx + 1}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                         Row {
                                             Switch(
                                                 checked = card.active,
@@ -866,21 +868,21 @@ fun AdminFullControlSectionWorkspace(
                                         value = card.title,
                                         onValueChange = { cards[idx] = card.copy(title = it) },
                                         enabled = canEdit,
-                                        label = { Text("عنوان کارت") },
+                                        label = { MokText("عنوان کارت") },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     OutlinedTextField(
                                         value = card.body,
                                         onValueChange = { cards[idx] = card.copy(body = it) },
                                         enabled = canEdit,
-                                        label = { Text("متن کارت") },
+                                        label = { MokText("متن کارت") },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     OutlinedTextField(
                                         value = card.actionLabel,
                                         onValueChange = { cards[idx] = card.copy(actionLabel = it) },
                                         enabled = canEdit,
-                                        label = { Text("متن دکمه کارت") },
+                                        label = { MokText("متن دکمه کارت") },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
@@ -907,7 +909,7 @@ fun AdminFullControlSectionWorkspace(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("فیلدهای فرم درخواست (${formFields.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
+                            MokText("فیلدهای فرم درخواست (${formFields.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MokAdminPalette.Navy900)
                             if (canEdit) {
                                 TextButton(
                                     onClick = {
@@ -925,7 +927,7 @@ fun AdminFullControlSectionWorkspace(
                                     modifier = Modifier.testTag("cms_add_field_btn")
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Text("افزودن فیلد")
+                                    MokText("افزودن فیلد")
                                 }
                             }
                         }
@@ -942,7 +944,7 @@ fun AdminFullControlSectionWorkspace(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("فیلد #${idx + 1} (${field.fieldType})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        MokText("فیلد #${idx + 1} (${field.fieldType})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                         IconButton(
                                             enabled = canEdit,
                                             onClick = { formFields.removeAt(idx) }
@@ -954,7 +956,7 @@ fun AdminFullControlSectionWorkspace(
                                         value = field.label,
                                         onValueChange = { formFields[idx] = field.copy(label = it) },
                                         enabled = canEdit,
-                                        label = { Text("عنوان فیلد") },
+                                        label = { MokText("عنوان فیلد") },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -963,7 +965,7 @@ fun AdminFullControlSectionWorkspace(
                                                 selected = field.fieldType == ft,
                                                 enabled = canEdit,
                                                 onClick = { formFields[idx] = field.copy(fieldType = ft) },
-                                                label = { Text(ft, style = MaterialTheme.typography.labelSmall) }
+                                                label = { MokText(ft, style = MaterialTheme.typography.labelSmall) }
                                             )
                                         }
                                     }
@@ -972,13 +974,13 @@ fun AdminFullControlSectionWorkspace(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("اجباری", style = MaterialTheme.typography.bodySmall)
+                                        MokText("اجباری", style = MaterialTheme.typography.bodySmall)
                                         Switch(
                                             checked = field.required,
                                             enabled = canEdit,
                                             onCheckedChange = { formFields[idx] = field.copy(required = it) }
                                         )
-                                        Text("فعال", style = MaterialTheme.typography.bodySmall)
+                                        MokText("فعال", style = MaterialTheme.typography.bodySmall)
                                         Switch(
                                             checked = field.enabled,
                                             enabled = canEdit,
@@ -1031,7 +1033,7 @@ fun AdminFullControlSectionWorkspace(
                     } else {
                         Icon(Icons.Default.Save, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("ذخیره تنظیمات صفحه در سرور", fontWeight = FontWeight.Bold)
+                        MokText("ذخیره تنظیمات صفحه در سرور", fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))

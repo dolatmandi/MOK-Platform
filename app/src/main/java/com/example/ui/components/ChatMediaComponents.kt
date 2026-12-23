@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.cms.MokText
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
@@ -462,7 +464,7 @@ fun VoiceMessageRecorderBar(
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "در حال بارگذاری و ارسال پیام صوتی...",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary,
@@ -505,7 +507,7 @@ fun VoiceMessageRecorderBar(
                                         tint = if (isLocked || lockProgress > 0.35f) DeepGold else DarkBrown.copy(alpha = 0.65f),
                                         modifier = Modifier.size(15.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = when {
                                             isPaused -> "ضبط متوقف شد (مکث)"
                                             isLocked -> "ضبط قفل‌شده • بدون نیاز به نگه داشتن"
@@ -593,7 +595,7 @@ fun VoiceMessageRecorderBar(
                                                 shape = CircleShape
                                             )
                                     )
-                                    Text(
+                                    MokText(
                                         text = JalaliCalendar.toPersianDigits(formatDurationSec(elapsedSeconds)),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (isPaused) DeepGold else StageBurgundy,
@@ -669,7 +671,7 @@ fun VoiceMessageRecorderBar(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text(
+                                        MokText(
                                             text = if (requirePreviewBeforeSend) "پایان و پیش‌نمایش" else "ارسال صدا",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Normal
@@ -702,7 +704,7 @@ fun VoiceMessageRecorderBar(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "پیش‌نمایش پیام صوتی قبل از ارسال",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TextPrimary,
@@ -713,7 +715,7 @@ fun VoiceMessageRecorderBar(
                                         shape = RoundedCornerShape(8.dp),
                                         color = GoldLight.copy(alpha = 0.35f)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = JalaliCalendar.toPersianDigits(formatDurationSec(pendingPreviewDuration)),
                                             style = MokTypography.badge,
                                             color = TextPrimary,
@@ -749,7 +751,7 @@ fun VoiceMessageRecorderBar(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
-                                        Text(
+                                        MokText(
                                             text = "حذف / ضبط مجدد",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = ErrorRed,
@@ -776,7 +778,7 @@ fun VoiceMessageRecorderBar(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
-                                        Text(
+                                        MokText(
                                             text = "ارسال پیام صوتی",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Normal,
@@ -817,7 +819,7 @@ fun VoiceMessageRecorderBar(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
+                        MokText(
                             text = buttonLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
@@ -843,7 +845,7 @@ fun VoiceMessageRecorderBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        MokText(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
                             color = ErrorRed,
@@ -1108,7 +1110,7 @@ fun VoiceMessagePlayerRow(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = title,
                             style = MaterialTheme.typography.labelMedium,
                             color = contentColor,
@@ -1127,7 +1129,7 @@ fun VoiceMessagePlayerRow(
                             else -> ""
                         }
                         if (durLabel.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = durLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accentColor,
@@ -1167,7 +1169,7 @@ fun VoiceMessagePlayerRow(
                                 .minimumInteractiveComponentSize()
                                 .testTag("voice_speed_toggle_btn")
                         ) {
-                            Text(
+                            MokText(
                                 text = formatPlaybackSpeedLabel(playbackSpeed),
                                 style = MokTypography.badge,
                                 color = accentColor,
@@ -1185,7 +1187,7 @@ fun VoiceMessagePlayerRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        MokText(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
                             color = ErrorRed,
@@ -1202,7 +1204,7 @@ fun VoiceMessagePlayerRow(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("تلاش مجدد", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                            MokText("تلاش مجدد", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -1239,8 +1241,12 @@ fun VideoPlayerDialog(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        com.example.ui.components.MokSafeDialogInsetsFrame(
+            scrimAlpha = 0.50f,
+            onDismissRequest = onDismiss
+        ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1275,11 +1281,11 @@ fun VideoPlayerDialog(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(Icons.Default.LiveTv, contentDescription = null, tint = WarmWhite, modifier = Modifier.size(14.dp))
-                                    Text("پخش زنده", style = MaterialTheme.typography.labelSmall, color = WarmWhite, fontWeight = FontWeight.Normal)
+                                    MokText("پخش زنده", style = MaterialTheme.typography.labelSmall, color = WarmWhite, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
-                        Text(
+                        MokText(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
@@ -1314,6 +1320,7 @@ fun VideoPlayerDialog(
                 }
             }
         }
+    }
     }
 }
 
@@ -1353,9 +1360,9 @@ fun MessageReactionsRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(emoji, style = MaterialTheme.typography.labelSmall)
+                    MokText(emoji, style = MaterialTheme.typography.labelSmall)
                     if (voters.isNotEmpty()) {
-                        Text(
+                        MokText(
                             text = voters.size.toString(),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary,

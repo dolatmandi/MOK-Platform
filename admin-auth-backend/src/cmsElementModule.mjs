@@ -889,3 +889,476 @@ export function getCmsAuditHistory(authService, { auth, elementId = "", sectionI
     },
   };
 }
+
+function normalizeLocale(raw) {
+  const loc = String(raw || "fa").trim().toLowerCase().replace(/[^a-z-]/g, "").slice(0, 12);
+  return loc || "fa";
+}
+
+function ensureLocaleStore(state) {
+  if (!state.cmsTextsByLocale || typeof state.cmsTextsByLocale !== "object") {
+    state.cmsTextsByLocale = {};
+  }
+  if (!Array.isArray(state.cmsTextVersions)) {
+    state.cmsTextVersions = [];
+  }
+  return {
+    byLocale: state.cmsTextsByLocale,
+    versions: state.cmsTextVersions,
+  };
+}
+
+/**
+ * Public read of all published edited texts (optionally filtered by keys list & locale).
+ * Defaults locale='fa' mirror state.portalConfig.mok_cms_config.textOverrides as single source of truth.
+ */
+export function getPublicCmsTexts(authService, { locale = "fa", keys = [] } = {}) {
+  const loc = normalizeLocale(locale);
+  const cms = ensureCmsConfigObject(authService.state);
+  const { byLocale } = ensureLocaleStore(authService.state);
+  const localeMap = (loc === "fa")
+    ? { ...(byLocale.fa || {}), ...(cms.textOverrides || {}) }
+    : { ...(byLocale[loc] || {}) };
+
+  const requestedKeys = Array.isArray(keys)
+    ? keys.map(cleanCmsId).filter(Boolean)
+    : [];
+
+  const texts = {};
+  if (requestedKeys.length > 0) {
+    for (const k of requestedKeys) {
+      if (Object.prototype.hasOwnProperty.call(localeMap, k) && localeMap[k] !== null && localeMap[k] !== undefined) {
+        texts[k] = String(localeMap[k]);
+      }
+    }
+  } else {
+    for (const [k, v] of Object.entries(localeMap)) {
+      if (typeof v === "string" && v.length > 0) {
+        texts[k] = v;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      locale: loc,
+      total: Object.keys(texts).length,
+      texts,
+      updatedAtEpochMs: Number(cms.updatedAtEpochMs || 0),
+      updatedBy: String(cms.updatedBy || ""),
+    },
+  };
+}
+
+/**
+ * Public lookup for a single text override by stable content_key.
+ */
+export function getPublicCmsTextByKey(authService, { contentKey, locale = "fa" } = {}) {
+  const key = cleanCmsId(contentKey);
+  if (!key) {
+    return { ok: false, status: 400, code: "INVALID_CONTENT_KEY", message: "شناسه متن نامعتبر است." };
+  }
+  const loc = normalizeLocale(locale);
+  const cms = ensureCmsConfigObject(authService.state);
+  const { byLocale } = ensureLocaleStore(authService.state);
+  const value = loc === "fa"
+    ? (cms.textOverrides?.[key] ?? byLocale.fa?.[key] ?? null)
+    : (byLocale[loc]?.[key] ?? null);
+  const meta = cms.elementRegistryMeta?.[key] || cms.textMetadata?.[key] || {};
+
+  if (value === null || value === undefined) {
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        content_key: key,
+        locale: loc,
+        found: false,
+        content_value: null,
+        default_value: meta.default_value ?? null,
+        updated_at: meta.updated_at || "",
+        updated_by: meta.updated_by || "",
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      content_key: key,
+      locale: loc,
+      found: true,
+      content_value: String(value),
+      default_value: meta.default_value ?? null,
+      updated_at: meta.updated_at || "",
+      updated_by: meta.updated_by || meta.updatedBy || "",
+    },
+  };
+}
+
+/**
+ * Admin listing of all edited texts with metadata, scope, locale, version count, and rollback availability.
+ */
+export function listAdminCmsTexts(authService, { auth, locale = "fa", screenId = "", sectionId = "", q = "" } = {}) {
+  if (!auth || !auth.ok || !auth.admin) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
+  }
+  const admin = auth.admin;
+  const loc = normalizeLocale(locale);
+  const cms = ensureCmsConfigObject(authService.state);
+  const { byLocale, versions } = ensureLocaleStore(authService.state);
+  const localeMap = loc === "fa"
+    ? { ...(byLocale.fa || {}), ...(cms.textOverrides || {}) }
+    : { ...(byLocale[loc] || {}) };
+  const metaMap = cms.elementRegistryMeta || {};
+  const scrFilter = String(screenId || "").trim().toLowerCase();
+  const secFilter = String(sectionId || "").trim().toLowerCase();
+  const search = String(q || "").trim().toLowerCase();
+
+  const keySet = new Set([...Object.keys(localeMap), ...Object.keys(metaMap).filter((k) => Boolean(metaMap[k]?.text_key))]);
+  const items = [];
+  for (const key of keySet) {
+    const meta = metaMap[key] || {};
+    const scope = resolveCmsElementScope({
+      componentId: meta.element_id || key,
+      textKey: key,
+      moduleId: meta.module_id || "",
+      sectionId: meta.section_id || "",
+      subsectionId: meta.subsection_id || "",
+      screenId: meta.screen_id || "",
+      elementType: meta.element_type || "",
+    });
+    if (scrFilter && scope.screen_id !== scrFilter) continue;
+    if (secFilter && scope.section_id !== secFilter) continue;
+    const val = localeMap[key] ?? null;
+    if (search) {
+      const hay = `${key} ${val || ""} ${meta.default_value || ""} ${scope.screen_id} ${scope.section_id}`.toLowerCase();
+      if (!hay.includes(search)) continue;
+    }
+    const keyVersions = versions.filter((v) => v.content_key === key && v.locale === loc);
+    const updatedAtMs = Number(meta.updated_at_epoch_ms || cms.textMetadata?.[key]?.updatedAtEpochMs || 0);
+    items.push({
+      content_key: key,
+      content_value: val,
+      default_value: meta.default_value ?? null,
+      locale: loc,
+      module_id: scope.module_id,
+      section_id: scope.section_id,
+      screen_id: scope.screen_id,
+      element_id: scope.element_id,
+      element_type: scope.element_type,
+      can_edit: canAdminEditCmsScope(admin, scope),
+      can_rollback: keyVersions.length > 0,
+      version_count: keyVersions.length,
+      updated_by: String(meta.updated_by || cms.textMetadata?.[key]?.updatedBy || ""),
+      updated_at: updatedAtMs > 0 ? new Date(updatedAtMs).toISOString() : "",
+      updated_at_epoch_ms: updatedAtMs,
+    });
+  }
+  items.sort((a, b) => (b.updated_at_epoch_ms || 0) - (a.updated_at_epoch_ms || 0));
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      locale: loc,
+      total: items.length,
+      items,
+    },
+  };
+}
+
+/**
+ * Single or batch upsert of global editable texts.
+ * Strictly requires authenticated admin authorized for every key's scope.
+ */
+export function upsertCmsTexts(authService, { auth, payload = {}, nowMs = Date.now() } = {}) {
+  if (!auth || !auth.ok || !auth.admin) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", message: "برای ویرایش متون باید با حساب مدیر وارد شوید." };
+  }
+  const admin = auth.admin;
+  const actorLabel = String(admin.displayName || admin.username || admin.phone || "admin").trim().slice(0, 120);
+  const actorAdminId = String(admin.id || admin.username || "").trim().slice(0, 120);
+  const loc = normalizeLocale(payload.locale || "fa");
+
+  const rawEntries = Array.isArray(payload.items)
+    ? payload.items
+    : (payload.content_key || payload.contentKey || payload.textKey)
+      ? [payload]
+      : [];
+
+  if (rawEntries.length === 0) {
+    return { ok: false, status: 400, code: "EMPTY_TEXTS_PAYLOAD", message: "حداقل یک کلید متن برای ذخیره الزامی است." };
+  }
+  if (rawEntries.length > 200) {
+    return { ok: false, status: 400, code: "BATCH_TOO_LARGE", message: "حداکثر ۲۰۰ متن در هر درخواست قابل ذخیره است." };
+  }
+
+  const cms = ensureCmsConfigObject(authService.state, actorLabel);
+  const { byLocale, versions } = ensureLocaleStore(authService.state);
+  if (!byLocale[loc]) byLocale[loc] = {};
+
+  // Validate RBAC for ALL keys atomically before writing any change
+  const normalizedOps = [];
+  for (const raw of rawEntries) {
+    const key = cleanCmsId(raw.content_key || raw.contentKey || raw.textKey || raw.text_key);
+    if (!key) {
+      return { ok: false, status: 400, code: "INVALID_CONTENT_KEY", message: "یکی از شناسه‌های متن نامعتبر است." };
+    }
+    const scope = resolveCmsElementScope({
+      componentId: raw.element_id || raw.elementId || key,
+      textKey: key,
+      moduleId: raw.module_id || raw.moduleId || "",
+      sectionId: raw.section_id || raw.sectionId || "",
+      subsectionId: raw.subsection_id || raw.subsectionId || "",
+      screenId: raw.screen_id || raw.screenId || "",
+      elementType: raw.element_type || raw.elementType || "",
+    });
+    if (!canAdminEditCmsScope(admin, scope)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN_CMS_SCOPE",
+        message: `حساب شما مجوز ویرایش متن «${key}» در بخش «${scope.section_id}» را ندارد.`,
+      };
+    }
+    normalizedOps.push({
+      key,
+      scope,
+      restoreDefault: Boolean(raw.restoreDefault ?? raw.restore_default),
+      value: raw.content_value ?? raw.contentValue ?? raw.value,
+      defaultValue: raw.default_value ?? raw.defaultValue,
+    });
+  }
+
+  const nowIso = new Date(nowMs).toISOString();
+  const savedItems = [];
+  for (const op of normalizedOps) {
+    const prevVal = loc === "fa"
+      ? (cms.textOverrides[op.key] ?? byLocale.fa[op.key] ?? null)
+      : (byLocale[loc][op.key] ?? null);
+    const defaultVal = typeof op.defaultValue === "string"
+      ? op.defaultValue.slice(0, 4000)
+      : (cms.elementRegistryMeta[op.key]?.default_value ?? null);
+    const cleanVal = typeof op.value === "string" ? op.value.replace(/\s+$/g, "").slice(0, 4000) : "";
+    const shouldRestore = op.restoreDefault || cleanVal.trim().length === 0 || (defaultVal !== null && cleanVal === defaultVal.replace(/\s+$/g, ""));
+
+    if (shouldRestore) {
+      delete byLocale[loc][op.key];
+      if (loc === "fa") delete cms.textOverrides[op.key];
+      if (prevVal !== null) {
+        versions.push({
+          version_id: `cmsv_${crypto.randomBytes(6).toString("hex")}`,
+          content_key: op.key,
+          locale: loc,
+          previous_value: prevVal,
+          new_value: null,
+          action: "RESTORE_TEXT",
+          actor_admin_id: actorAdminId,
+          actor_username: String(admin.username || ""),
+          created_at: nowIso,
+          created_at_epoch_ms: nowMs,
+        });
+        appendAuditEntry(authService, admin, {
+          ...op.scope,
+          action: "RESTORE_TEXT",
+          text_key: op.key,
+          previous_value: prevVal,
+          new_value: null,
+          createdAtMs: nowMs,
+        });
+      }
+      savedItems.push({
+        content_key: op.key,
+        locale: loc,
+        content_value: null,
+        restored_default: true,
+        updated_by: actorLabel,
+        updated_at: nowIso,
+      });
+    } else {
+      byLocale[loc][op.key] = cleanVal;
+      if (loc === "fa") {
+        cms.textOverrides[op.key] = cleanVal;
+        cms.textMetadata[op.key] = { visible: true, updatedAtEpochMs: nowMs, updatedBy: actorLabel };
+      }
+      if (prevVal !== cleanVal) {
+        versions.push({
+          version_id: `cmsv_${crypto.randomBytes(6).toString("hex")}`,
+          content_key: op.key,
+          locale: loc,
+          previous_value: prevVal,
+          new_value: cleanVal,
+          action: "EDIT_TEXT",
+          actor_admin_id: actorAdminId,
+          actor_username: String(admin.username || ""),
+          created_at: nowIso,
+          created_at_epoch_ms: nowMs,
+        });
+        appendAuditEntry(authService, admin, {
+          ...op.scope,
+          action: "EDIT_TEXT",
+          text_key: op.key,
+          previous_value: prevVal,
+          new_value: cleanVal,
+          createdAtMs: nowMs,
+        });
+      }
+      savedItems.push({
+        content_key: op.key,
+        locale: loc,
+        content_value: cleanVal,
+        restored_default: false,
+        updated_by: actorLabel,
+        updated_at: nowIso,
+      });
+    }
+
+    cms.elementRegistryMeta[op.key] = {
+      ...(cms.elementRegistryMeta[op.key] || {}),
+      module_id: op.scope.module_id,
+      section_id: op.scope.section_id,
+      subsection_id: op.scope.subsection_id,
+      screen_id: op.scope.screen_id,
+      element_id: op.scope.element_id,
+      text_key: op.key,
+      element_type: op.scope.element_type,
+      locale: loc,
+      ...(defaultVal !== null ? { default_value: defaultVal } : {}),
+      updated_by: actorLabel,
+      updated_at: nowIso,
+      updated_at_epoch_ms: nowMs,
+    };
+  }
+
+  if (versions.length > MAX_CMS_AUDIT_LOGS) {
+    versions.splice(0, versions.length - MAX_CMS_AUDIT_LOGS);
+  }
+  cms.updatedAtEpochMs = nowMs;
+  cms.updatedBy = actorLabel;
+  authService.state.portalConfig.mok_cms_config = cms;
+  if (typeof authService._persist === "function") authService._persist();
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      saved: true,
+      locale: loc,
+      count: savedItems.length,
+      items: savedItems,
+      cmsConfig: cms,
+    },
+  };
+}
+
+/**
+ * Rolls back a content_key to its previous recorded version from version/audit history.
+ */
+export function rollbackCmsText(authService, { auth, contentKey, locale = "fa", nowMs = Date.now() } = {}) {
+  if (!auth || !auth.ok || !auth.admin) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
+  }
+  const key = cleanCmsId(contentKey);
+  if (!key) {
+    return { ok: false, status: 400, code: "INVALID_CONTENT_KEY", message: "شناسه متن نامعتبر است." };
+  }
+  const loc = normalizeLocale(locale);
+  const admin = auth.admin;
+  const actorLabel = String(admin.displayName || admin.username || admin.phone || "admin").trim().slice(0, 120);
+  const cms = ensureCmsConfigObject(authService.state, actorLabel);
+  const meta = cms.elementRegistryMeta[key] || {};
+  const scope = resolveCmsElementScope({
+    componentId: meta.element_id || key,
+    textKey: key,
+    moduleId: meta.module_id || "",
+    sectionId: meta.section_id || "",
+    subsectionId: meta.subsection_id || "",
+    screenId: meta.screen_id || "",
+  });
+  if (!canAdminEditCmsScope(admin, scope)) {
+    return { ok: false, status: 403, code: "FORBIDDEN_CMS_SCOPE", message: "مجوز بازگردانی این متن را ندارید." };
+  }
+
+  const { byLocale, versions } = ensureLocaleStore(authService.state);
+  if (!byLocale[loc]) byLocale[loc] = {};
+
+  // Find most recent version record (fallback to audit logs for entries created via patchCmsElement)
+  let targetPrevious = undefined;
+  for (let i = versions.length - 1; i >= 0; i -= 1) {
+    if (versions[i].content_key === key && versions[i].locale === loc) {
+      targetPrevious = versions[i].previous_value ?? null;
+      break;
+    }
+  }
+  if (targetPrevious === undefined) {
+    const logs = ensureCmsAuditLogs(authService.state);
+    for (let i = logs.length - 1; i >= 0; i -= 1) {
+      if (logs[i].text_key === key && (logs[i].action === "EDIT_TEXT" || logs[i].action === "RESTORE_TEXT")) {
+        targetPrevious = logs[i].previous_value ?? null;
+        break;
+      }
+    }
+  }
+  if (targetPrevious === undefined) {
+    return { ok: false, status: 404, code: "NO_PREVIOUS_VERSION", message: "نسخه قبلی برای این متن یافت نشد." };
+  }
+
+  const currentVal = loc === "fa"
+    ? (cms.textOverrides[key] ?? byLocale.fa[key] ?? null)
+    : (byLocale[loc][key] ?? null);
+
+  if (targetPrevious === null || String(targetPrevious).trim() === "") {
+    delete byLocale[loc][key];
+    if (loc === "fa") {
+      delete cms.textOverrides[key];
+      cms.textMetadata[key] = { visible: true, updatedAtEpochMs: nowMs, updatedBy: actorLabel };
+    }
+  } else {
+    const restored = String(targetPrevious).slice(0, 4000);
+    byLocale[loc][key] = restored;
+    if (loc === "fa") {
+      cms.textOverrides[key] = restored;
+      cms.textMetadata[key] = { visible: true, updatedAtEpochMs: nowMs, updatedBy: actorLabel };
+    }
+  }
+
+  const nowIso = new Date(nowMs).toISOString();
+  appendAuditEntry(authService, admin, {
+    ...scope,
+    action: "ROLLBACK_TEXT",
+    text_key: key,
+    previous_value: currentVal,
+    new_value: targetPrevious,
+    createdAtMs: nowMs,
+  });
+  cms.elementRegistryMeta[key] = {
+    ...meta,
+    updated_by: actorLabel,
+    updated_at: nowIso,
+    updated_at_epoch_ms: nowMs,
+  };
+  cms.updatedAtEpochMs = nowMs;
+  cms.updatedBy = actorLabel;
+  authService.state.portalConfig.mok_cms_config = cms;
+  if (typeof authService._persist === "function") authService._persist();
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      rolled_back: true,
+      content_key: key,
+      locale: loc,
+      previous_value: currentVal,
+      restored_value: targetPrevious,
+      updated_by: actorLabel,
+      updated_at: nowIso,
+      cmsConfig: cms,
+    },
+  };
+}
+

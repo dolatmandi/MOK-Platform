@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -208,13 +210,13 @@ fun CommunityScreen(
                 accentColor = TraditionalJade,
                 backgroundImageRes = R.drawable.img_btmo_corridor
             ) {
-                Text(
+                MokText(
                     text = "تشکل‌های موسیقی کرمانشاه MOK",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "شما می‌توانید به‌صورت هم‌زمان در بیش از یک تشکل عضو باشید و در فعالیت‌ها مشارکت کنید.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.94f),
@@ -272,7 +274,7 @@ fun CommunityScreen(
                                 modifier = Modifier.padding(8.dp).size(22.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -336,7 +338,7 @@ fun CommunityScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            MokText(
                                 text = org.shortTitle.ifBlank { org.name },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
@@ -348,7 +350,7 @@ fun CommunityScreen(
                             }
                         }
                         if (org.description.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = org.description,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
@@ -453,7 +455,7 @@ fun CommunityGroupDetailScreen(
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
                     text = {
-                        Text(
+                        MokText(
                             text = label,
                             color = if (selectedTab == index) TraditionalJade else TextSecondary,
                             fontWeight = if (selectedTab == index) FontWeight.Normal else FontWeight.Normal
@@ -475,13 +477,13 @@ fun CommunityGroupDetailScreen(
                     backgroundImageRes = R.drawable.img_hero_music_world
                 ) {
                     BetmoAccentBadge(text = activeSub.second, accentColor = TraditionalJade)
-                    Text(
+                    MokText(
                         text = "${group.title} • ${activeSub.second}",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = group.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.9f)
@@ -495,7 +497,7 @@ fun CommunityGroupDetailScreen(
                                 .fillMaxWidth()
                                 .testTag("community_request_button")
                         ) {
-                            Text("ثبت درخواست ${activeSub.second} در ${group.title}", fontWeight = FontWeight.Normal)
+                            MokText("ثبت درخواست ${activeSub.second} در ${group.title}", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -526,8 +528,8 @@ fun CommunityGroupDetailScreen(
                                         .clip(RoundedCornerShape(12.dp))
                                 )
                             }
-                            Text(page.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                            Text(page.content, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            MokText(page.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText(page.content, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                         }
                     }
                 }
@@ -535,7 +537,7 @@ fun CommunityGroupDetailScreen(
                 if (matchedMedia.isNotEmpty()) {
                     item {
                         MusicalRhythmDivider(accentColor = StageBurgundy)
-                        Text(
+                        MokText(
                             text = if (activeSub.first == "barg_rizan") "آثار و ویدئوهای برگ\u200Cریزان" else "ویدئوهای مرتبط",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -557,9 +559,9 @@ fun CommunityGroupDetailScreen(
                             ) {
                                 Icon(Icons.Default.PlayCircle, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(34.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(media.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText(media.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
                                     if (media.description.isNotBlank()) {
-                                        Text(media.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        MokText(media.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -675,13 +677,13 @@ fun StoresScreen(
                     text = "نمایشگاه موسیقی MOK",
                     accentColor = FestivalAmber
                 )
-                Text(
+                MokText(
                     text = "نمایشگاه موسیقی",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "نمایشگاه‌های ساز، نمایشگاه‌های کتاب، نمایشگاه‌های اکسسوری مرتبط با موسیقی و نمایشگاه نقاشی روی سازها",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
@@ -717,7 +719,7 @@ fun StoresScreen(
                                 modifier = Modifier.padding(8.dp).size(22.dp)
                             )
                         }
-                        Text(
+                        MokText(
                             text = "دسته‌بندی‌های نمایشگاه موسیقی",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
@@ -756,7 +758,7 @@ fun StoresScreen(
                                         tint = if (isSelected) FestivalAmber else DeepGold,
                                         modifier = Modifier.size(20.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = categoryTitle,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextPrimary,
@@ -864,12 +866,12 @@ fun StoresScreen(
                                     }
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(store.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                                    MokText(store.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                                     if (store.address.isNotBlank()) {
-                                        Text(store.address, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        MokText(store.address, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (store.products.isNotBlank()) {
-                                        Text(store.products, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        MokText(store.products, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
@@ -896,7 +898,7 @@ fun StoresScreen(
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    MokText(
                         text = "ارتباط نمایشگاه‌ها با برنامه‌های تخصصی",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -908,14 +910,14 @@ fun StoresScreen(
                             border = BorderStroke(1.dp, ClassicalNavy),
                             modifier = Modifier.weight(1f).height(48.dp).testTag("stores_open_arc_btn")
                         ) {
-                            Text("ARC MUSIC", color = ClassicalNavy, fontWeight = FontWeight.Normal, maxLines = 1)
+                            MokText("ARC MUSIC", color = ClassicalNavy, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onOpenClinicMusic,
                             border = BorderStroke(1.dp, TraditionalJade),
                             modifier = Modifier.weight(1f).height(48.dp).testTag("stores_open_clinic_btn")
                         ) {
-                            Text("کلینیک موزیک", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
+                            MokText("کلینیک موزیک", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                     }
                 }
@@ -970,7 +972,7 @@ fun StoreDetailScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text("اطلاعات نمایشگاه یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            MokText("اطلاعات نمایشگاه یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
         return
     }
@@ -987,9 +989,9 @@ fun StoreDetailScreen(
                 backgroundImageRes = R.drawable.img_inst_tar_setar
             ) {
                 BetmoAccentBadge(text = "نمایشگاه همکار MOK", accentColor = FestivalAmber)
-                Text(store.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
+                MokText(store.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Normal)
                 if (store.address.isNotBlank()) {
-                    Text(store.address, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.88f))
+                    MokText(store.address, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.88f))
                 }
             }
         }
@@ -1008,16 +1010,16 @@ fun StoreDetailScreen(
                         )
                     }
                     if (store.description.isNotBlank()) {
-                        Text(store.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                        MokText(store.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }
                     if (store.address.isNotBlank()) {
-                        Text("نشانی: ${store.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("نشانی: ${store.address}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
                     if (store.products.isNotBlank()) {
-                        Text("محصولات و آثار: ${store.products}", style = MaterialTheme.typography.bodyMedium, color = DeepGold)
+                        MokText("محصولات و آثار: ${store.products}", style = MaterialTheme.typography.bodyMedium, color = DeepGold)
                     }
                     if (store.services.isNotBlank()) {
-                        Text("مشخصات تخصصی: ${store.services}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        MokText("مشخصات تخصصی: ${store.services}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         if (store.phone.isNotBlank()) {
@@ -1028,7 +1030,7 @@ fun StoreDetailScreen(
                             ) {
                                 Icon(Icons.Default.Call, contentDescription = null, tint = GoldLight)
                                 Spacer(Modifier.width(6.dp))
-                                Text("تماس")
+                                MokText("تماس")
                             }
                         }
                         if (store.website.isNotBlank()) {
@@ -1042,7 +1044,7 @@ fun StoreDetailScreen(
                             ) {
                                 Icon(Icons.Default.Language, contentDescription = null, tint = DarkBrown)
                                 Spacer(Modifier.width(6.dp))
-                                Text("وب‌سایت", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("وب‌سایت", color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -1054,7 +1056,7 @@ fun StoreDetailScreen(
         }
         if (storeProducts.isNotEmpty()) {
             item {
-                Text(
+                MokText(
                     text = "آثار و محصولات نمایشگاه",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,

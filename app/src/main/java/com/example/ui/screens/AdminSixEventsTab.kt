@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -97,7 +99,7 @@ fun LazyListScope.adminSixEventsBannersSection(
     onUploadImageBytes: (folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit
 ) {
     item {
-        Text(
+        MokText(
             text = "مدیریت بنرها و معرفی رویدادهای اصلی",
             style = MaterialTheme.typography.titleMedium,
             color = TextPrimary,
@@ -129,13 +131,13 @@ fun LazyListScope.adminSixEventsBannersSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        MokText(
                             text = eventKey.titleFa,
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = existing.headline.ifBlank { "تیتر پیش‌فرض" },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
@@ -149,7 +151,7 @@ fun LazyListScope.adminSixEventsBannersSection(
                     ) {
                         Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("ویرایش بنر")
+                        MokText("ویرایش بنر")
                     }
                 }
             }
@@ -231,7 +233,7 @@ private fun AdminBannerEditDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(
+            MokText(
                 "مدیریت کامل صفحه و محتوای ${eventKey.titleFa}",
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
@@ -245,63 +247,63 @@ private fun AdminBannerEditDialog(
                 OutlinedTextField(
                     value = pageTitle,
                     onValueChange = { pageTitle = it },
-                    label = { Text("عنوان صفحه و رویداد (خالی = ${eventKey.titleFa})") },
+                    label = { MokText("عنوان صفحه و رویداد (خالی = ${eventKey.titleFa})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("admin_cms_page_title_${eventKey.key}")
                 )
                 OutlinedTextField(
                     value = headline,
                     onValueChange = { headline = it },
-                    label = { Text("تیتر اصلی بنر") },
+                    label = { MokText("تیتر اصلی بنر") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = subtitle,
                     onValueChange = { subtitle = it },
-                    label = { Text("زیرعنوان / زیرتیتر بنر") },
+                    label = { MokText("زیرعنوان / زیرتیتر بنر") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = badgeText,
                     onValueChange = { badgeText = it },
-                    label = { Text("برچسب کوتاه") },
+                    label = { MokText("برچسب کوتاه") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = announcementText,
                     onValueChange = { announcementText = it },
-                    label = { Text("اطلاعیه و پیام نمایشی بالای صفحه") },
+                    label = { MokText("اطلاعیه و پیام نمایشی بالای صفحه") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("admin_cms_announcement_${eventKey.key}")
                 )
                 OutlinedTextField(
                     value = accordionTitle,
                     onValueChange = { accordionTitle = it },
-                    label = { Text("عنوان بخش معرفی / کادر جمع‌شونده") },
+                    label = { MokText("عنوان بخش معرفی / کادر جمع‌شونده") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = ctaText,
                     onValueChange = { ctaText = it },
-                    label = { Text("متن دکمه اصلی") },
+                    label = { MokText("متن دکمه اصلی") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = secondaryBtnText,
                     onValueChange = { secondaryBtnText = it },
-                    label = { Text("متن دکمه فرعی / اقدام دوم") },
+                    label = { MokText("متن دکمه فرعی / اقدام دوم") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = imageUrl,
                     onValueChange = { imageUrl = it },
-                    label = { Text("نشانی تصویر بنر (URL)") },
+                    label = { MokText("نشانی تصویر بنر (URL)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -313,25 +315,25 @@ private fun AdminBannerEditDialog(
                 ) {
                     Icon(Icons.Default.Image, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("انتخاب تصویر از گالری")
+                    MokText("انتخاب تصویر از گالری")
                 }
                 OutlinedTextField(
                     value = descOverride,
                     onValueChange = { descOverride = it },
-                    label = { Text("توضیحات اصلی (خالی = متن رسمی)") },
+                    label = { MokText("توضیحات اصلی (خالی = متن رسمی)") },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = extraDesc,
                     onValueChange = { extraDesc = it },
-                    label = { Text("متن تکمیلی / راهنمای شرکت‌کنندگان") },
+                    label = { MokText("متن تکمیلی / راهنمای شرکت‌کنندگان") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 HorizontalDivider(color = GoldHairline)
-                Text(
+                MokText(
                     "ترتیب و فعال/غیرفعال‌سازی بخش‌های صفحه",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary
@@ -349,7 +351,7 @@ private fun AdminBannerEditDialog(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(label, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                            MokText(label, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.weight(1f))
                             IconButton(
                                 onClick = {
                                     if (idx > 0) {
@@ -394,7 +396,7 @@ private fun AdminBannerEditDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    MokText(
                         "بخش‌ها و کارت‌های محتوایی سفارشی",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
@@ -412,11 +414,11 @@ private fun AdminBannerEditDialog(
                     ) {
                         Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("افزودن بخش")
+                        MokText("افزودن بخش")
                     }
                 }
                 if (customSections.isEmpty()) {
-                    Text("هنوز کارت یا بخش محتوایی اضافی تعریف نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    MokText("هنوز کارت یا بخش محتوایی اضافی تعریف نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 } else {
                     customSections.forEachIndexed { idx, blk ->
                         Surface(
@@ -430,8 +432,8 @@ private fun AdminBannerEditDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(blk.title.ifBlank { "بخش بدون عنوان" }, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                                    Text(if (blk.enabled) "فعال" else "غیرفعال", style = MaterialTheme.typography.labelSmall, color = if (blk.enabled) TraditionalJade else TextSecondary)
+                                    MokText(blk.title.ifBlank { "بخش بدون عنوان" }, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                    MokText(if (blk.enabled) "فعال" else "غیرفعال", style = MaterialTheme.typography.labelSmall, color = if (blk.enabled) TraditionalJade else TextSecondary)
                                 }
                                 IconButton(
                                     onClick = {
@@ -466,7 +468,7 @@ private fun AdminBannerEditDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("نمایش فعال رویداد", color = TextPrimary)
+                    MokText("نمایش فعال رویداد", color = TextPrimary)
                     Switch(checked = active, onCheckedChange = { active = it })
                 }
             }
@@ -502,12 +504,12 @@ private fun AdminBannerEditDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("admin_cms_save_btn_${eventKey.key}")
             ) {
-                Text("ذخیره تغییرات صفحه")
+                MokText("ذخیره تغییرات صفحه")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("انصراف", color = TextSecondary)
+                MokText("انصراف", color = TextSecondary)
             }
         }
     )
@@ -523,19 +525,19 @@ private fun AdminBannerEditDialog(
         AlertDialog(
             onDismissRequest = { editingBlock = null },
             containerColor = WarmWhite,
-            title = { Text("ویرایش کارت محتوایی", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            title = { MokText("ویرایش کارت محتوایی", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(value = bTitle, onValueChange = { bTitle = it }, label = { Text("تیتر بخش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = bSub, onValueChange = { bSub = it }, label = { Text("زیرعنوان (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = bBody, onValueChange = { bBody = it }, label = { Text("متن کامل بخش") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = bImg, onValueChange = { bImg = it }, label = { Text("نشانی تصویر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = bBtn, onValueChange = { bBtn = it }, label = { Text("برچسب دکمه (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = bTitle, onValueChange = { bTitle = it }, label = { MokText("تیتر بخش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = bSub, onValueChange = { bSub = it }, label = { MokText("زیرعنوان (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = bBody, onValueChange = { bBody = it }, label = { MokText("متن کامل بخش") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = bImg, onValueChange = { bImg = it }, label = { MokText("نشانی تصویر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = bBtn, onValueChange = { bBtn = it }, label = { MokText("برچسب دکمه (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("فعال باشد", color = TextPrimary)
+                        MokText("فعال باشد", color = TextPrimary)
                         Switch(checked = bEnabled, onCheckedChange = { bEnabled = it })
                     }
                 }
@@ -561,11 +563,11 @@ private fun AdminBannerEditDialog(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("تأیید بخش") }
+                ) { MokText("تأیید بخش") }
             },
             dismissButton = {
                 TextButton(onClick = { editingBlock = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("انصراف", color = TextSecondary)
+                    MokText("انصراف", color = TextSecondary)
                 }
             }
         )
@@ -620,7 +622,7 @@ private fun AdminCalendarEditorCard(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.CalendarMonth, null, tint = MokDeepNavy)
-                    Text(
+                    MokText(
                         text = "مدیریت تقویم شمسی رویدادها",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -639,7 +641,7 @@ private fun AdminCalendarEditorCard(
                 ) {
                     Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("افزودن تاریخ")
+                    MokText("افزودن تاریخ")
                 }
             }
 
@@ -648,14 +650,14 @@ private fun AdminCalendarEditorCard(
                     FilterChip(
                         selected = selectedEventKey == ev,
                         onClick = { selectedEventKey = ev },
-                        label = { Text(ev.titleFa) },
+                        label = { MokText(ev.titleFa) },
                         modifier = Modifier.testTag("admin_cal_event_filter_${ev.key}")
                     )
                 }
             }
 
             if (filtered.isEmpty()) {
-                Text(
+                MokText(
                     text = "برای رویداد «${selectedEventKey.titleFa}» هنوز هیچ تاریخی ثبت نشده است.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -674,14 +676,14 @@ private fun AdminCalendarEditorCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = "${entry.formattedJalaliDateFa()} • ${entry.title}",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (entry.active) TextPrimary else TextSecondary,
                                     fontWeight = FontWeight.Normal
                                 )
                                 if (entry.timeText.isNotBlank() || entry.endTimeText.isNotBlank() || entry.location.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = listOf(entry.formattedTimeRangeFa(), entry.location)
                                             .filter { it.isNotBlank() }
                                             .joinToString(" • "),
@@ -690,14 +692,14 @@ private fun AdminCalendarEditorCard(
                                     )
                                 }
                                 if (entry.exactAddress.isNotBlank()) {
-                                    Text(
+                                    MokText(
                                         text = "آدرس: ${entry.exactAddress}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
                                 }
                                 if (!entry.active) {
-                                    Text("وضعیت: غیرفعال", style = MaterialTheme.typography.labelSmall, color = ErrorRed)
+                                    MokText("وضعیت: غیرفعال", style = MaterialTheme.typography.labelSmall, color = ErrorRed)
                                 }
                             }
                             Switch(
@@ -743,7 +745,7 @@ private fun AdminCalendarEditorCard(
         AlertDialog(
             onDismissRequest = { showEntryDialog = false },
             containerColor = WarmWhite,
-            title = { Text("ثبت تاریخ اجرایی — ${selectedEventKey.titleFa}", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            title = { MokText("ثبت تاریخ اجرایی — ${selectedEventKey.titleFa}", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -753,32 +755,32 @@ private fun AdminCalendarEditorCard(
                         OutlinedTextField(
                             value = yearText,
                             onValueChange = { yearText = it.filter(Char::isDigit).take(4); localError = null },
-                            label = { Text("سال شمسی") },
+                            label = { MokText("سال شمسی") },
                             singleLine = true,
                             modifier = Modifier.weight(1f).testTag("admin_cal_year_input")
                         )
                         OutlinedTextField(
                             value = dayText,
                             onValueChange = { dayText = it.filter(Char::isDigit).take(2); localError = null },
-                            label = { Text("روز") },
+                            label = { MokText("روز") },
                             singleLine = true,
                             modifier = Modifier.weight(1f).testTag("admin_cal_day_input")
                         )
                     }
-                    Text("ماه شمسی:", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                    MokText("ماه شمسی:", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         (1..12).forEach { m ->
                             FilterChip(
                                 selected = monthInt == m,
                                 onClick = { monthInt = m },
-                                label = { Text(JalaliCalendar.persianMonthName(m), style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(JalaliCalendar.persianMonthName(m), style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; localError = null },
-                        label = { Text("عنوان برنامه در این تاریخ") },
+                        label = { MokText("عنوان برنامه در این تاریخ") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("admin_cal_title_input")
                     )
@@ -786,14 +788,14 @@ private fun AdminCalendarEditorCard(
                         OutlinedTextField(
                             value = timeText,
                             onValueChange = { timeText = it },
-                            label = { Text("ساعت شروع (۱۸:۳۰)") },
+                            label = { MokText("ساعت شروع (۱۸:۳۰)") },
                             singleLine = true,
                             modifier = Modifier.weight(1f).testTag("admin_cal_start_time_input")
                         )
                         OutlinedTextField(
                             value = endTimeText,
                             onValueChange = { endTimeText = it },
-                            label = { Text("ساعت پایان (۲۱:۰۰)") },
+                            label = { MokText("ساعت پایان (۲۱:۰۰)") },
                             singleLine = true,
                             modifier = Modifier.weight(1f).testTag("admin_cal_end_time_input")
                         )
@@ -801,28 +803,28 @@ private fun AdminCalendarEditorCard(
                     OutlinedTextField(
                         value = location,
                         onValueChange = { location = it },
-                        label = { Text("مکان / سالن برگزاری") },
+                        label = { MokText("مکان / سالن برگزاری") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("admin_cal_location_input")
                     )
                     OutlinedTextField(
                         value = exactAddress,
                         onValueChange = { exactAddress = it },
-                        label = { Text("آدرس دقیق") },
+                        label = { MokText("آدرس دقیق") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth().testTag("admin_cal_address_input")
                     )
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("توضیحات برنامه") },
+                        label = { MokText("توضیحات برنامه") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = extraInfo,
                         onValueChange = { extraInfo = it },
-                        label = { Text("اطلاعات تکمیلی (ظرفیت، شرایط حضور...)") },
+                        label = { MokText("اطلاعات تکمیلی (ظرفیت، شرایط حضور...)") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -831,10 +833,10 @@ private fun AdminCalendarEditorCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("نمایش فعال در صفحه عمومی", color = TextPrimary)
+                        MokText("نمایش فعال در صفحه عمومی", color = TextPrimary)
                         Switch(checked = entryActive, onCheckedChange = { entryActive = it })
                     }
-                    localError?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+                    localError?.let { MokText(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
                 }
             },
             confirmButton = {
@@ -872,11 +874,11 @@ private fun AdminCalendarEditorCard(
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_cal_save_btn")
                 ) {
-                    Text("ثبت در تقویم")
+                    MokText("ثبت در تقویم")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEntryDialog = false }) { Text("انصراف", color = TextSecondary) }
+                TextButton(onClick = { showEntryDialog = false }) { MokText("انصراف", color = TextSecondary) }
             }
         )
     }
@@ -947,13 +949,13 @@ fun LazyListScope.adminOunBaManCampaignSection(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
+                MokText(
                     text = "پنل مدیریت ← رویدادها ← پویش ← آن با من",
                     style = MaterialTheme.typography.labelMedium,
                     color = TraditionalJade,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "مدیریت نیازمندی‌های ثبت‌شده در پویش «آن با من»",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -1016,14 +1018,14 @@ private fun AdminDebateControlCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
+            MokText(
                 text = "مدیریت «کرسی‌های آزاداندیشی»",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
 
-            Text(
+            MokText(
                 text = "اعلام برنده و اختتام مناظره توسط داوران",
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
@@ -1034,14 +1036,14 @@ private fun AdminDebateControlCard(
                     FilterChip(
                         selected = winnerSide == k,
                         onClick = { winnerSide = k },
-                        label = { Text(lbl) }
+                        label = { MokText(lbl) }
                     )
                 }
             }
             OutlinedTextField(
                 value = finalResultText,
                 onValueChange = { finalResultText = it },
-                label = { Text("شرح رأی نهایی داوران") },
+                label = { MokText("شرح رأی نهایی داوران") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth().testTag("admin_debate_winner_note_input")
             )
@@ -1052,12 +1054,12 @@ private fun AdminDebateControlCard(
             ) {
                 Icon(Icons.Default.EmojiEvents, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("اعلام برنده و پایان کرسی", fontWeight = FontWeight.Normal)
+                MokText("اعلام برنده و پایان کرسی", fontWeight = FontWeight.Normal)
             }
 
             if (participants.isNotEmpty()) {
                 HorizontalDivider(color = GoldHairline)
-                Text(
+                MokText(
                     text = "شرکت‌کنندگان و مناظره‌کنندگان ثبت‌شده",
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -1071,7 +1073,7 @@ private fun AdminDebateControlCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                            MokText(
                                 text = "${p.fullName} (${p.phone}) — ${if (p.side == "AGREE") "موافق" else "مخالف"} • ${status.labelFa}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
@@ -1084,7 +1086,7 @@ private fun AdminDebateControlCard(
                                         onClick = {
                                             onUpdateParticipant(p.id, st.key, p.side, p.debaterSubRole, p.teamName, p.adminNote)
                                         },
-                                        label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                                        label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
                             }
@@ -1128,7 +1130,7 @@ private fun AdminOunBaManNeedsCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "مدیریت کاستی‌ها و نیازمندی‌های «آن با من»",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -1145,7 +1147,7 @@ private fun AdminOunBaManNeedsCard(
                 ) {
                     Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("کاستی جدید")
+                    MokText("کاستی جدید")
                 }
             }
 
@@ -1163,7 +1165,7 @@ private fun AdminOunBaManNeedsCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            MokText(
                                 text = need.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
@@ -1178,7 +1180,7 @@ private fun AdminOunBaManNeedsCard(
                             }
                         }
                         if (need.responsibleName.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = "داوطلب «اون با من»: ${need.responsibleName} (${need.responsiblePhone})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SuccessGreen,
@@ -1190,7 +1192,7 @@ private fun AdminOunBaManNeedsCard(
                                 FilterChip(
                                     selected = st == statusOpt,
                                     onClick = { onUpdateProgress(need.id, statusOpt.key, need.adminNotes) },
-                                    label = { Text(statusOpt.labelFa, style = MaterialTheme.typography.labelSmall) }
+                                    label = { MokText(statusOpt.labelFa, style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
                         }
@@ -1220,7 +1222,7 @@ private fun AdminOunBaManNeedsCard(
         AlertDialog(
             onDismissRequest = { showNeedDialog = false },
             containerColor = WarmWhite,
-            title = { Text("ثبت یا ویرایش نیاز پویش اون با من", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            title = { MokText("ثبت یا ویرایش نیاز پویش اون با من", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1229,31 +1231,31 @@ private fun AdminOunBaManNeedsCard(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("عنوان کاستی یا نیاز") },
+                        label = { MokText("عنوان کاستی یا نیاز") },
                         modifier = Modifier.fillMaxWidth().testTag("admin_obm_need_title_input")
                     )
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("شرح کامل نیاز") },
+                        label = { MokText("شرح کامل نیاز") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = skills,
                         onValueChange = { skills = it },
-                        label = { Text("توانمندی یا امکانات مورد نیاز") },
+                        label = { MokText("توانمندی یا امکانات مورد نیاز") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = requirements,
                         onValueChange = { requirements = it },
-                        label = { Text("شرایط مشارکت") },
+                        label = { MokText("شرایط مشارکت") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isBandReq, onCheckedChange = { isBandReq = it })
-                        Text("مرتبط با نیازمندی گروه‌نوازی شهر کرمانشاه", color = TextPrimary)
+                        MokText("مرتبط با نیازمندی گروه‌نوازی شهر کرمانشاه", color = TextPrimary)
                     }
                 }
             },
@@ -1274,11 +1276,11 @@ private fun AdminOunBaManNeedsCard(
                     colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_obm_need_save_btn")
                 ) {
-                    Text("ذخیره نیاز")
+                    MokText("ذخیره نیاز")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showNeedDialog = false }) { Text("انصراف", color = TextSecondary) }
+                TextButton(onClick = { showNeedDialog = false }) { MokText("انصراف", color = TextSecondary) }
             }
         )
     }
@@ -1367,7 +1369,7 @@ private fun AdminEventApplicationsFilterHeader(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                MokText(
                     text = "مدیریت و بررسی درخواست‌های رویدادها (${JalaliCalendar.toPersianDigits(filtered.size.toString())} مورد)",
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
@@ -1376,66 +1378,66 @@ private fun AdminEventApplicationsFilterHeader(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("جست‌وجو بر اساس نام، شماره، نوع مشارکت یا توضیحات...") },
+                    placeholder = { MokText("جست‌وجو بر اساس نام، شماره، نوع مشارکت یا توضیحات...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جست‌وجو") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("admin_apps_search_input")
                 )
-                Text("فیلتر رویداد:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                MokText("فیلتر رویداد:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = selectedEventFilter == "ALL",
                         onClick = { onEventFilterChange("ALL"); roleTypeFilter = "ALL" },
-                        label = { Text("همه (${JalaliCalendar.toPersianDigits(applications.size.toString())})") }
+                        label = { MokText("همه (${JalaliCalendar.toPersianDigits(applications.size.toString())})") }
                     )
                     MokEventKey.entries.filter { it != MokEventKey.ORG_MUSIC_EVENTS }.forEach { ev ->
                         val cnt = applications.count { it.eventKey == ev.key }
                         FilterChip(
                             selected = selectedEventFilter == ev.key,
                             onClick = { onEventFilterChange(ev.key); roleTypeFilter = "ALL" },
-                            label = { Text("${ev.titleFa} (${JalaliCalendar.toPersianDigits(cnt.toString())})", style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText("${ev.titleFa} (${JalaliCalendar.toPersianDigits(cnt.toString())})", style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
                 if (availableRoles.size > 1) {
-                    Text("نوع مشارکت / درخواست:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    MokText("نوع مشارکت / درخواست:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
                             selected = roleTypeFilter == "ALL",
                             onClick = { roleTypeFilter = "ALL" },
-                            label = { Text("همه انواع", style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText("همه انواع", style = MaterialTheme.typography.labelSmall) }
                         )
                         availableRoles.forEach { roleLabel ->
                             FilterChip(
                                 selected = roleTypeFilter == roleLabel,
                                 onClick = { roleTypeFilter = roleLabel },
-                                label = { Text(roleLabel, style = MaterialTheme.typography.labelSmall) }
+                                label = { MokText(roleLabel, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
                 }
-                Text("وضعیت:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                MokText("وضعیت:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = selectedStatusFilter == "ALL",
                         onClick = { onStatusFilterChange("ALL") },
-                        label = { Text("همه وضعیت‌ها") }
+                        label = { MokText("همه وضعیت‌ها") }
                     )
                     EventApplicationStatus.entries.forEach { st ->
                         FilterChip(
                             selected = selectedStatusFilter == st.key,
                             onClick = { onStatusFilterChange(st.key) },
-                            label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) }
+                            label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
-                Text("مرتب‌سازی:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                MokText("مرتب‌سازی:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("NEWEST" to "جدیدترین", "OLDEST" to "قدیمی‌ترین", "TYPE" to "بر اساس نوع درخواست").forEach { (k, lbl) ->
                         FilterChip(
                             selected = sortMode == k,
                             onClick = { sortMode = k },
-                            label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                            label = { MokText(lbl, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.testTag("admin_apps_sort_$k")
                         )
                     }
@@ -1449,7 +1451,7 @@ private fun AdminEventApplicationsFilterHeader(
                 color = WarmWhite,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
+                MokText(
                     text = "درخواستی با این فیلترها یافت نشد.",
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1478,13 +1480,13 @@ private fun AdminEventApplicationsFilterHeader(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                MokText(
                                     text = "${app.applicantName} • ${JalaliCalendar.toPersianDigits(app.phone)}",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Normal
                                 )
-                                Text(
+                                MokText(
                                     text = "${app.eventTitle} — ${app.participationRoleLabel}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MokRoyalNavy,
@@ -1493,7 +1495,7 @@ private fun AdminEventApplicationsFilterHeader(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Surface(shape = RoundedCornerShape(50), color = bg) {
-                                    Text(
+                                    MokText(
                                         text = status.labelFa,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.labelSmall,
@@ -1511,28 +1513,28 @@ private fun AdminEventApplicationsFilterHeader(
                         }
 
                         if (app.instrumentOrSkill.isNotBlank()) {
-                            Text("ساز / تخصص: ${app.instrumentOrSkill}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("ساز / تخصص: ${app.instrumentOrSkill}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         }
                         if (app.ensembleName.isNotBlank()) {
-                            Text("گروه اجرایی: ${app.ensembleName} (${app.ensembleMemberCount.ifBlank { "نامشخص" }})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("گروه اجرایی: ${app.ensembleName} (${app.ensembleMemberCount.ifBlank { "نامشخص" }})", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         }
                         if (app.debaterSubRole.isNotBlank()) {
-                            Text("نقش مناظره: ${app.debaterSubRole}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("نقش مناظره: ${app.debaterSubRole}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         }
                         if (app.selectedDateLabel.isNotBlank()) {
-                            Text("تاریخ انتخابی: ${app.selectedDateLabel}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            MokText("تاریخ انتخابی: ${app.selectedDateLabel}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         }
                         if (app.relatedNeedTitle.isNotBlank()) {
-                            Text("کاستی مرتبط: ${app.relatedNeedTitle}", style = MaterialTheme.typography.bodySmall, color = TraditionalJade)
+                            MokText("کاستی مرتبط: ${app.relatedNeedTitle}", style = MaterialTheme.typography.bodySmall, color = TraditionalJade)
                         }
                         if (app.notes.isNotBlank()) {
-                            Text("توضیحات متقاضی: ${app.notes}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            MokText("توضیحات متقاضی: ${app.notes}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         }
 
                         OutlinedTextField(
                             value = noteText,
                             onValueChange = { noteText = it },
-                            label = { Text("یادداشت مدیر برای متقاضی") },
+                            label = { MokText("یادداشت مدیر برای متقاضی") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1542,7 +1544,7 @@ private fun AdminEventApplicationsFilterHeader(
                                 FilterChip(
                                     selected = app.statusKey == st.key,
                                     onClick = { onUpdateApplicationStatus(app.id, st.key, noteText) },
-                                    label = { Text(st.labelFa, style = MaterialTheme.typography.labelSmall) },
+                                    label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MokDeepNavy,
                                         selectedLabelColor = GoldLight
@@ -1562,31 +1564,31 @@ private fun AdminEventApplicationsFilterHeader(
         AlertDialog(
             onDismissRequest = { detailApp = null },
             containerColor = WarmWhite,
-            title = { Text("جزئیات درخواست رویداد", color = TextPrimary, fontWeight = FontWeight.Normal) },
+            title = { MokText("جزئیات درخواست رویداد", color = TextPrimary, fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("متقاضی: ${app.applicantName}", color = TextPrimary)
-                    Text("شماره تماس: ${JalaliCalendar.toPersianDigits(app.phone)}", color = TextPrimary)
-                    Text("شهر: ${app.city.ifBlank { "ثبت‌نشده" }}", color = TextPrimary)
-                    Text("رویداد: ${app.eventTitle} (${app.eventKey})", color = MokRoyalNavy)
-                    Text("نوع مشارکت: ${app.participationRoleLabel}", color = TextPrimary)
-                    Text("وضعیت فعلی: ${status.labelFa}", color = TextPrimary)
+                    MokText("متقاضی: ${app.applicantName}", color = TextPrimary)
+                    MokText("شماره تماس: ${JalaliCalendar.toPersianDigits(app.phone)}", color = TextPrimary)
+                    MokText("شهر: ${app.city.ifBlank { "ثبت‌نشده" }}", color = TextPrimary)
+                    MokText("رویداد: ${app.eventTitle} (${app.eventKey})", color = MokRoyalNavy)
+                    MokText("نوع مشارکت: ${app.participationRoleLabel}", color = TextPrimary)
+                    MokText("وضعیت فعلی: ${status.labelFa}", color = TextPrimary)
                     if (app.createdAtEpochMs > 0L) {
-                        Text(
+                        MokText(
                             "زمان ثبت: ${JalaliCalendar.formatEpochJalaliDate(app.createdAtEpochMs)} — ${JalaliCalendar.formatEpochJalaliTime(app.createdAtEpochMs)}",
                             color = TextSecondary
                         )
                     }
-                    if (app.selectedDateLabel.isNotBlank()) Text("تاریخ برنامه: ${app.selectedDateLabel}", color = TextPrimary)
-                    if (app.instrumentOrSkill.isNotBlank()) Text("ساز / تخصص: ${app.instrumentOrSkill}", color = TextPrimary)
-                    if (app.ensembleName.isNotBlank()) Text("نام گروه: ${app.ensembleName} (${app.ensembleMemberCount} نفر)", color = TextPrimary)
-                    if (app.debaterSubRole.isNotBlank()) Text("نقش مناظره: ${app.debaterSubRole}", color = TextPrimary)
-                    if (app.relatedNeedTitle.isNotBlank()) Text("کاستی / نیاز مرتبط: ${app.relatedNeedTitle}", color = TraditionalJade)
-                    if (app.notes.isNotBlank()) Text("شرح درخواست: ${app.notes}", color = TextPrimary)
-                    if (app.adminNotes.isNotBlank()) Text("یادداشت مدیر: ${app.adminNotes}", color = TextSecondary)
+                    if (app.selectedDateLabel.isNotBlank()) MokText("تاریخ برنامه: ${app.selectedDateLabel}", color = TextPrimary)
+                    if (app.instrumentOrSkill.isNotBlank()) MokText("ساز / تخصص: ${app.instrumentOrSkill}", color = TextPrimary)
+                    if (app.ensembleName.isNotBlank()) MokText("نام گروه: ${app.ensembleName} (${app.ensembleMemberCount} نفر)", color = TextPrimary)
+                    if (app.debaterSubRole.isNotBlank()) MokText("نقش مناظره: ${app.debaterSubRole}", color = TextPrimary)
+                    if (app.relatedNeedTitle.isNotBlank()) MokText("کاستی / نیاز مرتبط: ${app.relatedNeedTitle}", color = TraditionalJade)
+                    if (app.notes.isNotBlank()) MokText("شرح درخواست: ${app.notes}", color = TextPrimary)
+                    if (app.adminNotes.isNotBlank()) MokText("یادداشت مدیر: ${app.adminNotes}", color = TextSecondary)
                 }
             },
             confirmButton = {
@@ -1594,7 +1596,7 @@ private fun AdminEventApplicationsFilterHeader(
                     onClick = { detailApp = null },
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("بستن") }
+                ) { MokText("بستن") }
             }
         )
     }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -93,6 +95,8 @@ import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.TextPrimary
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 @Composable
 fun ProductPreviewCard(
@@ -169,7 +173,7 @@ fun ProductPreviewCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(shape = RoundedCornerShape(8.dp), color = DarkBrown) {
-                        Text(
+                        MokText(
                             text = productTypePersian(product.productType),
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight,
@@ -177,7 +181,7 @@ fun ProductPreviewCard(
                         )
                     }
                     Surface(shape = RoundedCornerShape(8.dp), color = TraditionalJade.copy(alpha = 0.16f)) {
-                        Text(
+                        MokText(
                             text = saleStatusPersian(product.saleStatus),
                             style = MaterialTheme.typography.labelSmall,
                             color = TraditionalJade,
@@ -186,7 +190,7 @@ fun ProductPreviewCard(
                         )
                     }
                 }
-                Text(
+                MokText(
                     text = product.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -194,7 +198,7 @@ fun ProductPreviewCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                MokText(
                     text = buildString {
                         if (product.ownerTitle.isNotBlank()) append(product.ownerTitle)
                         if (product.priceText.isNotBlank()) {
@@ -239,7 +243,7 @@ fun ProductDetailScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("محصول یا خدمت موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            MokText("محصول یا خدمت موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
         return
     }
@@ -265,14 +269,14 @@ fun ProductDetailScreen(
                     text = "${productTypePersian(product.productType)} • ${saleStatusPersian(product.saleStatus)}",
                     accentColor = FestivalAmber
                 )
-                Text(
+                MokText(
                     text = product.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
                     fontWeight = FontWeight.Normal
                 )
                 if (product.ownerTitle.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = "عرضه‌کننده: ${product.ownerTitle}",
                         style = MaterialTheme.typography.bodySmall,
                         color = GoldLight
@@ -308,14 +312,14 @@ fun ProductDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (product.categoryTitle.isNotBlank()) {
-                        Text("دسته‌بندی: ${product.categoryTitle}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
+                        MokText("دسته‌بندی: ${product.categoryTitle}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                     }
                     if (product.priceText.isNotBlank()) {
-                        Text("هزینه / تعرفه: ${product.priceText}", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("هزینه / تعرفه: ${product.priceText}", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
                     }
-                    Text("وضعیت عرضه: ${saleStatusPersian(product.saleStatus)}", style = MaterialTheme.typography.labelMedium, color = TraditionalJade)
+                    MokText("وضعیت عرضه: ${saleStatusPersian(product.saleStatus)}", style = MaterialTheme.typography.labelMedium, color = TraditionalJade)
                     if (product.description.isNotBlank()) {
-                        Text(product.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                        MokText(product.description, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }
 
                     if (product.purchaseLink.isNotBlank()) {
@@ -324,7 +328,7 @@ fun ProductDetailScreen(
                             darkStyle = true,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("ثبت سفارش / لینک خرید", fontWeight = FontWeight.Normal)
+                            MokText("ثبت سفارش / لینک خرید", fontWeight = FontWeight.Normal)
                         }
                     } else {
                         OutlinedButton(
@@ -332,7 +336,7 @@ fun ProductDetailScreen(
                             border = BorderStroke(1.dp, DeepGold),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text("استعلام و هماهنگی از طریق پشتیبانی", color = TextPrimary, fontWeight = FontWeight.Normal)
+                            MokText("استعلام و هماهنگی از طریق پشتیبانی", color = TextPrimary, fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -342,7 +346,7 @@ fun ProductDetailScreen(
                             border = BorderStroke(1.dp, TraditionalJade),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text("مشاهده نمونه رسانه / کاتالوگ", color = TraditionalJade)
+                            MokText("مشاهده نمونه رسانه / کاتالوگ", color = TraditionalJade)
                         }
                     }
                 }
@@ -359,9 +363,9 @@ fun ProductDetailScreen(
                     onClick = { onOpenEvent(linkedEvent.id) }
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("رویداد مرتبط با این محصول/خدمت", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                        Text(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
-                        Text("${linkedEvent.dateText} • ${linkedEvent.location}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        MokText("رویداد مرتبط با این محصول/خدمت", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                        MokText(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Normal)
+                        MokText("${linkedEvent.dateText} • ${linkedEvent.location}", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                 }
             }
@@ -395,7 +399,7 @@ fun ProductDetailScreen(
                 ) {
                     Icon(Icons.Default.Storefront, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(ownerButtonLabel.first, fontWeight = FontWeight.Normal)
+                    MokText(ownerButtonLabel.first, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -447,7 +451,7 @@ fun HouseDetailScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("خانه تخصصی موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            MokText("خانه تخصصی موردنظر یافت نشد.", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
         return
     }
@@ -501,13 +505,13 @@ fun HouseDetailScreen(
                     )
                 }
                 BetmoAccentBadge(text = "خانه تخصصی ساز", accentColor = DeepGold)
-                Text(
+                MokText(
                     text = house.name,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
+                MokText(
                     text = "فضای تخصصی ارتباط و تعامل نوازندگان و علاقه‌مندان $instrumentLabel",
                     style = MaterialTheme.typography.bodyMedium,
                     color = GoldLight
@@ -525,7 +529,7 @@ fun HouseDetailScreen(
                 borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f))
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    MokText(
                         text = "امکانات ${house.name}",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -541,7 +545,7 @@ fun HouseDetailScreen(
                                 contentDescription = null,
                                 tint = TraditionalJade
                             )
-                            Text(
+                            MokText(
                                 text = bullet,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary
@@ -567,7 +571,7 @@ fun HouseDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        MokText(
                             text = "عضویت در ${house.name}",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -582,7 +586,7 @@ fun HouseDetailScreen(
 
                     HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
 
-                    Text(
+                    MokText(
                         text = "قوانین و روند عضویت: عضویت در ${house.name} از طریق ثبت درخواست عضویت و بررسی و تأیید مدیریت انجام می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
@@ -602,13 +606,13 @@ fun HouseDetailScreen(
                             ) {
                                 Icon(Icons.Default.Verified, contentDescription = null, tint = TraditionalJade)
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
+                                    MokText(
                                         text = "عضویت شما در ${house.name} فعال است",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TraditionalJade,
                                         fontWeight = FontWeight.Normal
                                     )
-                                    Text(
+                                    MokText(
                                         text = "دسترسی شما به گفت‌وگوی تخصصی و تعامل با اعضای خانه فعال است.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary
@@ -619,7 +623,7 @@ fun HouseDetailScreen(
                                         border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.5f)),
                                         modifier = Modifier.testTag("house_detail_btmo_eligible_badge")
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = "مجاز برای BTMO",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TraditionalJade,
@@ -637,7 +641,7 @@ fun HouseDetailScreen(
                             border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "درخواست عضویت شما ثبت شده و در انتظار بررسی و تأیید مدیریت است. پس از تأیید مدیر، دسترسی به فضای گفت‌وگوی تخصصی خانه فعال خواهد شد.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -651,7 +655,7 @@ fun HouseDetailScreen(
                             border = BorderStroke(1.dp, Color(0xFF9C2B2E).copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MokText(
                                 text = "درخواست عضویت قبلی شما تأیید نشده یا لغو شده است. در صورت نیاز می‌توانید مجدداً درخواست عضویت خود را برای بررسی مدیریت ثبت کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF7A1C1F),
@@ -674,7 +678,7 @@ fun HouseDetailScreen(
                         ) {
                             Icon(Icons.Default.Forum, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به فضای گفت‌وگوی تخصصی خانه", fontWeight = FontWeight.Normal)
+                            MokText("ورود به فضای گفت‌وگوی تخصصی خانه", fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -697,7 +701,7 @@ fun HouseDetailScreen(
                                 contentDescription = null
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(
+                            MokText(
                                 text = if (isPending) "به‌روزرسانی درخواست عضویت" else "درخواست عضویت",
                                 fontWeight = FontWeight.Normal
                             )
@@ -794,7 +798,7 @@ internal fun SpaceMembershipStatusPill(
         shape = RoundedCornerShape(999.dp),
         modifier = modifier
     ) {
-        Text(
+        MokText(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = fgColor,
@@ -816,7 +820,7 @@ fun SpaceMembershipRequestDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("space_membership_request_dialog"),
         title = {
-            Text(
+            MokText(
                 text = "درخواست عضویت در $spaceTitle",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Normal,
@@ -824,8 +828,11 @@ fun SpaceMembershipRequestDialog(
             )
         },
         text = {
+            androidx.compose.foundation.layout.Column(
+                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                MokText(
                     text = "با ثبت این فرم، درخواست عضویت شما برای بررسی به مدیر مربوطه ارسال می‌شود و پس از تأیید مدیریت، عضویت شما فعال خواهد شد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.85f)
@@ -834,12 +841,13 @@ fun SpaceMembershipRequestDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("توضیحات یا معرفی کوتاه (اختیاری)") },
+                    label = { MokText("توضیحات یا معرفی کوتاه (اختیاری)") },
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("membership_request_notes_input")
                 )
+            }
             }
         },
         confirmButton = {
@@ -848,12 +856,12 @@ fun SpaceMembershipRequestDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.testTag("membership_request_submit_btn")
             ) {
-                Text("درخواست عضویت", fontWeight = FontWeight.Normal)
+                MokText("درخواست عضویت", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = TextPrimary)
+                MokText("انصراف", color = TextPrimary)
             }
         }
     )

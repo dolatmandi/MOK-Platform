@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -166,13 +168,13 @@ fun LiveAudioRoomScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = room.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "${room.sectionType.persianLabel} • ${room.accessLevel.persianLabel} • ${connectionState.persianLabel}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.88f)
@@ -197,7 +199,7 @@ fun LiveAudioRoomScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("audio_end_room_btn")
                             ) {
-                                Text("پایان جلسه", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
+                                MokText("پایان جلسه", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -215,14 +217,14 @@ fun LiveAudioRoomScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                MokText(
                                     text = serverWarning,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = onDismissWarning) {
-                                    Text("بستن", color = GoldLight)
+                                    MokText("بستن", color = GoldLight)
                                 }
                             }
                         }
@@ -236,7 +238,7 @@ fun LiveAudioRoomScreen(
                                 .fillMaxWidth()
                                 .testTag("audio_mic_permission_denied_banner")
                         ) {
-                            Text(
+                            MokText(
                                 text = "برای ارسال صدا، مجوز دسترسی به میکروفون (RECORD_AUDIO) لازم است.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite,
@@ -300,7 +302,7 @@ fun LiveAudioRoomScreen(
                                 contentDescription = "کنترل میکروفون"
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            MokText(
                                 text = when {
                                     micLockedByServer -> "میکروفون توسط مدیر بسته شده"
                                     me.isMicOn -> "میکروفون روشن (بستن)"
@@ -324,7 +326,7 @@ fun LiveAudioRoomScreen(
                         ) {
                             Icon(Icons.Default.PanTool, contentDescription = "درخواست صحبت")
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            MokText(
                                 text = if (raised) "لغو درخواست صحبت" else "بالا بردن دست (درخواست صحبت)",
                                 fontWeight = FontWeight.Normal
                             )
@@ -343,7 +345,7 @@ fun LiveAudioRoomScreen(
                     ) {
                         Icon(Icons.Default.CallEnd, contentDescription = "خروج از اتاق")
                         Spacer(Modifier.width(4.dp))
-                        Text("خروج", fontWeight = FontWeight.Normal)
+                        MokText("خروج", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -367,7 +369,7 @@ fun LiveAudioRoomScreen(
                             .testTag("audio_speak_queue_card")
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
+                            MokText(
                                 text = "درخواست‌های صحبت (${speakQueue.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
@@ -379,7 +381,7 @@ fun LiveAudioRoomScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = reqUser.displayName.ifBlank { reqUser.userId },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextPrimary,
@@ -399,7 +401,7 @@ fun LiveAudioRoomScreen(
                                         ) {
                                             Icon(Icons.Default.Check, contentDescription = "تأیید صحبت")
                                             Spacer(Modifier.width(4.dp))
-                                            Text("تأیید")
+                                            MokText("تأیید")
                                         }
                                         Button(
                                             onClick = { onModerateParticipant(reqUser.userId, AudioModerationAction.DENY_SPEAK) },
@@ -430,7 +432,7 @@ fun LiveAudioRoomScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = TraditionalJade)
-                    Text(
+                    MokText(
                         text = "سخنرانان و مجریان (${speakers.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -442,7 +444,7 @@ fun LiveAudioRoomScreen(
             if (speakers.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Text(
+                        MokText(
                             text = "سخنران فعالی روی صحنه نیست.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -472,7 +474,7 @@ fun LiveAudioRoomScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Default.Hearing, contentDescription = null, tint = ClassicalNavy)
-                    Text(
+                    MokText(
                         text = "شنوندگان (${listeners.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -484,7 +486,7 @@ fun LiveAudioRoomScreen(
             if (listeners.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Text(
+                        MokText(
                             text = "هنوز شنونده دیگری وارد نشده است.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
@@ -511,10 +513,10 @@ fun LiveAudioRoomScreen(
             onDismissRequest = { showEndRoomDialog = false },
             containerColor = WarmWhite,
             title = {
-                Text("پایان دادن به اتاق صوتی؟", color = TextPrimary, fontWeight = FontWeight.Normal)
+                MokText("پایان دادن به اتاق صوتی؟", color = TextPrimary, fontWeight = FontWeight.Normal)
             },
             text = {
-                Text(
+                MokText(
                     text = "با پایان جلسه، اتصال تمام شرکت‌کنندگان بسته شده و اتاق «${room.title}» خاتمه می‌یابد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary
@@ -529,12 +531,12 @@ fun LiveAudioRoomScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828), contentColor = Color.White),
                     modifier = Modifier.testTag("audio_end_room_confirm_btn")
                 ) {
-                    Text("پایان جلسه")
+                    MokText("پایان جلسه")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEndRoomDialog = false }) {
-                    Text("انصراف", color = TextPrimary)
+                    MokText("انصراف", color = TextPrimary)
                 }
             }
         )
@@ -592,7 +594,7 @@ private fun ParticipantAudioRow(
                         modifier = Modifier.size(42.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
+                            MokText(
                                 text = initial,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = badgeColor,
@@ -601,7 +603,7 @@ private fun ParticipantAudioRow(
                         }
                     }
                     Column {
-                        Text(
+                        MokText(
                             text = buildString {
                                 append(participant.displayName.ifBlank { participant.userId })
                                 if (isSelf) append(" (شما)")
@@ -610,7 +612,7 @@ private fun ParticipantAudioRow(
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
-                        Text(
+                        MokText(
                             text = buildString {
                                 append(participant.roomRole.persianLabel)
                                 if (participant.canSpeak) {
@@ -664,7 +666,7 @@ private fun ParticipantAudioRow(
                                 .heightIn(min = 48.dp)
                                 .testTag("audio_mute_btn_${participant.userId}")
                         ) {
-                            Text(
+                            MokText(
                                 text = if (participant.isServerMuted) "باز کردن میکروفون" else "بستن میکروفون",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary
@@ -676,7 +678,7 @@ private fun ParticipantAudioRow(
                                 .heightIn(min = 48.dp)
                                 .testTag("audio_revoke_speak_${participant.userId}")
                         ) {
-                            Text("لغو اجازه صحبت", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                            MokText("لغو اجازه صحبت", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         }
                     } else {
                         Button(
@@ -686,7 +688,7 @@ private fun ParticipantAudioRow(
                                 .heightIn(min = 48.dp)
                                 .testTag("audio_promote_speak_${participant.userId}")
                         ) {
-                            Text("اجازه صحبت", style = MaterialTheme.typography.labelSmall)
+                            MokText("اجازه صحبت", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     OutlinedButton(
@@ -698,7 +700,7 @@ private fun ParticipantAudioRow(
                     ) {
                         Icon(Icons.Default.PersonRemove, contentDescription = "اخراج", tint = Color(0xFFC62828))
                         Spacer(Modifier.width(4.dp))
-                        Text("اخراج", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC62828))
+                        MokText("اخراج", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC62828))
                     }
                 }
             }

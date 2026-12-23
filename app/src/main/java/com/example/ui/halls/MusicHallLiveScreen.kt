@@ -1,5 +1,7 @@
 package com.example.ui.halls
 
+import com.example.ui.cms.MokText
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -83,6 +85,8 @@ import androidx.core.content.ContextCompat
 import com.example.auth.MusicHallsApiClient
 import com.example.auth.MusicHallsGuestStore
 import com.example.data.model.PortalAuthSession
+import com.example.ui.components.LiveRoomTransitionOverlay
+import com.example.ui.components.LiveTransitionMode
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
@@ -92,6 +96,8 @@ import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.WarmWhite
 import kotlinx.coroutines.launch
 import org.webrtc.SurfaceViewRenderer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 @Composable
 fun MusicHallLiveScreen(
@@ -101,8 +107,6 @@ fun MusicHallLiveScreen(
     portalSession: PortalAuthSession,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bearerToken = portalSession.token.takeIf { portalSession.authenticated }.orEmpty()
@@ -143,10 +147,22 @@ fun MusicHallLiveScreen(
     var showGuestModal by remember { mutableStateOf(false) }
     var showEndDialog by remember { mutableStateOf(false) }
     var archiveUrlInput by remember { mutableStateOf("") }
+    var endErrorMsg by remember { mutableStateOf<String?>(null) }
+    var entryTransitionActive by remember(hallId, liveId) { mutableStateOf(true) }
+    var exitTransitionActive by remember(hallId, liveId) { mutableStateOf(false) }
+    var exitTransitionTriggered by remember(hallId, liveId) { mutableStateOf(false) }
+    var liveEndedByServer by remember(hallId, liveId) { mutableStateOf(false) }
+    var joinAttempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(hallId, liveId) {
+    LaunchedEffect(hallId, liveId, joinAttempt) {
+        loadError = null
         MusicHallsApiClient.joinLive(hallId, liveId, bearerToken, activeGuestToken)
             .onSuccess { p ->
+                if (p.live.status.equals("ENDED", ignoreCase = true)) {
+                    loadError = "این پخش زنده به پایان رسیده است."
+                    entryTransitionActive = false
+                    return@onSuccess
+                }
                 joinPayload = p
                 commentsEnabled = p.live.commentsEnabled
                 isLiked = p.isLiked
@@ -156,6 +172,7 @@ fun MusicHallLiveScreen(
             }
             .onFailure {
                 loadError = it.message ?: "اتصال به پخش زنده ممکن نشد."
+                entryTransitionActive = false
             }
     }
 
@@ -191,6 +208,7 @@ fun MusicHallLiveScreen(
                     if (cmtEnabled != null) commentsEnabled = cmtEnabled
                     if (st.equals("PAUSED", true)) isPaused = true
                     else if (st.equals("LIVE", true)) isPaused = false
+                    else if (st.equals("ENDED", true)) liveEndedByServer = true
                 }
             }
         )
@@ -203,6 +221,37 @@ fun MusicHallLiveScreen(
 
     val connState by (engine?.connState?.collectAsState() ?: remember { mutableStateOf(HallLiveConnState.CONNECTING) })
     val viewerCount by (engine?.viewerCount?.collectAsState() ?: remember { mutableStateOf(joinPayload?.live?.viewerCount ?: 0) })
+
+    fun leaveManually() {
+        engine?.release()
+        onBack()
+    }
+
+    fun triggerServerEndExit() {
+        if (exitTransitionTriggered) return
+        exitTransitionTriggered = true
+        entryTransitionActive = false
+        showEndDialog = false
+        engine?.stopForEnd()
+        exitTransitionActive = true
+    }
+
+    LaunchedEffect(connState, liveEndedByServer) {
+        if (liveEndedByServer || connState == HallLiveConnState.ENDED) {
+            triggerServerEndExit()
+        }
+    }
+
+    BackHandler(enabled = !entryTransitionActive && !exitTransitionActive) {
+        leaveManually()
+    }
+
+    val isEntryReady = joinPayload != null && (
+        connState == HallLiveConnState.LIVE ||
+            connState == HallLiveConnState.PAUSED ||
+            (isHost && !hasMediaPermissions)
+        )
+    val hasEntryError = loadError != null || connState == HallLiveConnState.ERROR
 
     fun sendCommentNow() {
         val text = commentDraft.trim()
@@ -227,8 +276,28 @@ fun MusicHallLiveScreen(
                 .background(Color.Black)
                 .testTag("music_hall_live_screen")
         ) {
-            // Real WebRTC Video Surface
-            if (engine != null) {
+            if (exitTransitionActive) {
+                LiveRoomTransitionOverlay(
+                    mode = LiveTransitionMode.EXIT,
+                    onCompleted = { onBack() }
+                )
+                return@Box
+            }
+
+            if (entryTransitionActive) {
+                LiveRoomTransitionOverlay(
+                    mode = LiveTransitionMode.ENTRY,
+                    isConnectionReady = isEntryReady,
+                    hasConnectionError = hasEntryError,
+                    onCompleted = { entryTransitionActive = false },
+                    onCancelled = { leaveManually() },
+                    onErrorExit = { entryTransitionActive = false }
+                )
+                return@Box
+            }
+
+            // Real WebRTC Video Surface (mounted only after transition completes to avoid SurfaceView Z-order bleed)
+            if (engine != null && connState != HallLiveConnState.ERROR && loadError == null) {
                 AndroidView(
                     factory = { ctx ->
                         SurfaceViewRenderer(ctx).also { renderer ->
@@ -238,26 +307,42 @@ fun MusicHallLiveScreen(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-            } else if (isHost && !hasMediaPermissions) {
+            } else if (isHost && !hasMediaPermissions && loadError == null) {
                 Column(
                     modifier = Modifier.align(Alignment.Center).padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("برای شروع پخش زنده، دسترسی دوربین و میکروفون لازم است.", color = WarmWhite)
+                    MokText("برای شروع پخش زنده، دسترسی دوربین و میکروفون لازم است.", color = WarmWhite)
                     Button(
                         onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight)
-                    ) { Text("دادن دسترسی دوربین و میکروفون") }
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { MokText("دادن دسترسی دوربین و میکروفون") }
                 }
-            } else if (loadError != null) {
+            } else if (loadError != null || connState == HallLiveConnState.ERROR) {
                 Column(
                     modifier = Modifier.align(Alignment.Center).padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(loadError.orEmpty(), color = WarmWhite)
-                    TextButton(onClick = onBack) { Text("بازگشت", color = GoldLight) }
+                    MokText(loadError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = WarmWhite)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (loadError == null || !loadError.orEmpty().contains("پایان")) {
+                            Button(
+                                onClick = {
+                                    entryTransitionActive = true
+                                    joinPayload = null
+                                    joinAttempt += 1
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { MokText("تلاش مجدد") }
+                        }
+                        TextButton(onClick = { leaveManually() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            MokText("بازگشت", color = GoldLight)
+                        }
+                    }
                 }
             } else {
                 CircularProgressIndicator(color = GoldLight, modifier = Modifier.align(Alignment.Center))
@@ -307,7 +392,7 @@ fun MusicHallLiveScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(Icons.Default.RadioButtonChecked, null, tint = WarmWhite, modifier = Modifier.size(14.dp))
-                            Text(
+                            MokText(
                                 text = if (connState == HallLiveConnState.LIVE) "LIVE" else connState.labelFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite,
@@ -325,7 +410,7 @@ fun MusicHallLiveScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(Icons.Default.RemoveRedEye, null, tint = GoldLight, modifier = Modifier.size(15.dp))
-                            Text(viewerCount.toString(), color = WarmWhite, style = MaterialTheme.typography.labelSmall)
+                            MokText(viewerCount.toString(), color = WarmWhite, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -344,31 +429,29 @@ fun MusicHallLiveScreen(
                     }) {
                         Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری", tint = GoldLight)
                     }
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("live_close_btn")) {
+                    IconButton(onClick = { leaveManually() }, modifier = Modifier.testTag("live_close_btn")) {
                         Icon(Icons.Default.Close, contentDescription = "خروج", tint = WarmWhite)
                     }
                 }
             }
 
-            // Ended overlay
-            if (connState == HallLiveConnState.ENDED) {
+            // Host-end feedback banner when ending fails
+            endErrorMsg?.let { msg ->
                 Surface(
-                    modifier = Modifier.align(Alignment.Center).padding(28.dp),
-                    color = MokMidnight.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(1.2.dp, GoldLight)
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 60.dp, start = 16.dp, end = 16.dp),
+                    color = ErrorRed.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("پخش زنده پایان یافت", style = MaterialTheme.typography.titleLarge, color = GoldLight)
-                        Text("سپاس از همراهی شما با این اجرا.", style = MaterialTheme.typography.bodyMedium, color = CreamBg)
-                        Button(
-                            onClick = onBack,
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight)
-                        ) { Text("بازگشت به تالار") }
+                        MokText(msg, color = WarmWhite, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { endErrorMsg = null }) { MokText("بستن", color = GoldLight) }
                     }
                 }
             }
@@ -401,13 +484,13 @@ fun MusicHallLiveScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(
+                                    MokText(
                                         text = c.authorName,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (c.isAdminReply) GoldLight else Color(0xFFFFD580),
                                         fontWeight = FontWeight.Medium
                                     )
-                                    Text(c.body, style = MaterialTheme.typography.bodySmall, color = WarmWhite, lineHeight = 18.sp)
+                                    MokText(c.body, style = MaterialTheme.typography.bodySmall, color = WarmWhite, lineHeight = 18.sp)
                                 }
                                 if (isHost) {
                                     Icon(
@@ -466,7 +549,7 @@ fun MusicHallLiveScreen(
                         ) {
                             Icon(Icons.Default.StopCircle, null)
                             Spacer(Modifier.width(5.dp))
-                            Text("پایان پخش")
+                            MokText("پایان پخش")
                         }
                     }
                 }
@@ -481,7 +564,7 @@ fun MusicHallLiveScreen(
                         OutlinedTextField(
                             value = commentDraft,
                             onValueChange = { commentDraft = it },
-                            placeholder = { Text("دیدگاه زنده...", color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall) },
+                            placeholder = { MokText("دیدگاه زنده...", color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall) },
                             singleLine = true,
                             shape = RoundedCornerShape(28.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -505,7 +588,7 @@ fun MusicHallLiveScreen(
                             shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(
+                            MokText(
                                 "دیدگاه‌ها توسط میزبان غیرفعال شده‌اند.",
                                 color = CreamBg.copy(alpha = 0.78f),
                                 style = MaterialTheme.typography.bodySmall,
@@ -555,17 +638,21 @@ fun MusicHallLiveScreen(
             containerColor = MokDeepNavy,
             titleContentColor = GoldLight,
             textContentColor = CreamBg,
-            title = { Text("پایان پخش زنده") },
+            title = { MokText("پایان پخش زنده") },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("آیا مایلید پخش زنده پایان یابد؟ در صورت داشتن لینک ضبط‌شده، می‌توانید آن را به عنوان ویدیو آرشیو کنید.")
+                    MokText("آیا مایلید پخش زنده پایان یابد؟ در صورت داشتن لینک ضبط‌شده، می‌توانید آن را به عنوان ویدیو آرشیو کنید.")
                     OutlinedTextField(
                         value = archiveUrlInput,
                         onValueChange = { archiveUrlInput = it },
-                        label = { Text("نشانی ویدیو ضبط‌شده (اختیاری)") },
+                        label = { MokText("نشانی ویدیو ضبط‌شده (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
                 }
             },
             confirmButton = {
@@ -581,14 +668,19 @@ fun MusicHallLiveScreen(
                                 "END",
                                 archiveAsVideo = recUrl.isNotBlank(),
                                 recordedVideoUrl = recUrl
-                            ).onSuccess { onBack() }
+                            ).onSuccess {
+                                liveEndedByServer = true
+                                triggerServerEndExit()
+                            }.onFailure { err ->
+                                endErrorMsg = err.message ?: "پایان دادن به پخش زنده ناموفق بود."
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite)
-                ) { Text("پایان پخش") }
+                ) { MokText("پایان پخش") }
             },
             dismissButton = {
-                TextButton(onClick = { showEndDialog = false }) { Text("ادامه پخش", color = GoldLight) }
+                TextButton(onClick = { showEndDialog = false }) { MokText("ادامه پخش", color = GoldLight) }
             }
         )
     }

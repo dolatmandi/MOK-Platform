@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -261,14 +263,14 @@ fun SmartMembershipScreen(
                         backgroundImageRes = R.drawable.img_hero_music_world
                     ) {
                         BetmoAccentBadge(text = "سیستم هوشمند عضویت و ارزیابی MOK", accentColor = accent)
-                        Text(
+                        MokText(
                             text = "پروفایل هوشمند عضویت در تشکل‌های MOK",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
                             fontWeight = FontWeight.Normal,
                             modifier = Modifier.testTag("smart_profile_main_title")
                         )
-                        Text(
+                        MokText(
                             text = "گام ${currentPhase.order} از ۴ — ${currentPhase.labelFa}" +
                                 if (currentPhase == SmartProfilePhase.QUESTIONNAIRE) " (پرسش ${questionIndex + 1} از $totalQuestions)" else "",
                             style = MaterialTheme.typography.bodySmall,
@@ -303,7 +305,7 @@ fun SmartMembershipScreen(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "${phase.order}. ${phase.labelFa}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isActive) LuxuryBlack else WarmWhite,
@@ -333,7 +335,7 @@ fun SmartMembershipScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "مرحله قبل", tint = DarkBrown)
                                 Spacer(Modifier.width(6.dp))
-                                Text("مرحله قبل", color = TextPrimary, fontWeight = FontWeight.Normal)
+                                MokText("مرحله قبل", color = TextPrimary, fontWeight = FontWeight.Normal)
                             }
                             if (currentPhase == SmartProfilePhase.QUESTIONNAIRE) {
                                 Surface(
@@ -342,7 +344,7 @@ fun SmartMembershipScreen(
                                     border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                                     modifier = Modifier.testTag("smart_live_unlocked_badge")
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = "دسترسی‌های فعال: ${liveEvaluation.activatedSections.size} بخش",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = accent,
@@ -544,13 +546,13 @@ private fun CategorySelectionCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
+            MokText(
                 text = "دسته عضویت خود در تشکل‌های MOK را انتخاب کنید",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "فرم اطلاعات فردی و مسیر دسترسی‌ها بر اساس تشکل انتخابی و پاسخ‌های شما تنظیم می‌شود.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
@@ -595,13 +597,13 @@ private fun CategorySelectionCard(
                             )
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
+                            MokText(
                                 text = category.titleFa,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = category.subtitleFa,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
@@ -627,7 +629,7 @@ private fun CategorySelectionCard(
                     .heightIn(min = 50.dp)
                     .testTag("smart_cat_continue_btn")
             ) {
-                Text("ادامه به فرم اطلاعات فردی", fontWeight = FontWeight.Normal, color = TextPrimary)
+                MokText("ادامه به فرم اطلاعات فردی", fontWeight = FontWeight.Normal, color = TextPrimary)
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = LuxuryBlack)
             }
@@ -641,7 +643,7 @@ private fun CategorySelectionCard(
                         .heightIn(min = 48.dp)
                         .testTag("smart_cat_view_saved_results_btn")
                 ) {
-                    Text("مشاهده دسترسی‌های فعال‌شده شما", color = TraditionalJade, fontWeight = FontWeight.Normal)
+                    MokText("مشاهده دسترسی‌های فعال‌شده شما", color = TraditionalJade, fontWeight = FontWeight.Normal)
                 }
             }
 
@@ -656,7 +658,7 @@ private fun CategorySelectionCard(
                 ) {
                     Icon(Icons.Default.School, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("ورود به پرسشنامه تکمیلی مدارس دانش‌آموزی", color = ClassicalNavy, fontWeight = FontWeight.Normal)
+                    MokText("ورود به پرسشنامه تکمیلی مدارس دانش‌آموزی", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -708,13 +710,13 @@ private fun PersonalInfoFormCard(
             ) {
                 Icon(Icons.Default.Person, contentDescription = null, tint = accent)
                 Column {
-                    Text(
+                    MokText(
                         text = "اطلاعات فردی — ${category.titleFa}",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "ابتدا مشخصات فردی را تکمیل کنید، سپس وارد پرسشنامه هوشمند ارزیابی علاقه‌مندی‌ها شوید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
@@ -725,7 +727,7 @@ private fun PersonalInfoFormCard(
             OutlinedTextField(
                 value = firstName,
                 onValueChange = onFirstNameChange,
-                label = { Text("نام") },
+                label = { MokText("نام") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -734,7 +736,7 @@ private fun PersonalInfoFormCard(
             OutlinedTextField(
                 value = lastName,
                 onValueChange = onLastNameChange,
-                label = { Text("نام خانوادگی") },
+                label = { MokText("نام خانوادگی") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -743,8 +745,8 @@ private fun PersonalInfoFormCard(
             OutlinedTextField(
                 value = phone,
                 onValueChange = onPhoneChange,
-                label = { Text("شماره تماس") },
-                placeholder = { Text("مثال: 09181234567") },
+                label = { MokText("شماره تماس") },
+                placeholder = { MokText("مثال: 09181234567") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier
@@ -754,7 +756,7 @@ private fun PersonalInfoFormCard(
             OutlinedTextField(
                 value = age,
                 onValueChange = onAgeChange,
-                label = { Text("سن") },
+                label = { MokText("سن") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
@@ -763,7 +765,7 @@ private fun PersonalInfoFormCard(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
+                MokText(
                     text = "جنسیت",
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary,
@@ -777,7 +779,7 @@ private fun PersonalInfoFormCard(
                         FilterChip(
                             selected = gender == option,
                             onClick = { onGenderChange(option) },
-                            label = { Text(option, fontWeight = FontWeight.Normal) },
+                            label = { MokText(option, fontWeight = FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MokDeepNavy,
                                 selectedLabelColor = GoldLight
@@ -793,7 +795,7 @@ private fun PersonalInfoFormCard(
 
             when (category) {
                 SmartMembershipCategory.STUDENT -> {
-                    Text(
+                    MokText(
                         text = "پایه تحصیلی",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
@@ -807,7 +809,7 @@ private fun PersonalInfoFormCard(
                             FilterChip(
                                 selected = schoolGrade == preset,
                                 onClick = { onSchoolGradeChange(preset) },
-                                label = { Text(preset) },
+                                label = { MokText(preset) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MokDeepNavy,
                                     selectedLabelColor = GoldLight
@@ -819,7 +821,7 @@ private fun PersonalInfoFormCard(
                     OutlinedTextField(
                         value = schoolGrade,
                         onValueChange = onSchoolGradeChange,
-                        label = { Text("پایه تحصیلی") },
+                        label = { MokText("پایه تحصیلی") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -828,7 +830,7 @@ private fun PersonalInfoFormCard(
                 }
 
                 SmartMembershipCategory.UNIVERSITY -> {
-                    Text(
+                    MokText(
                         text = "مقطع تحصیلی",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
@@ -842,7 +844,7 @@ private fun PersonalInfoFormCard(
                             FilterChip(
                                 selected = degreeLevel == preset,
                                 onClick = { onDegreeLevelChange(preset) },
-                                label = { Text(preset) },
+                                label = { MokText(preset) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MokDeepNavy,
                                     selectedLabelColor = GoldLight
@@ -854,7 +856,7 @@ private fun PersonalInfoFormCard(
                     OutlinedTextField(
                         value = degreeLevel,
                         onValueChange = onDegreeLevelChange,
-                        label = { Text("مقطع تحصیلی") },
+                        label = { MokText("مقطع تحصیلی") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -863,7 +865,7 @@ private fun PersonalInfoFormCard(
                     OutlinedTextField(
                         value = studyMajor,
                         onValueChange = onStudyMajorChange,
-                        label = { Text("رشته تحصیلی") },
+                        label = { MokText("رشته تحصیلی") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -872,7 +874,7 @@ private fun PersonalInfoFormCard(
                     OutlinedTextField(
                         value = universityName,
                         onValueChange = onUniversityNameChange,
-                        label = { Text("نام دانشگاه") },
+                        label = { MokText("نام دانشگاه") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -882,7 +884,7 @@ private fun PersonalInfoFormCard(
 
                 SmartMembershipCategory.FREE_CITIZEN,
                 SmartMembershipCategory.EXTERNAL_MUSICIAN -> {
-                    Text(
+                    MokText(
                         text = "میزان تحصیلات",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
@@ -896,7 +898,7 @@ private fun PersonalInfoFormCard(
                             FilterChip(
                                 selected = educationLevel == preset,
                                 onClick = { onEducationLevelChange(preset) },
-                                label = { Text(preset) },
+                                label = { MokText(preset) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MokDeepNavy,
                                     selectedLabelColor = GoldLight
@@ -908,7 +910,7 @@ private fun PersonalInfoFormCard(
                     OutlinedTextField(
                         value = educationLevel,
                         onValueChange = onEducationLevelChange,
-                        label = { Text("میزان تحصیلات") },
+                        label = { MokText("میزان تحصیلات") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -929,7 +931,7 @@ private fun PersonalInfoFormCard(
                     .heightIn(min = 50.dp)
                     .testTag("smart_personal_next_btn")
             ) {
-                Text("شروع پرسشنامه هوشمند (۱۳ سوال)", fontWeight = FontWeight.Normal, color = GoldLight)
+                MokText("شروع پرسشنامه هوشمند (۱۳ سوال)", fontWeight = FontWeight.Normal, color = GoldLight)
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = GoldLight)
             }
@@ -973,7 +975,7 @@ private fun SmartQuestionStepCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BetmoAccentBadge(text = "سوال ${question.number} از $totalQuestions", accentColor = accent)
-                Text(
+                MokText(
                     text = category.shortTitleFa,
                     style = MaterialTheme.typography.labelMedium,
                     color = DeepGold,
@@ -981,7 +983,7 @@ private fun SmartQuestionStepCard(
                 )
             }
 
-            Text(
+            MokText(
                 text = question.textFa,
                 style = MaterialTheme.typography.titleLarge,
                 color = TextPrimary,
@@ -996,7 +998,7 @@ private fun SmartQuestionStepCard(
                     border = BorderStroke(1.dp, StageBurgundy.copy(alpha = 0.3f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = "ویژه نوازندگان و موزیسین‌های خارج از مجموعه: پاسخ‌های شما تنها دسترسی بخش‌های مرتبط را فعال می‌کند و عضویت خودکار در باشگاه‌ها یا پورتال‌ها انجام نمی‌شود.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextPrimary,
@@ -1006,7 +1008,7 @@ private fun SmartQuestionStepCard(
             }
 
             if (question.isTextInput) {
-                Text(
+                MokText(
                     text = "نام ساز (یا آواز) و سبک موسیقی مورد علاقه یا تخصصی خود را بنویسید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -1014,8 +1016,8 @@ private fun SmartQuestionStepCard(
                 OutlinedTextField(
                     value = instrumentName,
                     onValueChange = onInstrumentChange,
-                    label = { Text("نام ساز") },
-                    placeholder = { Text("مثال: تار، پیانو، ویولن، گیتار، تنبور، دف، آواز...") },
+                    label = { MokText("نام ساز") },
+                    placeholder = { MokText("مثال: تار، پیانو، ویولن، گیتار، تنبور، دف، آواز...") },
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.MusicNote, contentDescription = null, tint = accent) },
                     modifier = Modifier
@@ -1030,7 +1032,7 @@ private fun SmartQuestionStepCard(
                         FilterChip(
                             selected = instrumentName == inst,
                             onClick = { onInstrumentChange(inst) },
-                            label = { Text(inst) },
+                            label = { MokText(inst) },
                             modifier = Modifier.testTag("smart_q7_inst_chip_$inst")
                         )
                     }
@@ -1038,8 +1040,8 @@ private fun SmartQuestionStepCard(
                 OutlinedTextField(
                     value = musicStyle,
                     onValueChange = onMusicStyleChange,
-                    label = { Text("سبک موسیقی") },
-                    placeholder = { Text("مثال: سنتی، پاپ، کلاسیک، راک، تلفیقی، مقامی...") },
+                    label = { MokText("سبک موسیقی") },
+                    placeholder = { MokText("مثال: سنتی، پاپ، کلاسیک، راک، تلفیقی، مقامی...") },
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = DeepGold) },
                     modifier = Modifier
@@ -1054,7 +1056,7 @@ private fun SmartQuestionStepCard(
                         FilterChip(
                             selected = musicStyle == st,
                             onClick = { onMusicStyleChange(st) },
-                            label = { Text(st) },
+                            label = { MokText(st) },
                             modifier = Modifier.testTag("smart_q7_style_chip_$st")
                         )
                     }
@@ -1097,13 +1099,13 @@ private fun SmartQuestionStepCard(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = "بخش‌های فعال‌شده با این پاسخ:",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = SuccessGreen,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = question.grantedSections.joinToString(" • ") { it.titleFa },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -1130,9 +1132,9 @@ private fun SmartQuestionStepCard(
                 if (isLast) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LuxuryBlack)
                     Spacer(Modifier.width(8.dp))
-                    Text("ثبت نهایی و مشاهده دسترسی‌های فعال‌شده شما", fontWeight = FontWeight.Normal, color = TextPrimary)
+                    MokText("ثبت نهایی و مشاهده دسترسی‌های فعال‌شده شما", fontWeight = FontWeight.Normal, color = TextPrimary)
                 } else {
-                    Text("سوال بعدی", fontWeight = FontWeight.Normal, color = GoldLight)
+                    MokText("سوال بعدی", fontWeight = FontWeight.Normal, color = GoldLight)
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = GoldLight)
                 }
@@ -1169,7 +1171,7 @@ private fun SmartQuestionStepCard(
                             .testTag("smart_q_jump_${q.number}")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
+                            MokText(
                                 text = q.number.toString(),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = when {
@@ -1222,7 +1224,7 @@ private fun YesNoChoiceCard(
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(8.dp))
-            Text(
+            MokText(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
                 color = if (isSelected) WarmWhite else DarkBrown,
@@ -1242,7 +1244,7 @@ private fun ErrorNoticeBox(message: String) {
             .fillMaxWidth()
             .testTag("smart_profile_error_box")
     ) {
-        Text(
+        MokText(
             text = message,
             style = MaterialTheme.typography.bodySmall,
             color = ErrorRed,

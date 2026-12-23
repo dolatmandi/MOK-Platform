@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -135,13 +137,13 @@ internal fun BtmoMembershipTracksSection(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             BetmoAccentBadge(text = "شبکه عضویت و خدمات BTMO", accentColor = ClassicalNavy)
-            Text(
+            MokText(
                 text = "مسیرهای عضویت در BTMO",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
                 fontWeight = FontWeight.Normal
             )
-            Text(
+            MokText(
                 text = "برای پیوستن و استفاده از خدمات شبکه BTMO، مسیر متناسب با خود را انتخاب کنید:",
                 style = MaterialTheme.typography.bodySmall,
                 color = DarkBrown.copy(alpha = 0.84f)
@@ -276,21 +278,21 @@ internal fun BtmoMembershipTracksSection(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = trackItem.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = titleColor,
                                 fontWeight = FontWeight.Normal
                             )
                             if (trackItem.description.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = trackItem.description,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = descriptionColor
                                 )
                             }
                             if (!trackItem.enabled) {
-                                Text(
+                                MokText(
                                     text = "این مسیر موقتاً غیرفعال است",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = disabledTextColor,
@@ -311,7 +313,7 @@ internal fun BtmoMembershipTracksSection(
                                         color = statusBadgeBg,
                                         border = BorderStroke(0.8.dp, statusBadgeBorder)
                                     ) {
-                                        Text(
+                                        MokText(
                                             text = statusLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = statusTextColor,
@@ -373,14 +375,14 @@ internal fun BtmoMembershipTracksSection(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text(
+                            MokText(
                                 text = custom.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
                             if (custom.description.isNotBlank()) {
-                                Text(
+                                MokText(
                                     text = custom.description,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown.copy(alpha = 0.82f)
@@ -437,7 +439,7 @@ internal fun BtmoIndividualPortalSection(
                     tint = DarkBrown
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
+                MokText(
                     text = "بازگشت به صفحه BTMO",
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal
@@ -478,13 +480,13 @@ internal fun BtmoIndividualPortalSection(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            MokText(
                                 text = "درخواست عضویت هنرجو و متقاضی",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            Text(
+                            MokText(
                                 text = "در این بخش می‌توانید درخواست عضویت جدید ثبت کنید، اشتراک ۳۰ روزه خود را با حفظ روزهای باقی‌مانده تمدید نمایید یا درخواست مشاوره تخصصی ارسال کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.84f)
@@ -519,7 +521,7 @@ internal fun BtmoIndividualPortalSection(
                                         tint = TraditionalJade,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
+                                    MokText(
                                         text = subSummary,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TextPrimary,
@@ -543,7 +545,7 @@ internal fun BtmoIndividualPortalSection(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "خدمات اختصاصی هنرجو و متقاضی",
                         style = MaterialTheme.typography.titleSmall,
                         color = ClassicalNavy,
@@ -611,27 +613,27 @@ internal fun BtmoIndividualPortalSection(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(
+                                    MokText(
                                         text = svcItem.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Normal
                                     )
                                     if (svcItem.description.isNotBlank()) {
-                                        Text(
+                                        MokText(
                                             text = svcItem.description,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = DarkBrown.copy(alpha = 0.78f)
                                         )
                                     }
                                     if (!svcItem.enabled) {
-                                        Text(
+                                        MokText(
                                             text = "غیرفعال توسط مدیریت",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = StageBurgundy
                                         )
                                     } else if (hasPending && svcType != BtmoServiceType.CONSULTATION) {
-                                        Text(
+                                        MokText(
                                             text = "یک درخواست در انتظار بررسی کارشناس ثبت شده است",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = DeepGold,
@@ -661,7 +663,7 @@ internal fun BtmoIndividualPortalSection(
                         .fillMaxWidth()
                         .testTag("btmo_feedback_banner")
                 ) {
-                    Text(
+                    MokText(
                         text = feedbackBanner,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
@@ -709,7 +711,7 @@ internal fun BtmoMyStatusCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             BetmoAccentBadge(text = "وضعیت عضویت و درخواست‌های من در BTMO", accentColor = TraditionalJade)
-            Text(
+            MokText(
                 text = "گزارش اشتراک‌های ۳۰ روزه و سوابق شما",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
@@ -742,14 +744,14 @@ internal fun BtmoMyStatusCard(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = "پروفایل عضو فردی: ${profile.resolvedName} (${profile.roleTitle})",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary,
                             fontWeight = FontWeight.Normal
                         )
                         if (profile.instrumentOrField.isNotBlank() || profile.city.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = listOfNotNull(
                                     profile.instrumentOrField.takeIf { it.isNotBlank() }?.let { "رشته/ساز: $it" },
                                     profile.city.takeIf { it.isNotBlank() }?.let { "شهر: $it" }
@@ -759,7 +761,7 @@ internal fun BtmoMyStatusCard(
                             )
                         }
                         if (profile.deleteRequested) {
-                            Text(
+                            MokText(
                                 text = "درخواست حذف عضویت شما ثبت شده و در انتظار بررسی مدیریت است.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StageBurgundy,
@@ -775,7 +777,7 @@ internal fun BtmoMyStatusCard(
                             ) {
                                 Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = StageBurgundy)
                                 Spacer(Modifier.width(6.dp))
-                                Text("درخواست حذف عضویت فردی", color = StageBurgundy)
+                                MokText("درخواست حذف عضویت فردی", color = StageBurgundy)
                             }
                         }
                     }
@@ -784,7 +786,7 @@ internal fun BtmoMyStatusCard(
 
             if (userStatus.requests.isNotEmpty()) {
                 HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                Text(
+                MokText(
                     text = "آخرین درخواست‌های ثبت‌شده شما (${JalaliCalendar.toPersianDigits(userStatus.requests.size.toString())})",
                     style = MaterialTheme.typography.titleSmall,
                     color = ClassicalNavy,
@@ -800,19 +802,23 @@ internal fun BtmoMyStatusCard(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("درخواست حذف عضویت فردی", fontWeight = FontWeight.Normal) },
+            title = { MokText("درخواست حذف عضویت فردی", fontWeight = FontWeight.Normal) },
             text = {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    MokText(
                         text = "درخواست شما برای بررسی به مدیریت BTMO ارسال می‌شود و سوابق اشتراک قبلی حفظ می‌گردد.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
                         value = deleteReason,
                         onValueChange = { deleteReason = it },
-                        label = { Text("علت درخواست حذف (اختیاری)") },
+                        label = { MokText("علت درخواست حذف (اختیاری)") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
                 }
             },
             confirmButton = {
@@ -825,7 +831,7 @@ internal fun BtmoMyStatusCard(
                     colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("ارسال درخواست حذف")
+                    MokText("ارسال درخواست حذف")
                 }
             },
             dismissButton = {
@@ -833,7 +839,7 @@ internal fun BtmoMyStatusCard(
                     onClick = { showDeleteConfirm = false },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("انصراف")
+                    MokText("انصراف")
                 }
             }
         )
@@ -869,14 +875,14 @@ private fun BtmoUserSubscriptionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = "$titlePrefix — ${sub.entityTitle.ifBlank { "عضویت BTMO" }}",
                     style = MaterialTheme.typography.labelLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
+                MokText(
                     text = sub.status.titleFa,
                     style = MaterialTheme.typography.labelMedium,
                     color = statusColor,
@@ -886,14 +892,14 @@ private fun BtmoUserSubscriptionRow(
             if (sub.startAtMs > 0L && sub.endAtMs > 0L) {
                 val startStr = JalaliCalendar.formatEpochJalaliDate(sub.startAtMs)
                 val endStr = JalaliCalendar.formatEpochJalaliDate(sub.endAtMs)
-                Text(
+                MokText(
                     text = "شروع: $startStr  •  پایان: $endStr",
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.85f)
                 )
             }
             if (sub.status == BtmoSubscriptionStatus.ACTIVE) {
-                Text(
+                MokText(
                     text = "اعتبار باقی‌مانده: ${JalaliCalendar.toPersianDigits(sub.daysRemaining.toString())} روز",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (sub.isExpiringSoon) StageBurgundy else TraditionalJade,
@@ -905,7 +911,7 @@ private fun BtmoUserSubscriptionRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Default.Warning, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(16.dp))
-                        Text(
+                        MokText(
                             text = "نزدیک به انقضا! با تمدید پیش از پایان، روزهای باقی‌مانده شما حفظ می‌شود.",
                             style = MaterialTheme.typography.labelSmall,
                             color = StageBurgundy
@@ -913,7 +919,7 @@ private fun BtmoUserSubscriptionRow(
                     }
                 }
             } else if (sub.status == BtmoSubscriptionStatus.DEACTIVATED && sub.deactivationReason.isNotBlank()) {
-                Text(
+                MokText(
                     text = "دلیل غیرفعال‌سازی: ${sub.deactivationReason}",
                     style = MaterialTheme.typography.labelSmall,
                     color = StageBurgundy
@@ -948,14 +954,14 @@ private fun BtmoUserRequestRow(req: BtmoNetworkRequest) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                MokText(
                     text = req.categoryLabelFa,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
+                MokText(
                     text = req.status.titleFa,
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeColor,
@@ -963,14 +969,14 @@ private fun BtmoUserRequestRow(req: BtmoNetworkRequest) {
                 )
             }
             if (req.createdAtMs > 0L) {
-                Text(
+                MokText(
                     text = "تاریخ ثبت: ${JalaliCalendar.formatEpochJalaliDate(req.createdAtMs)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown.copy(alpha = 0.72f)
                 )
             }
             if (req.adminNote.isNotBlank()) {
-                Text(
+                MokText(
                     text = "پاسخ کارشناس: ${req.adminNote}",
                     style = MaterialTheme.typography.bodySmall,
                     color = badgeColor
@@ -1008,8 +1014,12 @@ internal fun JoinBtmoIndividualDialog(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Dialog(
             onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0.50f,
+                onDismissRequest = onDismiss
+            ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
@@ -1025,13 +1035,13 @@ internal fun JoinBtmoIndividualDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "درخواست عضویت هنرجو و متقاضی",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "مسیر مستقل ویژه هنرجویان، کارآموزان، نوازندگان و سایر افرادی که به‌صورت فردی قصد عضویت در BTMO را دارند. اشتراک ۳۰ روزه پس از تأیید کارشناس فعال می‌شود.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
@@ -1039,7 +1049,7 @@ internal fun JoinBtmoIndividualDialog(
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it; errorMsg = null },
-                        label = { Text("نام *") },
+                        label = { MokText("نام *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1048,7 +1058,7 @@ internal fun JoinBtmoIndividualDialog(
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it; errorMsg = null },
-                        label = { Text("نام خانوادگی *") },
+                        label = { MokText("نام خانوادگی *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1057,7 +1067,7 @@ internal fun JoinBtmoIndividualDialog(
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it; errorMsg = null },
-                        label = { Text("شماره تماس *") },
+                        label = { MokText("شماره تماس *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1066,7 +1076,7 @@ internal fun JoinBtmoIndividualDialog(
                     OutlinedTextField(
                         value = instrumentOrField,
                         onValueChange = { instrumentOrField = it; errorMsg = null },
-                        label = { Text("ساز تخصصی یا رشته آموزشی موردنظر") },
+                        label = { MokText("ساز تخصصی یا رشته آموزشی موردنظر") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1075,7 +1085,7 @@ internal fun JoinBtmoIndividualDialog(
                     OutlinedTextField(
                         value = city,
                         onValueChange = { city = it },
-                        label = { Text("شهر") },
+                        label = { MokText("شهر") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1084,21 +1094,21 @@ internal fun JoinBtmoIndividualDialog(
                     OutlinedTextField(
                         value = details,
                         onValueChange = { details = it },
-                        label = { Text("توضیحات و سوابق (اختیاری)") },
+                        label = { MokText("توضیحات و سوابق (اختیاری)") },
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("btmo_ind_details_input")
                     )
                     if (!isAuthenticated) {
-                        Text(
+                        MokText(
                             text = "برای ارسال نهایی درخواست، پس از تأیید به صفحه ورود هدایت می‌شوید.",
                             style = MaterialTheme.typography.labelSmall,
                             color = ClassicalNavy
                         )
                     }
                     if (errorMsg != null) {
-                        Text(
+                        MokText(
                             text = errorMsg!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
@@ -1114,7 +1124,7 @@ internal fun JoinBtmoIndividualDialog(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("انصراف", color = TextPrimary)
+                            MokText("انصراف", color = TextPrimary)
                         }
                         Button(
                             onClick = {
@@ -1139,11 +1149,12 @@ internal fun JoinBtmoIndividualDialog(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("btmo_ind_submit_btn")
                         ) {
-                            Text(if (isAuthenticated) "ثبت درخواست عضویت" else "ورود و ثبت درخواست", fontWeight = FontWeight.Normal)
+                            MokText(if (isAuthenticated) "ثبت درخواست عضویت" else "ورود و ثبت درخواست", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
             }
+    }
         }
     }
 }
@@ -1178,7 +1189,13 @@ internal fun BtmoRenewalDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Dialog(onDismissRequest = onDismiss) {
+        Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0.50f,
+                onDismissRequest = onDismiss,
+                outerHorizontalPadding = 16.dp,
+                outerVerticalPadding = 12.dp
+            ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
@@ -1191,7 +1208,7 @@ internal fun BtmoRenewalDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "تمدید عضویت (${trackType.titleFa})",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
@@ -1212,7 +1229,7 @@ internal fun BtmoRenewalDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(Icons.Default.Schedule, contentDescription = null, tint = TraditionalJade, modifier = Modifier.size(18.dp))
-                                Text(
+                                MokText(
                                     text = "قانون محاسبه هوشمند تمدید ۳۰ روزه",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TraditionalJade,
@@ -1227,7 +1244,7 @@ internal fun BtmoRenewalDialog(
                             } else {
                                 "در صورت نداشتن اعتبار باقی‌مانده یا انقضای اشتراک، ۳۰ روز کامل از لحظه تأیید کارشناس برای شما فعال خواهد شد."
                             }
-                            Text(
+                            MokText(
                                 text = explain,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary
@@ -1239,7 +1256,7 @@ internal fun BtmoRenewalDialog(
                         OutlinedTextField(
                             value = selectedCenterName,
                             onValueChange = { selectedCenterName = it; errorMsg = null },
-                            label = { Text("نام آموزشگاه یا مرکز آموزشی") },
+                            label = { MokText("نام آموزشگاه یا مرکز آموزشی") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1249,7 +1266,7 @@ internal fun BtmoRenewalDialog(
                     OutlinedTextField(
                         value = applicantName,
                         onValueChange = { applicantName = it; errorMsg = null },
-                        label = { Text("نام و نام خانوادگی متقاضی") },
+                        label = { MokText("نام و نام خانوادگی متقاضی") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1258,7 +1275,7 @@ internal fun BtmoRenewalDialog(
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it; errorMsg = null },
-                        label = { Text("شماره تماس *") },
+                        label = { MokText("شماره تماس *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1267,14 +1284,14 @@ internal fun BtmoRenewalDialog(
                     OutlinedTextField(
                         value = details,
                         onValueChange = { details = it },
-                        label = { Text("توضیحات تکمیلی (اختیاری)") },
+                        label = { MokText("توضیحات تکمیلی (اختیاری)") },
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("btmo_renew_details_input")
                     )
                     if (errorMsg != null) {
-                        Text(
+                        MokText(
                             text = errorMsg!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
@@ -1290,7 +1307,7 @@ internal fun BtmoRenewalDialog(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("انصراف", color = TextPrimary)
+                            MokText("انصراف", color = TextPrimary)
                         }
                         Button(
                             onClick = {
@@ -1316,11 +1333,12 @@ internal fun BtmoRenewalDialog(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("btmo_renew_submit_btn")
                         ) {
-                            Text(if (isAuthenticated) "ثبت درخواست تمدید" else "ورود و تمدید", fontWeight = FontWeight.Normal)
+                            MokText(if (isAuthenticated) "ثبت درخواست تمدید" else "ورود و تمدید", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
             }
+    }
         }
     }
 }
@@ -1342,7 +1360,13 @@ internal fun BtmoConsultationDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Dialog(onDismissRequest = onDismiss) {
+        Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            com.example.ui.components.MokSafeDialogInsetsFrame(
+                scrimAlpha = 0.50f,
+                onDismissRequest = onDismiss,
+                outerHorizontalPadding = 16.dp,
+                outerVerticalPadding = 12.dp
+            ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
@@ -1353,13 +1377,13 @@ internal fun BtmoConsultationDialog(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
+                    MokText(
                         text = "درخواست مشاوره (${trackType.titleFa})",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
                     )
-                    Text(
+                    MokText(
                         text = "نیازی به اشتراک فعال نیست. فقط نام، نام خانوادگی و شماره تماس خود را ثبت کنید تا کارشناسان BTMO با شما تماس بگیرند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.84f)
@@ -1367,7 +1391,7 @@ internal fun BtmoConsultationDialog(
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it; errorMsg = null },
-                        label = { Text("نام *") },
+                        label = { MokText("نام *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1376,7 +1400,7 @@ internal fun BtmoConsultationDialog(
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it; errorMsg = null },
-                        label = { Text("نام خانوادگی *") },
+                        label = { MokText("نام خانوادگی *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1385,14 +1409,14 @@ internal fun BtmoConsultationDialog(
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it; errorMsg = null },
-                        label = { Text("شماره تماس *") },
+                        label = { MokText("شماره تماس *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("btmo_consult_phone_input")
                     )
                     if (errorMsg != null) {
-                        Text(
+                        MokText(
                             text = errorMsg!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
@@ -1408,7 +1432,7 @@ internal fun BtmoConsultationDialog(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("انصراف", color = TextPrimary)
+                            MokText("انصراف", color = TextPrimary)
                         }
                         Button(
                             onClick = {
@@ -1426,11 +1450,12 @@ internal fun BtmoConsultationDialog(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("btmo_consult_submit_btn")
                         ) {
-                            Text(if (isAuthenticated) "ثبت درخواست مشاوره" else "ورود و ارسال مشاوره", fontWeight = FontWeight.Normal)
+                            MokText(if (isAuthenticated) "ثبت درخواست مشاوره" else "ورود و ارسال مشاوره", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
             }
+    }
         }
     }
 }

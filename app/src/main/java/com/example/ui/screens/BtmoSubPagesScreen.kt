@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.cms.MokText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +93,7 @@ fun BtmoSubPageDetailScreen(
                 backgroundImageRes = R.drawable.img_btmo_corridor
             ) {
                 BetmoAccentBadge(text = "زیرمجموعه دنیای MOK", accentColor = DeepGold)
-                Text(
+                MokText(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
@@ -99,7 +101,7 @@ fun BtmoSubPageDetailScreen(
                     modifier = Modifier.testTag("btmo_subpage_title")
                 )
                 if (subtitle.isNotBlank()) {
-                    Text(
+                    MokText(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = GoldLight
@@ -133,7 +135,7 @@ fun BtmoSubPageDetailScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
+                        MokText(
                             text = page.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
@@ -151,7 +153,7 @@ fun BtmoSubPageDetailScreen(
                             )
                         }
                         if (page.content.isNotBlank()) {
-                            Text(
+                            MokText(
                                 text = page.content,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary
@@ -181,7 +183,7 @@ fun BtmoSubPageDetailScreen(
                 ) {
                     Icon(Icons.Default.Hub, contentDescription = null, tint = GoldLight)
                     Spacer(Modifier.height(0.dp))
-                    Text("  ورود به مرکز مهارت‌آموزی انجلز", fontWeight = FontWeight.Normal)
+                    MokText("  ورود به مرکز مهارت‌آموزی انجلز", fontWeight = FontWeight.Normal)
                 }
             }
             "btmo_halls" -> item {
@@ -193,7 +195,7 @@ fun BtmoSubPageDetailScreen(
                         .widthIn(max = 760.dp)
                         .height(48.dp)
                 ) {
-                    Text("مشاهده فهرست تالارها و مکان‌های اجرا", color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("مشاهده فهرست تالارها و مکان‌های اجرا", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
             "btmo_class_format", "btmo_hybrid_education" -> item {
@@ -205,7 +207,7 @@ fun BtmoSubPageDetailScreen(
                         .widthIn(max = 760.dp)
                         .height(48.dp)
                 ) {
-                    Text("مشاهده برنامه‌ها و کارگاه‌های فعال", color = TextPrimary, fontWeight = FontWeight.Normal)
+                    MokText("مشاهده برنامه‌ها و کارگاه‌های فعال", color = TextPrimary, fontWeight = FontWeight.Normal)
                 }
             }
         }

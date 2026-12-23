@@ -1,5 +1,10 @@
 package com.example.ui.halls
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,8 +72,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.ui.components.MokFormActionFooter
 import com.example.ui.components.MokSafeFormDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ErrorRed
@@ -95,9 +106,14 @@ private fun lightFormColors() = OutlinedTextFieldDefaults.colors(
 fun MusicHallEditorDialog(
     initial: MusicHall = MusicHall(),
     isSubmitting: Boolean = false,
+    onUploadMediaFile: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (MusicHall) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var isUploadingCover by remember { mutableStateOf(false) }
+    var uploadNotice by remember { mutableStateOf<String?>(null) }
     var name by remember(initial.hallId) { mutableStateOf(initial.name) }
     var introTitle by remember(initial.hallId) { mutableStateOf(initial.introTitle) }
     var activityType by remember(initial.hallId) { mutableStateOf(initial.activityType.ifBlank { "اجرای زنده موسیقی" }) }
@@ -271,10 +287,79 @@ fun MusicHallEditorDialog(
             colors = colors,
             modifier = Modifier.fillMaxWidth()
         )
+        val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+            if (uri == null || onUploadMediaFile == null) return@rememberLauncherForActivityResult
+            isUploadingCover = true
+            uploadNotice = "در حال آپلود تصویر کاور..."
+            scope.launch {
+                val payload = withContext(Dispatchers.IO) {
+                    try {
+                        val cr = context.contentResolver
+                        val mime = cr.getType(uri) ?: "image/jpeg"
+                        var fname = "hall_cover_${System.currentTimeMillis()}.jpg"
+                        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) fname = c.getString(idx) ?: fname
+                            }
+                        }
+                        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
+                        Triple(fname, bytes, mime)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                if (payload == null || payload.second.isEmpty()) {
+                    isUploadingCover = false
+                    uploadNotice = "خواندن فایل تصویر ناموفق بود."
+                } else {
+                    onUploadMediaFile("halls", payload.first, payload.second, payload.third) { url ->
+                        isUploadingCover = false
+                        if (url.isNotBlank()) {
+                            coverImageUrl = url
+                            uploadNotice = "تصویر کاور آپلود شد."
+                        } else {
+                            uploadNotice = "آپلود تصویر کاور ناموفق بود."
+                        }
+                    }
+                }
+            }
+        }
+        if (coverImageUrl.isNotBlank()) {
+            AsyncImage(
+                model = coverImageUrl,
+                contentDescription = "پیش‌نمایش کاور تالار",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(MokMidnight, RoundedCornerShape(12.dp))
+            )
+        }
+        if (onUploadMediaFile != null) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !isUploadingCover && !isSubmitting,
+                border = BorderStroke(1.dp, DeepGold),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("hall_pick_cover_image_btn")
+            ) {
+                Text(
+                    text = if (isUploadingCover) "در حال آپلود کاور..." else "انتخاب و آپلود تصویر کاور تالار",
+                    color = DeepGold
+                )
+            }
+        }
+        uploadNotice?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = DeepGold)
+        }
         OutlinedTextField(
             value = coverImageUrl,
             onValueChange = { coverImageUrl = it },
-            label = { Text("نشانی تصویر کاور (URL)") },
+            label = { Text("نشانی تصویر کاور (URL یا پس از آپلود)") },
             singleLine = true,
             colors = colors,
             modifier = Modifier.fillMaxWidth()

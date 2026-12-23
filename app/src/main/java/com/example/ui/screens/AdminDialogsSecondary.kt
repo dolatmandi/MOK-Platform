@@ -37,6 +37,8 @@ import com.example.data.model.Store
 import com.example.data.model.Venue
 import com.example.ui.components.MediaUploadHandler
 import com.example.ui.components.MediaUploadKind
+import com.example.ui.components.MokFormActionFooter
+import com.example.ui.components.MokSafeFormDialog
 import com.example.ui.components.UniversalMediaUploadField
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.NavyBlue
@@ -166,82 +168,88 @@ fun VenueEditDialog(
     var reservationLink by remember { mutableStateOf(initial?.reservationLink ?: "") }
     var active by remember { mutableStateOf(initial?.active ?: true) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن مکان اجرا" else "ویرایش مکان اجرا", color = NavyBlue) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام تالار / کلوب / باشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SeedData.venueTypes.forEach { (code, label) ->
-                        FilterChip(selected = venueType == code, onClick = { venueType = code }, label = { Text(label) })
+    MokSafeFormDialog(
+        title = if (initial == null) "افزودن مکان اجرا" else "ویرایش مکان اجرا",
+        headerColor = NavyBlue,
+        onDismiss = onDismiss,
+        dialogTestTag = "venue_edit_dialog",
+        bodyTestTag = "venue_edit_dialog_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره مکان اجرا",
+                accentColor = NavyBlue,
+                isSubmitting = false,
+                submitEnabled = name.isNotBlank(),
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (name.isNotBlank()) {
+                        onSave(
+                            Venue(
+                                id = initial?.id ?: "",
+                                venueType = venueType,
+                                genreKey = genreKey,
+                                name = name,
+                                activityType = activityType,
+                                address = address,
+                                phone = phone,
+                                capacity = capacity,
+                                styles = styles,
+                                upcomingPrograms = upcomingPrograms,
+                                description = description,
+                                imageUrl = imageUrl,
+                                registrationLink = registrationLink,
+                                reservationLink = reservationLink,
+                                active = active
+                            )
+                        )
+                        onDismiss()
                     }
-                }
-                SeedData.performanceGenres.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { (gk, gl) ->
-                            FilterChip(selected = genreKey == gk, onClick = { genreKey = gk }, label = { Text(gl, style = MaterialTheme.typography.labelSmall) })
-                        }
-                    }
-                }
-                OutlinedTextField(value = activityType, onValueChange = { activityType = it }, label = { Text("نوع فعالیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("ظرفیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = styles, onValueChange = { styles = it }, label = { Text("سبک‌های موسیقی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = upcomingPrograms, onValueChange = { upcomingPrograms = it }, label = { Text("برنامه‌های آینده") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                UniversalMediaUploadField(
-                    label = "تصویر مکان اجرا",
-                    value = imageUrl,
-                    onValueChange = { imageUrl = it },
-                    kind = MediaUploadKind.IMAGE,
-                    folder = "venues",
-                    primaryButtonLabel = "بارگذاری تصویر مکان اجرا",
-                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
-                    onUpload = onUploadMedia,
-                    onDeleteRemote = onDeleteMedia,
-                    testTagPrefix = "venue_image"
-                )
-                OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = reservationLink, onValueChange = { reservationLink = it }, label = { Text("لینک رزرو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال")
+                },
+                cancelTestTag = "venue_edit_cancel_btn",
+                submitTestTag = "venue_edit_save_btn"
+            )
+        }
+    ) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام تالار / کلوب / باشگاه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SeedData.venueTypes.forEach { (code, label) ->
+                FilterChip(selected = venueType == code, onClick = { venueType = code }, label = { Text(label) })
+            }
+        }
+        SeedData.performanceGenres.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { (gk, gl) ->
+                    FilterChip(selected = genreKey == gk, onClick = { genreKey = gk }, label = { Text(gl, style = MaterialTheme.typography.labelSmall) })
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (name.isNotBlank()) {
-                    onSave(
-                        Venue(
-                            id = initial?.id ?: "",
-                            venueType = venueType,
-                            genreKey = genreKey,
-                            name = name,
-                            activityType = activityType,
-                            address = address,
-                            phone = phone,
-                            capacity = capacity,
-                            styles = styles,
-                            upcomingPrograms = upcomingPrograms,
-                            description = description,
-                            imageUrl = imageUrl,
-                            registrationLink = registrationLink,
-                            reservationLink = reservationLink,
-                            active = active
-                        )
-                    )
-                    onDismiss()
-                }
-            }) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+        }
+        OutlinedTextField(value = activityType, onValueChange = { activityType = it }, label = { Text("نوع فعالیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("ظرفیت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = styles, onValueChange = { styles = it }, label = { Text("سبک‌های موسیقی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = upcomingPrograms, onValueChange = { upcomingPrograms = it }, label = { Text("برنامه‌های آینده") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        UniversalMediaUploadField(
+            label = "تصویر مکان اجرا",
+            value = imageUrl,
+            onValueChange = { imageUrl = it },
+            kind = MediaUploadKind.IMAGE,
+            folder = "venues",
+            primaryButtonLabel = "بارگذاری تصویر مکان اجرا",
+            optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+            onUpload = onUploadMedia,
+            onDeleteRemote = onDeleteMedia,
+            testTagPrefix = "venue_image"
+        )
+        OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = reservationLink, onValueChange = { reservationLink = it }, label = { Text("لینک رزرو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = active, onCheckedChange = { active = it })
+            Text("فعال")
+        }
+    }
 }
 
 @Composable

@@ -50,6 +50,15 @@ export const MOK_BACKEND_MODULES = Object.freeze([
     enabledByDefault: true,
   }),
   Object.freeze({
+    id: "live_video_rooms",
+    titleFa: "اتاق‌های لایو تصویری و صوتی",
+    optional: true,
+    files: Object.freeze(["src/videoRoomModule.mjs"]),
+    apiPrefixes: Object.freeze(["/api/live-rooms", "/ws/live-rooms"]),
+    dependencies: Object.freeze(["core_auth", "live_audio_rooms"]),
+    enabledByDefault: true,
+  }),
+  Object.freeze({
     id: "social_spaces",
     titleFa: "فضاهای اجتماعی",
     optional: true,

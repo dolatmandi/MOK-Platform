@@ -645,7 +645,9 @@ fun PerformancesScreen(
     onDeleteVenue: ((String) -> Unit)? = null,
     onSaveHouse: ((InstrumentHouse) -> Unit)? = null,
     onOpenMusicHall: (String) -> Unit = {},
-    onOpenMusicHallLive: (hallId: String, liveId: String, isHost: Boolean) -> Unit = { _, _, _ -> }
+    onOpenMusicHallLive: (hallId: String, liveId: String, isHost: Boolean) -> Unit = { _, _, _ -> },
+    onOpenLiveVideoRooms: (() -> Unit)? = null,
+    onUploadMediaFile: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit)? = null
 ) {
     val venueTypes = SeedData.venueTypes
     var editingVenueDialog by remember { mutableStateOf<Pair<Boolean, Venue?>>(false to null) }
@@ -811,21 +813,19 @@ fun PerformancesScreen(
                         }
                     }
 
-                    if (canManageVenues && onSaveVenue != null) {
-                        item(key = "perf_admin_add_hall_banner") {
-                            GlobalAdminAddButton(
-                                label = "مدیریت سریع تالارها و مکان‌های اجرا",
-                                testTagName = "performances_admin_add_hall_btn",
-                                onClick = { editingVenueDialog = true to Venue(venueType = "HALL") }
-                            )
-                        }
-                    }
-
                     item(key = "mok_music_halls_live_experience_hub") {
                         MusicHallsHubBlock(
                             portalSession = portalSession,
                             onOpenHall = onOpenMusicHall,
-                            onOpenLive = onOpenMusicHallLive
+                            onOpenLive = onOpenMusicHallLive,
+                            canManageVenues = canManageVenues && onSaveVenue != null,
+                            onAddVenue = if (canManageVenues && onSaveVenue != null) {
+                                { editingVenueDialog = true to Venue(venueType = "HALL") }
+                            } else {
+                                null
+                            },
+                            onOpenLiveVideoRooms = onOpenLiveVideoRooms,
+                            onUploadMediaFile = onUploadMediaFile
                         )
                     }
 

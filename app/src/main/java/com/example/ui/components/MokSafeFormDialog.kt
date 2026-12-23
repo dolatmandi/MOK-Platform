@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -98,7 +99,7 @@ fun MokSafeFormDialog(
         }
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.56f))
@@ -106,6 +107,7 @@ fun MokSafeFormDialog(
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val dialogMaxHeight = maxHeight
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = containerColor,
@@ -114,6 +116,7 @@ fun MokSafeFormDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 580.dp)
+                        .heightIn(max = dialogMaxHeight)
                         .testTag(dialogTestTag)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -145,7 +148,7 @@ fun MokSafeFormDialog(
                             }
                         }
 
-                        // Scrollable form body
+                        // Scrollable form body constrained so footer stays pinned in portrait
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -157,7 +160,7 @@ fun MokSafeFormDialog(
                             content = bodyContent
                         )
 
-                        // Pinned footer safely above navigation bar / IME
+                        // Pinned footer (single safeDrawing inset source on outer container avoids double padding)
                         HorizontalDivider(color = GoldHairline)
                         Surface(
                             color = containerColor,
@@ -166,8 +169,6 @@ fun MokSafeFormDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .imePadding()
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,

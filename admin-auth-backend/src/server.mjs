@@ -45,6 +45,18 @@ import {
   upsertHallSchedule,
   getHallAnalytics,
 } from "./musicHallsModule.mjs";
+import {
+  createVideoRoom,
+  listVideoRooms,
+  getVideoRoomDetail,
+  joinVideoRoom,
+  leaveVideoRoom,
+  updateVideoMediaState,
+  requestSpeakInVideoRoom,
+  moderateVideoParticipant,
+  endVideoRoom,
+  VideoRoomWsCoordinator,
+} from "./videoRoomModule.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 
@@ -208,6 +220,21 @@ export function createBetmoHttpServer(
   }
   const hallLiveWs = new HallLiveWsCoordinator(authService);
   const hallLiveBroadcaster = (liveId, event) => hallLiveWs.broadcast(liveId, event);
+  const resolveLiveAuth = (token) => {
+    const clean = String(token || "").trim();
+    if (!clean) return null;
+    if (typeof authService?.verifyToken === "function") {
+      const verified = authService.verifyToken(clean);
+      if (verified?.ok) return verified;
+    }
+    if (typeof authService?.requireActiveAdmin === "function") {
+      const adminAuth = authService.requireActiveAdmin(clean);
+      if (adminAuth?.ok) return { ...adminAuth, audience: "admin" };
+    }
+    return null;
+  };
+  const videoRoomWs = new VideoRoomWsCoordinator(authService, resolveLiveAuth);
+  const videoRoomBroadcaster = (roomId, event) => videoRoomWs.broadcast(roomId, event);
   const server = http.createServer(async (req, res) => {
     const overrideHeader = String(req.headers["x-http-method-override"] || "").trim().toUpperCase();
     if (req.method === "POST" && (overrideHeader === "PATCH" || overrideHeader === "DELETE")) {
@@ -4344,6 +4371,122 @@ export function createBetmoHttpServer(
         }
       }
 
+      // --- LIVE VIDEO & AUDIO ROOMS (`/api/live-rooms`, v1.14) ---
+      if (req.method === "GET" && url.pathname === "/api/live-rooms") {
+        const result = listVideoRooms(authService, {
+          auth: resolveLiveAuth(extractBearer(req)),
+          hallId: url.searchParams.get("hallId") || "",
+          roomType: url.searchParams.get("roomType") || "",
+          includeEnded: url.searchParams.get("includeEnded") === "true",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/live-rooms") {
+        const body = await readJsonBody(req);
+        const result = createVideoRoom(authService, {
+          auth: resolveLiveAuth(extractBearer(req)),
+          payload: body || {},
+          nowMs: nowMs(),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (url.pathname.startsWith("/api/live-rooms/")) {
+        const rawSegments = url.pathname.slice("/api/live-rooms/".length).split("/").filter(Boolean);
+        let roomId = "";
+        let actionSegment = "";
+        try {
+          roomId = decodeURIComponent(rawSegments[0] || "");
+          actionSegment = decodeURIComponent(rawSegments[1] || "");
+        } catch {
+          return sendJson(res, 400, { error: "INVALID_PATH", message: "نشانی اتاق زنده معتبر نیست." }, nowMs());
+        }
+        const liveAuth = resolveLiveAuth(extractBearer(req));
+        const sendLive = (result) =>
+          sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+
+        if (req.method === "GET" && !actionSegment) {
+          return sendLive(getVideoRoomDetail(authService, { auth: liveAuth, roomId }));
+        }
+        if (req.method === "POST" && actionSegment === "join") {
+          return sendLive(
+            joinVideoRoom(authService, {
+              auth: liveAuth,
+              roomId,
+              nowMs: nowMs(),
+              wsBroadcaster: videoRoomBroadcaster,
+            })
+          );
+        }
+        if (req.method === "POST" && actionSegment === "leave") {
+          return sendLive(
+            leaveVideoRoom(authService, {
+              auth: liveAuth,
+              roomId,
+              nowMs: nowMs(),
+              wsBroadcaster: videoRoomBroadcaster,
+            })
+          );
+        }
+        if (req.method === "POST" && actionSegment === "media-state") {
+          const body = await readJsonBody(req).catch(() => ({}));
+          return sendLive(
+            updateVideoMediaState(authService, {
+              auth: liveAuth,
+              roomId,
+              payload: body || {},
+              wsBroadcaster: videoRoomBroadcaster,
+            })
+          );
+        }
+        if (req.method === "POST" && actionSegment === "speak-request") {
+          const body = await readJsonBody(req).catch(() => ({}));
+          return sendLive(
+            requestSpeakInVideoRoom(authService, {
+              auth: liveAuth,
+              roomId,
+              raised: body?.raised !== undefined ? Boolean(body.raised) : true,
+              nowMs: nowMs(),
+              wsBroadcaster: videoRoomBroadcaster,
+            })
+          );
+        }
+        if (req.method === "POST" && actionSegment === "moderate") {
+          const body = await readJsonBody(req).catch(() => ({}));
+          return sendLive(
+            await moderateVideoParticipant(authService, {
+              auth: liveAuth,
+              roomId,
+              targetUserId: body?.targetUserId,
+              action: body?.action,
+              nowMs: nowMs(),
+              wsBroadcaster: videoRoomBroadcaster,
+            })
+          );
+        }
+        if (req.method === "POST" && actionSegment === "end") {
+          return sendLive(
+            await endVideoRoom(authService, {
+              auth: liveAuth,
+              roomId,
+              nowMs: nowMs(),
+              wsBroadcaster: videoRoomBroadcaster,
+            })
+          );
+        }
+      }
+
       if (url.pathname.startsWith("/api/social-spaces/")) {
         const rawSegments = url.pathname.slice("/api/social-spaces/".length).split("/").filter(Boolean);
         let segments;
@@ -5280,6 +5423,8 @@ export function createBetmoHttpServer(
       chatCoordinator.handleUpgrade(req, socket);
     } else if (upgradeUrl.pathname === "/ws/hall-live") {
       hallLiveWs.handleUpgrade(req, socket);
+    } else if (upgradeUrl.pathname === "/ws/live-rooms") {
+      videoRoomWs.handleUpgrade(req, socket);
     } else {
       sfuCoordinator.handleUpgrade(req, socket);
     }

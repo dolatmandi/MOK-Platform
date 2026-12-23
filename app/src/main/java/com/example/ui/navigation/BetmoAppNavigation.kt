@@ -375,6 +375,8 @@ private object BetmoRoutes {
     const val VENUE_DETAIL = "venue/{venueId}"
     const val MUSIC_HALL_DETAIL = "music_hall/{hallId}"
     const val MUSIC_HALL_LIVE = "music_hall/{hallId}/live/{liveId}?isHost={isHost}"
+    const val LIVE_VIDEO_ROOMS_HUB = "live_video_rooms"
+    const val LIVE_VIDEO_ROOM = "live_video_room/{roomId}"
     const val VIDEO_PLAYER = "video/{mediaId}"
     const val CAMPAIGN_DETAIL = "campaign/{campaignId}"
     const val CUSTOM_CATEGORY = "custom_category/{catId}"
@@ -401,6 +403,7 @@ private object BetmoRoutes {
     fun musicHall(hallId: String) = "music_hall/${Uri.encode(hallId)}"
     fun musicHallLive(hallId: String, liveId: String, isHost: Boolean = false) =
         "music_hall/${Uri.encode(hallId)}/live/${Uri.encode(liveId)}?isHost=$isHost"
+    fun liveVideoRoom(roomId: String) = "live_video_room/${Uri.encode(roomId)}"
     fun video(mediaId: String) = "video/${Uri.encode(mediaId)}"
     fun campaign(campaignId: String) = "campaign/${Uri.encode(campaignId)}"
     fun customCategory(catId: String) = "custom_category/${Uri.encode(catId)}"
@@ -769,6 +772,51 @@ private fun BetmoMainPortal(
     val pendingBtmoReturnLabel by viewModel.pendingBtmoReturnLabel.collectAsStateWithLifecycle()
     var inlineCmsEditMode by rememberSaveable { mutableStateOf(false) }
     var activeCmsEditTarget by remember { mutableStateOf<MokCmsEditableTarget?>(null) }
+    var pendingCmsEdits by remember {
+        mutableStateOf<Map<String, Triple<MokCmsEditableTarget, Map<String, String>, Boolean?>>>(emptyMap())
+    }
+    var isSavingGlobalCms by remember { mutableStateOf(false) }
+    var showUnsavedCmsExitDialog by remember { mutableStateOf(false) }
+    val flushPendingCmsEdits: (Boolean) -> Unit = { exitAfterSave ->
+        val entries = pendingCmsEdits.values.toList()
+        if (entries.isEmpty()) {
+            if (exitAfterSave) inlineCmsEditMode = false
+        } else {
+            isSavingGlobalCms = true
+            var remaining = entries.size
+            var failureCount = 0
+            entries.forEach { (t, vals, hiddenFlag) ->
+                viewModel.saveCmsElementServer(
+                    target = t,
+                    fieldValues = vals,
+                    isHidden = hiddenFlag,
+                    restoreAll = false,
+                    onDone = { res ->
+                        if (res.isFailure) failureCount += 1
+                        remaining -= 1
+                        if (remaining == 0) {
+                            isSavingGlobalCms = false
+                            if (failureCount == 0) {
+                                pendingCmsEdits = emptyMap()
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "تمام تغییرات با موفقیت در سرور ذخیره شد.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                if (exitAfterSave) inlineCmsEditMode = false
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "$failureCount تغییر در سرور ذخیره نشد؛ لطفاً اتصال را بررسی کنید.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                )
+            }
+        }
+    }
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
     val onlinePresenceUsers by viewModel.onlinePresenceUsers.collectAsStateWithLifecycle()
     val teamForumAuthorizedUserIds by viewModel.teamForumAuthorizedUserIds.collectAsStateWithLifecycle()
@@ -1282,13 +1330,39 @@ private fun BetmoMainPortal(
             }
         ),
         LocalMokCardThemeConfig provides cardThemeConfig,
-        LocalMokCmsConfig provides cmsConfig,
+        LocalMokCmsConfig provides remember(cmsConfig, pendingCmsEdits) {
+            if (pendingCmsEdits.isEmpty()) {
+                cmsConfig
+            } else {
+                var mergedTexts = cmsConfig.textOverrides
+                var mergedVisibility = cmsConfig.visibilityOverrides
+                pendingCmsEdits.values.forEach { (t, vals, hiddenFlag) ->
+                    vals.forEach { (k, v) ->
+                        mergedTexts = if (v.isBlank()) mergedTexts - k else mergedTexts + (k to v)
+                    }
+                    if (hiddenFlag != null) {
+                        mergedVisibility = mergedVisibility + (
+                            t.componentId to com.example.ui.cms.MokComponentVisibility(
+                                isHidden = hiddenFlag
+                            )
+                        )
+                    }
+                }
+                cmsConfig.copy(textOverrides = mergedTexts, visibilityOverrides = mergedVisibility)
+            }
+        },
         LocalMokCmsAdminEditor provides MokCmsAdminEditorController(
             canEditCms = viewModel.canManageCms(),
             inlineEditMode = inlineCmsEditMode && viewModel.canManageCms(),
+            pendingCount = pendingCmsEdits.size,
+            isSavingBatch = isSavingGlobalCms,
             onToggleInlineEditMode = {
                 if (viewModel.canManageCms()) {
-                    inlineCmsEditMode = !inlineCmsEditMode
+                    if (inlineCmsEditMode && pendingCmsEdits.isNotEmpty()) {
+                        showUnsavedCmsExitDialog = true
+                    } else {
+                        inlineCmsEditMode = !inlineCmsEditMode
+                    }
                 }
             },
             onOpenTextEditor = { target ->
@@ -1297,7 +1371,26 @@ private fun BetmoMainPortal(
                 }
             },
             onToggleVisibility = { componentId, titleFa ->
-                viewModel.toggleCmsComponentVisibility(componentId, titleFa)
+                if (viewModel.canManageCms()) {
+                    val existing = pendingCmsEdits[componentId]
+                    val currentlyHidden = existing?.third ?: (cmsConfig.visibilityOverrides[componentId]?.isHidden == true)
+                    val nextHidden = !currentlyHidden
+                    val target = existing?.first ?: com.example.ui.cms.MokCmsEditableTarget(
+                        componentId = componentId,
+                        titleFa = titleFa,
+                        fields = emptyList(),
+                        supportsVisibility = true
+                    )
+                    pendingCmsEdits = pendingCmsEdits + (componentId to Triple(target, existing?.second.orEmpty(), nextHidden))
+                }
+            },
+            onSaveAllPending = { flushPendingCmsEdits(false) },
+            onCancelPending = {
+                if (pendingCmsEdits.isNotEmpty()) {
+                    showUnsavedCmsExitDialog = true
+                } else {
+                    inlineCmsEditMode = false
+                }
             }
         ),
         LocalMokSectionId provides activeSectionId,
@@ -4355,6 +4448,12 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenMusicHallLive = { hallId, liveId, isHost ->
                                         navController.navigate(BetmoRoutes.musicHallLive(hallId, liveId, isHost)) { launchSingleTop = true }
+                                    },
+                                    onOpenLiveVideoRooms = {
+                                        navController.navigate(BetmoRoutes.LIVE_VIDEO_ROOMS_HUB) { launchSingleTop = true }
+                                    },
+                                    onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
+                                        viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
                                     }
                                 )
                             }
@@ -4438,6 +4537,12 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenMusicHallLive = { hallId, liveId, isHost ->
                                         navController.navigate(BetmoRoutes.musicHallLive(hallId, liveId, isHost)) { launchSingleTop = true }
+                                    },
+                                    onOpenLiveVideoRooms = {
+                                        navController.navigate(BetmoRoutes.LIVE_VIDEO_ROOMS_HUB) { launchSingleTop = true }
+                                    },
+                                    onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
+                                        viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
                                     }
                                 )
                             }
@@ -4475,6 +4580,28 @@ private fun BetmoMainPortal(
                                     hallId = hallId,
                                     liveId = liveId,
                                     isHost = isHost,
+                                    portalSession = portalSession,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(route = BetmoRoutes.LIVE_VIDEO_ROOMS_HUB) {
+                                com.example.ui.screens.LiveVideoRoomsHubScreen(
+                                    portalSession = portalSession,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenRoom = { roomId ->
+                                        navController.navigate(BetmoRoutes.liveVideoRoom(roomId)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.LIVE_VIDEO_ROOM,
+                                arguments = listOf(navArgument("roomId") { type = NavType.StringType })
+                            ) { entry ->
+                                val roomId = Uri.decode(entry.arguments?.getString("roomId").orEmpty())
+                                com.example.ui.screens.LiveVideoRoomScreen(
+                                    roomId = roomId,
                                     portalSession = portalSession,
                                     onBack = { navController.popBackStack() }
                                 )
@@ -6709,23 +6836,87 @@ private fun BetmoMainPortal(
         }
     }
 
+    if (showUnsavedCmsExitDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isSavingGlobalCms) showUnsavedCmsExitDialog = false },
+            containerColor = WarmWhite,
+            title = { Text("تغییرات ذخیره‌نشده", color = TextPrimary) },
+            text = {
+                Text(
+                    "شما ${pendingCmsEdits.size} تغییر ذخیره‌نشده در حالت ویرایش سراسری دارید. مایل به ذخیره آن‌ها روی سرور هستید؟",
+                    color = com.example.ui.theme.TextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnsavedCmsExitDialog = false
+                        flushPendingCmsEdits(true)
+                    },
+                    enabled = !isSavingGlobalCms,
+                    colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.TraditionalJade, contentColor = WarmWhite),
+                    modifier = Modifier.testTag("cms_unsaved_save_exit_btn")
+                ) {
+                    Text("ذخیره و خروج")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            pendingCmsEdits = emptyMap()
+                            showUnsavedCmsExitDialog = false
+                            inlineCmsEditMode = false
+                        },
+                        enabled = !isSavingGlobalCms,
+                        modifier = Modifier.testTag("cms_unsaved_discard_btn")
+                    ) {
+                        Text("لغو تغییرات", color = com.example.ui.theme.ErrorRed)
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = { showUnsavedCmsExitDialog = false },
+                        enabled = !isSavingGlobalCms,
+                        modifier = Modifier.testTag("cms_unsaved_keep_editing_btn")
+                    ) {
+                        Text("ادامه ویرایش")
+                    }
+                }
+            }
+        )
+    }
+
     activeCmsEditTarget?.let { target ->
         MokUniversalTextEditorDialog(
             target = target,
             currentConfig = cmsConfig,
             onSave = { updated ->
                 viewModel.saveCmsConfig(updated)
+                pendingCmsEdits = pendingCmsEdits - target.componentId
                 activeCmsEditTarget = null
             },
             onDismiss = { activeCmsEditTarget = null },
             onSaveElementServer = { t, values, hidden, restoreAll, onDone ->
-                viewModel.saveCmsElementServer(
-                    target = t,
-                    fieldValues = values,
-                    isHidden = hidden,
-                    restoreAll = restoreAll,
-                    onDone = onDone
-                )
+                if (inlineCmsEditMode && !restoreAll) {
+                    pendingCmsEdits = pendingCmsEdits + (t.componentId to Triple(t, values, hidden))
+                    viewModel.saveCmsElementServer(
+                        target = t,
+                        fieldValues = values,
+                        isHidden = hidden,
+                        restoreAll = false,
+                        onDone = { res ->
+                            if (res.isSuccess) pendingCmsEdits = pendingCmsEdits - t.componentId
+                            onDone(res)
+                        }
+                    )
+                } else {
+                    viewModel.saveCmsElementServer(
+                        target = t,
+                        fieldValues = values,
+                        isHidden = hidden,
+                        restoreAll = restoreAll,
+                        onDone = onDone
+                    )
+                }
             },
             onLoadAuditLogs = { elId, secId, onRes ->
                 viewModel.fetchCmsAuditLogs(

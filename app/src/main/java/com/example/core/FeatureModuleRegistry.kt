@@ -20,6 +20,7 @@ enum class MokFeatureId(
     SUPPORT_VOICE_MESSAGES("support_voice_messages", "پیام صوتی پشتیبانی", isOptional = true),
     CHAT_REALTIME("chat_realtime", "گفتگوی لحظه‌ای", isOptional = true),
     LIVE_AUDIO_ROOMS("live_audio_rooms", "اتاق‌های صوتی زنده", isOptional = true),
+    LIVE_VIDEO_ROOMS("live_video_rooms", "اتاق‌های لایو تصویری و صوتی", isOptional = true),
     SOCIAL_SPACES("social_spaces", "فضاهای اجتماعی", isOptional = true),
     SOCIAL_EVENTS("social_events", "تقویم و رویدادها", isOptional = true),
     BARG_RIZAN_VIDEOS("barg_rizan_videos", "ویدئوهای برگ‌ریزان", isOptional = true),
@@ -205,6 +206,13 @@ class FeatureModuleRegistry(
                 dependencies = setOf(MokFeatureId.AUTH_RBAC),
                 apiPrefixes = listOf("/api/audio-rooms", "/ws/audio"),
                 permissions = listOf("android.permission.RECORD_AUDIO")
+            ),
+            FeatureModuleDescriptor(
+                id = MokFeatureId.LIVE_VIDEO_ROOMS,
+                dependencies = setOf(MokFeatureId.AUTH_RBAC),
+                apiPrefixes = listOf("/api/live-rooms", "/ws/live-rooms"),
+                permissions = listOf("android.permission.RECORD_AUDIO", "android.permission.CAMERA"),
+                routeKeys = listOf("live_video_rooms", "live_video_room")
             ),
             FeatureModuleDescriptor(
                 id = MokFeatureId.SOCIAL_SPACES,

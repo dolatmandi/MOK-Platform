@@ -16,6 +16,13 @@
 # debugging stack traces.
 #-keepattributes SourceFile,LineNumberTable
 
-# If you keep the line number information, uncomment this to
+# If you keep the line number information, uncomment the line below to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# WebRTC & Live Video Rooms (MOK v1.14)
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
+-keep class com.example.video.** { *; }
+-keep class com.example.data.model.LiveRoom* { *; }
+-keep class com.example.auth.LiveVideoApiClient { *; }

@@ -32,9 +32,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AddBusiness
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.filled.Videocam
@@ -89,8 +92,11 @@ import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.InlineNativeVideoPlayer
+import com.example.ui.components.LocalPortalSession
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
+import com.example.ui.components.MokFormActionFooter
+import com.example.ui.components.MokSafeFormDialog
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
@@ -170,6 +176,16 @@ fun AboutBtmoScreen(
     onReturnToEvent: (() -> Unit)? = null
 ) {
     var activeVideoPlayer by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showIntroVideoManager by remember { mutableStateOf(false) }
+    val portalSession = LocalPortalSession.current
+    val canManageIntroVideo = isEditor || (
+        portalSession.isAdminSession && (
+            portalSession.isPrimaryOwner ||
+                portalSession.hasPermission("BTMO") ||
+                portalSession.hasPermission("MEDIA") ||
+                portalSession.hasPermission("CONTENT")
+            )
+        )
     var showJoinBtmoDialog by remember { mutableStateOf(false) }
     var showIndividualPortal by remember { mutableStateOf(false) }
     var selectedTrack by remember { mutableStateOf<BtmoTrackType?>(null) }
@@ -485,6 +501,29 @@ fun AboutBtmoScreen(
                                 Icon(Icons.Default.PlayCircle, contentDescription = null, tint = LuxuryBlack)
                                 Spacer(Modifier.width(8.dp))
                                 Text("پخش ویدئوی معرفی BTMO", fontWeight = FontWeight.Normal)
+                            }
+                        }
+                        if (canManageIntroVideo) {
+                            OutlinedButton(
+                                onClick = { showIntroVideoManager = true },
+                                border = BorderStroke(1.dp, DeepGold),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("about_btmo_manage_intro_video_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (hasVideo) Icons.Default.Edit else Icons.Default.UploadFile,
+                                    contentDescription = null,
+                                    tint = DeepGold
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (hasVideo) "مدیریت / جایگزینی ویدیوی معرفی رسمی BTMO" else "بارگذاری ویدیوی معرفی رسمی BTMO",
+                                    color = DeepGold,
+                                    fontWeight = FontWeight.Normal
+                                )
                             }
                         }
                         val goalsText = showcaseConfig.goalsAndStructureText.ifBlank {
@@ -817,6 +856,23 @@ fun AboutBtmoScreen(
         }
             }
         }
+    }
+
+    if (showIntroVideoManager) {
+        BtmoIntroVideoManagerDialog(
+            initialConfig = showcaseConfig,
+            onDismiss = { showIntroVideoManager = false },
+            onUploadMediaFile = onUploadMediaFile,
+            onSaveShowcase = onSaveShowcase,
+            onPreviewVideo = { t, u ->
+                val lower = u.lowercase()
+                if (lower.contains(".mp4") || lower.contains(".webm") || lower.contains("/object/public/")) {
+                    activeVideoPlayer = t to u
+                } else {
+                    onOpenInAppUrl(t, u)
+                }
+            }
+        )
     }
 
     if (showJoinBtmoDialog) {
@@ -1401,5 +1457,263 @@ private fun JoinBtmoCenterDialog(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun BtmoIntroVideoManagerDialog(
+    initialConfig: BtmoShowcaseConfig,
+    onDismiss: () -> Unit,
+    onUploadMediaFile: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit,
+    onSaveShowcase: (BtmoShowcaseConfig) -> Unit,
+    onPreviewVideo: (title: String, url: String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var title by remember(initialConfig) {
+        mutableStateOf(initialConfig.introVideoTitle.ifBlank { "ویدیوی معرفی رسمی BTMO" })
+    }
+    var videoUrl by remember(initialConfig) { mutableStateOf(initialConfig.introVideoUrl) }
+    var coverUrl by remember(initialConfig) { mutableStateOf(initialConfig.introVideoCoverUrl) }
+    var goalsText by remember(initialConfig) { mutableStateOf(initialConfig.goalsAndStructureText) }
+    var isUploadingVideo by remember { mutableStateOf(false) }
+    var isUploadingCover by remember { mutableStateOf(false) }
+    var isPublished by remember(initialConfig) { mutableStateOf(initialConfig.introVideoUrl.isNotBlank()) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    fun readUriBytes(uri: Uri): Triple<String, ByteArray, String>? {
+        return try {
+            val cr = context.contentResolver
+            val mime = cr.getType(uri) ?: "application/octet-stream"
+            var fileName = "btmo_media_${System.currentTimeMillis()}"
+            cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) fileName = c.getString(idx) ?: fileName
+                }
+            }
+            val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            Triple(fileName, bytes, mime)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isUploadingVideo = true
+        statusMessage = "در حال آپلود ویدیو..."
+        scope.launch {
+            val fileData = withContext(Dispatchers.IO) { readUriBytes(uri) }
+            if (fileData == null || fileData.second.isEmpty()) {
+                isUploadingVideo = false
+                statusMessage = "خواندن فایل ویدیو ناموفق بود."
+            } else {
+                onUploadMediaFile("btmo", fileData.first, fileData.second, fileData.third) { uploadedUrl ->
+                    isUploadingVideo = false
+                    if (uploadedUrl.isNotBlank()) {
+                        videoUrl = uploadedUrl
+                        isPublished = true
+                        statusMessage = "ویدیو با موفقیت آپلود شد."
+                    } else {
+                        statusMessage = "آپلود ویدیو ناموفق بود."
+                    }
+                }
+            }
+        }
+    }
+
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isUploadingCover = true
+        statusMessage = "در حال آپلود تصویر کاور..."
+        scope.launch {
+            val fileData = withContext(Dispatchers.IO) { readUriBytes(uri) }
+            if (fileData == null || fileData.second.isEmpty()) {
+                isUploadingCover = false
+                statusMessage = "خواندن تصویر کاور ناموفق بود."
+            } else {
+                onUploadMediaFile("btmo", fileData.first, fileData.second, fileData.third) { uploadedUrl ->
+                    isUploadingCover = false
+                    if (uploadedUrl.isNotBlank()) {
+                        coverUrl = uploadedUrl
+                        statusMessage = "تصویر کاور با موفقیت آپلود شد."
+                    } else {
+                        statusMessage = "آپلود تصویر کاور ناموفق بود."
+                    }
+                }
+            }
+        }
+    }
+
+    val busy = isUploadingVideo || isUploadingCover
+
+    MokSafeFormDialog(
+        title = "مدیریت ویدیوی معرفی رسمی BTMO",
+        headerColor = ClassicalNavy,
+        onDismiss = onDismiss,
+        dismissEnabled = !busy,
+        dialogTestTag = "btmo_intro_video_manager_dialog",
+        bodyTestTag = "btmo_intro_video_manager_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره و اعمال",
+                accentColor = TraditionalJade,
+                isSubmitting = busy,
+                onCancel = onDismiss,
+                onSubmit = {
+                    val effectiveVideoUrl = if (isPublished) videoUrl.trim() else ""
+                    onSaveShowcase(
+                        initialConfig.copy(
+                            introVideoTitle = title.trim(),
+                            introVideoUrl = effectiveVideoUrl,
+                            introVideoCoverUrl = coverUrl.trim(),
+                            goalsAndStructureText = goalsText.trim()
+                        )
+                    )
+                    onDismiss()
+                },
+                cancelTestTag = "btmo_intro_video_cancel_btn",
+                submitTestTag = "btmo_intro_video_save_btn"
+            )
+        }
+    ) {
+        statusMessage?.let { msg ->
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = TraditionalJade.copy(alpha = 0.1f),
+                border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = TextPrimary, modifier = Modifier.padding(10.dp))
+            }
+        }
+
+        if (coverUrl.isNotBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = "پیش‌نمایش کاور",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { videoPicker.launch("video/*") },
+                enabled = !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = ClassicalNavy, contentColor = GoldLight),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("btmo_pick_intro_video_btn")
+            ) {
+                Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (videoUrl.isBlank()) "انتخاب ویدیو" else "جایگزینی ویدیو", style = MaterialTheme.typography.labelMedium)
+            }
+            OutlinedButton(
+                onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !busy,
+                border = BorderStroke(1.dp, DeepGold),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("btmo_pick_intro_cover_btn")
+            ) {
+                Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("تصویر کاور", color = DeepGold, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("عنوان ویدیوی معرفی") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("btmo_intro_video_title_input")
+        )
+        OutlinedTextField(
+            value = videoUrl,
+            onValueChange = {
+                videoUrl = it
+                if (it.isNotBlank()) isPublished = true
+            },
+            label = { Text("نشانی ویدیو (پس از آپلود یا لینک مستقیم)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("btmo_intro_video_url_input")
+        )
+        OutlinedTextField(
+            value = coverUrl,
+            onValueChange = { coverUrl = it },
+            label = { Text("نشانی کاور (اختیاری)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = goalsText,
+            onValueChange = { goalsText = it },
+            label = { Text("توضیحات / اهداف و ساختار تکمیلی BTMO") },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("وضعیت انتشار ویدیو", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+            androidx.compose.material3.Switch(
+                checked = isPublished,
+                onCheckedChange = { isPublished = it },
+                modifier = Modifier.testTag("btmo_intro_video_publish_switch")
+            )
+        }
+
+        if (videoUrl.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onPreviewVideo(title.ifBlank { "ویدیوی معرفی رسمی BTMO" }, videoUrl.trim()) },
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(Icons.Default.PlayCircle, contentDescription = null, tint = TraditionalJade)
+                    Spacer(Modifier.width(4.dp))
+                    Text("پیش‌نمایش", color = TraditionalJade)
+                }
+                OutlinedButton(
+                    onClick = {
+                        videoUrl = ""
+                        isPublished = false
+                        statusMessage = "ویدیو پاک شد؛ برای اعمال نهایی «ذخیره و اعمال» را بزنید."
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("btmo_intro_video_delete_btn")
+                ) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(4.dp))
+                    Text("حذف ویدیو", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
     }
 }

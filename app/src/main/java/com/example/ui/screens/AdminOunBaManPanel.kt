@@ -450,7 +450,12 @@ private fun AdminNeedEditorDialog(
         containerColor = WarmWhite,
         title = { Text("ثبت / ویرایش فرصت و نیازمندی پویش", color = TextPrimary, fontWeight = FontWeight.Normal) },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("عنوان فرصت یا نیازمندی") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر یا محل") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("دسته‌بندی") }, modifier = Modifier.fillMaxWidth())

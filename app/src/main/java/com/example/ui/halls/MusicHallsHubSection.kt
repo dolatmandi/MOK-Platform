@@ -85,13 +85,17 @@ import kotlinx.coroutines.launch
 fun MusicHallsHubBlock(
     portalSession: PortalAuthSession,
     onOpenHall: (hallId: String) -> Unit,
-    onOpenLive: (hallId: String, liveId: String, isHost: Boolean) -> Unit
+    onOpenLive: (hallId: String, liveId: String, isHost: Boolean) -> Unit,
+    canManageVenues: Boolean = false,
+    onAddVenue: (() -> Unit)? = null,
+    onOpenLiveVideoRooms: (() -> Unit)? = null,
+    onUploadMediaFile: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bearerToken = portalSession.token.takeIf { portalSession.authenticated }.orEmpty()
     val guestToken = remember { MusicHallsGuestStore.load(context)?.guestToken.orEmpty() }
-    val canManage = portalSession.isAdminSession && portalSession.hasPermission("VENUES")
+    val canManage = portalSession.isAdminSession && (portalSession.hasPermission("VENUES") || canManageVenues)
 
     var halls by remember { mutableStateOf<List<MusicHall>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -137,21 +141,96 @@ fun MusicHallsHubBlock(
             .testTag("music_halls_hub_block"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Admin Add Hall Primary CTA
-        if (canManage) {
-            Button(
-                onClick = { showCreateDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
-                border = BorderStroke(1.dp, MetallicGoldBrush),
-                shape = RoundedCornerShape(14.dp),
+        // Unified Comprehensive Hall & Event Management Panel (replaces the two separate boxes)
+        if (canManage || onOpenLiveVideoRooms != null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MokMidnight,
+                border = BorderStroke(1.2.dp, MetallicGoldBrush),
+                shadowElevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("music_halls_add_hall_btn")
+                    .testTag("unified_halls_management_panel")
             ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("افزودن تالار تخصصی جدید (ویدیو، لایو و شمارش معکوس)")
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "مدیریت جامع تالارها و رویدادها",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (canManage) {
+                                    "ایجاد تالار تخصصی (ویدیو، لایو و شمارش معکوس)، مدیریت مکان‌های اجرا و اتاق‌های لایو"
+                                } else {
+                                    "دسترسی سریع به پخش‌های زنده تصویری و صوتی تالارها"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CreamBg.copy(alpha = 0.78f)
+                            )
+                        }
+                        Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
+                    }
+                    if (canManage) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { showCreateDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("music_halls_add_hall_btn")
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("تالار تخصصی", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                            if (onAddVenue != null) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = onAddVenue,
+                                    border = BorderStroke(1.dp, GoldLight),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("performances_admin_add_hall_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("مکان اجرا / تالار", color = GoldLight, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    if (onOpenLiveVideoRooms != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onOpenLiveVideoRooms,
+                            border = BorderStroke(1.dp, Color(0xFF4CAF50)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("open_live_video_rooms_hub_btn")
+                        ) {
+                            Icon(Icons.Default.Videocam, contentDescription = null, tint = Color(0xFF81C784), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("ورود به اتاق‌های لایو تصویری و صوتی", color = Color(0xFFA5D6A7), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             }
         }
 
@@ -274,6 +353,7 @@ fun MusicHallsHubBlock(
     if (showCreateDialog) {
         MusicHallEditorDialog(
             isSubmitting = isSubmitting,
+            onUploadMediaFile = onUploadMediaFile,
             onDismiss = { showCreateDialog = false },
             onSave = { newHall ->
                 isSubmitting = true

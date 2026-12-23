@@ -374,6 +374,10 @@ fun BetmoTopBar(
             val bannerCmsEditor = LocalMokCmsAdminEditor.current
             if (bannerCmsEditor.canEditCms && bannerCmsEditor.inlineEditMode) {
                 MokCmsAdminQuickHeaderTag(
+                    pendingCount = bannerCmsEditor.pendingCount,
+                    isSaving = bannerCmsEditor.isSavingBatch,
+                    onSaveAll = bannerCmsEditor.onSaveAllPending,
+                    onCancel = bannerCmsEditor.onCancelPending,
                     onClickTurnOff = { bannerCmsEditor.onToggleInlineEditMode() }
                 )
             }

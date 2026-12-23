@@ -533,9 +533,13 @@ data class MokCmsEditableTarget(
 data class MokCmsAdminEditorController(
     val canEditCms: Boolean = false,
     val inlineEditMode: Boolean = false,
+    val pendingCount: Int = 0,
+    val isSavingBatch: Boolean = false,
     val onToggleInlineEditMode: () -> Unit = {},
     val onOpenTextEditor: (MokCmsEditableTarget) -> Unit = {},
-    val onToggleVisibility: (componentId: String, titleFa: String) -> Unit = { _, _ -> }
+    val onToggleVisibility: (componentId: String, titleFa: String) -> Unit = { _, _ -> },
+    val onSaveAllPending: () -> Unit = {},
+    val onCancelPending: () -> Unit = {}
 )
 
 val LocalMokCmsConfig = compositionLocalOf { MokCmsConfig() }

@@ -288,38 +288,84 @@ fun buildSingleTextTarget(
 
 @Composable
 fun MokCmsAdminQuickHeaderTag(
-    label: String = "حالت مدیریت محتوا فعال است — روی مداد یا چشم هر بخش بزنید",
+    label: String = "حالت ویرایش سراسری فعال است — روی مداد یا چشم هر بخش بزنید",
+    pendingCount: Int = 0,
+    isSaving: Boolean = false,
+    onSaveAll: () -> Unit = {},
+    onCancel: () -> Unit = {},
     onClickTurnOff: () -> Unit
 ) {
     Surface(
-        onClick = onClickTurnOff,
         shape = RoundedCornerShape(0.dp),
         color = LuxuryBlack,
         border = BorderStroke(0.8.dp, GoldAccent),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
             .testTag("cms_inline_mode_banner")
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = WarmWhite,
-                fontWeight = FontWeight.Normal,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "خروج از ویرایش",
-                style = MaterialTheme.typography.labelMedium,
-                color = GoldAccent,
-                fontWeight = FontWeight.Normal
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (pendingCount > 0) {
+                        "$label ($pendingCount تغییر ذخیره‌نشده)"
+                    } else {
+                        label
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WarmWhite,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.Button(
+                    onClick = onSaveAll,
+                    enabled = !isSaving && pendingCount > 0,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = com.example.ui.theme.TraditionalJade,
+                        contentColor = WarmWhite
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("cms_global_edit_save_btn")
+                ) {
+                    Text(
+                        text = if (isSaving) "در حال ذخیره..." else if (pendingCount > 0) "ذخیره تغییرات ($pendingCount)" else "ذخیره تغییرات",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = if (pendingCount > 0) onCancel else onClickTurnOff,
+                    enabled = !isSaving,
+                    border = BorderStroke(1.dp, GoldAccent),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(0.75f)
+                        .heightIn(min = 48.dp)
+                        .testTag("cms_global_edit_cancel_btn")
+                ) {
+                    Text(
+                        text = if (pendingCount > 0) "انصراف" else "خروج",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldAccent
+                    )
+                }
+            }
         }
     }
 }

@@ -36,6 +36,24 @@ export function resolveIceServersFromEnv(env = process.env) {
   return servers;
 }
 
+export function resolvePublicLiveKitUrl(env = process.env) {
+  const isProd = String(env.NODE_ENV || "").trim().toLowerCase() === "production";
+  const candidates = [
+    String(env.LIVEKIT_PUBLIC_WSS_URL || "").trim(),
+    String(env.LIVEKIT_SFU_URL || "").trim(),
+    String(env.LIVEKIT_URL || "").trim(),
+  ].filter(Boolean);
+
+  for (const raw of candidates) {
+    const lower = raw.toLowerCase();
+    const isLoopback = lower.includes("127.0.0.1") || lower.includes("://localhost") || lower.includes("0.0.0.0");
+    if (isLoopback) continue;
+    if (isProd && lower.startsWith("ws://")) continue;
+    return raw.replace(/\/+$/, "");
+  }
+  return "";
+}
+
 export function mintLiveKitAccessToken({
   apiKey,
   apiSecret,
@@ -45,11 +63,17 @@ export function mintLiveKitAccessToken({
   canPublish = false,
   canSubscribe = true,
   canPublishData = true,
+  canPublishSources = null,
   ttlSeconds = 3600,
   nowMs = Date.now(),
 }) {
   if (!apiKey || !apiSecret) return "";
   const nowSec = Math.floor(nowMs / 1000);
+  const resolvedSources = Array.isArray(canPublishSources)
+    ? canPublishSources
+    : canPublish
+      ? ["microphone"]
+      : [];
   const payload = {
     iss: apiKey,
     sub: identity,
@@ -62,7 +86,7 @@ export function mintLiveKitAccessToken({
       canPublish: Boolean(canPublish),
       canSubscribe: Boolean(canSubscribe),
       canPublishData: Boolean(canPublishData),
-      canPublishSources: canPublish ? ["microphone"] : [],
+      canPublishSources: resolvedSources,
     },
   };
   const headerB64 = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" }), "utf8").toString("base64url");
@@ -139,22 +163,30 @@ export function buildActorInfo(auth) {
   if (!auth || !auth.ok) return null;
   const isAdmin = auth.audience === "admin";
   if (isAdmin && !auth.user) {
+    const admin = auth.admin;
+    if (!admin || typeof admin !== "object") return null;
+    const username = String(admin.username || admin.id || "").trim();
+    if (!username) return null;
+    const role = String(admin.role || "Admin");
     return {
-      userId: `admin:${auth.admin.username}`,
-      displayName: auth.admin.display_title || auth.admin.displayTitle || auth.admin.username,
-      userRole: auth.admin.role || "Admin",
+      userId: `admin:${username}`,
+      displayName: admin.display_title || admin.displayTitle || username,
+      userRole: role,
       isAdmin: true,
-      isOwnerOrAdmin: ["Owner", "Admin"].includes(auth.admin.role),
-      managedOrgId: auth.admin.managed_organization_id ?? auth.admin.managedOrganizationId ?? "",
-      permissions: auth.admin.permissions || [],
+      isOwnerOrAdmin: ["Owner", "Admin", "OWNER", "ADMIN"].includes(role) || Boolean(admin.isPrimaryOwner),
+      managedOrgId: admin.managed_organization_id ?? admin.managedOrganizationId ?? "",
+      permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
     };
   }
   const u = auth.user;
+  if (!u || typeof u !== "object") return null;
+  const uid = String(u.id || u.userId || "").trim();
+  if (!uid) return null;
   const role = String(u.role || "USER");
-  const isVerifiedStaff = isAdmin || ["Owner", "Admin"].includes(role);
+  const isVerifiedStaff = isAdmin || ["Owner", "Admin", "OWNER", "ADMIN"].includes(role);
   return {
-    userId: u.id || u.userId,
-    displayName: u.full_name || u.fullName || u.phone || (u.id || u.userId),
+    userId: uid,
+    displayName: u.full_name || u.fullName || u.displayName || u.phone || uid,
     userRole: role,
     isAdmin: isVerifiedStaff || role === "ORG_MANAGER" || role === "Org Manager",
     isOwnerOrAdmin: isVerifiedStaff,
@@ -306,11 +338,11 @@ export function buildSfuSessionCredentials({ room, participant, tokenSecret, now
   const sfuRoomName = room.sfuRoomName || room.sfu_room_name || room.id;
   const canPublish = Boolean(participant.canSpeak) && !Boolean(participant.isServerMuted);
 
-  const livekitUrl = String(process.env.LIVEKIT_URL || "").trim();
+  const livekitPublicUrl = resolvePublicLiveKitUrl(process.env);
   const livekitKey = String(process.env.LIVEKIT_API_KEY || "").trim();
   const livekitSecret = String(process.env.LIVEKIT_API_SECRET || "").trim();
 
-  if (livekitUrl && livekitKey && livekitSecret) {
+  if (livekitPublicUrl && livekitKey && livekitSecret) {
     const sfuToken = mintLiveKitAccessToken({
       apiKey: livekitKey,
       apiSecret: livekitSecret,
@@ -320,14 +352,16 @@ export function buildSfuSessionCredentials({ room, participant, tokenSecret, now
       canPublish,
       canSubscribe: true,
       canPublishData: true,
+      canPublishSources: canPublish ? ["microphone"] : [],
       nowMs,
     });
     return {
       sfuMode: "LIVEKIT_SFU",
-      sfuUrl: livekitUrl,
+      sfuUrl: livekitPublicUrl,
       sfuRoomName,
       sfuToken,
       canPublish,
+      canPublishSources: canPublish ? ["microphone"] : [],
       iceServers,
       signalingPath: "/ws/audio-rooms",
     };

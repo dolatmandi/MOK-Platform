@@ -203,6 +203,14 @@ object MokAppCmsRegistry {
         t("event.MUSIC_NIGHTS.accordion_title", "event_music_nights", "events_programs", BUTTON_LABEL, "عنوان کادر جمع‌شونده شب‌های موسیقی", "درباره این رویداد • توضیحات بیشتر"),
         t("event.MUSIC_NIGHTS.description", "event_music_nights", "events_programs", DESCRIPTION, "توضیحات کامل شب‌های موسیقی کرمانشاه", "شب‌های اجرای زنده با حضور هنرمندان و گروه‌های منتخب استان کرمانشاه.", multiline = true),
 
+        // Free-Thinking Chairs («کرسی‌های آزاداندیشی»)
+        t("chairs.hero.badge", "chairs_hero_card", "events_programs", NOTIFICATION_TEXT, "برچسب بالای صفحه کرسی‌های آزاداندیشی", "گفتگو و هم‌اندیشی جامعه موسیقی"),
+        t("chairs.hero.title", "chairs_hero_card", "events_programs", TITLE, "عنوان اصلی صفحه کرسی‌های آزاداندیشی", "کرسی‌های آزاداندیشی موسیقی کرمانشاه"),
+        t("chairs.hero.desc", "chairs_hero_card", "events_programs", DESCRIPTION, "توضیحات معرفی کرسی‌های آزاداندیشی", "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید.", multiline = true),
+        t("chairs.hero.cta_btn", "chairs_propose_topic_btn", "events_programs", BUTTON_LABEL, "متن دکمه پیشنهاد موضوع جدید", "پیشنهاد موضوع جدید برای کرسی"),
+        t("chairs.empty.title", "chairs_empty_state", "events_programs", TITLE, "عنوان حالت خالی کرسی‌های آزاداندیشی", "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است.", multiline = true),
+        t("chairs.empty.desc", "chairs_empty_state", "events_programs", DESCRIPTION, "توضیح حالت خالی کرسی‌های آزاداندیشی", "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد.", multiline = true),
+
         // 7. news_stores_barg
         t("news.hub.title", "news_hub_header", "news_stores_barg", TITLE, "عنوان صفحه اخبار و اطلاعیه‌ها", "اخبار جامعه موسیقی کرمانشاه"),
         t("news.hub.subtitle", "news_hub_header", "news_stores_barg", SUBTITLE, "زیرعنوان صفحه اخبار", "تازه‌ترین اطلاعیه‌ها، فراخوان‌های اجرا، رویدادهای آموزشی، گزارش‌های تصویری و ویدئوهای تشکل‌های موسیقی."),
@@ -290,7 +298,10 @@ object MokAppCmsRegistry {
         MokCmsVisibilityEntry("home_artists_section", "home_lobby", "بخش هنرمندان برگزیده در خانه", "کارت‌های هنرمندان در صفحه اصلی"),
         MokCmsVisibilityEntry("chrome_support_fab", "chrome_nav", "دکمه شناور پشتیبانی", "دکمه دسترسی سریع به پشتیبانی"),
         MokCmsVisibilityEntry("screen_welcome", "welcome_auth", "صفحه خوش‌آمدگویی اولیه", "کارت معرفی صفحه خوش‌آمدگویی"),
-        MokCmsVisibilityEntry("profile_smart_wizard_btn", "profile_membership", "دکمه عضویت هوشمند در پروفایل", "دکمه تکمیل/ویرایش مسیر عضویت در پروفایل")
+        MokCmsVisibilityEntry("profile_smart_wizard_btn", "profile_membership", "دکمه عضویت هوشمند در پروفایل", "دکمه تکمیل/ویرایش مسیر عضویت در پروفایل"),
+        MokCmsVisibilityEntry("chairs_hero_card", "events_programs", "کارت معرفی کرسی‌های آزاداندیشی", "عنوان، توضیح و برچسب بالای صفحه کرسی‌ها"),
+        MokCmsVisibilityEntry("chairs_propose_topic_btn", "events_programs", "دکمه پیشنهاد موضوع کرسی", "دکمه ارسال پیشنهاد موضوع جدید"),
+        MokCmsVisibilityEntry("chairs_empty_state", "events_programs", "کارت پیام خالی کرسی‌های آزاداندیشی", "متن اطلاع‌رسانی هنگام نبود موضوع فعال")
     )
 
     fun editableTargetForComponent(componentId: String): MokCmsEditableTarget? {
@@ -311,7 +322,12 @@ object MokAppCmsRegistry {
                 )
             },
             supportsVisibility = !isProtected,
-            isProtected = isProtected
+            isProtected = isProtected,
+            scope = MokCmsScopeResolver.resolve(
+                componentId = componentId,
+                textKey = matching.first().textKey,
+                role = matching.first().role
+            )
         )
     }
 

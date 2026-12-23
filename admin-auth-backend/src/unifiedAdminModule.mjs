@@ -315,6 +315,68 @@ export function collectUnifiedMembershipRecords(state, auth = null, nowMs = Date
     });
   }
 
+  // 4. Unified Membership Requests (BTMO, Ensembles, Chairs, Events, Specialized Clubs)
+  for (const ur of state.unifiedMembershipRequests || []) {
+    if (!ur || !ur.id) continue;
+    const u = userMap.get(ur.userId);
+    const rawKey = String(ur.entitlementKey || ur.key || "GENERAL").toUpperCase();
+    // Map entitlement key into the 4-section taxonomy while preserving original key
+    const sType = rawKey.includes("HOUSE")
+      ? "HOUSE"
+      : rawKey.includes("HALL")
+        ? "HALL"
+        : rawKey.includes("ORG") || rawKey.includes("BTMO") || rawKey.includes("ENSEMBLE") || rawKey.includes("CHAIR")
+          ? "ORGANIZATION"
+          : "CLUB";
+    const sId = canonicalStructureId(sType, ur.targetRef || rawKey);
+    const startAtMs = Number(ur.startAtMs || ur.accessStartedAtMs || parseValidityEpochMs(ur.approvedAt || ur.startAt || "")) || 0;
+    const endAtMs = Number(ur.endAtMs || ur.accessExpiresAtMs || parseValidityEpochMs(ur.endAt || "")) || 0;
+    let status = normalizeSectionStatus(ur.status || ur.requestStatus) || "PENDING";
+    if (status === "ACTIVE" && endAtMs > 0 && nowMs >= endAtMs) status = "EXPIRED";
+    if (status === "APPROVED" && endAtMs > 0 && nowMs >= endAtMs) status = "EXPIRED";
+    const daysRemaining = endAtMs > 0 ? Math.max(0, Math.ceil((endAtMs - nowMs) / DAY_MS)) : -1;
+    const rawPhone = String(ur.phone || ur.userPhone || u?.phone || "").trim();
+    pushRecord({
+      id: ur.id,
+      source: "UNIFIED",
+      userId: ur.userId || u?.userId || "",
+      userName: ur.userName || `${ur.firstName || ""} ${ur.lastName || ""}`.trim() || u?.fullName || "",
+      userPhone: maskPii ? maskPhoneNumber(rawPhone) : rawPhone,
+      userAvatarUrl: u?.avatarUrl || "",
+      userPosition: u?.position || "PUBLIC",
+      userAngelsStatus: u?.angelsStatus || "NONE",
+      userPrimaryInstrument: u?.primaryInstrument || "",
+      userIsRevoked: Boolean(u?.isRevoked),
+      sectionType: sType,
+      sectionId: sId,
+      sectionTitle: ur.entitlementTitle || ur.targetTitle || rawKey,
+      trackKey: rawKey,
+      subUnit: ur.requestKind || "MEMBERSHIP",
+      status,
+      requestNote: ur.note || "",
+      adminNote: ur.adminNote || "",
+      rejectionReason: ur.rejectionReason || "",
+      cancellationReason: ur.cancellationReason || "",
+      reviewedBy: ur.reviewedBy || "",
+      reviewedAt: ur.reviewedAt || "",
+      approvedBy: ur.approvedBy || ur.reviewedBy || "",
+      approvedAt: ur.approvedAt || (startAtMs > 0 ? new Date(startAtMs).toISOString() : ""),
+      startAt: startAtMs > 0 ? new Date(startAtMs).toISOString() : (ur.startAt || ""),
+      startAtMs,
+      endAt: endAtMs > 0 ? new Date(endAtMs).toISOString() : (ur.endAt || ""),
+      endAtMs,
+      expiredAt: ur.expiredAt || (status === "EXPIRED" && endAtMs > 0 ? new Date(endAtMs).toISOString() : ""),
+      daysRemaining,
+      isExpiringSoon: status === "ACTIVE" && endAtMs > nowMs && (endAtMs - nowMs) <= EXPIRING_SOON_WINDOW_MS,
+      renewalCount: Number(ur.renewalCount || 0),
+      renewalHistory: Array.isArray(ur.renewalHistory) ? ur.renewalHistory : [],
+      version: Number(ur.version || 1),
+      createdAt: ur.createdAt || ur.requestedAt || "",
+      updatedAt: ur.updatedAt || "",
+      requestedAtMs: parseValidityEpochMs(ur.createdAt || ur.requestedAt),
+    });
+  }
+
   return rows;
 }
 

@@ -484,6 +484,16 @@ fun AdminDashboardScreen(
                 )
             )
         }
+        if (isOwnerOrAdmin || hasPerm("MEDIA") || hasPerm("PAGES")) {
+            add(
+                AdminGridTileSpec(
+                    key = "CENTRAL_MEDIA_MANAGER",
+                    title = "مدیریت متمرکز رسانه",
+                    icon = androidx.compose.material.icons.Icons.Default.VideoLibrary,
+                    accentColor = com.example.ui.theme.ClassicalNavy
+                )
+            )
+        }
         if (isOwnerOrAdmin || hasPerm("PAGES")) {
             add(
                 AdminGridTileSpec(
@@ -1199,7 +1209,18 @@ fun AdminDashboardScreen(
                         onToggleVisibility = { componentId, titleFa ->
                             viewModel.toggleCmsComponentVisibility(componentId, titleFa)
                         },
-                        onResetAll = { viewModel.resetCmsConfig() }
+                        onResetAll = { viewModel.resetCmsConfig() },
+                        onRefreshAuditLogs = {
+                            cmsStudioState.auditLoading = true
+                            cmsStudioState.auditError = null
+                            viewModel.fetchCmsAuditLogs(limit = 100) { res ->
+                                cmsStudioState.auditLoading = false
+                                res.fold(
+                                    onSuccess = { cmsStudioState.auditLogs = it },
+                                    onFailure = { cmsStudioState.auditError = it.localizedMessage ?: "خطا در دریافت تاریخچه تغییرات" }
+                                )
+                            }
+                        }
                     )
                     "APP_UPDATE_MANAGEMENT" -> adminAppUpdateManagementSection(
                         config = appUpdateConfig,
@@ -1923,6 +1944,14 @@ fun AdminDashboardScreen(
                         )
                     }
                 }
+                "CENTRAL_MEDIA_MANAGER" -> if (isOwnerOrAdmin || hasPerm("MEDIA") || hasPerm("PAGES")) {
+                    item(key = "admin_central_media_manager_item") {
+                        com.example.ui.components.CentralMediaManagementCard(
+                            token = portalSession.token,
+                            isSuperAdmin = isOwnerOrAdmin
+                        )
+                    }
+                }
                 "SECTION_MEMBERSHIPS" -> if (isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("PAGES")) {
                     sectionMembershipManagementSection(
                         memberships = sectionMemberships,
@@ -2311,7 +2340,24 @@ fun AdminDashboardScreen(
         state = cmsStudioState,
         config = cmsConfig,
         onSaveConfig = { updated -> viewModel.saveCmsConfig(updated) },
-        onResetAll = { viewModel.resetCmsConfig() }
+        onResetAll = { viewModel.resetCmsConfig() },
+        onSaveElementServer = { target, values, hidden, restoreAll, onDone ->
+            viewModel.saveCmsElementServer(
+                target = target,
+                fieldValues = values,
+                isHidden = hidden,
+                restoreAll = restoreAll,
+                onDone = onDone
+            )
+        },
+        onLoadAuditLogs = { elId, secId, onRes ->
+            viewModel.fetchCmsAuditLogs(
+                elementId = elId,
+                sectionId = secId,
+                limit = 50,
+                onResult = onRes
+            )
+        }
     )
     AdminAppStructureDialogs(
         uiState = appStructureUiState,

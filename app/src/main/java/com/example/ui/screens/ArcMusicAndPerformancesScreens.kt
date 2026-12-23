@@ -97,6 +97,7 @@ import com.example.data.model.MusicEvent
 import com.example.ui.components.HallInteractiveRoomSection
 import com.example.ui.components.LiveAudioRoomsSection
 import com.example.ui.components.SectionMembershipUserCard
+import com.example.ui.halls.MusicHallsHubBlock
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
 import com.example.data.model.SectionMembershipItem
@@ -642,7 +643,9 @@ fun PerformancesScreen(
     portalSession: PortalAuthSession = PortalAuthSession(),
     onSaveVenue: ((Venue) -> Unit)? = null,
     onDeleteVenue: ((String) -> Unit)? = null,
-    onSaveHouse: ((InstrumentHouse) -> Unit)? = null
+    onSaveHouse: ((InstrumentHouse) -> Unit)? = null,
+    onOpenMusicHall: (String) -> Unit = {},
+    onOpenMusicHallLive: (hallId: String, liveId: String, isHost: Boolean) -> Unit = { _, _, _ -> }
 ) {
     val venueTypes = SeedData.venueTypes
     var editingVenueDialog by remember { mutableStateOf<Pair<Boolean, Venue?>>(false to null) }
@@ -666,15 +669,15 @@ fun PerformancesScreen(
         mutableStateOf(enteredSpecializedDirectly)
     }
     var activeClubMembershipTarget by remember(initialTabCode, initialClubTarget) {
-        mutableStateOf<ClubMembershipTarget?>(
-            if (initialTabCode.equals("SOCIETY", ignoreCase = true) &&
-                initialClubTarget.equals("GENERAL", ignoreCase = true)
-            ) {
-                PerformancesClubsCatalog.generalClubTarget
-            } else {
-                null
-            }
-        )
+        mutableStateOf<ClubMembershipTarget?>(null)
+    }
+    LaunchedEffect(initialTabCode, initialClubTarget) {
+        if (initialTabCode.equals("SOCIETY", ignoreCase = true) &&
+            initialClubTarget.equals("GENERAL", ignoreCase = true)
+        ) {
+            activeClubMembershipTarget = null
+            onOpenBargRizan()
+        }
     }
 
     val activeType = venueTypes[selectedTypeIndex.coerceIn(0, venueTypes.lastIndex)]
@@ -816,6 +819,14 @@ fun PerformancesScreen(
                                 onClick = { editingVenueDialog = true to Venue(venueType = "HALL") }
                             )
                         }
+                    }
+
+                    item(key = "mok_music_halls_live_experience_hub") {
+                        MusicHallsHubBlock(
+                            portalSession = portalSession,
+                            onOpenHall = onOpenMusicHall,
+                            onOpenLive = onOpenMusicHallLive
+                        )
                     }
 
                     val activeHalls = venues.filter { v ->

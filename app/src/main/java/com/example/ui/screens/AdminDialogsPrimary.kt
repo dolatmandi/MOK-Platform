@@ -32,6 +32,8 @@ import com.example.data.model.MusicEvent
 import com.example.data.model.Workshop
 import com.example.ui.components.MediaUploadHandler
 import com.example.ui.components.MediaUploadKind
+import com.example.ui.components.MokFormActionFooter
+import com.example.ui.components.MokSafeFormDialog
 import com.example.ui.components.UniversalMediaUploadField
 import com.example.ui.components.isDirectUploadedOrStreamVideoUrl
 import com.example.ui.theme.NavyBlue
@@ -245,16 +247,70 @@ fun MediaEditDialog(
         else -> "یا لینک آپارات / رسانه خارجی (اختیاری)"
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن اثر / رسانه" else "ویرایش اثر / رسانه", color = NavyBlue) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .testTag("barg_media_edit_dialog_body"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+    var isSubmitting by remember { mutableStateOf(false) }
+    var formError by remember { mutableStateOf<String?>(null) }
+
+    com.example.ui.components.MokSafeFormDialog(
+        title = if (initial == null) "افزودن اثر / رسانه" else "ویرایش اثر / رسانه",
+        headerColor = NavyBlue,
+        onDismiss = { if (!isSubmitting) onDismiss() },
+        dismissEnabled = !isSubmitting,
+        dialogTestTag = "barg_media_edit_dialog",
+        bodyTestTag = "barg_media_edit_dialog_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره اثر",
+                accentColor = NavyBlue,
+                isSubmitting = isSubmitting,
+                onCancel = { if (!isSubmitting) onDismiss() },
+                onSubmit = {
+                    if (title.trim().length < 2) {
+                        formError = "عنوان اثر / رسانه الزامی است."
+                        return@MokFormActionFooter
+                    }
+                    isSubmitting = true
+                    formError = null
+                    val trimmedSource = sourceUrl.trim()
+                    val resolvedType = when {
+                        trimmedSource.contains("aparat.com", ignoreCase = true) -> "APARAT"
+                        isDirectUploadedOrStreamVideoUrl(trimmedSource) && mediaType.equals("APARAT", true) -> "VIDEO"
+                        mediaType.isNotBlank() -> mediaType
+                        sourceSection == "تصویر" -> "IMAGE"
+                        else -> "VIDEO"
+                    }
+                    onSave(
+                        MediaItem(
+                            id = initial?.id ?: "",
+                            title = title.trim(),
+                            description = description.trim(),
+                            mediaType = resolvedType,
+                            sourceUrl = trimmedSource,
+                            embedUrl = if (resolvedType == "APARAT") UrlUtils.toAparatEmbedUrl(trimmedSource) else trimmedSource,
+                            thumbnailUrl = thumbnailUrl.trim(),
+                            duration = duration.trim(),
+                            categoryId = categoryId.trim(),
+                            sourceSection = sourceSection.trim(),
+                            instrumentTag = instrumentTag.trim(),
+                            genreTag = genreTag.trim(),
+                            viewCount = initial?.viewCount ?: 0L,
+                            approved = approved,
+                            featured = featured,
+                            active = active,
+                            sortOrder = sortOrderText.toLongOrNull() ?: 0L
+                        )
+                    )
+                    isSubmitting = false
+                    onDismiss()
+                },
+                cancelTestTag = "barg_media_cancel_btn",
+                submitTestTag = "barg_media_save_btn"
+            )
+        }
+    ) {
+        formError?.let { msg ->
+            Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -297,7 +353,7 @@ fun MediaEditDialog(
                         }
                     },
                     kind = sourceUploadKind,
-                    folder = "barg-rizan-media",
+                    folder = "mok/barg-rizan/videos",
                     primaryButtonLabel = sourcePrimaryButtonLabel,
                     optionalUrlLabel = sourceOptionalLinkLabel,
                     supportingHint = if (sourceUploadKind == MediaUploadKind.VIDEO_OR_APARAT) {
@@ -315,7 +371,7 @@ fun MediaEditDialog(
                     value = thumbnailUrl,
                     onValueChange = { thumbnailUrl = it },
                     kind = MediaUploadKind.IMAGE,
-                    folder = "barg-rizan-covers",
+                    folder = "mok/barg-rizan/thumbnails",
                     primaryButtonLabel = "بارگذاری تصویر کاور",
                     optionalUrlLabel = "یا لینک تصویر کاور (اختیاری)",
                     onUpload = onUploadMedia,
@@ -409,51 +465,9 @@ fun MediaEditDialog(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال")
+                    Text("منتشرشده و فعال")
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        val trimmedSource = sourceUrl.trim()
-                        val resolvedType = when {
-                            trimmedSource.contains("aparat.com", ignoreCase = true) -> "APARAT"
-                            isDirectUploadedOrStreamVideoUrl(trimmedSource) && mediaType.equals("APARAT", true) -> "VIDEO"
-                            mediaType.isNotBlank() -> mediaType
-                            sourceSection == "تصویر" -> "IMAGE"
-                            else -> "VIDEO"
-                        }
-                        onSave(
-                            MediaItem(
-                                id = initial?.id ?: "",
-                                title = title.trim(),
-                                description = description.trim(),
-                                mediaType = resolvedType,
-                                sourceUrl = trimmedSource,
-                                embedUrl = if (resolvedType == "APARAT") UrlUtils.toAparatEmbedUrl(trimmedSource) else trimmedSource,
-                                thumbnailUrl = thumbnailUrl.trim(),
-                                duration = duration.trim(),
-                                categoryId = categoryId.trim(),
-                                sourceSection = sourceSection.trim(),
-                                instrumentTag = instrumentTag.trim(),
-                                genreTag = genreTag.trim(),
-                                viewCount = initial?.viewCount ?: 0L,
-                                approved = approved,
-                                featured = featured,
-                                active = active,
-                                sortOrder = sortOrderText.toLongOrNull() ?: 0L
-                            )
-                        )
-                        onDismiss()
-                    }
-                },
-                modifier = Modifier.testTag("barg_media_save_btn")
-            ) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+    }
 }
 
 @Composable

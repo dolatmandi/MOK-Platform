@@ -1,7 +1,10 @@
 package com.example.ui.components
 
+import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.os.Build
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -69,6 +74,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -479,6 +488,7 @@ fun MokProgressiveVideoPlayer(
                                     colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f))
                                 )
                             )
+                            .then(if (fullMode) Modifier.safeDrawingPadding() else Modifier)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("video_player_controls_bar")
                     ) {
@@ -702,7 +712,61 @@ fun MokProgressiveVideoPlayer(
                 decorFitsSystemWindows = false
             )
         ) {
-            renderSurfaceAndControls(Modifier.fillMaxSize(), true)
+            val dialogView = LocalView.current
+            val hostActivity = remember(context) { context.findMokActivity() }
+            DisposableEffect(dialogView, hostActivity) {
+                val window = (dialogView.parent as? DialogWindowProvider)?.window
+                val previousOrientation = hostActivity?.requestedOrientation
+                val previousCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    window?.attributes?.layoutInDisplayCutoutMode
+                } else null
+                if (window != null) {
+                    WindowCompat.setDecorFitsSystemWindows(window, false)
+                    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    window.setBackgroundDrawableResource(android.R.color.black)
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        val lp = window.attributes
+                        lp.layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        window.attributes = lp
+                    }
+                    val controller = WindowInsetsControllerCompat(window, dialogView)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                onDispose {
+                    if (window != null) {
+                        WindowInsetsControllerCompat(window, dialogView)
+                            .show(WindowInsetsCompat.Type.systemBars())
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && previousCutoutMode != null) {
+                            val lp = window.attributes
+                            lp.layoutInDisplayCutoutMode = previousCutoutMode
+                            window.attributes = lp
+                        }
+                    }
+                    if (hostActivity != null && previousOrientation != null) {
+                        hostActivity.requestedOrientation = previousOrientation
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                renderSurfaceAndControls(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black),
+                    true
+                )
+            }
         }
     }
 }

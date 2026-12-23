@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.EditOff
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
@@ -117,6 +119,7 @@ import com.example.data.model.UserPosition
 import com.example.ui.cms.LocalMokCmsAdminEditor
 import com.example.ui.cms.LocalMokCmsConfig
 import com.example.ui.cms.MokAppCmsRegistry
+import com.example.ui.cms.MokCmsAdminQuickHeaderTag
 import com.example.ui.cms.mokCmsComponentVisibleForCurrentUser
 import com.example.ui.cms.mokCmsText
 import com.example.ui.theme.CinzelFontFamily
@@ -243,6 +246,18 @@ fun BetmoTopBar(
                 },
                 actions = {
                     val cmsEditor = LocalMokCmsAdminEditor.current
+                    if (cmsEditor.canEditCms) {
+                        IconButton(
+                            onClick = { cmsEditor.onToggleInlineEditMode() },
+                            modifier = Modifier.testTag("top_bar_cms_inline_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (cmsEditor.inlineEditMode) Icons.Default.EditOff else Icons.Default.EditNote,
+                                contentDescription = if (cmsEditor.inlineEditMode) "خروج از حالت مدیریت محتوا" else "فعال‌سازی حالت مدیریت محتوا",
+                                tint = if (cmsEditor.inlineEditMode) GoldAccent else GoldLight
+                            )
+                        }
+                    }
                     if (cmsEditor.inlineEditMode) {
                         val topBarTarget = MokAppCmsRegistry.editableTargetForComponent("chrome_top_bar")
                         if (topBarTarget != null) {
@@ -356,6 +371,12 @@ fun BetmoTopBar(
                         }
                     )
             )
+            val bannerCmsEditor = LocalMokCmsAdminEditor.current
+            if (bannerCmsEditor.canEditCms && bannerCmsEditor.inlineEditMode) {
+                MokCmsAdminQuickHeaderTag(
+                    onClickTurnOff = { bannerCmsEditor.onToggleInlineEditMode() }
+                )
+            }
         }
     }
 }

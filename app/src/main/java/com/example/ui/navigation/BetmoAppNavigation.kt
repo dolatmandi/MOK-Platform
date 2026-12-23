@@ -179,6 +179,8 @@ import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.ui.cms.mokCmsText
+import com.example.ui.halls.MusicHallDetailScreen
+import com.example.ui.halls.MusicHallLiveScreen
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.ForcedAppUpdateBlockingDialog
@@ -371,6 +373,8 @@ private object BetmoRoutes {
     const val ARC_CORE = "arc_core/{sectionId}"
     const val BTMO_SUBPAGE = "btmo_subpage/{subPageKey}"
     const val VENUE_DETAIL = "venue/{venueId}"
+    const val MUSIC_HALL_DETAIL = "music_hall/{hallId}"
+    const val MUSIC_HALL_LIVE = "music_hall/{hallId}/live/{liveId}?isHost={isHost}"
     const val VIDEO_PLAYER = "video/{mediaId}"
     const val CAMPAIGN_DETAIL = "campaign/{campaignId}"
     const val CUSTOM_CATEGORY = "custom_category/{catId}"
@@ -394,6 +398,9 @@ private object BetmoRoutes {
     fun arcCore(sectionId: String) = "arc_core/${Uri.encode(sectionId)}"
     fun btmoSubPage(subPageKey: String) = "btmo_subpage/${Uri.encode(subPageKey)}"
     fun venue(venueId: String) = "venue/${Uri.encode(venueId)}"
+    fun musicHall(hallId: String) = "music_hall/${Uri.encode(hallId)}"
+    fun musicHallLive(hallId: String, liveId: String, isHost: Boolean = false) =
+        "music_hall/${Uri.encode(hallId)}/live/${Uri.encode(liveId)}?isHost=$isHost"
     fun video(mediaId: String) = "video/${Uri.encode(mediaId)}"
     fun campaign(campaignId: String) = "campaign/${Uri.encode(campaignId)}"
     fun customCategory(catId: String) = "custom_category/${Uri.encode(catId)}"
@@ -4342,7 +4349,13 @@ private fun BetmoMainPortal(
                                     portalSession = portalSession,
                                     onSaveVenue = viewModel::saveVenue,
                                     onDeleteVenue = viewModel::deleteVenue,
-                                    onSaveHouse = viewModel::saveHouse
+                                    onSaveHouse = viewModel::saveHouse,
+                                    onOpenMusicHall = { hallId ->
+                                        navController.navigate(BetmoRoutes.musicHall(hallId)) { launchSingleTop = true }
+                                    },
+                                    onOpenMusicHallLive = { hallId, liveId, isHost ->
+                                        navController.navigate(BetmoRoutes.musicHallLive(hallId, liveId, isHost)) { launchSingleTop = true }
+                                    }
                                 )
                             }
 
@@ -4419,7 +4432,51 @@ private fun BetmoMainPortal(
                                     portalSession = portalSession,
                                     onSaveVenue = viewModel::saveVenue,
                                     onDeleteVenue = viewModel::deleteVenue,
-                                    onSaveHouse = viewModel::saveHouse
+                                    onSaveHouse = viewModel::saveHouse,
+                                    onOpenMusicHall = { hallId ->
+                                        navController.navigate(BetmoRoutes.musicHall(hallId)) { launchSingleTop = true }
+                                    },
+                                    onOpenMusicHallLive = { hallId, liveId, isHost ->
+                                        navController.navigate(BetmoRoutes.musicHallLive(hallId, liveId, isHost)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.MUSIC_HALL_DETAIL,
+                                arguments = listOf(navArgument("hallId") { type = NavType.StringType })
+                            ) { entry ->
+                                val hallId = Uri.decode(entry.arguments?.getString("hallId").orEmpty())
+                                MusicHallDetailScreen(
+                                    hallId = hallId,
+                                    portalSession = portalSession,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenLive = { hid, lid, isHost ->
+                                        navController.navigate(BetmoRoutes.musicHallLive(hid, lid, isHost)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.MUSIC_HALL_LIVE,
+                                arguments = listOf(
+                                    navArgument("hallId") { type = NavType.StringType },
+                                    navArgument("liveId") { type = NavType.StringType },
+                                    navArgument("isHost") {
+                                        type = NavType.BoolType
+                                        defaultValue = false
+                                    }
+                                )
+                            ) { entry ->
+                                val hallId = Uri.decode(entry.arguments?.getString("hallId").orEmpty())
+                                val liveId = Uri.decode(entry.arguments?.getString("liveId").orEmpty())
+                                val isHost = entry.arguments?.getBoolean("isHost") ?: false
+                                MusicHallLiveScreen(
+                                    hallId = hallId,
+                                    liveId = liveId,
+                                    isHost = isHost,
+                                    portalSession = portalSession,
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
 
@@ -6233,7 +6290,7 @@ private fun BetmoMainPortal(
                                     onOpenSection = { section ->
                                         val targetRoute = when (section) {
                                             SmartAccessSection.ATLAS_MEMBERSHIP -> BetmoRoutes.ATLAS_PORTAL
-                                            SmartAccessSection.GENERAL_CLUB -> BetmoRoutes.performances(tab = "SOCIETY", clubTarget = "GENERAL")
+                                            SmartAccessSection.GENERAL_CLUB -> BetmoRoutes.BARG_RIZAN
                                             SmartAccessSection.SPECIALIZED_CLUB -> BetmoRoutes.performances(tab = "SOCIETY", clubTarget = "SPECIALIZED")
                                             SmartAccessSection.WORKSHOPS -> BetmoRoutes.programs(1)
                                             SmartAccessSection.BTMO_INTRO -> BetmoRoutes.ABOUT_BTMO
@@ -6660,7 +6717,24 @@ private fun BetmoMainPortal(
                 viewModel.saveCmsConfig(updated)
                 activeCmsEditTarget = null
             },
-            onDismiss = { activeCmsEditTarget = null }
+            onDismiss = { activeCmsEditTarget = null },
+            onSaveElementServer = { t, values, hidden, restoreAll, onDone ->
+                viewModel.saveCmsElementServer(
+                    target = t,
+                    fieldValues = values,
+                    isHidden = hidden,
+                    restoreAll = restoreAll,
+                    onDone = onDone
+                )
+            },
+            onLoadAuditLogs = { elId, secId, onRes ->
+                viewModel.fetchCmsAuditLogs(
+                    elementId = elId,
+                    sectionId = secId,
+                    limit = 50,
+                    onResult = onRes
+                )
+            }
         )
     }
 

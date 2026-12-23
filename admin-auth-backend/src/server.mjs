@@ -8,6 +8,43 @@ import { createPortalMediaStore, parseByteRangeHeader } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 import { ChatSocketCoordinator } from "./chatSocketServer.mjs";
 import { PgStoreError, createPgStore, mapPgError, sanitizePgMessage, shouldUsePostgres } from "./pgStore.mjs";
+import {
+  listCatalogMedia,
+  createCatalogMediaItem,
+  moderateCatalogMediaItem,
+  getMediaAuditHistory,
+} from "./mediaCatalogModule.mjs";
+import {
+  patchCmsElement,
+  listCmsElements,
+  getCmsAuditHistory,
+} from "./cmsElementModule.mjs";
+import { HallLiveWsCoordinator } from "./hallLiveWsServer.mjs";
+import {
+  evaluateMusicHallSchedules,
+  registerOrResolveHallGuest,
+  listMusicHalls,
+  getMusicHallDetail,
+  upsertMusicHall,
+  setHallStatus,
+  deleteMusicHallSoft,
+  upsertHallEvent,
+  deleteHallEventSoft,
+  upsertHallVideo,
+  trackHallMediaMetric,
+  toggleHallLike,
+  toggleHallFollow,
+  listHallComments,
+  postHallComment,
+  deleteHallCommentSoft,
+  reportHallComment,
+  blockUserInHall,
+  startHallLive,
+  controlHallLive,
+  joinHallLive,
+  upsertHallSchedule,
+  getHallAnalytics,
+} from "./musicHallsModule.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 
@@ -169,6 +206,8 @@ export function createBetmoHttpServer(
   if (typeof authService?.setChatBroadcaster === "function") {
     authService.setChatBroadcaster((event) => chatCoordinator.dispatchEvent(event));
   }
+  const hallLiveWs = new HallLiveWsCoordinator(authService);
+  const hallLiveBroadcaster = (liveId, event) => hallLiveWs.broadcast(liveId, event);
   const server = http.createServer(async (req, res) => {
     const overrideHeader = String(req.headers["x-http-method-override"] || "").trim().toUpperCase();
     if (req.method === "POST" && (overrideHeader === "PATCH" || overrideHeader === "DELETE")) {
@@ -2364,6 +2403,87 @@ export function createBetmoHttpServer(
       }
 
       // --- BARG-RIZAN & CLUB VIDEOS: SEARCH, SORTING, VIEWS, LIKES & COMMENTS ---
+      // --- CENTRALIZED ISOLATED MEDIA MANAGEMENT & GALLERY APIs ---
+      if (req.method === "GET" && url.pathname === "/api/portal/media/gallery") {
+        const result = listCatalogMedia(authService, {
+          auth: null,
+          isAdminMode: false,
+          moduleId: url.searchParams.get("module_id") || url.searchParams.get("moduleId") || "",
+          sectionId: url.searchParams.get("section_id") || url.searchParams.get("sectionId") || "",
+          subsectionId: url.searchParams.get("subsection_id") || url.searchParams.get("subsectionId") || "",
+          mediaType: url.searchParams.get("media_type") || url.searchParams.get("mediaType") || "",
+          q: url.searchParams.get("q") || "",
+          sort: url.searchParams.get("sort") || "newest",
+          page: Number(url.searchParams.get("page") || 1),
+          pageSize: Number(url.searchParams.get("pageSize") || 30),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "POST" && url.pathname === "/api/portal/media/catalog") {
+        const auth = authService.verifyToken(extractBearer(req));
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        const body = await readJsonBody(req);
+        const result = createCatalogMediaItem(authService, { auth, payload: body });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/media/catalog/audit-logs") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        const result = getMediaAuditHistory(authService, {
+          auth,
+          mediaId: url.searchParams.get("media_id") || url.searchParams.get("mediaId") || "",
+          sectionId: url.searchParams.get("section_id") || url.searchParams.get("sectionId") || "",
+          limit: Number(url.searchParams.get("limit") || 100),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/media/catalog") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        const result = listCatalogMedia(authService, {
+          auth,
+          isAdminMode: true,
+          moduleId: url.searchParams.get("module_id") || url.searchParams.get("moduleId") || "",
+          sectionId: url.searchParams.get("section_id") || url.searchParams.get("sectionId") || "",
+          subsectionId: url.searchParams.get("subsection_id") || url.searchParams.get("subsectionId") || "",
+          status: url.searchParams.get("status") || "ALL",
+          mediaType: url.searchParams.get("media_type") || url.searchParams.get("mediaType") || "",
+          q: url.searchParams.get("q") || "",
+          sort: url.searchParams.get("sort") || "newest",
+          page: Number(url.searchParams.get("page") || 1),
+          pageSize: Number(url.searchParams.get("pageSize") || 50),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/media/catalog/") && url.pathname.endsWith("/action")) {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        const mediaId = decodeURIComponent(
+          url.pathname.slice("/api/admin/media/catalog/".length).replace(/\/action$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = moderateCatalogMediaItem(authService, {
+          auth,
+          mediaId,
+          action: body.action,
+          payload: body,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+
+      // Server-side authoritative policy: Public Club (باشگاه عمومی) is always OPEN_FREE
+      if (req.method === "GET" && url.pathname === "/api/portal/clubs/general-access") {
+        return sendJson(res, 200, {
+          clubId: "general",
+          entitlementKey: "GENERAL_CLUB",
+          tier: "OPEN_FREE",
+          allowed: true,
+          requiresRegistration: false,
+          requiresApproval: false,
+          requiresMembershipForm: false,
+        });
+      }
+
       if (req.method === "GET" && url.pathname === "/api/portal/barg-rizan/videos") {
         const guestId = String(req.headers["x-guest-id"] || url.searchParams.get("guestId") || "").trim();
         const result = await authService.listBargRizanVideos({
@@ -4605,6 +4725,260 @@ export function createBetmoHttpServer(
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
+      // --- UNIFIED DIRECT IN-APP CMS ELEMENT MANAGEMENT & AUDIT APIs ---
+      if (req.method === "GET" && url.pathname === "/api/admin/cms/elements") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const result = listCmsElements(authService, {
+          auth,
+          filters: {
+            module_id: url.searchParams.get("module_id") || url.searchParams.get("moduleId") || "",
+            section_id: url.searchParams.get("section_id") || url.searchParams.get("sectionId") || "",
+            subsection_id: url.searchParams.get("subsection_id") || url.searchParams.get("subsectionId") || "",
+            screen_id: url.searchParams.get("screen_id") || url.searchParams.get("screenId") || "",
+            visibility_status: url.searchParams.get("visibility_status") || url.searchParams.get("visibilityStatus") || "",
+            q: url.searchParams.get("q") || "",
+            only_editable: url.searchParams.get("only_editable") || "",
+          },
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "PATCH" || req.method === "POST") && url.pathname === "/api/admin/cms/element") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req);
+        const result = patchCmsElement(authService, { auth, payload: body, nowMs: nowMs() });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/cms/audit-logs") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const result = getCmsAuditHistory(authService, {
+          auth,
+          elementId: url.searchParams.get("element_id") || url.searchParams.get("elementId") || "",
+          sectionId: url.searchParams.get("section_id") || url.searchParams.get("sectionId") || "",
+          limit: Number(url.searchParams.get("limit") || 100),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      // --- MUSIC HALLS & LIVE EXPERIENCE APIs ---
+      const extractHallGuestToken = () => String(req.headers["x-mok-guest-token"] || url.searchParams.get("guestToken") || "").trim();
+      const tryUserAuth = () => {
+        const bearer = extractBearer(req);
+        if (!bearer) return null;
+        const adm = authService.requireActiveAdmin(bearer, { allowWhenPasswordChangeRequired: true });
+        if (adm.ok) return adm;
+        if (typeof authService.verifyToken === "function") {
+          const usr = authService.verifyToken(bearer);
+          if (usr.ok) return usr;
+        }
+        return null;
+      };
+      if (req.method === "POST" && url.pathname === "/api/portal/halls/guest-identity") {
+        const body = await readJsonBody(req);
+        const result = registerOrResolveHallGuest(authService, { payload: body, nowMs: nowMs() });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/portal/halls") {
+        const result = listMusicHalls(authService, {
+          isAdmin: false,
+          userAuth: tryUserAuth(),
+          guestToken: extractHallGuestToken(),
+          status: url.searchParams.get("status") || "ALL",
+          q: url.searchParams.get("q") || "",
+          nowMs: nowMs(),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/halls") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const result = listMusicHalls(authService, {
+          isAdmin: true,
+          auth,
+          status: url.searchParams.get("status") || "ALL",
+          q: url.searchParams.get("q") || "",
+          nowMs: nowMs(),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/halls") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req);
+        const result = upsertMusicHall(authService, { auth, payload: body, nowMs: nowMs() });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      {
+        const mHallDetail = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)$/);
+        if (req.method === "GET" && mHallDetail) {
+          const hallId = decodeURIComponent(mHallDetail[1]);
+          const result = getMusicHallDetail(authService, {
+            hallId,
+            auth: tryUserAuth(),
+            userAuth: tryUserAuth(),
+            guestToken: extractHallGuestToken(),
+            incrementView: url.searchParams.get("trackView") !== "0",
+            nowMs: nowMs(),
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallStatus = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/status$/);
+        if (req.method === "POST" && mHallStatus) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = setHallStatus(authService, { auth, hallId: decodeURIComponent(mHallStatus[1]), status: body.status, closedMessage: body.closed_message ?? body.closedMessage ?? "", nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallDel = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)$/);
+        if (req.method === "DELETE" && mHallDel) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const result = deleteMusicHallSoft(authService, { auth, hallId: decodeURIComponent(mHallDel[1]), nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallEvent = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/events$/);
+        if (req.method === "POST" && mHallEvent) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = upsertHallEvent(authService, { auth, hallId: decodeURIComponent(mHallEvent[1]), payload: body, nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallEventDel = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/events\/([^/]+)$/);
+        if (req.method === "DELETE" && mHallEventDel) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const result = deleteHallEventSoft(authService, { auth, hallId: decodeURIComponent(mHallEventDel[1]), eventId: decodeURIComponent(mHallEventDel[2]), nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallVid = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/videos$/);
+        if (req.method === "POST" && mHallVid) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = upsertHallVideo(authService, { auth, hallId: decodeURIComponent(mHallVid[1]), payload: body, nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallVidMetric = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/videos\/([^/]+)\/metric$/);
+        if (req.method === "POST" && mHallVidMetric) {
+          const body = await readJsonBody(req);
+          const result = trackHallMediaMetric(authService, { hallId: decodeURIComponent(mHallVidMetric[1]), mediaId: decodeURIComponent(mHallVidMetric[2]), metric: body.metric || "VIEW" });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallLike = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/like$/);
+        if (req.method === "POST" && mHallLike) {
+          const body = await readJsonBody(req);
+          const result = toggleHallLike(authService, {
+            hallId: decodeURIComponent(mHallLike[1]),
+            targetType: body.target_type || body.targetType || "VIDEO",
+            targetId: body.target_id || body.targetId || "",
+            userAuth: tryUserAuth(),
+            guestToken: body.guestToken || extractHallGuestToken(),
+            guestPayload: body.guest || null,
+            nowMs: nowMs(),
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallFollow = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/follow$/);
+        if (req.method === "POST" && mHallFollow) {
+          const body = await readJsonBody(req);
+          const result = toggleHallFollow(authService, {
+            hallId: decodeURIComponent(mHallFollow[1]),
+            userAuth: tryUserAuth(),
+            guestToken: body.guestToken || extractHallGuestToken(),
+            guestPayload: body.guest || null,
+            nowMs: nowMs(),
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallComments = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/comments$/);
+        if (req.method === "GET" && mHallComments) {
+          const result = listHallComments(authService, {
+            hallId: decodeURIComponent(mHallComments[1]),
+            targetType: url.searchParams.get("target_type") || url.searchParams.get("targetType") || "VIDEO",
+            targetId: url.searchParams.get("target_id") || url.searchParams.get("targetId") || "",
+            userAuth: tryUserAuth(),
+            guestToken: extractHallGuestToken(),
+            q: url.searchParams.get("q") || "",
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        if (req.method === "POST" && mHallComments) {
+          const body = await readJsonBody(req);
+          const result = postHallComment(authService, {
+            hallId: decodeURIComponent(mHallComments[1]),
+            targetType: body.target_type || body.targetType || "VIDEO",
+            targetId: body.target_id || body.targetId || "",
+            parentCommentId: body.parent_comment_id || body.parentCommentId || "",
+            body: body.body || "",
+            userAuth: tryUserAuth(),
+            guestToken: body.guestToken || extractHallGuestToken(),
+            guestPayload: body.guest || null,
+            nowMs: nowMs(),
+            liveBroadcaster: hallLiveBroadcaster,
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallCmtDel = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/comments\/([^/]+)$/);
+        if (req.method === "DELETE" && mHallCmtDel) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const result = deleteHallCommentSoft(authService, { auth, hallId: decodeURIComponent(mHallCmtDel[1]), commentId: decodeURIComponent(mHallCmtDel[2]), nowMs: nowMs(), liveBroadcaster: hallLiveBroadcaster });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallCmtRpt = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/comments\/([^/]+)\/report$/);
+        if (req.method === "POST" && mHallCmtRpt) {
+          const body = await readJsonBody(req);
+          const result = reportHallComment(authService, { hallId: decodeURIComponent(mHallCmtRpt[1]), commentId: decodeURIComponent(mHallCmtRpt[2]), reason: body.reason || "", userAuth: tryUserAuth(), guestToken: body.guestToken || extractHallGuestToken(), nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallBlock = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/blocks$/);
+        if (req.method === "POST" && mHallBlock) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = blockUserInHall(authService, { auth, hallId: decodeURIComponent(mHallBlock[1]), actorKey: body.actor_key || body.actorKey || "", commentId: body.comment_id || body.commentId || "", reason: body.reason || "", active: body.active !== false, nowMs: nowMs(), liveBroadcaster: hallLiveBroadcaster });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallLiveStart = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/live\/start$/);
+        if (req.method === "POST" && mHallLiveStart) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = startHallLive(authService, { auth, hallId: decodeURIComponent(mHallLiveStart[1]), payload: body, nowMs: nowMs(), liveBroadcaster: hallLiveBroadcaster });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallLiveCtrl = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/live\/([^/]+)\/control$/);
+        if (req.method === "POST" && mHallLiveCtrl) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = controlHallLive(authService, { auth, hallId: decodeURIComponent(mHallLiveCtrl[1]), liveId: decodeURIComponent(mHallLiveCtrl[2]), action: body.action || "", payload: body, nowMs: nowMs(), liveBroadcaster: hallLiveBroadcaster });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallLiveJoin = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/live\/([^/]+)\/join$/);
+        if (req.method === "POST" && mHallLiveJoin) {
+          const result = joinHallLive(authService, { hallId: decodeURIComponent(mHallLiveJoin[1]), liveId: decodeURIComponent(mHallLiveJoin[2]), userAuth: tryUserAuth(), guestToken: extractHallGuestToken(), nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallSchedule = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/schedule$/);
+        if (req.method === "POST" && mHallSchedule) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = upsertHallSchedule(authService, { auth, hallId: decodeURIComponent(mHallSchedule[1]), payload: body, nowMs: nowMs() });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallAnalytics = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/analytics$/);
+        if (req.method === "GET" && mHallAnalytics) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const result = getHallAnalytics(authService, { auth, hallId: decodeURIComponent(mHallAnalytics[1]) });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+      }
       if (req.method === "GET" && url.pathname === "/api/admin/full-control/all-requests") {
         const result = authService.listCentralAllRequests({
           token: extractBearer(req),
@@ -4904,6 +5278,8 @@ export function createBetmoHttpServer(
     const upgradeUrl = new URL(req.url || "/", "http://localhost");
     if (upgradeUrl.pathname === "/ws/chat") {
       chatCoordinator.handleUpgrade(req, socket);
+    } else if (upgradeUrl.pathname === "/ws/hall-live") {
+      hallLiveWs.handleUpgrade(req, socket);
     } else {
       sfuCoordinator.handleUpgrade(req, socket);
     }
@@ -4968,6 +5344,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         }
       }, 30 * 1000);
       updateScheduleInterval.unref?.();
+      const hallScheduleInterval = setInterval(() => {
+        try {
+          const res = evaluateMusicHallSchedules(defaultService, Date.now());
+          if (res.mutated > 0 && defaultMode === "postgresql" && typeof defaultService.flushPersistence === "function") {
+            defaultService.flushPersistence().catch((err) => {
+              console.error("[MOK Halls] Schedule persist error:", sanitizePgMessage(err?.message || err));
+            });
+          }
+        } catch (err) {
+          console.error("[MOK Halls] Scheduler error:", sanitizePgMessage(err?.message || err));
+        }
+      }, 15 * 1000);
+      hallScheduleInterval.unref?.();
     });
 
     const shutdown = async (signal) => {

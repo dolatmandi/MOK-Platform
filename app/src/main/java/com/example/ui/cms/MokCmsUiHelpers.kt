@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -277,20 +278,28 @@ fun buildSingleTextTarget(
         )
     ),
     supportsVisibility = entry.componentId !in MokCmsConfig.PROTECTED_COMPONENT_IDS,
-    isProtected = entry.componentId in MokCmsConfig.PROTECTED_COMPONENT_IDS
+    isProtected = entry.componentId in MokCmsConfig.PROTECTED_COMPONENT_IDS,
+    scope = MokCmsScopeResolver.resolve(
+        componentId = entry.componentId,
+        textKey = entry.textKey,
+        role = entry.role
+    )
 )
 
 @Composable
 fun MokCmsAdminQuickHeaderTag(
-    label: String = "حالت ویرایش زنده CMS فعال است",
+    label: String = "حالت مدیریت محتوا فعال است — روی مداد یا چشم هر بخش بزنید",
     onClickTurnOff: () -> Unit
 ) {
     Surface(
         onClick = onClickTurnOff,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(0.dp),
         color = LuxuryBlack,
-        border = BorderStroke(1.dp, GoldAccent),
-        modifier = Modifier.fillMaxWidth()
+        border = BorderStroke(0.8.dp, GoldAccent),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("cms_inline_mode_banner")
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -299,13 +308,15 @@ fun MokCmsAdminQuickHeaderTag(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = WarmWhite,
-                fontWeight = FontWeight.Normal
-            )
-            Text(
-                text = "خروج از حالت ویرایش",
                 style = MaterialTheme.typography.labelSmall,
+                color = WarmWhite,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "خروج از ویرایش",
+                style = MaterialTheme.typography.labelMedium,
                 color = GoldAccent,
                 fontWeight = FontWeight.Normal
             )

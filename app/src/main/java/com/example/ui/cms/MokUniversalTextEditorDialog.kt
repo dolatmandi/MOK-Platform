@@ -6,25 +6,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,22 +39,51 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.MokFormActionFooter
+import com.example.ui.components.MokSafeFormDialog
+import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
-import com.example.ui.theme.TextPrimary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+/**
+ * Unified edge-to-edge safe inline & central CMS element editor dialog.
+ * Supports:
+ * - Hierarchical scope metadata (module_id / section_id / subsection_id / screen_id / element_id / element_type)
+ * - Edit text / title / description / labels
+ * - Hide / Show element (never deletes data; protected components cannot be hidden)
+ * - Per-field & full restore to app default
+ * - Live preview
+ * - Audit log viewer (when server callback provided)
+ * - Duplicate-submit guard & error display
+ */
 @Composable
 fun MokUniversalTextEditorDialog(
     target: MokCmsEditableTarget,
     currentConfig: MokCmsConfig,
     onSave: (MokCmsConfig) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSaveElementServer: ((
+        target: MokCmsEditableTarget,
+        fieldValues: Map<String, String>,
+        isHidden: Boolean?,
+        restoreAll: Boolean,
+        onDone: (Result<Unit>) -> Unit
+    ) -> Unit)? = null,
+    onLoadAuditLogs: ((
+        elementId: String,
+        sectionId: String,
+        onResult: (Result<List<MokCmsAuditLogEntry>>) -> Unit
+    ) -> Unit)? = null
 ) {
     val fieldDrafts = remember(target.componentId, target.fields, currentConfig) {
         mutableStateMapOf<String, String>().apply {
@@ -72,267 +96,494 @@ fun MokUniversalTextEditorDialog(
         mutableStateOf(!target.isProtected && currentConfig.isHidden(target.componentId))
     }
     var showPreview by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+    var showAuditPanel by remember { mutableStateOf(false) }
+    var isLoadingAudit by remember { mutableStateOf(false) }
+    var auditEntries by remember { mutableStateOf<List<MokCmsAuditLogEntry>>(emptyList()) }
+    var auditError by remember { mutableStateOf<String?>(null) }
+
+    val primaryMeta = remember(target, currentConfig) {
+        val firstKey = target.fields.firstOrNull()?.textKey
+        val textMeta = firstKey?.let { currentConfig.textMetadata[it] }
+        val visMeta = currentConfig.visibilityOverrides[target.componentId]
+        val actor = textMeta?.updatedBy?.ifBlank { null }
+            ?: visMeta?.updatedBy?.ifBlank { null }
+            ?: currentConfig.updatedBy.ifBlank { "" }
+        val stamp = maxOf(textMeta?.updatedAtEpochMs ?: 0L, visMeta?.updatedAtEpochMs ?: 0L, currentConfig.updatedAtEpochMs)
+        actor to stamp
+    }
+
+    val formattedTime = remember(primaryMeta.second) {
+        if (primaryMeta.second > 0L) {
+            runCatching {
+                SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(primaryMeta.second))
+            }.getOrDefault("")
+        } else ""
+    }
+
+    val hasAnyOverride = remember(target, currentConfig, fieldDrafts.toMap(), draftHidden) {
+        target.fields.any { spec ->
+            val draft = fieldDrafts[spec.textKey].orEmpty()
+            draft.trimEnd() != spec.defaultText.trimEnd() || currentConfig.textOverrides.containsKey(spec.textKey)
+        } || (!target.isProtected && (draftHidden || currentConfig.isHidden(target.componentId)))
+    }
+
+    MokSafeFormDialog(
+        title = "ویرایش محتوا: ${target.titleFa}",
+        headerColor = LuxuryBlack,
+        onDismiss = onDismiss,
+        dismissEnabled = !isSubmitting,
+        dialogTestTag = "mok_cms_universal_editor_dialog",
+        bodyTestTag = "mok_cms_universal_editor_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ذخیره تغییرات",
+                accentColor = ClassicalNavy,
+                isSubmitting = isSubmitting,
+                onCancel = onDismiss,
+                onSubmit = {
+                    if (isSubmitting) return@MokFormActionFooter
+                    errorMessage = null
+                    val valuesMap = target.fields.associate { spec ->
+                        spec.textKey to (fieldDrafts[spec.textKey] ?: spec.defaultText)
+                    }
+                    if (onSaveElementServer != null) {
+                        isSubmitting = true
+                        onSaveElementServer(
+                            target,
+                            valuesMap,
+                            if (target.isProtected || !target.supportsVisibility) null else draftHidden,
+                            false
+                        ) { res ->
+                            isSubmitting = false
+                            res.fold(
+                                onSuccess = { onDismiss() },
+                                onFailure = { err ->
+                                    errorMessage = err.localizedMessage ?: "ذخیره تغییرات با خطا مواجه شد."
+                                }
+                            )
+                        }
+                    } else {
+                        var next = currentConfig
+                        target.fields.forEach { field ->
+                            val draft = fieldDrafts[field.textKey].orEmpty()
+                            next = if (draft.isBlank() || draft.trimEnd() == field.defaultText.trimEnd()) {
+                                next.restoreTextKey(field.textKey)
+                            } else {
+                                next.withTextOverride(field.textKey, draft)
+                            }
+                        }
+                        if (!target.isProtected && target.supportsVisibility) {
+                            next = next.withVisibility(target.componentId, hidden = draftHidden)
+                        }
+                        onSave(next)
+                    }
+                },
+                cancelTestTag = "cms_editor_cancel_btn",
+                submitTestTag = "cms_editor_save_btn"
+            )
+        }
+    ) {
+        // Scope & metadata card
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = LuxuryBlack.copy(alpha = 0.05f),
+            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Default.Edit, contentDescription = null, tint = DeepGold)
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "ویرایشگر هوشمند متن MOK",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
+                        text = "مسیر: ${target.scope.pathLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ClassicalNavy,
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier.weight(1f)
                     )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = when {
+                            target.isProtected -> DeepGold.copy(alpha = 0.16f)
+                            draftHidden -> ErrorRed.copy(alpha = 0.14f)
+                            else -> TraditionalJade.copy(alpha = 0.14f)
+                        }
+                    ) {
+                        Text(
+                            text = when {
+                                target.isProtected -> "محافظت‌شده"
+                                draftHidden -> "مخفی"
+                                else -> "نمایان"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when {
+                                target.isProtected -> DeepGold
+                                draftHidden -> ErrorRed
+                                else -> TraditionalJade
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "شناسه: ${target.componentId} • نوع: ${target.scope.elementType}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeepGold
+                )
+                if (primaryMeta.first.isNotBlank() || formattedTime.isNotBlank()) {
                     Text(
-                        text = target.titleFa,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DeepGold,
-                        fontWeight = FontWeight.Normal
+                        text = "آخرین تغییر: ${primaryMeta.first.ifBlank { "مدیر" }}${if (formattedTime.isNotBlank()) " • $formattedTime" else ""}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DarkBrown.copy(alpha = 0.72f)
                     )
                 }
             }
-        },
-        text = {
-            Column(
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ErrorRed.copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .testTag("cms_editor_error_banner")
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = LuxuryBlack.copy(alpha = 0.05f),
-                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "شناسه جزء: ${target.componentId}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DarkBrown.copy(alpha = 0.78f)
-                        )
-                        if (target.isProtected) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "جزء سیستمی محافظت‌شده (متن قابل ویرایش است؛ مخفی‌سازی غیرمجاز)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DeepGold,
-                                    fontWeight = FontWeight.Normal
-                                )
-                            }
-                        } else if (target.supportsVisibility) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = if (draftHidden) "وضعیت: مخفی از کاربران عادی" else "وضعیت: نمایش عمومی",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (draftHidden) ErrorRed else TraditionalJade,
-                                    fontWeight = FontWeight.Normal
-                                )
-                                OutlinedButton(
-                                    onClick = { draftHidden = !draftHidden },
-                                    border = BorderStroke(1.dp, if (draftHidden) ErrorRed else GoldAccent),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("cms_editor_visibility_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = if (draftHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = if (draftHidden) "نمایان کردن" else "مخفی کردن",
-                                        tint = if (draftHidden) ErrorRed else DarkBrown,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (draftHidden) "بازگردانی نمایش" else "مخفی از کاربران",
-                                        color = if (draftHidden) ErrorRed else DarkBrown
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                Text(
+                    text = errorMessage.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ErrorRed,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
 
-                target.fields.forEachIndexed { idx, field ->
-                    val currentVal = fieldDrafts[field.textKey] ?: field.defaultText
-                    val isCustomized = currentVal.trim() != field.defaultText.trim()
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+        // Visibility control row (non-destructive hide/show)
+        if (target.supportsVisibility || target.isProtected) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (draftHidden) ErrorRed.copy(alpha = 0.08f) else TraditionalJade.copy(alpha = 0.08f),
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        target.isProtected -> GoldAccent.copy(alpha = 0.5f)
+                        draftHidden -> ErrorRed.copy(alpha = 0.45f)
+                        else -> TraditionalJade.copy(alpha = 0.4f)
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                target.isProtected -> Icons.Default.Lock
+                                draftHidden -> Icons.Default.VisibilityOff
+                                else -> Icons.Default.Visibility
+                            },
+                            contentDescription = null,
+                            tint = when {
+                                target.isProtected -> DeepGold
+                                draftHidden -> ErrorRed
+                                else -> TraditionalJade
+                            }
+                        )
+                        Column {
                             Text(
-                                text = "${field.role.editorActionLabelFa} • ${field.labelFa}",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = when {
+                                    target.isProtected -> "جزء سیستمی محافظت‌شده"
+                                    draftHidden -> "مخفی از کاربران عادی"
+                                    else -> "نمایان برای همه کاربران"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Normal
                             )
-                            if (isCustomized) {
-                                TextButton(
-                                    onClick = { fieldDrafts[field.textKey] = field.defaultText },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("cms_editor_restore_field_${field.textKey}")
-                                ) {
-                                    Icon(Icons.Default.RestartAlt, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("پیش‌فرض", color = DeepGold)
-                                }
-                            }
+                            Text(
+                                text = if (target.isProtected) {
+                                    "برای حفظ امنیت و ناوبری برنامه قابل مخفی‌سازی نیست."
+                                } else {
+                                    "با مخفی‌سازی، هیچ داده‌ای حذف نمی‌شود."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown.copy(alpha = 0.72f)
+                            )
                         }
-                        OutlinedTextField(
-                            value = currentVal,
-                            onValueChange = { fieldDrafts[field.textKey] = it },
-                            label = { Text(field.role.titleFa) },
-                            placeholder = { Text(field.defaultText) },
-                            minLines = if (field.multiline) 3 else 1,
-                            maxLines = if (field.multiline) 6 else 3,
+                    }
+                    if (!target.isProtected) {
+                        OutlinedButton(
+                            onClick = { draftHidden = !draftHidden },
+                            border = BorderStroke(1.dp, if (draftHidden) TraditionalJade else ErrorRed),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(if (idx == 0) "cms_editor_primary_input" else "cms_editor_input_${field.textKey}")
-                        )
-                        Text(
-                            text = "کلید: ${field.textKey} | پیش‌فرض: ${field.defaultText}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DarkBrown.copy(alpha = 0.62f)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showPreview = !showPreview },
-                        border = BorderStroke(1.dp, DeepGold),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("cms_editor_preview_btn")
-                    ) {
-                        Icon(Icons.Default.Preview, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (showPreview) "بستن پیش‌نمایش" else "پیش‌نمایش تغییرات", color = TextPrimary)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            target.fields.forEach { f -> fieldDrafts[f.textKey] = f.defaultText }
-                            draftHidden = false
-                        },
-                        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("cms_editor_restore_btn")
-                    ) {
-                        Icon(Icons.Default.RestartAlt, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("بازگردانی پیش‌فرض", color = ErrorRed)
-                    }
-                }
-
-                if (showPreview) {
-                    HorizontalDivider(color = GoldAccent.copy(alpha = 0.4f))
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = WarmWhite,
-                        border = BorderStroke(1.5.dp, GoldAccent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("cms_editor_preview_card")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .heightIn(min = 48.dp)
+                                .testTag("cms_editor_visibility_toggle")
                         ) {
                             Text(
-                                text = "پیش‌نمایش زنده (${if (draftHidden) "مخفی برای کاربران عادی" else "نمایان برای همه"})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (draftHidden) ErrorRed else TraditionalJade,
-                                fontWeight = FontWeight.Normal
+                                text = if (draftHidden) "نمایان کن" else "مخفی کن",
+                                color = if (draftHidden) TraditionalJade else ErrorRed
                             )
-                            target.fields.forEach { field ->
-                                val previewVal = (fieldDrafts[field.textKey] ?: field.defaultText)
-                                    .ifBlank { field.defaultText }
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = LuxuryBlack.copy(alpha = 0.04f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(Modifier.padding(8.dp)) {
-                                        Text(
-                                            text = field.role.titleFa,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = DeepGold
-                                        )
-                                        Text(
-                                            text = previewVal,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = TextPrimary,
-                                            fontWeight = if (field.role == MokCmsTextRole.TITLE || field.role == MokCmsTextRole.BUTTON_LABEL) FontWeight.Normal else FontWeight.Normal
-                                        )
-                                    }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Editable text fields
+        target.fields.forEach { field ->
+            val currentVal = fieldDrafts[field.textKey].orEmpty()
+            val isModified = currentVal.trimEnd() != field.defaultText.trimEnd()
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = field.labelFa,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isModified) {
+                        TextButton(
+                            onClick = { fieldDrafts[field.textKey] = field.defaultText },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("cms_editor_reset_${field.textKey}")
+                        ) {
+                            Icon(
+                                Icons.Default.RestartAlt,
+                                contentDescription = null,
+                                tint = DeepGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("پیش‌فرض", color = DeepGold)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = currentVal,
+                    onValueChange = { fieldDrafts[field.textKey] = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cms_editor_field_${field.textKey}"),
+                    minLines = if (field.multiline) 3 else 1,
+                    maxLines = if (field.multiline) 8 else 3,
+                    label = { Text(field.textKey, style = MaterialTheme.typography.labelSmall) }
+                )
+                Text(
+                    text = "پیش‌فرض برنامه: ${field.defaultText.take(120)}${if (field.defaultText.length > 120) "…" else ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkBrown.copy(alpha = 0.65f)
+                )
+            }
+        }
+
+        // Utility actions row: preview + restore all + audit log
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { showPreview = !showPreview },
+                border = BorderStroke(1.dp, GoldAccent),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("cms_editor_preview_toggle")
+            ) {
+                Icon(Icons.Default.Preview, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (showPreview) "بستن پیش‌نمایش" else "پیش‌نمایش", color = TextPrimary)
+            }
+            if (onLoadAuditLogs != null) {
+                OutlinedButton(
+                    onClick = {
+                        val opening = !showAuditPanel
+                        showAuditPanel = opening
+                        if (opening && auditEntries.isEmpty() && !isLoadingAudit) {
+                            isLoadingAudit = true
+                            auditError = null
+                            onLoadAuditLogs(target.componentId, target.scope.sectionId) { res ->
+                                isLoadingAudit = false
+                                res.fold(
+                                    onSuccess = { auditEntries = it },
+                                    onFailure = { auditError = it.localizedMessage ?: "خطا در دریافت تاریخچه" }
+                                )
+                            }
+                        }
+                    },
+                    border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("cms_editor_audit_toggle")
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("تاریخچه", color = ClassicalNavy)
+                }
+            }
+        }
+
+        if (hasAnyOverride) {
+            OutlinedButton(
+                onClick = {
+                    if (isSubmitting) return@OutlinedButton
+                    errorMessage = null
+                    if (onSaveElementServer != null) {
+                        isSubmitting = true
+                        onSaveElementServer(
+                            target,
+                            emptyMap(),
+                            if (target.isProtected) null else false,
+                            true
+                        ) { res ->
+                            isSubmitting = false
+                            res.fold(
+                                onSuccess = { onDismiss() },
+                                onFailure = { err ->
+                                    errorMessage = err.localizedMessage ?: "خطا در بازگردانی پیش‌فرض."
+                                }
+                            )
+                        }
+                    } else {
+                        target.fields.forEach { field ->
+                            fieldDrafts[field.textKey] = field.defaultText
+                        }
+                        draftHidden = false
+                    }
+                },
+                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("cms_editor_restore_all_btn")
+            ) {
+                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("بازگردانی این جزء به متن و وضعیت پیش‌فرض")
+            }
+        }
+
+        if (showPreview) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = LuxuryBlack,
+                border = BorderStroke(1.dp, GoldLight),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (draftHidden) "پیش‌نمایش: مخفی از کاربران عادی" else "پیش‌نمایش زنده محتوا",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (draftHidden) ErrorRed else GoldLight
+                    )
+                    HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
+                    target.fields.forEach { field ->
+                        val previewText = fieldDrafts[field.textKey].orEmpty().ifBlank { field.defaultText }
+                        Text(
+                            text = previewText,
+                            style = when (field.role) {
+                                MokCmsTextRole.TITLE -> MaterialTheme.typography.titleMedium
+                                MokCmsTextRole.SUBTITLE -> MaterialTheme.typography.titleSmall
+                                MokCmsTextRole.DESCRIPTION -> MaterialTheme.typography.bodyMedium
+                                else -> MaterialTheme.typography.labelLarge
+                            },
+                            color = WarmWhite
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showAuditPanel) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = WarmWhite,
+                border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "تاریخچه تغییرات این جزء",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ClassicalNavy
+                    )
+                    when {
+                        isLoadingAudit -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text("در حال بارگذاری تاریخچه...", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        !auditError.isNullOrBlank() -> {
+                            Text(auditError.orEmpty(), style = MaterialTheme.typography.labelSmall, color = ErrorRed)
+                        }
+                        auditEntries.isEmpty() -> {
+                            Text("تغییر ثبت‌شده‌ای برای این جزء وجود ندارد.", style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.7f))
+                        }
+                        else -> {
+                            auditEntries.take(8).forEach { entry ->
+                                HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+                                Text(
+                                    text = "${entry.actorDisplayName.ifBlank { entry.actorUsername }} • ${entry.action} • ${entry.createdAt.take(16).replace("T", " ")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ClassicalNavy
+                                )
+                                if (entry.newValue != null || entry.previousValue != null) {
+                                    Text(
+                                        text = "قبلی: ${entry.previousValue ?: "پیش‌فرض"} ← جدید: ${entry.newValue ?: "پیش‌فرض"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DarkBrown.copy(alpha = 0.8f)
+                                    )
+                                }
+                                if (entry.newVisibility != null) {
+                                    Text(
+                                        text = "نمایش: ${entry.previousVisibility ?: "VISIBLE"} ← ${entry.newVisibility}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val textUpdates = buildMap<String, String?> {
-                        target.fields.forEach { field ->
-                            val entered = (fieldDrafts[field.textKey] ?: "").trimEnd()
-                            if (entered.isBlank() || entered == field.defaultText.trimEnd()) {
-                                put(field.textKey, null)
-                            } else {
-                                put(field.textKey, entered)
-                            }
-                        }
-                    }
-                    var updated = currentConfig.withTextOverrides(textUpdates)
-                    if (!target.isProtected && target.supportsVisibility) {
-                        updated = updated.withVisibility(target.componentId, hidden = draftHidden)
-                    }
-                    onSave(updated)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = LuxuryBlack, contentColor = GoldLight),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("cms_editor_save_btn")
-            ) {
-                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("ذخیره تغییرات", fontWeight = FontWeight.Normal)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("cms_editor_cancel_btn")
-            ) {
-                Text("انصراف", color = TextPrimary)
-            }
         }
-    )
+    }
 }

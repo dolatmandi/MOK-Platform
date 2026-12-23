@@ -70,6 +70,8 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
+import com.example.ui.components.MokFormActionFooter
+import com.example.ui.components.MokSafeFormDialog
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
 import kotlinx.coroutines.Dispatchers
@@ -528,8 +530,26 @@ private fun AdminVideoEditorDialog(
     var statusText by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    var isSubmitting by remember(initial) { mutableStateOf(false) }
+
+    fun resetAndDismiss() {
+        if (isSubmitting) return
+        title = initial.title
+        videoUrl = initial.videoUrl
+        description = initial.description
+        explanatoryText = initial.explanatoryText
+        promoText = initial.promoText
+        contactPhone = initial.contactPhone
+        externalLink = initial.externalLink
+        linkedNeedId = initial.linkedNeedId
+        capacityText = initial.totalCapacity.toString()
+        statusText = ""
+        errorMsg = null
+        onDismiss()
+    }
+
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && onUploadMediaBytes != null) {
+        if (uri != null && onUploadMediaBytes != null && !isSubmitting) {
             scope.launch {
                 statusText = "در حال بارگذاری ویدیو..."
                 val loaded = withContext(Dispatchers.IO) {
@@ -541,7 +561,7 @@ private fun AdminVideoEditorDialog(
                     statusText = ""
                     errorMsg = "خواندن فایل ویدیو ناموفق بود."
                 } else {
-                    onUploadMediaBytes("oun_ba_man_videos", loaded.first, loaded.second, loaded.third) { res ->
+                    onUploadMediaBytes("mok/events/oun-ba-man/videos", loaded.first, loaded.second, loaded.third) { res ->
                         res.fold(
                             onSuccess = { url ->
                                 videoUrl = url
@@ -558,71 +578,81 @@ private fun AdminVideoEditorDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
-        title = { Text("انتشار / ویرایش ویدیوی پویش اون با من", color = TextPrimary, fontWeight = FontWeight.Normal) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("عنوان ویدیو") }, modifier = Modifier.fillMaxWidth())
-                if (onUploadMediaBytes != null) {
-                    OutlinedButton(
-                        onClick = { videoPicker.launch("video/*") },
-                        border = BorderStroke(1.dp, DeepGold),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Default.VideoFile, null, tint = DeepGold, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("انتخاب و بارگذاری ویدیو از دستگاه", color = DeepGold)
-                    }
-                }
-                if (statusText.isNotBlank()) Text(statusText, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
-                OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; errorMsg = null }, label = { Text("نشانی ویدیو (URL)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات کامل فارسی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = explanatoryText, onValueChange = { explanatoryText = it }, label = { Text("متن توضیحی زیر ویدیو") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = promoText, onValueChange = { promoText = it }, label = { Text("متن تبلیغاتی / معرفی فرصت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("شماره تماس (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک مرتبط (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت اختصاصی ویدیو (۰ = نامحدود یا پیرو نیازمندی)") }, modifier = Modifier.fillMaxWidth())
-                if (needs.isNotEmpty()) {
-                    Text("اتصال به نیازمندی (اختیاری):", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(selected = linkedNeedId.isBlank(), onClick = { linkedNeedId = "" }, label = { Text("بدون اتصال") })
-                        needs.forEach { n ->
-                            FilterChip(selected = linkedNeedId == n.id, onClick = { linkedNeedId = n.id }, label = { Text(n.title) })
-                        }
-                    }
-                }
-                errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
+    com.example.ui.components.MokSafeFormDialog(
+        title = "انتشار / ویرایش ویدیوی پویش اون با من",
+        headerColor = MokDeepNavy,
+        onDismiss = ::resetAndDismiss,
+        dismissEnabled = !isSubmitting,
+        dialogTestTag = "oun_ba_man_video_dialog",
+        bodyTestTag = "oun_ba_man_video_body",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ثبت و انتشار ویدیو",
+                accentColor = MokDeepNavy,
+                isSubmitting = isSubmitting,
+                onCancel = ::resetAndDismiss,
+                onSubmit = {
                     when {
                         title.trim().length < 2 -> errorMsg = "عنوان ویدیو الزامی است."
                         videoUrl.trim().isBlank() -> errorMsg = "نشانی یا فایل ویدیو الزامی است."
-                        else -> onSave(
-                            initial.copy(
-                                title = title.trim(),
-                                videoUrl = videoUrl.trim(),
-                                description = description.trim(),
-                                explanatoryText = explanatoryText.trim(),
-                                promoText = promoText.trim(),
-                                contactPhone = contactPhone.trim(),
-                                externalLink = externalLink.trim(),
-                                linkedNeedId = linkedNeedId,
-                                totalCapacity = capacityText.toIntOrNull() ?: 0
-                            )
-                        ) { ok, msg -> if (!ok) errorMsg = msg }
+                        else -> {
+                            isSubmitting = true
+                            errorMsg = null
+                            onSave(
+                                initial.copy(
+                                    title = title.trim(),
+                                    videoUrl = videoUrl.trim(),
+                                    description = description.trim(),
+                                    explanatoryText = explanatoryText.trim(),
+                                    promoText = promoText.trim(),
+                                    contactPhone = contactPhone.trim(),
+                                    externalLink = externalLink.trim(),
+                                    linkedNeedId = linkedNeedId,
+                                    totalCapacity = capacityText.toIntOrNull() ?: 0
+                                )
+                            ) { ok, msg ->
+                                isSubmitting = false
+                                if (!ok) errorMsg = msg
+                            }
+                        }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("انتشار ویدیو") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("انصراف", color = TextSecondary) }
+                cancelTestTag = "oun_ba_man_video_cancel_btn",
+                submitTestTag = "oun_ba_man_video_save_btn"
+            )
         }
-    )
+    ) {
+        OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, enabled = !isSubmitting, label = { Text("عنوان ویدیو") }, modifier = Modifier.fillMaxWidth())
+        if (onUploadMediaBytes != null) {
+            OutlinedButton(
+                onClick = { videoPicker.launch("video/*") },
+                enabled = !isSubmitting,
+                border = BorderStroke(1.dp, DeepGold),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Icon(Icons.Default.VideoFile, null, tint = DeepGold, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("انتخاب و بارگذاری ویدیو از دستگاه", color = DeepGold)
+            }
+        }
+        if (statusText.isNotBlank()) Text(statusText, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; errorMsg = null }, enabled = !isSubmitting, label = { Text("نشانی ویدیو (URL)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = description, onValueChange = { description = it }, enabled = !isSubmitting, label = { Text("توضیحات کامل فارسی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = explanatoryText, onValueChange = { explanatoryText = it }, enabled = !isSubmitting, label = { Text("متن توضیحی زیر ویدیو") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = promoText, onValueChange = { promoText = it }, enabled = !isSubmitting, label = { Text("متن تبلیغاتی / معرفی فرصت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, enabled = !isSubmitting, label = { Text("شماره تماس (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, enabled = !isSubmitting, label = { Text("لینک مرتبط (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, enabled = !isSubmitting, label = { Text("ظرفیت اختصاصی ویدیو (۰ = نامحدود یا پیرو نیازمندی)") }, modifier = Modifier.fillMaxWidth())
+        if (needs.isNotEmpty()) {
+            Text("اتصال به نیازمندی (اختیاری):", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(selected = linkedNeedId.isBlank(), onClick = { if (!isSubmitting) linkedNeedId = "" }, label = { Text("بدون اتصال") }, modifier = Modifier.heightIn(min = 48.dp))
+                needs.forEach { n ->
+                    FilterChip(selected = linkedNeedId == n.id, onClick = { if (!isSubmitting) linkedNeedId = n.id }, label = { Text(n.title) }, modifier = Modifier.heightIn(min = 48.dp))
+                }
+            }
+        }
+        errorMsg?.let { Text(it, color = ErrorRed, style = MaterialTheme.typography.bodySmall) }
+    }
 }

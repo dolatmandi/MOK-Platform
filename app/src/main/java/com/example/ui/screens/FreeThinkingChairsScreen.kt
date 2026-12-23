@@ -88,6 +88,8 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.cms.MokCmsVisibilityBox
+import com.example.ui.cms.mokCmsText
 import com.example.ui.theme.TextPrimary
 import kotlin.math.roundToInt
 
@@ -160,39 +162,59 @@ fun FreeThinkingChairsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                BetmoSectionHeroCard(
-                    accentColor = ClassicalNavy,
-                    backgroundImageRes = R.drawable.img_hero_music_world
+                MokCmsVisibilityBox(
+                    componentId = "chairs_hero_card",
+                    titleFa = "کارت معرفی کرسی‌های آزاداندیشی"
                 ) {
-                    BetmoAccentBadge(text = "گفتگو و هم‌اندیشی جامعه موسیقی", accentColor = ClassicalNavy)
-                    Text(
-                        text = "کرسی‌های آزاداندیشی موسیقی کرمانشاه",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = GoldLight,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Text(
-                        text = "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WarmWhite.copy(alpha = 0.92f)
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    LuxuryGoldButton(
-                        onClick = {
-                            modalState = ChairFormModalState(
-                                chairId = "",
-                                chairTitle = "پیشنهاد موضوع کرسی جدید",
-                                registrationKind = "TOPIC_PROPOSAL"
-                            )
-                        },
-                        darkStyle = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("chairs_propose_topic_btn")
+                    BetmoSectionHeroCard(
+                        accentColor = ClassicalNavy,
+                        backgroundImageRes = R.drawable.img_hero_music_world
                     ) {
-                        Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = LuxuryBlack)
-                        Spacer(Modifier.width(8.dp))
-                        Text("پیشنهاد موضوع جدید برای کرسی", fontWeight = FontWeight.Normal, color = TextPrimary)
+                        BetmoAccentBadge(
+                            text = mokCmsText("chairs.hero.badge", "گفتگو و هم‌اندیشی جامعه موسیقی"),
+                            accentColor = ClassicalNavy
+                        )
+                        Text(
+                            text = mokCmsText("chairs.hero.title", "کرسی‌های آزاداندیشی موسیقی کرمانشاه"),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Normal
+                        )
+                        Text(
+                            text = mokCmsText(
+                                "chairs.hero.desc",
+                                "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarmWhite.copy(alpha = 0.92f)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        MokCmsVisibilityBox(
+                            componentId = "chairs_propose_topic_btn",
+                            titleFa = "دکمه پیشنهاد موضوع کرسی"
+                        ) {
+                            LuxuryGoldButton(
+                                onClick = {
+                                    modalState = ChairFormModalState(
+                                        chairId = "",
+                                        chairTitle = "پیشنهاد موضوع کرسی جدید",
+                                        registrationKind = "TOPIC_PROPOSAL"
+                                    )
+                                },
+                                darkStyle = false,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("chairs_propose_topic_btn")
+                            ) {
+                                Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = LuxuryBlack)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    mokCmsText("chairs.hero.cta_btn", "پیشنهاد موضوع جدید برای کرسی"),
+                                    fontWeight = FontWeight.Normal,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -209,24 +231,35 @@ fun FreeThinkingChairsScreen(
 
             if (activeChairs.isEmpty()) {
                 item {
-                    BetmoLuxuryGlassCard(
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("chairs_empty_state")
+                    MokCmsVisibilityBox(
+                        componentId = "chairs_empty_state",
+                        titleFa = "کارت پیام خالی کرسی‌های آزاداندیشی"
                     ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است.",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Normal
-                            )
-                            Text(
-                                text = "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DeepGold
-                            )
+                        BetmoLuxuryGlassCard(
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("chairs_empty_state")
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = mokCmsText(
+                                        "chairs.empty.title",
+                                        "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است."
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Normal
+                                )
+                                Text(
+                                    text = mokCmsText(
+                                        "chairs.empty.desc",
+                                        "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد."
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DeepGold
+                                )
+                            }
                         }
                     }
                 }

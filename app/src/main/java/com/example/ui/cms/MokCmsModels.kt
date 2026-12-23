@@ -378,6 +378,135 @@ data class MokCmsConfig(
 }
 
 @Immutable
+data class MokCmsElementScope(
+    val moduleId: String = "mok",
+    val sectionId: String = "general",
+    val subsectionId: String = "general",
+    val screenId: String = "global",
+    val elementType: String = "COMPONENT"
+) {
+    val pathLabel: String
+        get() = "$moduleId / $sectionId / $subsectionId • $screenId"
+}
+
+@Immutable
+data class MokCmsAuditLogEntry(
+    val id: String,
+    val actorUsername: String,
+    val actorRole: String,
+    val actorDisplayName: String,
+    val action: String,
+    val moduleId: String,
+    val sectionId: String,
+    val subsectionId: String,
+    val screenId: String,
+    val elementId: String,
+    val textKey: String,
+    val previousValue: String?,
+    val newValue: String?,
+    val previousVisibility: String?,
+    val newVisibility: String?,
+    val createdAt: String
+)
+
+object MokCmsScopeResolver {
+    fun resolve(
+        componentId: String,
+        textKey: String = "",
+        role: MokCmsTextRole? = null
+    ): MokCmsElementScope {
+        val probe = "${componentId.trim()} ${textKey.trim()}".lowercase()
+        val (mod, sec, sub, scr) = when {
+            probe.contains("btmo") -> Quad(
+                "btmo", "btmo",
+                when {
+                    probe.contains("about") -> "about"
+                    probe.contains("club") -> "clubs"
+                    probe.contains("network") -> "network"
+                    else -> "general"
+                },
+                if (probe.contains("about")) "btmo_about" else "btmo_hub"
+            )
+            probe.contains("chair") || probe.contains("debate") || probe.contains("free_thinking") ->
+                Quad("mok", "events", "free-thinking-chairs", "free_thinking_chairs")
+            probe.contains("oun_ba_man") || probe.contains("ounbaman") ->
+                Quad("mok", "events", "oun-ba-man", "oun_ba_man")
+            probe.contains("no_winner") ->
+                Quad("mok", "events", "no-winner-contest", "no_winner_contest")
+            probe.contains("panjereh") ->
+                Quad("mok", "events", "panjereh", "panjereh")
+            probe.contains("music_night") ->
+                Quad("mok", "events", "music-nights", "music_nights")
+            probe.contains("clinic") ->
+                Quad("mok", "events", "music-clinic", "music_clinic")
+            probe.contains("event") ->
+                Quad("mok", "events", "general", "events_hub")
+            probe.startsWith("org_card_") || probe.contains("org_") -> {
+                val orgMatch = Regex("^org_card_(org_[a-z0-9_]+)$").find(componentId.lowercase())?.groupValues?.getOrNull(1)
+                Quad("mok", "orgs", orgMatch ?: "general", "organizations")
+            }
+            probe.contains("saraye") || probe.contains("house") ->
+                Quad("mok", "spaces", "musicians-house", "saraye_musicians")
+            probe.contains("hall") || probe.contains("venue_hall") ->
+                Quad("mok", "spaces", "halls", "performance_halls")
+            probe.contains("club") || probe.contains("venue_club") ->
+                Quad("mok", "spaces", "clubs", "performance_clubs")
+            probe.contains("arc_music") || probe.contains("ark_music") ->
+                Quad("mok", "spaces", "arc-music", "arc_music")
+            probe.contains("barg") ->
+                Quad("mok", "barg-rizan", "videos", "barg_rizan")
+            probe.contains("news") ->
+                Quad("mok", "news", "general", "news")
+            probe.contains("store") || probe.contains("exhibition") ->
+                Quad("mok", "stores", "exhibitions", "stores")
+            probe.contains("home_") ->
+                Quad("mok", "home", "lobby", "home")
+            probe.contains("chrome_") || probe.contains("drawer_") ->
+                Quad("mok", "chrome", if (probe.contains("drawer")) "drawer" else "topbar", "app_chrome")
+            probe.contains("welcome") || probe.contains("auth") || probe.contains("login") || probe.contains("splash") ->
+                Quad("mok", "auth", if (probe.contains("splash")) "splash" else "welcome", "welcome_auth")
+            probe.contains("profile") || probe.contains("smart_wizard") || probe.contains("membership") ->
+                Quad("mok", "profile", "membership", "profile")
+            probe.contains("support") || probe.contains("notif") ->
+                Quad("mok", "support", "notifications", "support")
+            probe.contains("admin_") ->
+                Quad("mok", "admin", "panel", "admin_dashboard")
+            else -> Quad("mok", "general", "general", componentId.ifBlank { "global" })
+        }
+
+        val elType = when (role) {
+            MokCmsTextRole.TITLE -> "TITLE"
+            MokCmsTextRole.SUBTITLE -> "SUBTITLE"
+            MokCmsTextRole.DESCRIPTION -> "DESCRIPTION"
+            MokCmsTextRole.BUTTON_LABEL -> "BUTTON_LABEL"
+            MokCmsTextRole.MENU_LABEL -> "MENU_LABEL"
+            MokCmsTextRole.NOTIFICATION_TEXT -> "BANNER_TEXT"
+            MokCmsTextRole.PLACEHOLDER -> "FORM_PLACEHOLDER"
+            MokCmsTextRole.TEXT -> "CARD_TEXT"
+            null -> when {
+                textKey.contains(".title") -> "TITLE"
+                textKey.contains(".subtitle") -> "SUBTITLE"
+                textKey.contains(".desc") || textKey.contains(".intro") -> "DESCRIPTION"
+                textKey.contains(".btn") -> "BUTTON_LABEL"
+                textKey.contains(".empty") -> "EMPTY_MESSAGE"
+                textKey.contains(".badge") -> "BADGE"
+                textKey.contains(".banner") -> "BANNER_TEXT"
+                else -> "COMPONENT"
+            }
+        }
+        return MokCmsElementScope(
+            moduleId = mod,
+            sectionId = sec,
+            subsectionId = sub,
+            screenId = scr,
+            elementType = elType
+        )
+    }
+
+    private data class Quad(val a: String, val b: String, val c: String, val d: String)
+}
+
+@Immutable
 data class MokCmsEditableFieldSpec(
     val textKey: String,
     val role: MokCmsTextRole,
@@ -392,7 +521,12 @@ data class MokCmsEditableTarget(
     val titleFa: String,
     val fields: List<MokCmsEditableFieldSpec>,
     val supportsVisibility: Boolean = true,
-    val isProtected: Boolean = componentId in MokCmsConfig.PROTECTED_COMPONENT_IDS
+    val isProtected: Boolean = componentId in MokCmsConfig.PROTECTED_COMPONENT_IDS,
+    val scope: MokCmsElementScope = MokCmsScopeResolver.resolve(
+        componentId = componentId,
+        textKey = fields.firstOrNull()?.textKey.orEmpty(),
+        role = fields.firstOrNull()?.role
+    )
 )
 
 @Immutable

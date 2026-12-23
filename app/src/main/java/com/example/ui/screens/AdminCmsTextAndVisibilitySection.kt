@@ -70,12 +70,15 @@ import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.TextPrimary
 
+import com.example.ui.cms.MokCmsAuditLogEntry
+
 enum class CmsStudioAuditTab(val key: String, val labelFa: String) {
     ALL_TEXTS("ALL_TEXTS", "همه متن‌ها"),
     TITLES_DESC("TITLES_DESC", "عنوان و توضیحات"),
     VISIBILITY("VISIBILITY", "کنترل نمایش (چشم)"),
     HIDDEN("HIDDEN", "عناصر مخفی‌شده"),
-    PROTECTED("PROTECTED", "اجزای سیستمی محافظت‌شده")
+    PROTECTED("PROTECTED", "اجزای سیستمی محافظت‌شده"),
+    AUDIT_LOG("AUDIT_LOG", "تاریخچه تغییرات")
 }
 
 @Stable
@@ -85,6 +88,9 @@ class AdminCmsStudioState {
     var selectedCategoryId by mutableStateOf("ALL")
     var editingTarget by mutableStateOf<MokCmsEditableTarget?>(null)
     var confirmResetAll by mutableStateOf(false)
+    var auditLogs by mutableStateOf<List<MokCmsAuditLogEntry>>(emptyList())
+    var auditLoading by mutableStateOf(false)
+    var auditError by mutableStateOf<String?>(null)
 }
 
 @Composable
@@ -95,7 +101,8 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
     config: MokCmsConfig,
     onSaveConfig: (MokCmsConfig) -> Unit,
     onToggleVisibility: (componentId: String, titleFa: String) -> Unit,
-    onResetAll: () -> Unit
+    onResetAll: () -> Unit,
+    onRefreshAuditLogs: (() -> Unit)? = null
 ) {
     item(key = "cms_studio_header") {
         val editor = LocalMokCmsAdminEditor.current
@@ -208,10 +215,16 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                             CmsStudioAuditTab.VISIBILITY -> MokAppCmsRegistry.visibilityEntries.count { !it.isProtected }
                             CmsStudioAuditTab.HIDDEN -> config.hiddenComponentCount
                             CmsStudioAuditTab.PROTECTED -> MokAppCmsRegistry.protectedEntries().size
+                            CmsStudioAuditTab.AUDIT_LOG -> state.auditLogs.size
                         }
                         FilterChip(
                             selected = selected,
-                            onClick = { state.activeTab = tab },
+                            onClick = {
+                                state.activeTab = tab
+                                if (tab == CmsStudioAuditTab.AUDIT_LOG) {
+                                    onRefreshAuditLogs?.invoke()
+                                }
+                            },
                             label = {
                                 Text(
                                     text = "${tab.labelFa} ($countLabel)",
@@ -403,6 +416,83 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                 )
             }
         }
+
+        CmsStudioAuditTab.AUDIT_LOG -> {
+            item(key = "cms_audit_refresh") {
+                OutlinedButton(
+                    onClick = { onRefreshAuditLogs?.invoke() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("cms_audit_refresh_btn")
+                ) {
+                    Text(if (state.auditLoading) "در حال دریافت تاریخچه..." else "به‌روزرسانی تاریخچه تغییرات سرور")
+                }
+            }
+            if (!state.auditError.isNullOrBlank()) {
+                item(key = "cms_audit_error") {
+                    CmsEmptyCard(state.auditError.orEmpty())
+                }
+            } else if (state.auditLogs.isEmpty()) {
+                item(key = "cms_audit_empty") {
+                    CmsEmptyCard(
+                        if (state.auditLoading) "در حال بارگذاری گزارش تغییرات..."
+                        else "هنوز تغییری در تاریخچه ثبت نشده است."
+                    )
+                }
+            } else {
+                items(state.auditLogs, key = { "cms_audit_${it.id}" }) { log ->
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${log.actorDisplayName.ifBlank { log.actorUsername }} (${log.actorRole})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ClassicalNavy,
+                                    fontWeight = FontWeight.Normal
+                                )
+                                Text(
+                                    text = log.action,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DeepGold
+                                )
+                            }
+                            Text(
+                                text = "مسیر: ${log.moduleId}/${log.sectionId}/${log.subsectionId} • جزء: ${log.elementId}${if (log.textKey.isNotBlank()) " • کلید: ${log.textKey}" else ""}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown.copy(alpha = 0.78f)
+                            )
+                            if (log.previousValue != null || log.newValue != null) {
+                                Text(
+                                    text = "متن: «${log.previousValue ?: "پیش‌فرض"}» ← «${log.newValue ?: "پیش‌فرض"}»",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary
+                                )
+                            }
+                            if (log.newVisibility != null) {
+                                Text(
+                                    text = "نمایش: ${log.previousVisibility ?: "VISIBLE"} ← ${log.newVisibility}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (log.newVisibility == "HIDDEN") ErrorRed else TraditionalJade
+                                )
+                            }
+                            Text(
+                                text = log.createdAt.take(19).replace("T", " "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -411,7 +501,19 @@ fun AdminCmsStudioDialogs(
     state: AdminCmsStudioState,
     config: MokCmsConfig,
     onSaveConfig: (MokCmsConfig) -> Unit,
-    onResetAll: () -> Unit
+    onResetAll: () -> Unit,
+    onSaveElementServer: ((
+        target: MokCmsEditableTarget,
+        fieldValues: Map<String, String>,
+        isHidden: Boolean?,
+        restoreAll: Boolean,
+        onDone: (Result<Unit>) -> Unit
+    ) -> Unit)? = null,
+    onLoadAuditLogs: ((
+        elementId: String,
+        sectionId: String,
+        onResult: (Result<List<MokCmsAuditLogEntry>>) -> Unit
+    ) -> Unit)? = null
 ) {
     state.editingTarget?.let { target ->
         MokUniversalTextEditorDialog(
@@ -421,7 +523,9 @@ fun AdminCmsStudioDialogs(
                 onSaveConfig(updated)
                 state.editingTarget = null
             },
-            onDismiss = { state.editingTarget = null }
+            onDismiss = { state.editingTarget = null },
+            onSaveElementServer = onSaveElementServer,
+            onLoadAuditLogs = onLoadAuditLogs
         )
     }
 

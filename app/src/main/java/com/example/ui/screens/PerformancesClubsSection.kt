@@ -763,8 +763,26 @@ fun ClubMembershipRequestDialog(
 
     val reduceMotion = LocalReduceMotion.current
 
+    if (target.id.equals("general", ignoreCase = true)) {
+        androidx.compose.runtime.LaunchedEffect(target.id) { onDismiss() }
+        return
+    }
+
+    fun clearAndDismiss() {
+        if (isSubmitting) return
+        firstName = ""
+        lastName = ""
+        phone = ""
+        firstNameError = null
+        lastNameError = null
+        phoneError = null
+        submitErrorMessage = null
+        submitSuccess = false
+        onDismiss()
+    }
+
     AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        onDismissRequest = ::clearAndDismiss,
         containerColor = ParchmentCream,
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.testTag("club_membership_dialog_${target.id}"),
@@ -1063,7 +1081,7 @@ fun ClubMembershipRequestDialog(
             dismissButton = {
                 if (!submitSuccess) {
                     TextButton(
-                        onClick = { if (!isSubmitting) onDismiss() },
+                        onClick = ::clearAndDismiss,
                         enabled = !isSubmitting,
                         modifier = Modifier
                             .heightIn(min = 48.dp)

@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,12 +142,8 @@ fun eventVideoCategoriesFor(eventKey: MokEventKey): List<Pair<String, String>> =
  * Free Discussion Forums, Kermanshah Music Nights (Panjereh), and Competition Without a Winner
  * default to newest-to-oldest; other hubs (e.g. MUSIC_NIGHTS) preserve oldest-to-newest.
  */
-fun defaultVideoSortForEvent(eventKey: MokEventKey): BargRizanVideoSort = when (eventKey) {
-    MokEventKey.FREE_THINKING_CHAIRS,
-    MokEventKey.PANJEREH,
-    MokEventKey.NO_WINNER_CONTEST -> BargRizanVideoSort.NEWEST
-    else -> BargRizanVideoSort.OLDEST
-}
+fun defaultVideoSortForEvent(eventKey: MokEventKey): BargRizanVideoSort =
+    BargRizanVideoSort.NEWEST
 
 /**
  * Compact Barg-Rizan-style video controls & list reused across MOK events
@@ -861,175 +858,161 @@ private fun EventVideoUploadDialog(
     onSave: (MediaItem) -> Unit
 ) {
     val usableCategories = remember(categories) { categories.drop(1).ifEmpty { listOf("اجرای زنده" to "اجرای زنده") } }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var sourceUrl by remember { mutableStateOf("") }
-    var thumbnailUrl by remember { mutableStateOf("") }
-    var tagsText by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(usableCategories.first().first) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var title by rememberSaveable(eventKey.key) { mutableStateOf("") }
+    var description by rememberSaveable(eventKey.key) { mutableStateOf("") }
+    var sourceUrl by rememberSaveable(eventKey.key) { mutableStateOf("") }
+    var thumbnailUrl by rememberSaveable(eventKey.key) { mutableStateOf("") }
+    var tagsText by rememberSaveable(eventKey.key) { mutableStateOf("") }
+    var category by rememberSaveable(eventKey.key) { mutableStateOf(usableCategories.first().first) }
+    var errorMsg by remember(eventKey.key) { mutableStateOf<String?>(null) }
+    var isSubmitting by remember(eventKey.key) { mutableStateOf(false) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.2.dp, MetallicGoldBrush),
-                modifier = Modifier
-                    .fillMaxWidth(0.94f)
-                    .widthIn(max = 560.dp)
-                    .testTag("event_video_upload_dialog_${eventKey.key}")
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(accentColor)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "بارگذاری ویدیو در ${eventKey.titleFa}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = WarmWhite,
-                            fontWeight = FontWeight.Normal,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = "بستن", tint = WarmWhite)
-                        }
-                    }
+    fun resetAndDismiss() {
+        if (isSubmitting) return
+        title = ""
+        description = ""
+        sourceUrl = ""
+        thumbnailUrl = ""
+        tagsText = ""
+        category = usableCategories.first().first
+        errorMsg = null
+        onDismiss()
+    }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = title,
-                            onValueChange = { title = it; errorMsg = null },
-                            label = { Text("عنوان ویدیو") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = description,
-                            onValueChange = { description = it },
-                            label = { Text("توضیحات") },
-                            minLines = 2,
-                            maxLines = 4,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = tagsText,
-                            onValueChange = { tagsText = it },
-                            label = { Text("برچسب / ساز (اختیاری)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            usableCategories.forEach { (key, label) ->
-                                FilterChip(
-                                    selected = category == key,
-                                    onClick = { category = key },
-                                    label = { Text(label) },
-                                    modifier = Modifier.heightIn(min = 48.dp)
+    MokSafeFormDialog(
+        title = "بارگذاری ویدیو در ${eventKey.titleFa}",
+        headerColor = accentColor,
+        onDismiss = ::resetAndDismiss,
+        dismissEnabled = !isSubmitting,
+        dialogTestTag = "event_video_upload_dialog_${eventKey.key}",
+        bodyTestTag = "event_video_upload_body_${eventKey.key}",
+        footerContent = {
+            MokFormActionFooter(
+                cancelLabel = "انصراف",
+                submitLabel = "ثبت و ارسال ویدیو",
+                accentColor = accentColor,
+                isSubmitting = isSubmitting,
+                onCancel = ::resetAndDismiss,
+                onSubmit = {
+                    val t = title.trim()
+                    val s = sourceUrl.trim()
+                    when {
+                        t.length < 2 -> errorMsg = "عنوان ویدیو را وارد کنید."
+                        s.isBlank() -> errorMsg = "لینک یا فایل ویدیو را انتخاب کنید."
+                        else -> {
+                            isSubmitting = true
+                            errorMsg = null
+                            val isAparat = s.contains("aparat.com", ignoreCase = true)
+                            runCatching {
+                                onSave(
+                                    MediaItem(
+                                        id = "${eventKey.key.lowercase()}_vid_${System.currentTimeMillis()}",
+                                        title = t,
+                                        description = description.trim(),
+                                        mediaType = if (isAparat) "APARAT" else "DIRECT_VIDEO",
+                                        sourceUrl = s,
+                                        embedUrl = if (isAparat) UrlUtils.toAparatEmbedUrl(s) else s,
+                                        thumbnailUrl = thumbnailUrl.trim(),
+                                        categoryId = eventKey.key,
+                                        sourceSection = eventKey.key,
+                                        genreTag = category,
+                                        instrumentTag = tagsText.trim(),
+                                        publishedAtMs = System.currentTimeMillis(),
+                                        approved = true,
+                                        active = true
+                                    )
                                 )
-                            }
-                        }
-                        if (onUploadMedia != null) {
-                            UniversalMediaUploadField(
-                                label = "فایل ویدیو یا لینک آپارات",
-                                value = sourceUrl,
-                                onValueChange = { sourceUrl = it; errorMsg = null },
-                                kind = MediaUploadKind.VIDEO_OR_APARAT,
-                                folder = "${eventKey.key.lowercase()}_videos",
-                                onUpload = onUploadMedia,
-                                testTagPrefix = "event_video_src_${eventKey.key}"
-                            )
-                            UniversalMediaUploadField(
-                                label = "تصویر کاور (اختیاری)",
-                                value = thumbnailUrl,
-                                onValueChange = { thumbnailUrl = it },
-                                kind = MediaUploadKind.IMAGE,
-                                folder = "${eventKey.key.lowercase()}_thumbs",
-                                onUpload = onUploadMedia,
-                                testTagPrefix = "event_video_thumb_${eventKey.key}"
-                            )
-                        } else {
-                            OutlinedTextField(
-                                value = sourceUrl,
-                                onValueChange = { sourceUrl = it; errorMsg = null },
-                                label = { Text("لینک ویدیو یا آپارات") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        if (errorMsg != null) {
-                            Text(errorMsg.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TextButton(
-                                onClick = onDismiss,
-                                modifier = Modifier
-                                    .weight(0.7f)
-                                    .heightIn(min = 48.dp)
-                            ) {
-                                Text("انصراف", color = DeepGold)
-                            }
-                            Button(
-                                onClick = {
-                                    val t = title.trim()
-                                    val s = sourceUrl.trim()
-                                    when {
-                                        t.length < 2 -> errorMsg = "عنوان ویدیو را وارد کنید."
-                                        s.isBlank() -> errorMsg = "لینک یا فایل ویدیو را انتخاب کنید."
-                                        else -> {
-                                            val isAparat = s.contains("aparat.com", ignoreCase = true)
-                                            onSave(
-                                                MediaItem(
-                                                    id = "${eventKey.key.lowercase()}_vid_${System.currentTimeMillis()}",
-                                                    title = t,
-                                                    description = description.trim(),
-                                                    mediaType = if (isAparat) "APARAT" else "DIRECT_VIDEO",
-                                                    sourceUrl = s,
-                                                    embedUrl = if (isAparat) UrlUtils.toAparatEmbedUrl(s) else s,
-                                                    thumbnailUrl = thumbnailUrl.trim(),
-                                                    categoryId = eventKey.key,
-                                                    sourceSection = eventKey.key,
-                                                    genreTag = category,
-                                                    instrumentTag = tagsText.trim(),
-                                                    publishedAtMs = System.currentTimeMillis(),
-                                                    approved = true,
-                                                    active = true
-                                                )
-                                            )
-                                        }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accentColor,
-                                    contentColor = WarmWhite
-                                ),
-                                modifier = Modifier
-                                    .weight(1.3f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("event_video_save_btn_${eventKey.key}")
-                            ) {
-                                Text("ثبت و انتشار ویدیو")
+                            }.onFailure { err ->
+                                isSubmitting = false
+                                errorMsg = err.localizedMessage ?: "ثبت ویدیو ناموفق بود."
                             }
                         }
                     }
-                }
+                },
+                cancelTestTag = "event_video_cancel_btn_${eventKey.key}",
+                submitTestTag = "event_video_save_btn_${eventKey.key}"
+            )
+        }
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it; errorMsg = null },
+            enabled = !isSubmitting,
+            label = { Text("عنوان ویدیو") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("event_video_title_input_${eventKey.key}")
+        )
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            enabled = !isSubmitting,
+            label = { Text("توضیحات") },
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = tagsText,
+            onValueChange = { tagsText = it },
+            enabled = !isSubmitting,
+            label = { Text("برچسب / ساز (اختیاری)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            usableCategories.forEach { (key, label) ->
+                FilterChip(
+                    selected = category == key,
+                    onClick = { if (!isSubmitting) category = key },
+                    label = { Text(label) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
+        }
+        if (onUploadMedia != null) {
+            UniversalMediaUploadField(
+                label = "فایل ویدیو یا لینک آپارات",
+                value = sourceUrl,
+                onValueChange = { sourceUrl = it; errorMsg = null },
+                kind = MediaUploadKind.VIDEO_OR_APARAT,
+                folder = "mok/events/${eventKey.key.lowercase()}/videos",
+                onUpload = onUploadMedia,
+                testTagPrefix = "event_video_src_${eventKey.key}"
+            )
+            UniversalMediaUploadField(
+                label = "تصویر کاور (اختیاری)",
+                value = thumbnailUrl,
+                onValueChange = { thumbnailUrl = it },
+                kind = MediaUploadKind.IMAGE,
+                folder = "mok/events/${eventKey.key.lowercase()}/thumbnails",
+                onUpload = onUploadMedia,
+                testTagPrefix = "event_video_thumb_${eventKey.key}"
+            )
+        } else {
+            OutlinedTextField(
+                value = sourceUrl,
+                onValueChange = { sourceUrl = it; errorMsg = null },
+                enabled = !isSubmitting,
+                label = { Text("لینک ویدیو یا آپارات") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        errorMsg?.let { msg ->
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(10.dp)
+                )
             }
         }
     }

@@ -351,14 +351,60 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
     return Boolean(cleanId && /^[a-zA-Z0-9._-]{6,140}$/.test(cleanId) && !cleanId.startsWith("."));
   }
 
+  function sanitizeFolderHierarchy(rawFolder) {
+    const parts = String(rawFolder || "cms-media")
+      .replace(/\\/g, "/")
+      .split("/")
+      .map((s) => s.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, ""))
+      .filter((s) => s && s !== "." && s !== "..")
+      .slice(0, 5);
+    return parts.length ? parts.join("/") : "cms-media";
+  }
+
+  function resolveHierarchicalPath(cleanId, folderHierarchy, inTrash = false) {
+    const base = inTrash ? trashDir : rootDir;
+    if (inTrash) return path.resolve(base, cleanId);
+    const safeRel = sanitizeFolderHierarchy(folderHierarchy);
+    if (!safeRel || !safeRel.includes("/")) return path.resolve(base, cleanId);
+    const candidate = path.resolve(base, "catalog", ...safeRel.split("/"), cleanId);
+    return candidate.startsWith(base + path.sep) ? candidate : path.resolve(base, cleanId);
+  }
+
+  function findStoredFileRecursive(dir, targetName, maxDepth = 5) {
+    if (maxDepth < 0 || !fs.existsSync(dir)) return null;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name);
+      if (ent.isFile() && ent.name === targetName) return full;
+      if (ent.isDirectory() && ent.name !== "trash" && ent.name !== "uploads") {
+        const found = findStoredFileRecursive(full, targetName, maxDepth - 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
   function metaPathForId(cleanId, inTrash = false) {
     const dir = inTrash ? trashDir : rootDir;
-    return path.resolve(dir, `${cleanId}.meta.json`);
+    const flat = path.resolve(dir, `${cleanId}.meta.json`);
+    if (inTrash || fs.existsSync(flat)) return flat;
+    const catalogDir = path.join(rootDir, "catalog");
+    const nested = findStoredFileRecursive(catalogDir, `${cleanId}.meta.json`);
+    return nested || flat;
   }
 
   function dataPathForId(cleanId, inTrash = false) {
     const dir = inTrash ? trashDir : rootDir;
-    return path.resolve(dir, cleanId);
+    const flat = path.resolve(dir, cleanId);
+    if (inTrash || fs.existsSync(flat)) return flat;
+    const catalogDir = path.join(rootDir, "catalog");
+    const nested = findStoredFileRecursive(catalogDir, cleanId);
+    return nested || flat;
   }
 
   function readMetaById(cleanId, inTrash = false) {
@@ -555,24 +601,26 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
       };
     }
 
-    const cleanFolder = String(folder || "cms-media").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "cms-media";
-    const id = `${cleanFolder}_${Date.now()}_${crypto.randomBytes(8).toString("hex")}${descriptor.ext}`;
-    const targetPath = dataPathForId(id);
+    const folderHierarchy = sanitizeFolderHierarchy(folder);
+    const leafFolder = folderHierarchy.split("/").pop().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36) || "cms-media";
+    const id = `${leafFolder}_${Date.now()}_${crypto.randomBytes(8).toString("hex")}${descriptor.ext}`;
+    const targetPath = resolveHierarchicalPath(id, folderHierarchy, false);
     if (!targetPath.startsWith(rootDir + path.sep)) {
       return { ok: false, status: 400, code: "INVALID_PATH", message: "مسیر فایل نامعتبر است." };
     }
     writeFileAtomicSync(targetPath, buffer, 0o600);
 
     const nowIso = new Date().toISOString();
+    const relStorageKey = path.relative(rootDir, targetPath).replace(/\\/g, "/");
     const meta = {
       id,
-      storageKey: id,
+      storageKey: relStorageKey,
       mimeType: descriptor.cleanMime,
       fileCategory: descriptor.category,
       sizeBytes: buffer.length,
       sha256: actualSha256,
       originalName: sanitizeOriginalFileName(fileName, id),
-      folder: cleanFolder,
+      folder: folderHierarchy,
       visibility: String(visibility || "public"),
       scopeId: String(scopeId || ""),
       roomId: String(roomId || ""),
@@ -584,7 +632,8 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
       uploadedAt: nowIso,
       updatedAt: nowIso,
     };
-    writeMetaById(id, meta);
+    const metaTarget = `${targetPath}.meta.json`;
+    writeFileAtomicSync(metaTarget, JSON.stringify(meta, null, 2), 0o600);
 
     return {
       ok: true,
@@ -708,7 +757,7 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
       maxBytes: descriptor.maxBytes,
       receivedBytes: 0,
       expectedSha256: String(expectedSha256 || "").trim().toLowerCase(),
-      folder: String(folder || "chat").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "chat",
+      folder: sanitizeFolderHierarchy(folder || "chat"),
       visibility: String(visibility || "public"),
       scopeId: String(scopeId || ""),
       roomId: String(roomId || ""),

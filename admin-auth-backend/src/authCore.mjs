@@ -1097,10 +1097,34 @@ export function sanitizeMokCmsConfig(raw, fallbackActor = "") {
     }
   }
 
+  const elementRegistryMeta = {};
+  if (src.elementRegistryMeta && typeof src.elementRegistryMeta === "object" && !Array.isArray(src.elementRegistryMeta)) {
+    for (const [k, v] of Object.entries(src.elementRegistryMeta)) {
+      if (Object.keys(elementRegistryMeta).length >= 4000) break;
+      const cleanKey = sanitizeCmsKey(k);
+      if (!cleanKey || !v || typeof v !== "object" || Array.isArray(v)) continue;
+      elementRegistryMeta[cleanKey] = {
+        module_id: String(v.module_id || "mok").slice(0, 64),
+        section_id: String(v.section_id || "general").slice(0, 64),
+        subsection_id: String(v.subsection_id || "general").slice(0, 64),
+        screen_id: String(v.screen_id || "global").slice(0, 64),
+        element_id: String(v.element_id || cleanKey).slice(0, 120),
+        ...(v.text_key ? { text_key: sanitizeCmsKey(v.text_key) } : {}),
+        element_type: String(v.element_type || "COMPONENT").slice(0, 40),
+        ...(typeof v.default_value === "string" ? { default_value: v.default_value.slice(0, 4000) } : {}),
+        visibility_status: String(v.visibility_status || "VISIBLE").toUpperCase() === "HIDDEN" ? "HIDDEN" : "VISIBLE",
+        ...(v.updated_by ? { updated_by: String(v.updated_by).slice(0, 120) } : {}),
+        ...(v.updated_at ? { updated_at: String(v.updated_at).slice(0, 64) } : {}),
+        ...(Number.isFinite(Number(v.updated_at_epoch_ms)) ? { updated_at_epoch_ms: Math.trunc(Number(v.updated_at_epoch_ms)) } : {}),
+      };
+    }
+  }
+
   return {
     textOverrides,
     textMetadata,
     visibilityOverrides,
+    ...(Object.keys(elementRegistryMeta).length > 0 ? { elementRegistryMeta } : {}),
     updatedAtEpochMs,
     ...(updatedBy ? { updatedBy } : {}),
   };
@@ -9352,7 +9376,78 @@ export class BetmoAuthService {
       });
     } else if (isCmsConfigKey) {
       const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
-      this.state.portalConfig[key] = sanitizeMokCmsConfig(value, actor);
+      const prevCms = this.state.portalConfig[key] && typeof this.state.portalConfig[key] === "object"
+        ? this.state.portalConfig[key]
+        : { textOverrides: {}, visibilityOverrides: {}, elementRegistryMeta: {} };
+      const mergedInput = value && typeof value === "object" && !Array.isArray(value)
+        ? {
+            ...value,
+            elementRegistryMeta: {
+              ...(prevCms.elementRegistryMeta && typeof prevCms.elementRegistryMeta === "object" ? prevCms.elementRegistryMeta : {}),
+              ...(value.elementRegistryMeta && typeof value.elementRegistryMeta === "object" ? value.elementRegistryMeta : {}),
+            },
+          }
+        : value;
+      const nextCms = sanitizeMokCmsConfig(mergedInput, actor);
+      this.state.portalConfig[key] = nextCms;
+      if (!Array.isArray(this.state.cmsAuditLogs)) this.state.cmsAuditLogs = [];
+      const diffNowMs = this.nowFn();
+      const diffNowIso = new Date(diffNowMs).toISOString();
+      const prevTexts = prevCms.textOverrides || {};
+      const nextTexts = nextCms.textOverrides || {};
+      for (const tk of new Set([...Object.keys(prevTexts), ...Object.keys(nextTexts)])) {
+        const beforeVal = prevTexts[tk] ?? null;
+        const afterVal = nextTexts[tk] ?? null;
+        if (beforeVal === afterVal) continue;
+        this.state.cmsAuditLogs.push({
+          id: `cms_audit_${diffNowMs}_${Math.random().toString(36).slice(2, 8)}`,
+          actor_username: String(auth.admin.username || ""),
+          actor_role: String(auth.admin.role || ""),
+          actor_display_name: actor,
+          action: afterVal === null ? "RESTORE_TEXT" : "EDIT_TEXT",
+          module_id: String(nextCms.elementRegistryMeta?.[tk]?.module_id || "mok"),
+          section_id: String(nextCms.elementRegistryMeta?.[tk]?.section_id || "general"),
+          subsection_id: String(nextCms.elementRegistryMeta?.[tk]?.subsection_id || "general"),
+          screen_id: String(nextCms.elementRegistryMeta?.[tk]?.screen_id || "central_cms"),
+          element_id: String(nextCms.elementRegistryMeta?.[tk]?.element_id || tk),
+          text_key: tk,
+          previous_value: beforeVal,
+          new_value: afterVal,
+          previous_visibility: null,
+          new_visibility: null,
+          created_at: diffNowIso,
+          created_at_epoch_ms: diffNowMs,
+        });
+      }
+      const prevVis = prevCms.visibilityOverrides || {};
+      const nextVis = nextCms.visibilityOverrides || {};
+      for (const cid of new Set([...Object.keys(prevVis), ...Object.keys(nextVis)])) {
+        const beforeHidden = Boolean(prevVis[cid]?.isHidden || prevVis[cid]?.visibilityStatus === "HIDDEN");
+        const afterHidden = Boolean(nextVis[cid]?.isHidden || nextVis[cid]?.visibilityStatus === "HIDDEN");
+        if (beforeHidden === afterHidden) continue;
+        this.state.cmsAuditLogs.push({
+          id: `cms_audit_${diffNowMs}_${Math.random().toString(36).slice(2, 8)}`,
+          actor_username: String(auth.admin.username || ""),
+          actor_role: String(auth.admin.role || ""),
+          actor_display_name: actor,
+          action: afterHidden ? "HIDE_ELEMENT" : "SHOW_ELEMENT",
+          module_id: String(nextCms.elementRegistryMeta?.[cid]?.module_id || "mok"),
+          section_id: String(nextCms.elementRegistryMeta?.[cid]?.section_id || "general"),
+          subsection_id: String(nextCms.elementRegistryMeta?.[cid]?.subsection_id || "general"),
+          screen_id: String(nextCms.elementRegistryMeta?.[cid]?.screen_id || "central_cms"),
+          element_id: cid,
+          text_key: "",
+          previous_value: null,
+          new_value: null,
+          previous_visibility: beforeHidden ? "HIDDEN" : "VISIBLE",
+          new_visibility: afterHidden ? "HIDDEN" : "VISIBLE",
+          created_at: diffNowIso,
+          created_at_epoch_ms: diffNowMs,
+        });
+      }
+      if (this.state.cmsAuditLogs.length > 5000) {
+        this.state.cmsAuditLogs.splice(0, this.state.cmsAuditLogs.length - 5000);
+      }
       this._recordAuditLog({
         actorUsername: auth.admin.username,
         actorRole: auth.admin.role,

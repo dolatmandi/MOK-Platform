@@ -1,0 +1,656 @@
+package com.example.auth
+
+import android.content.Context
+import com.example.ui.halls.HallLiveJoinPayload
+import com.example.ui.halls.MusicHall
+import com.example.ui.halls.MusicHallAnalytics
+import com.example.ui.halls.MusicHallAuditItem
+import com.example.ui.halls.MusicHallBlockItem
+import com.example.ui.halls.MusicHallComment
+import com.example.ui.halls.MusicHallDetailPayload
+import com.example.ui.halls.MusicHallEvent
+import com.example.ui.halls.MusicHallGuestIdentity
+import com.example.ui.halls.MusicHallLiveSession
+import com.example.ui.halls.MusicHallLiveSummary
+import com.example.ui.halls.MusicHallReportItem
+import com.example.ui.halls.MusicHallSchedule
+import com.example.ui.halls.MusicHallSfuInfo
+import com.example.ui.halls.MusicHallVideo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+object MusicHallsGuestStore {
+    private const val PREF_NAME = "mok_hall_guest_identity"
+    private const val KEY_TOKEN = "guest_token"
+    private const val KEY_ID = "guest_id"
+    private const val KEY_NAME = "display_name"
+    private const val KEY_PHONE_MASKED = "phone_masked"
+
+    fun load(context: Context): MusicHallGuestIdentity? {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val token = prefs.getString(KEY_TOKEN, "").orEmpty()
+        val id = prefs.getString(KEY_ID, "").orEmpty()
+        if (token.isBlank() || id.isBlank()) return null
+        return MusicHallGuestIdentity(
+            guestId = id,
+            displayName = prefs.getString(KEY_NAME, "").orEmpty(),
+            phoneMasked = prefs.getString(KEY_PHONE_MASKED, "").orEmpty(),
+            guestToken = token
+        )
+    }
+
+    fun save(context: Context, identity: MusicHallGuestIdentity) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_TOKEN, identity.guestToken)
+            .putString(KEY_ID, identity.guestId)
+            .putString(KEY_NAME, identity.displayName)
+            .putString(KEY_PHONE_MASKED, identity.phoneMasked)
+            .apply()
+    }
+}
+
+object MusicHallsApiClient {
+
+    fun baseUrl(): String =
+        (AdminAuthClient.baseUrlOrNull() ?: AdminAuthClient.DEFAULT_PRIMARY_BACKEND_URL)
+            .trimEnd('/')
+
+    private fun openConn(
+        path: String,
+        method: String,
+        bearerToken: String = "",
+        guestToken: String = ""
+    ): HttpURLConnection {
+        val conn = URL("${baseUrl()}$path").openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.connectTimeout = 12_000
+        conn.readTimeout = 20_000
+        conn.setRequestProperty("Accept", "application/json")
+        if (bearerToken.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $bearerToken")
+        if (guestToken.isNotBlank()) conn.setRequestProperty("X-MOK-Guest-Token", guestToken)
+        if (method == "POST" || method == "PUT" || method == "PATCH") {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        }
+        return conn
+    }
+
+    private fun execJson(
+        path: String,
+        method: String,
+        bearerToken: String = "",
+        guestToken: String = "",
+        body: JSONObject? = null
+    ): JSONObject {
+        val conn = openConn(path, method, bearerToken, guestToken)
+        if (body != null) {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
+        val raw = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+        val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+        if (code !in 200..299) {
+            throw IllegalStateException(json.optString("message").ifBlank { "خطای سرور (کد $code)" })
+        }
+        return json
+    }
+
+    suspend fun listHalls(
+        token: String = "",
+        guestToken: String = "",
+        isAdmin: Boolean = false,
+        query: String = ""
+    ): Result<List<MusicHall>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val path = if (isAdmin) "/api/admin/halls" else "/api/portal/halls"
+            val q = if (query.isNotBlank()) "?q=${URLEncoder.encode(query, "UTF-8")}" else ""
+            val json = execJson("$path$q", "GET", token, guestToken)
+            val arr = json.optJSONArray("items") ?: JSONArray()
+            (0 until arr.length()).mapNotNull { parseHall(arr.optJSONObject(it)) }
+        }
+    }
+
+    suspend fun getHallDetail(
+        hallId: String,
+        token: String = "",
+        guestToken: String = "",
+        trackView: Boolean = true
+    ): Result<MusicHallDetailPayload> = withContext(Dispatchers.IO) {
+        runCatching {
+            val enc = URLEncoder.encode(hallId, "UTF-8")
+            val json = execJson("/api/portal/halls/$enc?trackView=${if (trackView) 1 else 0}", "GET", token, guestToken)
+            val hall = parseHall(json.optJSONObject("hall")) ?: error("اطلاعات تالار نامعتبر است.")
+            val events = (json.optJSONArray("events") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseEvent(a.optJSONObject(it)) } }
+            val videos = (json.optJSONArray("videos") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseVideo(a.optJSONObject(it)) } }
+            val lives = (json.optJSONArray("livestreams") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseLive(a.optJSONObject(it)) } }
+            val schedules = (json.optJSONArray("schedules") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseSchedule(a.optJSONObject(it)) } }
+            MusicHallDetailPayload(
+                hall = hall,
+                events = events,
+                videos = videos,
+                livestreams = lives,
+                schedules = schedules,
+                canManage = json.optBoolean("can_manage", false),
+                serverNowEpochMs = json.optLong("server_now_epoch_ms", System.currentTimeMillis())
+            )
+        }
+    }
+
+    suspend fun saveHall(token: String, hall: MusicHall): Result<MusicHall> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                if (hall.hallId.isNotBlank()) put("hall_id", hall.hallId)
+                put("name", hall.name)
+                put("intro_title", hall.introTitle)
+                put("history", hall.history)
+                put("activity_type", hall.activityType)
+                put("address", hall.address)
+                put("phone", hall.phone)
+                put("capacity", hall.capacity)
+                put("music_genres", JSONArray(hall.musicGenres))
+                put("full_description", hall.fullDescription)
+                put("cover_image_url", hall.coverImageUrl)
+                put("gallery_urls", JSONArray(hall.galleryUrls))
+                put("status", hall.status)
+                put("closed_message", hall.closedMessage)
+                put("manager_name", hall.managerName)
+                put("manager_phone", hall.managerPhone)
+                put("manager_user_id", hall.managerUserId)
+                put("organization_id", hall.organizationId)
+            }
+            val json = execJson("/api/admin/halls", "POST", token, body = body)
+            parseHall(json.optJSONObject("hall")) ?: error("ذخیره تالار ناموفق بود.")
+        }
+    }
+
+    suspend fun setHallStatus(token: String, hallId: String, status: String, closedMessage: String = ""): Result<MusicHall> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val enc = URLEncoder.encode(hallId, "UTF-8")
+                val body = JSONObject().apply {
+                    put("status", status)
+                    put("closed_message", closedMessage)
+                }
+                val json = execJson("/api/admin/halls/$enc/status", "POST", token, body = body)
+                parseHall(json.optJSONObject("hall")) ?: error("تغییر وضعیت ناموفق بود.")
+            }
+        }
+
+    suspend fun saveEvent(token: String, hallId: String, event: MusicHallEvent): Result<MusicHallEvent> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val enc = URLEncoder.encode(hallId, "UTF-8")
+                val body = JSONObject().apply {
+                    if (event.eventId.isNotBlank()) put("event_id", event.eventId)
+                    put("title", event.title)
+                    put("description", event.description)
+                    put("event_date", event.eventDate)
+                    put("start_time", event.startTime)
+                    put("end_time", event.endTime)
+                    put("promo_image_url", event.promoImageUrl)
+                    put("event_type", event.eventType)
+                    put("status", event.status)
+                    put("timezone", event.timezone)
+                }
+                val json = execJson("/api/admin/halls/$enc/events", "POST", token, body = body)
+                parseEvent(json.optJSONObject("event")) ?: error("ثبت برنامه ناموفق بود.")
+            }
+        }
+
+    suspend fun deleteEvent(token: String, hallId: String, eventId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/events/${URLEncoder.encode(eventId, "UTF-8")}", "DELETE", token)
+                Unit
+            }
+        }
+
+    suspend fun publishVideo(token: String, hallId: String, video: MusicHallVideo): Result<MusicHallVideo> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val enc = URLEncoder.encode(hallId, "UTF-8")
+                val body = JSONObject().apply {
+                    if (video.mediaId.isNotBlank()) put("media_id", video.mediaId)
+                    put("title", video.title)
+                    put("description", video.description)
+                    put("video_url", video.videoUrl)
+                    put("cover_url", video.coverUrl)
+                    put("tags", JSONArray(video.tags))
+                    put("status", video.status)
+                }
+                val json = execJson("/api/admin/halls/$enc/videos", "POST", token, body = body)
+                parseVideo(json.optJSONObject("video")) ?: error("انتشار ویدیو ناموفق بود.")
+            }
+        }
+
+    suspend fun trackVideoMetric(hallId: String, mediaId: String, metric: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("metric", metric)
+            execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/videos/${URLEncoder.encode(mediaId, "UTF-8")}/metric", "POST", body = body)
+            Unit
+        }
+    }
+
+    suspend fun registerGuest(firstName: String, lastName: String, phone: String): Result<MusicHallGuestIdentity> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("first_name", firstName)
+                    put("last_name", lastName)
+                    put("phone", phone)
+                    put("consent", true)
+                }
+                val json = execJson("/api/portal/halls/guest-identity", "POST", body = body)
+                val g = json.optJSONObject("guest") ?: JSONObject()
+                MusicHallGuestIdentity(
+                    guestId = g.optString("guest_id"),
+                    firstName = g.optString("first_name"),
+                    lastName = g.optString("last_name"),
+                    displayName = g.optString("display_name"),
+                    phoneMasked = g.optString("phone_masked"),
+                    guestToken = json.optString("guestToken")
+                )
+            }
+        }
+
+    suspend fun toggleLike(
+        hallId: String,
+        targetType: String,
+        targetId: String,
+        token: String = "",
+        guestToken: String = ""
+    ): Result<Pair<Boolean, Int>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("target_type", targetType)
+                put("target_id", targetId)
+            }
+            val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/like", "POST", token, guestToken, body)
+            json.optBoolean("liked", false) to json.optInt("likes_count", 0)
+        }
+    }
+
+    suspend fun toggleFollow(hallId: String, token: String = "", guestToken: String = ""): Result<Pair<Boolean, Int>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/follow", "POST", token, guestToken, JSONObject())
+                json.optBoolean("following", false) to json.optInt("followers_count", 0)
+            }
+        }
+
+    suspend fun listComments(
+        hallId: String,
+        targetType: String,
+        targetId: String,
+        token: String = "",
+        guestToken: String = ""
+    ): Result<List<MusicHallComment>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val q = "?target_type=${URLEncoder.encode(targetType, "UTF-8")}&target_id=${URLEncoder.encode(targetId, "UTF-8")}"
+            val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/comments$q", "GET", token, guestToken)
+            val arr = json.optJSONArray("comments") ?: JSONArray()
+            (0 until arr.length()).mapNotNull { parseComment(arr.optJSONObject(it)) }
+        }
+    }
+
+    suspend fun postComment(
+        hallId: String,
+        targetType: String,
+        targetId: String,
+        bodyText: String,
+        parentCommentId: String = "",
+        token: String = "",
+        guestToken: String = ""
+    ): Result<MusicHallComment> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("target_type", targetType)
+                put("target_id", targetId)
+                put("body", bodyText)
+                if (parentCommentId.isNotBlank()) put("parent_comment_id", parentCommentId)
+            }
+            val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/comments", "POST", token, guestToken, body)
+            parseComment(json.optJSONObject("comment")) ?: error("ثبت دیدگاه ناموفق بود.")
+        }
+    }
+
+    suspend fun deleteComment(token: String, hallId: String, commentId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/comments/${URLEncoder.encode(commentId, "UTF-8")}", "DELETE", token)
+                Unit
+            }
+        }
+
+    suspend fun reportComment(hallId: String, commentId: String, reason: String, token: String = "", guestToken: String = ""): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().put("reason", reason)
+                execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/comments/${URLEncoder.encode(commentId, "UTF-8")}/report", "POST", token, guestToken, body)
+                Unit
+            }
+        }
+
+    suspend fun setBlock(token: String, hallId: String, actorKey: String = "", commentId: String = "", active: Boolean = true, reason: String = ""): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    if (actorKey.isNotBlank()) put("actor_key", actorKey)
+                    if (commentId.isNotBlank()) put("comment_id", commentId)
+                    put("active", active)
+                    put("reason", reason)
+                }
+                execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/blocks", "POST", token, body = body)
+                Unit
+            }
+        }
+
+    suspend fun startLive(token: String, hallId: String, title: String, commentsEnabled: Boolean = true): Result<HallLiveJoinPayload> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("title", title)
+                    put("comments_enabled", commentsEnabled)
+                }
+                val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/start", "POST", token, body = body)
+                val live = parseLive(json.optJSONObject("live")) ?: error("شروع لایو ناموفق بود.")
+                val sfu = parseSfu(json.optJSONObject("sfu"))
+                HallLiveJoinPayload(live, sfu, emptyList(), 0, false, System.currentTimeMillis())
+            }
+        }
+
+    suspend fun controlLive(
+        token: String,
+        hallId: String,
+        liveId: String,
+        action: String,
+        commentsEnabled: Boolean? = null,
+        archiveAsVideo: Boolean = false,
+        recordedVideoUrl: String = ""
+    ): Result<MusicHallLiveSession> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("action", action)
+                if (commentsEnabled != null) put("comments_enabled", commentsEnabled)
+                if (archiveAsVideo) {
+                    put("archive_as_video", true)
+                    put("recorded_video_url", recordedVideoUrl)
+                }
+            }
+            val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/control", "POST", token, body = body)
+            parseLive(json.optJSONObject("live")) ?: error("به‌روزرسانی وضعیت لایو ناموفق بود.")
+        }
+    }
+
+    suspend fun joinLive(hallId: String, liveId: String, token: String = "", guestToken: String = ""): Result<HallLiveJoinPayload> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/join", "POST", token, guestToken, JSONObject())
+                val live = parseLive(json.optJSONObject("live")) ?: error("لایو یافت نشد.")
+                val sfu = parseSfu(json.optJSONObject("sfu"))
+                val comments = (json.optJSONArray("comments") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseComment(a.optJSONObject(it)) } }
+                HallLiveJoinPayload(
+                    live = live,
+                    sfu = sfu,
+                    comments = comments,
+                    likesCount = json.optInt("likes_count", live.likesCount),
+                    isLiked = json.optBoolean("is_liked", false),
+                    serverNowEpochMs = json.optLong("server_now_epoch_ms", System.currentTimeMillis())
+                )
+            }
+        }
+
+    suspend fun saveSchedule(token: String, hallId: String, schedule: MusicHallSchedule): Result<MusicHallSchedule> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    if (schedule.scheduleId.isNotBlank()) put("schedule_id", schedule.scheduleId)
+                    put("open_date", schedule.openDate)
+                    put("open_time", schedule.openTime)
+                    put("timezone", schedule.timezone)
+                    put("pre_open_message", schedule.preOpenMessage)
+                    put("destination_type", schedule.destinationType)
+                    put("destination_id", schedule.destinationId)
+                    if (schedule.opensAtIso.isNotBlank()) put("opens_at_iso", schedule.opensAtIso)
+                }
+                val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/schedule", "POST", token, body = body)
+                parseSchedule(json.optJSONObject("schedule")) ?: error("ذخیره زمان‌بندی ناموفق بود.")
+            }
+        }
+
+    suspend fun fetchAnalytics(token: String, hallId: String): Result<MusicHallAnalytics> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/analytics", "GET", token)
+                val st = json.optJSONObject("stats") ?: JSONObject()
+                val reports = (json.optJSONArray("reports") ?: JSONArray()).let { a ->
+                    (0 until a.length()).mapNotNull { i ->
+                        a.optJSONObject(i)?.let {
+                            MusicHallReportItem(it.optString("id"), it.optString("comment_id"), it.optString("comment_excerpt"), it.optString("author_name"), it.optString("reason"), it.optString("status"), it.optString("created_at"))
+                        }
+                    }
+                }
+                val blocks = (json.optJSONArray("blocks") ?: JSONArray()).let { a ->
+                    (0 until a.length()).mapNotNull { i ->
+                        a.optJSONObject(i)?.let {
+                            MusicHallBlockItem(it.optString("id"), it.optString("actor_key"), it.optString("display_name"), it.optString("reason"), it.optBoolean("active", true), it.optString("created_at"))
+                        }
+                    }
+                }
+                val audits = (json.optJSONArray("audit_logs") ?: JSONArray()).let { a ->
+                    (0 until a.length()).mapNotNull { i ->
+                        a.optJSONObject(i)?.let {
+                            MusicHallAuditItem(it.optString("id"), it.optString("actor_display_name"), it.optString("action"), it.optString("summary"), it.optString("created_at"))
+                        }
+                    }
+                }
+                val cmts = (json.optJSONArray("comments") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseComment(a.optJSONObject(it)) } }
+                MusicHallAnalytics(
+                    hallViews = st.optLong("hall_views", 0L),
+                    followersCount = st.optInt("followers_count", 0),
+                    videosCount = st.optInt("videos_count", 0),
+                    livesCount = st.optInt("lives_count", 0),
+                    commentsCount = st.optInt("comments_count", 0),
+                    likesCount = st.optInt("likes_count", 0),
+                    sharesCount = st.optLong("shares_count", 0L),
+                    peakLiveViewers = st.optInt("peak_live_viewers", 0),
+                    openReportsCount = st.optInt("open_reports_count", 0),
+                    blockedUsersCount = st.optInt("blocked_users_count", 0),
+                    reports = reports,
+                    blocks = blocks,
+                    auditLogs = audits,
+                    recentComments = cmts
+                )
+            }
+        }
+
+    private fun parseStringList(arr: JSONArray?): List<String> =
+        if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+
+    private fun parseSchedule(o: JSONObject?): MusicHallSchedule? {
+        if (o == null) return null
+        return MusicHallSchedule(
+            scheduleId = o.optString("schedule_id"),
+            hallId = o.optString("hall_id"),
+            eventId = o.optString("event_id"),
+            openDate = o.optString("open_date"),
+            openTime = o.optString("open_time"),
+            timezone = o.optString("timezone", "Asia/Tehran"),
+            opensAtEpochMs = o.optLong("opens_at_epoch_ms", 0L),
+            opensAtIso = o.optString("opens_at_iso"),
+            preOpenMessage = o.optString("pre_open_message"),
+            destinationType = o.optString("destination_type", "MUSIC_PAGE"),
+            destinationId = o.optString("destination_id"),
+            status = o.optString("status", "SCHEDULED"),
+            remainingMs = o.optLong("remaining_ms", 0L),
+            isUnlocked = o.optBoolean("is_unlocked", false),
+            serverNowEpochMs = o.optLong("server_now_epoch_ms", 0L)
+        )
+    }
+
+    private fun parseHall(o: JSONObject?): MusicHall? {
+        if (o == null) return null
+        val id = o.optString("hall_id").ifBlank { return null }
+        val activeLiveObj = o.optJSONObject("active_live")
+        return MusicHall(
+            hallId = id,
+            moduleId = o.optString("module_id", "mok"),
+            sectionId = o.optString("section_id", "halls"),
+            name = o.optString("name"),
+            introTitle = o.optString("intro_title"),
+            history = o.optString("history"),
+            activityType = o.optString("activity_type", "اجرای زنده موسیقی"),
+            address = o.optString("address"),
+            phone = o.optString("phone"),
+            capacity = o.optInt("capacity", 0),
+            musicGenres = parseStringList(o.optJSONArray("music_genres")),
+            fullDescription = o.optString("full_description"),
+            coverImageUrl = o.optString("cover_image_url"),
+            galleryUrls = parseStringList(o.optJSONArray("gallery_urls")),
+            status = o.optString("status", "OPEN"),
+            closedMessage = o.optString("closed_message"),
+            managerName = o.optString("manager_name"),
+            managerPhone = o.optString("manager_phone"),
+            managerUserId = o.optString("manager_user_id"),
+            organizationId = o.optString("organization_id"),
+            viewsCount = o.optLong("views_count", 0L),
+            followersCount = o.optInt("followers_count", 0),
+            isFollowing = o.optBoolean("is_following", false),
+            eventsCount = o.optInt("events_count", 0),
+            videosCount = o.optInt("videos_count", 0),
+            hasActiveLive = o.optBoolean("has_active_live", false),
+            activeLive = activeLiveObj?.let {
+                MusicHallLiveSummary(
+                    liveId = it.optString("live_id"),
+                    title = it.optString("title"),
+                    status = it.optString("status", "LIVE"),
+                    viewerCount = it.optInt("viewer_count", 0),
+                    likesCount = it.optInt("likes_count", 0),
+                    startedAt = it.optString("started_at")
+                )
+            },
+            activeSchedule = parseSchedule(o.optJSONObject("active_schedule")),
+            serverNowEpochMs = o.optLong("server_now_epoch_ms", System.currentTimeMillis())
+        )
+    }
+
+    private fun parseEvent(o: JSONObject?): MusicHallEvent? {
+        if (o == null) return null
+        val id = o.optString("event_id").ifBlank { return null }
+        return MusicHallEvent(
+            eventId = id,
+            hallId = o.optString("hall_id"),
+            title = o.optString("title"),
+            description = o.optString("description"),
+            eventDate = o.optString("event_date"),
+            startTime = o.optString("start_time"),
+            endTime = o.optString("end_time"),
+            promoImageUrl = o.optString("promo_image_url"),
+            eventType = o.optString("event_type", "اجرای زنده"),
+            status = o.optString("status", "UPCOMING"),
+            timezone = o.optString("timezone", "Asia/Tehran"),
+            opensAtEpochMs = o.optLong("opens_at_epoch_ms", 0L),
+            opensAtIso = o.optString("opens_at_iso")
+        )
+    }
+
+    private fun parseVideo(o: JSONObject?): MusicHallVideo? {
+        if (o == null) return null
+        val id = o.optString("media_id").ifBlank { return null }
+        return MusicHallVideo(
+            mediaId = id,
+            catalogMediaId = o.optString("catalog_media_id"),
+            hallId = o.optString("hall_id"),
+            title = o.optString("title"),
+            description = o.optString("description"),
+            videoUrl = o.optString("video_url"),
+            coverUrl = o.optString("cover_url"),
+            tags = parseStringList(o.optJSONArray("tags")),
+            status = o.optString("status", "PUBLISHED"),
+            viewsCount = o.optLong("views_count", 0L),
+            sharesCount = o.optLong("shares_count", 0L),
+            likesCount = o.optInt("likes_count", 0),
+            commentsCount = o.optInt("comments_count", 0),
+            isLiked = o.optBoolean("is_liked", false),
+            shareUrl = o.optString("share_url"),
+            publishedAt = o.optString("published_at")
+        )
+    }
+
+    private fun parseLive(o: JSONObject?): MusicHallLiveSession? {
+        if (o == null) return null
+        val id = o.optString("live_id").ifBlank { return null }
+        return MusicHallLiveSession(
+            liveId = id,
+            hallId = o.optString("hall_id"),
+            sfuRoomName = o.optString("sfu_room_name"),
+            title = o.optString("title"),
+            status = o.optString("status", "LIVE"),
+            hostDisplayName = o.optString("host_display_name"),
+            commentsEnabled = o.optBoolean("comments_enabled", true),
+            qualityProfile = o.optString("quality_profile", "AUTO_720P"),
+            viewerCount = o.optInt("viewer_count", 0),
+            peakViewerCount = o.optInt("peak_viewer_count", 0),
+            likesCount = o.optInt("likes_count", 0),
+            archivedMediaId = o.optString("archived_media_id"),
+            startedAt = o.optString("started_at"),
+            endedAt = o.optString("ended_at")
+        )
+    }
+
+    private fun parseSfu(o: JSONObject?): MusicHallSfuInfo {
+        if (o == null) return MusicHallSfuInfo()
+        val iceArr = o.optJSONArray("iceServers")
+        val iceUrls = buildList {
+            if (iceArr != null) {
+                for (i in 0 until iceArr.length()) {
+                    val srv = iceArr.optJSONObject(i) ?: continue
+                    val single = srv.optString("urls")
+                    if (single.isNotBlank() && !single.startsWith("[")) add(single)
+                    val arr = srv.optJSONArray("urls")
+                    if (arr != null) for (j in 0 until arr.length()) add(arr.optString(j))
+                }
+            }
+            if (isEmpty()) add("stun:stun.l.google.com:19302")
+        }
+        return MusicHallSfuInfo(
+            sfuMode = o.optString("sfuMode", "WEBRTC_SFU_SIGNALING"),
+            sfuUrl = o.optString("sfuUrl"),
+            sfuRoomName = o.optString("sfuRoomName"),
+            sfuToken = o.optString("sfuToken"),
+            signalingPath = o.optString("signalingPath", "/ws/hall-live"),
+            iceUrls = iceUrls
+        )
+    }
+
+    private fun parseComment(o: JSONObject?): MusicHallComment? {
+        if (o == null) return null
+        val id = o.optString("comment_id").ifBlank { return null }
+        return MusicHallComment(
+            commentId = id,
+            hallId = o.optString("hall_id"),
+            targetType = o.optString("target_type", "VIDEO"),
+            targetId = o.optString("target_id"),
+            parentCommentId = o.optString("parent_comment_id"),
+            authorName = o.optString("author_name", "کاربر"),
+            authorAvatarUrl = o.optString("author_avatar_url"),
+            isRegisteredUser = o.optBoolean("is_registered_user", false),
+            isVerified = o.optBoolean("is_verified", false),
+            isAdminReply = o.optBoolean("is_admin_reply", false),
+            body = o.optString("body"),
+            likesCount = o.optInt("likes_count", 0),
+            isLiked = o.optBoolean("is_liked", false),
+            createdAt = o.optString("created_at"),
+            createdAtEpochMs = o.optLong("created_at_epoch_ms", 0L)
+        )
+    }
+}

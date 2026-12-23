@@ -5629,8 +5629,128 @@ class BetmoViewModel(
         return session.isAdminSession && !session.isRevoked && !session.mustChangePassword && (
             session.role == UserRole.OWNER ||
                 session.role == UserRole.ADMIN ||
-                session.hasPermission("PAGES")
+                session.role.isOrgManager ||
+                session.hasPermission("PAGES") ||
+                session.hasPermission("CHAIRS") ||
+                session.hasPermission("EVENTS") ||
+                session.hasPermission("NEWS") ||
+                session.hasPermission("STORES") ||
+                session.hasPermission("BTMO") ||
+                session.hasPermission("MEDIA") ||
+                session.hasPermission("SPACES")
             )
+    }
+
+    fun canManageCmsScope(
+        moduleId: String,
+        sectionId: String,
+        subsectionId: String,
+        elementId: String
+    ): Boolean {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked || session.mustChangePassword) return false
+        val lockedOrg = session.managedOrganizationId.trim().lowercase()
+        if (session.role == UserRole.OWNER) return true
+        if (session.role == UserRole.ADMIN && lockedOrg.isBlank()) return true
+        if (session.hasPermission("PAGES") && lockedOrg.isBlank()) return true
+
+        val mod = moduleId.lowercase()
+        val sec = sectionId.lowercase()
+        val sub = subsectionId.lowercase()
+        val el = elementId.lowercase()
+        if (session.role.isOrgManager || lockedOrg.isNotBlank()) {
+            return lockedOrg.isNotBlank() && (
+                (sec == "orgs" && (sub == lockedOrg || el == "org_card_$lockedOrg" || el.contains(lockedOrg))) ||
+                    sub == lockedOrg
+                )
+        }
+        return when {
+            sec == "events" -> session.hasPermission("EVENTS") ||
+                (sub == "free-thinking-chairs" && session.hasPermission("CHAIRS")) ||
+                (sub == "oun-ba-man" && session.hasPermission("OUN_BA_MAN")) ||
+                (sub == "music-clinic" && session.hasPermission("CLINIC"))
+            mod == "btmo" || sec == "btmo" -> session.hasPermission("BTMO")
+            sec == "news" -> session.hasPermission("NEWS")
+            sec == "stores" -> session.hasPermission("STORES")
+            sec == "barg-rizan" -> session.hasPermission("MEDIA")
+            sec == "spaces" -> session.hasPermission("SPACES")
+            else -> false
+        }
+    }
+
+    fun saveCmsElementServer(
+        target: com.example.ui.cms.MokCmsEditableTarget,
+        fieldValues: Map<String, String>,
+        isHidden: Boolean?,
+        restoreAll: Boolean = false,
+        onDone: (Result<Unit>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageCmsScope(target.scope.moduleId, target.scope.sectionId, target.scope.subsectionId, target.componentId)) {
+            val err = SecurityException("حساب شما مجوز ویرایش این بخش را ندارد.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onDone(Result.failure(err))
+            return
+        }
+        if (isHidden == true && target.isProtected) {
+            val err = IllegalArgumentException("این جزء جزو اجزای سیستمی محافظت‌شده است و قابل مخفی‌سازی نیست.")
+            _toastMessage.tryEmit(err.message ?: "عملیات غیرمجاز")
+            onDone(Result.failure(err))
+            return
+        }
+        val token = session.token
+        if (token.isBlank()) {
+            val err = IllegalStateException("نشست مدیریتی معتبر یافت نشد.")
+            onDone(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            com.example.auth.MokCmsApiClient.patchElement(
+                token = token,
+                target = target,
+                fieldValues = fieldValues,
+                isHidden = isHidden,
+                restoreAllForComponent = restoreAll
+            ).fold(
+                onSuccess = { res ->
+                    res.cmsConfig?.let { serverCfg ->
+                        repository.community.applyLocalCmsConfig(serverCfg)
+                        preferencesRepository?.saveCmsConfig(serverCfg)
+                    }
+                    _toastMessage.tryEmit(
+                        if (restoreAll) "متن و وضعیت نمایش «${target.titleFa}» به پیش‌فرض بازگردانده شد."
+                        else "تغییرات «${target.titleFa}» روی سرور ذخیره و همگام‌سازی شد."
+                    )
+                    onDone(Result.success(Unit))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره محتوا روی سرور")
+                    onDone(Result.failure(err))
+                }
+            )
+        }
+    }
+
+    fun fetchCmsAuditLogs(
+        elementId: String = "",
+        sectionId: String = "",
+        limit: Int = 80,
+        onResult: (Result<List<com.example.ui.cms.MokCmsAuditLogEntry>>) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!canManageCms() || session.token.isBlank()) {
+            onResult(Result.failure(SecurityException("دسترسی به تاریخچه تغییرات مجاز نیست.")))
+            return
+        }
+        viewModelScope.launch {
+            val res = com.example.auth.MokCmsApiClient.fetchAuditLogs(
+                token = session.token,
+                elementId = elementId,
+                sectionId = sectionId,
+                limit = limit
+            )
+            onResult(res)
+        }
     }
 
     fun saveCmsConfig(
@@ -6488,26 +6608,32 @@ class BetmoViewModel(
     }
 
     fun toggleCmsComponentVisibility(componentId: String, titleFa: String = "") {
-        val session = _portalSession.value
-        if (!canManageCms()) {
-            _toastMessage.tryEmit("دسترسی تغییر وضعیت نمایش فقط برای مدیران مجاز MOK فعال است.")
+        val current = cmsConfig.value
+        val label = titleFa.ifBlank { componentId }
+        val scope = com.example.ui.cms.MokCmsScopeResolver.resolve(componentId = componentId)
+        if (!canManageCmsScope(scope.moduleId, scope.sectionId, scope.subsectionId, componentId)) {
+            _toastMessage.tryEmit("حساب شما مجوز تغییر وضعیت نمایش «$label» را ندارد.")
             return
         }
-        val current = cmsConfig.value
         if (current.isProtectedComponent(componentId)) {
             _toastMessage.tryEmit("این بخش جزو اجزای سیستمی محافظت‌شده است و قابل مخفی‌سازی نیست.")
             return
         }
-        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
         val willHide = !current.isHidden(componentId)
-        val updated = current.withVisibility(componentId, hidden = willHide, updatedBy = actorLabel)
-        val label = titleFa.ifBlank { componentId }
-        val msg = if (willHide) {
-            "«$label» برای کاربران عادی مخفی شد (حذف نشد)."
-        } else {
-            "نمایش «$label» برای همه کاربران فعال شد."
-        }
-        saveCmsConfig(updated, successToast = msg)
+        val target = com.example.ui.cms.MokCmsEditableTarget(
+            componentId = componentId,
+            titleFa = label,
+            fields = emptyList(),
+            supportsVisibility = true,
+            isProtected = false,
+            scope = scope
+        )
+        saveCmsElementServer(
+            target = target,
+            fieldValues = emptyMap(),
+            isHidden = willHide,
+            restoreAll = false
+        )
     }
 
     fun saveBargRizanArchiveVideo(video: BargRizanArchiveVideo) =

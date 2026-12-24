@@ -718,15 +718,20 @@ fun PerformancesScreen(
         listState.scrollToItem(0)
     }
 
+    val isLiveHallsTab = activeTypeCode == "HALL"
+    val liveHallsThemeColors = com.example.ui.halls.LiveHallsThemeHolder.current.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(com.example.ui.theme.mokScreenBackgroundFallback())
+            .background(
+                if (isLiveHallsTab) liveHallsThemeColors.background
+                else com.example.ui.theme.mokScreenBackgroundFallback()
+            )
     ) {
         TabRow(
             selectedTabIndex = selectedTypeIndex,
-            containerColor = stageAccent,
-            contentColor = GoldLight
+            containerColor = if (isLiveHallsTab) liveHallsThemeColors.surface else stageAccent,
+            contentColor = if (isLiveHallsTab) liveHallsThemeColors.primaryAccent else GoldLight
         ) {
             venueTypes.forEachIndexed { idx, (typeCode, label) ->
                 Tab(
@@ -735,8 +740,12 @@ fun PerformancesScreen(
                     text = {
                         MokText(
                             text = label,
-                            color = if (selectedTypeIndex == idx) GoldLight else WarmWhite.copy(alpha = 0.78f),
-                            fontWeight = if (selectedTypeIndex == idx) FontWeight.Normal else FontWeight.Normal
+                            color = if (selectedTypeIndex == idx) {
+                                if (isLiveHallsTab) liveHallsThemeColors.primaryAccent else GoldLight
+                            } else {
+                                WarmWhite.copy(alpha = 0.72f)
+                            },
+                            fontWeight = FontWeight.Normal
                         )
                     },
                     modifier = Modifier.testTag("venue_type_tab_$typeCode")
@@ -753,6 +762,14 @@ fun PerformancesScreen(
                 .fillMaxWidth()
         ) {
             val useTwoColumnsForClubs = maxWidth >= 560.dp
+            if (isLiveHallsTab) {
+                MusicHallsHubBlock(
+                    portalSession = portalSession,
+                    onOpenHall = onOpenMusicHall,
+                    onOpenLive = onOpenMusicHallLive,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -762,167 +779,7 @@ fun PerformancesScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
             when (activeTypeCode) {
-                "HALL" -> {
-                    item {
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("performances_halls_intro_card"),
-                            shape = RoundedCornerShape(18.dp),
-                            borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.45f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(stageAccent),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
-                                    }
-                                    MokText(
-                                        text = "تالارها و مکان‌های برگزاری اجرا",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                }
-                                MokText(
-                                    text = "در این بخش، تالارها، سالن‌های اجرا، آمفی‌تئاترها و مکان‌های برگزاری جشنواره‌ها و رویدادهای موسیقی معرفی و اطلاع‌رسانی خواهند شد.\n\nهمچنین اطلاعات مربوط به برنامه‌های آینده، جشنواره‌ها، اجراهای هنری و مکان برگزاری آن‌ها از طریق این بخش در اختیار مخاطبان قرار می‌گیرد.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = DarkBrown.copy(alpha = 0.88f)
-                                )
-                            }
-                        }
-                    }
-
-                    if (eventTimers.any { it.active }) {
-                        item {
-                            SlimEventCountdownBar(
-                                timers = eventTimers,
-                                events = events,
-                                scopeKey = CountdownScope.ALL.key,
-                                onOpenEventDetails = onOpenEventDetails
-                            )
-                        }
-                    }
-
-                    item(key = "mok_music_halls_live_experience_hub") {
-                        MusicHallsHubBlock(
-                            portalSession = portalSession,
-                            onOpenHall = onOpenMusicHall,
-                            onOpenLive = onOpenMusicHallLive,
-                            canManageVenues = canManageVenues && onSaveVenue != null,
-                            onAddVenue = if (canManageVenues && onSaveVenue != null) {
-                                { editingVenueDialog = true to Venue(venueType = "HALL") }
-                            } else {
-                                null
-                            },
-                            onOpenLiveVideoRooms = onOpenLiveVideoRooms,
-                            onUploadMediaFile = onUploadMediaFile
-                        )
-                    }
-
-                    val activeHalls = venues.filter { v ->
-                        v.venueType == "HALL" && v.active && (!cmsConfig.isHidden("venue_card_${v.id}") || cmsEditor.canEditCms)
-                    }
-                    if (activeHalls.isNotEmpty()) {
-                        itemsIndexed(activeHalls, key = { _, v -> "hall_${v.id}" }) { idx, hall ->
-                            val hallVisId = "venue_card_${hall.id}"
-                            val isHallHidden = cmsConfig.isHidden(hallVisId)
-                            StaggeredLuxuryReveal(index = idx) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    BetmoLuxuryGlassCard(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .alpha(if (isHallHidden) 0.45f else 1f)
-                                            .testTag("venue_card_${hall.id}"),
-                                        shape = RoundedCornerShape(18.dp),
-                                        borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
-                                        onClick = { onOpenVenue(hall.id) }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Surface(
-                                                modifier = Modifier.size(60.dp),
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = MokMidnight,
-                                                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.55f))
-                                            ) {
-                                                Box(modifier = Modifier.fillMaxSize()) {
-                                                    if (hall.imageUrl.isNotBlank()) {
-                                                        AsyncImage(
-                                                            model = hall.imageUrl,
-                                                            contentDescription = hall.name,
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier.fillMaxSize()
-                                                        )
-                                                    } else {
-                                                        Image(
-                                                            painter = painterResource(id = R.drawable.img_venue_hall_stage),
-                                                            contentDescription = hall.name,
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier.fillMaxSize()
-                                                        )
-                                                    }
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .background(
-                                                                Brush.verticalGradient(
-                                                                    listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
-                                                                )
-                                                            )
-                                                    )
-                                                    Icon(
-                                                        imageVector = Icons.Default.Stadium,
-                                                        contentDescription = null,
-                                                        tint = GoldLight,
-                                                        modifier = Modifier
-                                                            .align(Alignment.BottomStart)
-                                                            .padding(4.dp)
-                                                            .size(16.dp)
-                                                    )
-                                                }
-                                            }
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                                            ) {
-                                                MokText(hall.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Normal)
-                                                if (hall.address.isNotBlank()) {
-                                                    MokText(hall.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                }
-                                            }
-                                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
-                                        }
-                                    }
-                                    if (canManageVenues && onSaveVenue != null) {
-                                        GlobalAdminCardActionsRow(
-                                            onEdit = { editingVenueDialog = true to hall },
-                                            onDelete = null,
-                                            editTag = "performances_admin_edit_venue_${hall.id}",
-                                            visibilityComponentId = hallVisId,
-                                            visibilityTitleFa = hall.name,
-                                            visibilityTag = "performances_admin_eye_venue_${hall.id}"
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                "HALL" -> Unit
 
                 "CLUB" -> {
                     if (canManageVenues && onSaveVenue != null) {
@@ -1153,6 +1010,7 @@ fun PerformancesScreen(
                     BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
                 }
             }
+        }
         }
         }
     }

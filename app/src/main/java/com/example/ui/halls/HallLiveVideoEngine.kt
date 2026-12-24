@@ -2,15 +2,30 @@ package com.example.ui.halls
 
 import android.content.Context
 import android.util.Log
+import io.livekit.android.ConnectOptions
+import io.livekit.android.LiveKit
+import io.livekit.android.RoomOptions
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.renderer.SurfaceViewRenderer as LkSurfaceViewRenderer
+import io.livekit.android.room.Room
+import io.livekit.android.room.participant.RemoteParticipant
+import io.livekit.android.room.track.CameraPosition
+import io.livekit.android.room.track.LocalVideoTrackOptions
+import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoTrack as LkVideoTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import livekit.org.webrtc.RendererCommon as LkRendererCommon
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -55,15 +70,20 @@ enum class HallLiveConnState(val labelFa: String) {
 }
 
 /**
- * Real WebRTC Video Broadcaster & Viewer Engine for MOK Music Halls.
- * Uses existing project dependency `io.getstream:stream-webrtc-android`.
- * Connects to `/ws/hall-live` for real SDP offer/answer & ICE relay, viewer counts,
- * floating hearts, and live comment/moderation push events.
+ * Dual-mode one-way Live Video Broadcaster & Viewer Engine for MOK Live Halls 2.0.
+ *
+ * - Primary (production): Official **LiveKit Android SDK (`io.livekit:livekit-android`)**
+ *   when backend returns `sfuMode == "LIVEKIT_SFU"` with a valid `wss://` URL and short-lived JWT.
+ *   Broadcasters (`isHost && sfuInfo.canPublish`) publish camera+microphone; viewers strictly subscribe.
+ * - Fallback signaling: Existing WebRTC P2P engine via `/ws/hall-live` when LiveKit env vars are absent.
+ * - Control plane (both modes): `/ws/hall-live` handles comments, deletions, floating hearts,
+ *   status changes, and deduplicated viewer counts.
  */
 class HallLiveVideoEngine(
     private val appContext: Context,
     private val isHost: Boolean,
     private val baseHttpUrl: String,
+    private val hallId: String = "",
     private val liveId: String,
     private val authToken: String,
     private val sfuInfo: MusicHallSfuInfo,
@@ -72,11 +92,17 @@ class HallLiveVideoEngine(
     private val onFloatingHeart: (Int) -> Unit = {},
     private val onLiveStatusChanged: (status: String, commentsEnabled: Boolean?, archivedId: String) -> Unit = { _, _, _ -> }
 ) {
-    private val tag = "HallLiveWebRTC"
+    private val tag = "HallLiveEngine"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val disposed = AtomicBoolean(false)
 
-    val eglBase: EglBase = EglBase.create()
+    val usesLiveKitSfu: Boolean =
+        sfuInfo.sfuMode.equals("LIVEKIT_SFU", ignoreCase = true) &&
+            sfuInfo.sfuUrl.isNotBlank() &&
+            sfuInfo.sfuToken.isNotBlank()
+
+    private val allowPublish: Boolean = isHost && sfuInfo.canPublish
+
     private val okHttp = OkHttpClient.Builder()
         .pingInterval(15, TimeUnit.SECONDS)
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -92,6 +118,15 @@ class HallLiveVideoEngine(
     private val _usingFrontCamera = MutableStateFlow(true)
     val usingFrontCamera: StateFlow<Boolean> = _usingFrontCamera.asStateFlow()
 
+    // ── LiveKit SFU State ──
+    private var liveKitRoom: Room? = null
+    private var liveKitEventsJob: Job? = null
+    private var lkLocalRenderer: LkSurfaceViewRenderer? = null
+    private var lkRemoteRenderer: LkSurfaceViewRenderer? = null
+    private var lkRemoteVideoTrack: LkVideoTrack? = null
+
+    // ── WebRTC P2P Fallback State ──
+    private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
     private var videoCapturer: CameraVideoCapturer? = null
@@ -100,23 +135,50 @@ class HallLiveVideoEngine(
     private var localVideoTrack: VideoTrack? = null
     private var localAudioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
-
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
     private var remoteVideoTrack: VideoTrack? = null
-
-    // For host: one PeerConnection per connected viewer. For viewer: single entry keyed by "host".
     private val peerConnections = ConcurrentHashMap<String, PeerConnection>()
+
     private var webSocket: WebSocket? = null
     private var reconnectJob: Job? = null
     private var reconnectAttempts = 0
     private var myClientId = ""
 
+    fun attachLiveKitLocalRenderer(renderer: LkSurfaceViewRenderer) {
+        if (lkLocalRenderer === renderer) return
+        lkLocalRenderer = renderer
+        val room = liveKitRoom ?: return
+        runCatching {
+            room.initVideoRenderer(renderer)
+            renderer.setScalingType(LkRendererCommon.ScalingType.SCALE_ASPECT_FILL)
+            renderer.setMirror(_usingFrontCamera.value)
+            renderer.setEnableHardwareScaler(true)
+            room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track?.let { tr ->
+                (tr as? LkVideoTrack)?.addRenderer(renderer)
+            }
+        }.onFailure { Log.w(tag, "attachLiveKitLocalRenderer: ${it.message}") }
+    }
+
+    fun attachLiveKitRemoteRenderer(renderer: LkSurfaceViewRenderer) {
+        if (lkRemoteRenderer === renderer) return
+        lkRemoteRenderer?.let { old -> runCatching { lkRemoteVideoTrack?.removeRenderer(old) } }
+        lkRemoteRenderer = renderer
+        val room = liveKitRoom ?: return
+        runCatching {
+            room.initVideoRenderer(renderer)
+            renderer.setScalingType(LkRendererCommon.ScalingType.SCALE_ASPECT_FILL)
+            renderer.setEnableHardwareScaler(true)
+            lkRemoteVideoTrack?.addRenderer(renderer)
+        }.onFailure { Log.w(tag, "attachLiveKitRemoteRenderer: ${it.message}") }
+    }
+
     fun attachLocalRenderer(renderer: SurfaceViewRenderer) {
         if (localRenderer === renderer) return
         localRenderer = renderer
+        val egl = eglBase ?: return
         runCatching {
-            renderer.init(eglBase.eglBaseContext, null)
+            renderer.init(egl.eglBaseContext, null)
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             renderer.setMirror(_usingFrontCamera.value)
             renderer.setEnableHardwareScaler(true)
@@ -128,8 +190,9 @@ class HallLiveVideoEngine(
         if (remoteRenderer === renderer) return
         remoteRenderer?.let { old -> runCatching { remoteVideoTrack?.removeSink(old) } }
         remoteRenderer = renderer
+        val egl = eglBase ?: return
         runCatching {
-            renderer.init(eglBase.eglBaseContext, null)
+            renderer.init(egl.eglBaseContext, null)
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             renderer.setMirror(false)
             renderer.setEnableHardwareScaler(true)
@@ -139,14 +202,130 @@ class HallLiveVideoEngine(
 
     fun start() {
         if (disposed.get()) return
-        initWebRtcFactory()
-        if (isHost) {
-            startLocalCameraAndAudio()
-        }
         connectSignaling()
+        if (usesLiveKitSfu) {
+            startLiveKitSfu()
+        } else {
+            eglBase = EglBase.create()
+            initWebRtcFactory()
+            if (isHost) {
+                startLocalCameraAndAudio()
+            }
+        }
+    }
+
+    private fun startLiveKitSfu() {
+        scope.launch {
+            try {
+                val room = LiveKit.create(
+                    appContext = appContext,
+                    options = RoomOptions(
+                        adaptiveStream = true,
+                        dynacast = true,
+                        videoTrackCaptureDefaults = LocalVideoTrackOptions(
+                            position = if (_usingFrontCamera.value) CameraPosition.FRONT else CameraPosition.BACK
+                        )
+                    )
+                )
+                liveKitRoom = room
+                observeLiveKitEvents(room)
+
+                withContext(Dispatchers.Main) {
+                    lkLocalRenderer?.let { attachLiveKitLocalRenderer(it) }
+                    lkRemoteRenderer?.let { attachLiveKitRemoteRenderer(it) }
+                    room.connect(
+                        url = sfuInfo.sfuUrl.trim(),
+                        token = sfuInfo.sfuToken.trim(),
+                        options = ConnectOptions(
+                            autoSubscribe = sfuInfo.canSubscribe,
+                            audio = false,
+                            video = false
+                        )
+                    )
+                }
+
+                if (disposed.get()) {
+                    runCatching { room.disconnect() }
+                    return@launch
+                }
+
+                if (allowPublish) {
+                    runCatching { room.localParticipant.setMicrophoneEnabled(true) }
+                    runCatching { room.localParticipant.setCameraEnabled(true) }
+                    withContext(Dispatchers.Main) {
+                        val tr = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LkVideoTrack
+                        lkLocalRenderer?.let { r -> tr?.addRenderer(r) }
+                    }
+                } else {
+                    // Strictly one-way: viewers NEVER publish camera or microphone
+                    runCatching { room.localParticipant.setCameraEnabled(false) }
+                    runCatching { room.localParticipant.setMicrophoneEnabled(false) }
+                    bindFirstRemoteVideoTrack(room)
+                }
+                _connState.value = HallLiveConnState.LIVE
+            } catch (err: Exception) {
+                Log.w(tag, "LiveKit connect failed: ${err.javaClass.simpleName}")
+                if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
+                    _connState.value = HallLiveConnState.ERROR
+                }
+            }
+        }
+    }
+
+    private fun observeLiveKitEvents(room: Room) {
+        liveKitEventsJob?.cancel()
+        liveKitEventsJob = scope.launch {
+            room.events.collect { event ->
+                when (event) {
+                    is RoomEvent.TrackSubscribed -> {
+                        if (!allowPublish && event.track is LkVideoTrack) {
+                            bindRemoteLkTrack(event.track as LkVideoTrack)
+                        }
+                    }
+                    is RoomEvent.TrackUnsubscribed -> {
+                        if (event.track === lkRemoteVideoTrack) {
+                            withContext(Dispatchers.Main) {
+                                lkRemoteRenderer?.let { lkRemoteVideoTrack?.removeRenderer(it) }
+                            }
+                            lkRemoteVideoTrack = null
+                        }
+                    }
+                    is RoomEvent.Disconnected -> {
+                        if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
+                            _connState.value = HallLiveConnState.RECONNECTING
+                        }
+                    }
+                    is RoomEvent.Reconnected -> {
+                        if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
+                            _connState.value = HallLiveConnState.LIVE
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private suspend fun bindFirstRemoteVideoTrack(room: Room) {
+        val track = room.remoteParticipants.values
+            .asSequence()
+            .filterIsInstance<RemoteParticipant>()
+            .flatMap { it.videoTrackPublications.asSequence() }
+            .mapNotNull { it.second as? LkVideoTrack }
+            .firstOrNull()
+        if (track != null) bindRemoteLkTrack(track)
+    }
+
+    private suspend fun bindRemoteLkTrack(track: LkVideoTrack) {
+        withContext(Dispatchers.Main) {
+            lkRemoteRenderer?.let { r -> lkRemoteVideoTrack?.removeRenderer(r) }
+            lkRemoteVideoTrack = track
+            lkRemoteRenderer?.let { r -> track.addRenderer(r) }
+        }
     }
 
     private fun initWebRtcFactory() {
+        val egl = eglBase ?: return
         if (factory != null) return
         runCatching {
             PeerConnectionFactory.initialize(
@@ -157,8 +336,8 @@ class HallLiveVideoEngine(
             audioDeviceModule = JavaAudioDeviceModule.builder(appContext).createAudioDeviceModule()
             factory = PeerConnectionFactory.builder()
                 .setAudioDeviceModule(audioDeviceModule)
-                .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
-                .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext))
+                .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
+                .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
                 .createPeerConnectionFactory()
         }.onFailure {
             Log.e(tag, "WebRTC init error", it)
@@ -168,6 +347,7 @@ class HallLiveVideoEngine(
 
     private fun startLocalCameraAndAudio() {
         val f = factory ?: return
+        val egl = eglBase ?: return
         runCatching {
             val enumerator = Camera2Enumerator(appContext)
             val deviceName = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
@@ -176,7 +356,7 @@ class HallLiveVideoEngine(
             val capturer = enumerator.createCapturer(deviceName, null)
                 ?: error("راه‌اندازی دوربین ممکن نشد.")
             videoCapturer = capturer
-            surfaceTextureHelper = SurfaceTextureHelper.create("MokHallCamThread", eglBase.eglBaseContext)
+            surfaceTextureHelper = SurfaceTextureHelper.create("MokHallCamThread", egl.eglBaseContext)
             localVideoSource = f.createVideoSource(capturer.isScreencast)
             capturer.initialize(surfaceTextureHelper, appContext, localVideoSource!!.capturerObserver)
             capturer.startCapture(720, 1280, 24)
@@ -193,6 +373,17 @@ class HallLiveVideoEngine(
     }
 
     fun switchCamera() {
+        if (usesLiveKitSfu) {
+            val next = !_usingFrontCamera.value
+            _usingFrontCamera.value = next
+            lkLocalRenderer?.setMirror(next)
+            scope.launch {
+                val room = liveKitRoom ?: return@launch
+                val track = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? io.livekit.android.room.track.LocalVideoTrack
+                runCatching { track?.switchCamera() }
+            }
+            return
+        }
         val next = !_usingFrontCamera.value
         videoCapturer?.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
             override fun onCameraSwitchDone(isFrontCamera: Boolean) {
@@ -207,8 +398,16 @@ class HallLiveVideoEngine(
     }
 
     fun setLocalMediaPaused(paused: Boolean) {
-        localVideoTrack?.setEnabled(!paused)
-        localAudioTrack?.setEnabled(!paused)
+        if (usesLiveKitSfu && allowPublish) {
+            scope.launch {
+                val room = liveKitRoom ?: return@launch
+                runCatching { room.localParticipant.setCameraEnabled(!paused) }
+                runCatching { room.localParticipant.setMicrophoneEnabled(!paused) }
+            }
+        } else {
+            localVideoTrack?.setEnabled(!paused)
+            localAudioTrack?.setEnabled(!paused)
+        }
         _connState.value = if (paused) HallLiveConnState.PAUSED else HallLiveConnState.LIVE
     }
 
@@ -228,8 +427,9 @@ class HallLiveVideoEngine(
         }
         val role = if (isHost) "host" else "viewer"
         val encLive = URLEncoder.encode(liveId, "UTF-8")
+        val encHall = URLEncoder.encode(hallId, "UTF-8")
         val encToken = URLEncoder.encode(authToken, "UTF-8")
-        return "$wsBase${sfuInfo.signalingPath}?liveId=$encLive&role=$role&token=$encToken"
+        return "$wsBase${sfuInfo.signalingPath}?liveId=$encLive&hallId=$encHall&role=$role&token=$encToken"
     }
 
     private fun connectSignaling() {
@@ -238,10 +438,12 @@ class HallLiveVideoEngine(
         webSocket = okHttp.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 reconnectAttempts = 0
-                if (isHost) {
-                    _connState.value = HallLiveConnState.LIVE
-                } else {
-                    sendWs(JSONObject().put("type", "REQUEST_OFFER"))
+                if (!usesLiveKitSfu) {
+                    if (isHost) {
+                        _connState.value = HallLiveConnState.LIVE
+                    } else {
+                        sendWs(JSONObject().put("type", "REQUEST_OFFER"))
+                    }
                 }
             }
 
@@ -264,7 +466,7 @@ class HallLiveVideoEngine(
 
     private fun scheduleReconnect() {
         if (disposed.get() || _connState.value == HallLiveConnState.ENDED || reconnectJob?.isActive == true) return
-        _connState.value = HallLiveConnState.RECONNECTING
+        if (!usesLiveKitSfu) _connState.value = HallLiveConnState.RECONNECTING
         reconnectJob = scope.launch {
             reconnectAttempts += 1
             val waitMs = (1500L * reconnectAttempts).coerceAtMost(12_000L)
@@ -315,16 +517,16 @@ class HallLiveVideoEngine(
                 }
                 onLiveStatusChanged(st, cmtEnabled, archId)
             }
-            "VIEWER_JOINED" -> if (isHost) {
+            "VIEWER_JOINED" -> if (!usesLiveKitSfu && isHost) {
                 val viewerId = json.optString("clientId")
                 if (viewerId.isNotBlank()) createOfferForViewer(viewerId)
             }
-            "WEBRTC_OFFER" -> if (!isHost) {
+            "WEBRTC_OFFER" -> if (!usesLiveKitSfu && !isHost) {
                 val fromHost = json.optString("fromClientId")
                 val sdp = json.optString("sdp")
                 if (fromHost.isNotBlank() && sdp.isNotBlank()) handleOfferAsViewer(fromHost, sdp)
             }
-            "WEBRTC_ANSWER" -> if (isHost) {
+            "WEBRTC_ANSWER" -> if (!usesLiveKitSfu && isHost) {
                 val fromViewer = json.optString("fromClientId")
                 val sdp = json.optString("sdp")
                 peerConnections[fromViewer]?.setRemoteDescription(
@@ -332,7 +534,7 @@ class HallLiveVideoEngine(
                     SessionDescription(SessionDescription.Type.ANSWER, sdp)
                 )
             }
-            "WEBRTC_ICE" -> {
+            "WEBRTC_ICE" -> if (!usesLiveKitSfu) {
                 val fromId = json.optString("fromClientId")
                 val candObj = json.optJSONObject("candidate") ?: return
                 val pc = peerConnections[fromId] ?: peerConnections["host"] ?: return
@@ -448,10 +650,6 @@ class HallLiveVideoEngine(
         }, SessionDescription(SessionDescription.Type.OFFER, remoteSdp))
     }
 
-    /**
-     * Immediately stops publishing/receiving media and cancels reconnects when the server ends the live,
-     * keeping connState as ENDED so the screen can play the exit transition cleanly.
-     */
     fun stopForEnd() {
         _connState.value = HallLiveConnState.ENDED
         release()
@@ -460,6 +658,14 @@ class HallLiveVideoEngine(
     fun release() {
         if (!disposed.compareAndSet(false, true)) return
         reconnectJob?.cancel()
+        liveKitEventsJob?.cancel()
+        runCatching { liveKitRoom?.disconnect() }
+        runCatching { liveKitRoom?.release() }
+        liveKitRoom = null
+        lkRemoteVideoTrack = null
+        lkLocalRenderer = null
+        lkRemoteRenderer = null
+
         runCatching { webSocket?.close(1000, "closed") }
         remoteVideoTrack = null
         peerConnections.values.forEach { runCatching { it.dispose() } }
@@ -475,7 +681,8 @@ class HallLiveVideoEngine(
         runCatching { remoteRenderer?.release() }
         runCatching { factory?.dispose() }
         runCatching { audioDeviceModule?.release() }
-        runCatching { eglBase.release() }
+        runCatching { eglBase?.release() }
+        scope.cancel()
     }
 
     private open class SimpleSdpObserver : SdpObserver {

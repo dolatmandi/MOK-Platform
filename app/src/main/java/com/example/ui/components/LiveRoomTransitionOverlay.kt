@@ -60,7 +60,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.WarmWhite
 import kotlinx.coroutines.delay
@@ -110,6 +116,8 @@ private val activeTransitionWebViews = AtomicInteger(0)
 @Composable
 fun LiveRoomTransitionOverlay(
     mode: LiveTransitionMode,
+    hallName: String = "",
+    showMokBrandOverlay: Boolean = true,
     isConnectionReady: Boolean = true,
     hasConnectionError: Boolean = false,
     onCompleted: () -> Unit,
@@ -354,32 +362,79 @@ fun LiveRoomTransitionOverlay(
                 PeonyNightFallbackCanvas(modifier = Modifier.fillMaxSize())
             }
 
-            // Waiting pill / exit caption strictly at bottom center — NEVER overlaps top-left `#sig`.
-            if (mode == LiveTransitionMode.ENTRY && phase == TransitionPhase.WAITING_CONNECTION) {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = Color.Black.copy(alpha = 0.62f),
+            // Native Compose MOK brand & hall welcome overlay during ENTRY (does NOT affect WebView DOM `#sig` check)
+            if (mode == LiveTransitionMode.ENTRY && showMokBrandOverlay) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.58f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                        .padding(horizontal = 36.dp, vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "MOK",
+                        color = GoldLight,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 48.sp,
+                        letterSpacing = 6.sp,
+                        modifier = Modifier.testTag("live_entry_mok_logo")
+                    )
+                }
+
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 22.dp)
-                        .testTag("live_transition_waiting_pill")
+                        .padding(horizontal = 24.dp, vertical = 30.dp)
+                        .testTag("live_entry_welcome_block"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = GoldLight,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Text(
+                        text = "به تالار خوش آمدید",
+                        color = WarmWhite,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    if (hallName.isNotBlank()) {
                         Text(
-                            text = "در حال آماده‌سازی اتصال به تالار...",
-                            color = WarmWhite,
-                            style = MaterialTheme.typography.bodySmall
+                            text = hallName,
+                            color = GoldAccent,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
+                    }
+                    Text(
+                        text = if (phase == TransitionPhase.WAITING_CONNECTION) {
+                            "در حال آماده‌سازی اتصال به پخش زنده..."
+                        } else {
+                            "در حال اتصال به پخش زنده"
+                        },
+                        color = GoldLight.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center
+                    )
+                    CircularProgressIndicator(
+                        color = GoldAccent,
+                        trackColor = GoldLight.copy(alpha = 0.16f),
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .size(34.dp)
+                    )
+                    if (phase == TransitionPhase.WAITING_CONNECTION) {
                         TextButton(
                             onClick = {
                                 releaseWebView()

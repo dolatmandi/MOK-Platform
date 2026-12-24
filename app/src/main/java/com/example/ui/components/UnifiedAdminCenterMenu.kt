@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MenuOpen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.People
@@ -465,6 +466,21 @@ fun buildAdminCenterMenuTree(
                     totalBadgeCount = halls.size,
                     pendingBadgeCount = halls.sumOf { it.pendingRequestsCount },
                     items = buildList {
+                        add(
+                            AdminMenuLeafItem(
+                                routeId = "HALLS_LIVE_V2",
+                                title = "مدیریت تالارهای زنده، زمان‌بندی و تم",
+                                icon = Icons.Default.LiveTv,
+                                badgeCount = halls.size,
+                                destination = AdminCenterNavDestination(
+                                    routeId = "HALLS_LIVE_V2",
+                                    category = AdminCenterCategoryKey.HALLS,
+                                    title = "مدیریت تالارهای زنده و تم",
+                                    parentTitle = "مدیریت تالارها",
+                                    sectionType = SectionType.HALL
+                                )
+                            )
+                        )
                         add(
                             AdminMenuLeafItem(
                                 routeId = "HALLS_ALL",

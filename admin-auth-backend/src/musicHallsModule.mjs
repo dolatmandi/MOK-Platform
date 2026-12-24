@@ -1,12 +1,208 @@
 import crypto from "node:crypto";
-import { buildSfuSessionCredentials } from "./audioRoomModule.mjs";
+import {
+  mintLiveKitAccessToken,
+  resolveIceServersFromEnv,
+  resolvePublicLiveKitUrl,
+  syncLiveKitParticipantPermissions,
+} from "./liveMediaCore.mjs";
 import { createCatalogMediaItem } from "./mediaCatalogModule.mjs";
 import { pushSocialReplyNotification } from "./socialInteractionsModule.mjs";
 
-const HALL_STATUSES = new Set(["OPEN", "CLOSED", "SCHEDULED", "LIVE", "ARCHIVED", "INACTIVE"]);
+export const HALL_STATUSES = new Set([
+  "OPEN",
+  "CLOSED",
+  "SCHEDULED",
+  "COUNTDOWN",
+  "LIVE",
+  "FINISHED",
+  "CANCELLED",
+  "ARCHIVED",
+  "INACTIVE",
+]);
+export const LIVE_RING_SEMANTIC_GREEN = "#10B981";
 const EVENT_STATUSES = new Set(["UPCOMING", "OPEN", "LIVE", "ENDED", "DISABLED", "ARCHIVED"]);
 const MEDIA_PUB_STATUSES = new Set(["DRAFT", "SCHEDULED", "PUBLISHED", "ARCHIVED"]);
 const DEST_TYPES = new Set(["LIVE", "VIDEO", "MUSIC_PAGE", "EVENT_PAGE"]);
+
+export const LIVE_HALL_THEME_PRESETS = Object.freeze({
+  MOK_BLACK_GOLD: Object.freeze({
+    preset_key: "MOK_BLACK_GOLD",
+    label_fa: "مشکی و طلایی موک (پیش‌فرض)",
+    background: "#0B0D10",
+    surface: "#171A1E",
+    card_background: "#1B1E23",
+    border: "#3A3323",
+    primary_accent: "#D9B44A",
+    secondary_accent: "#F3D98B",
+    text_primary: "#F8F7F2",
+    text_secondary: "#C4BEB0",
+    button_background: "#D9B44A",
+    button_text: "#121316",
+    inactive_ring: "#4D535E",
+    scheduled_dot: "#D9B44A",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  PURPLE_PINK: Object.freeze({
+    preset_key: "PURPLE_PINK",
+    label_fa: "بنفش و صورتی",
+    background: "#100918",
+    surface: "#1B1228",
+    card_background: "#221633",
+    border: "#4B2B63",
+    primary_accent: "#C084FC",
+    secondary_accent: "#F472B6",
+    text_primary: "#FAF5FF",
+    text_secondary: "#D8BFE8",
+    button_background: "#C084FC",
+    button_text: "#140A1E",
+    inactive_ring: "#5E4C70",
+    scheduled_dot: "#F472B6",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  BLACK_NEON_GREEN: Object.freeze({
+    preset_key: "BLACK_NEON_GREEN",
+    label_fa: "مشکی و سبز نئونی",
+    background: "#070C09",
+    surface: "#101913",
+    card_background: "#142018",
+    border: "#1E3F2C",
+    primary_accent: "#22C55E",
+    secondary_accent: "#86EFAC",
+    text_primary: "#F0FDF4",
+    text_secondary: "#B4D4BE",
+    button_background: "#22C55E",
+    button_text: "#05110A",
+    inactive_ring: "#405246",
+    scheduled_dot: "#86EFAC",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  MIDNIGHT_PREMIUM: Object.freeze({
+    preset_key: "MIDNIGHT_PREMIUM",
+    label_fa: "نیمه‌شب لوکس",
+    background: "#090D16",
+    surface: "#121A2B",
+    card_background: "#172136",
+    border: "#2B3D5C",
+    primary_accent: "#E2C275",
+    secondary_accent: "#7AA2F7",
+    text_primary: "#F1F5F9",
+    text_secondary: "#B6C4D8",
+    button_background: "#E2C275",
+    button_text: "#0B1120",
+    inactive_ring: "#475569",
+    scheduled_dot: "#7AA2F7",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+});
+
+const ALLOWED_THEME_PRESETS = new Set([...Object.keys(LIVE_HALL_THEME_PRESETS), "CUSTOM"]);
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+
+function sanitizeHex(raw, fallback) {
+  const s = String(raw || "").trim();
+  return HEX_COLOR_RE.test(s) ? s.toUpperCase() : fallback;
+}
+
+function sanitizeExternalLinks(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const url = cleanText(item.url || item.href || "", 600);
+    if (!url || (!url.startsWith("https://") && !url.startsWith("http://"))) continue;
+    const label = cleanText(item.label || item.title || "لینک", 80);
+    out.push({ label, url });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+function parseOptionalCoord(raw, min, max) {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+}
+
+function buildHallLiveSfuCredentials({ live, participant, isBroadcaster = false, tokenSecret, nowMs = Date.now() }) {
+  const iceServers = resolveIceServersFromEnv(process.env);
+  const sfuRoomName = live.sfu_room_name || `mok_hall_${live.hall_id}_${live.live_id}`;
+  const canPublish = Boolean(isBroadcaster);
+  const canPublishSources = canPublish ? ["camera", "microphone"] : [];
+  const ttlSeconds = 1800;
+
+  const livekitPublicUrl = resolvePublicLiveKitUrl(process.env);
+  const livekitKey = String(process.env.LIVEKIT_API_KEY || "").trim();
+  const livekitSecret = String(process.env.LIVEKIT_API_SECRET || "").trim();
+
+  if (livekitPublicUrl && livekitKey && livekitSecret) {
+    const sfuToken = mintLiveKitAccessToken({
+      apiKey: livekitKey,
+      apiSecret: livekitSecret,
+      roomName: sfuRoomName,
+      identity: participant.userId,
+      name: participant.displayName,
+      canPublish,
+      canSubscribe: true,
+      canPublishData: true,
+      canPublishSources,
+      ttlSeconds,
+      nowMs,
+    });
+    return {
+      sfuMode: "LIVEKIT_SFU",
+      sfuUrl: livekitPublicUrl,
+      sfuRoomName,
+      sfuToken,
+      canPublish,
+      canSubscribe: true,
+      canPublishData: true,
+      canPublishSources,
+      ttlSeconds,
+      iceServers,
+      signalingPath: "/ws/hall-live",
+    };
+  }
+
+  const sigPayload = Buffer.from(
+    JSON.stringify({
+      rid: live.live_id,
+      uid: participant.userId,
+      canPublish,
+      canPublishSources,
+      exp: nowMs + ttlSeconds * 1000,
+    }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto.createHmac("sha256", tokenSecret || "mok-sfu-secret").update(sigPayload).digest("base64url");
+
+  return {
+    sfuMode: "WEBRTC_SFU_SIGNALING",
+    sfuUrl: "",
+    sfuRoomName,
+    sfuToken: `${sigPayload}.${sig}`,
+    canPublish,
+    canSubscribe: true,
+    canPublishData: true,
+    canPublishSources,
+    ttlSeconds,
+    iceServers,
+    signalingPath: "/ws/hall-live",
+  };
+}
+
+function safelyEndLiveKitRoom(roomName) {
+  if (!roomName) return;
+  const lkUrl = resolvePublicLiveKitUrl(process.env);
+  const lkKey = String(process.env.LIVEKIT_API_KEY || "").trim();
+  const lkSecret = String(process.env.LIVEKIT_API_SECRET || "").trim();
+  if (!lkUrl || !lkKey || !lkSecret) return;
+  Promise.resolve()
+    .then(() => syncLiveKitParticipantPermissions({ roomName, endRoom: true }))
+    .catch(() => {
+      // Do not fail lifecycle transition when LiveKit server is temporarily unreachable
+    });
+}
 
 function genId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}`;
@@ -92,7 +288,121 @@ function ensureStore(state) {
   if (!Array.isArray(state.musicHallReports)) state.musicHallReports = [];
   if (!Array.isArray(state.musicHallBlocks)) state.musicHallBlocks = [];
   if (!Array.isArray(state.musicHallAuditLogs)) state.musicHallAuditLogs = [];
+  if (!state.musicHallThemeConfig || typeof state.musicHallThemeConfig !== "object") {
+    state.musicHallThemeConfig = {
+      preset_key: "MOK_BLACK_GOLD",
+      custom_colors: {},
+      updated_by: "system",
+      updated_at: new Date().toISOString(),
+    };
+  }
   return state;
+}
+
+function resolveEffectiveThemeColors(config) {
+  const presetKey = ALLOWED_THEME_PRESETS.has(String(config?.preset_key || "").toUpperCase())
+    ? String(config.preset_key).toUpperCase()
+    : "MOK_BLACK_GOLD";
+  const base = presetKey === "CUSTOM"
+    ? LIVE_HALL_THEME_PRESETS.MOK_BLACK_GOLD
+    : (LIVE_HALL_THEME_PRESETS[presetKey] || LIVE_HALL_THEME_PRESETS.MOK_BLACK_GOLD);
+  const custom = config?.custom_colors && typeof config.custom_colors === "object" ? config.custom_colors : {};
+  const colors = presetKey === "CUSTOM"
+    ? {
+        background: sanitizeHex(custom.background, base.background),
+        surface: sanitizeHex(custom.surface, base.surface),
+        card_background: sanitizeHex(custom.card_background, base.card_background),
+        border: sanitizeHex(custom.border, base.border),
+        primary_accent: sanitizeHex(custom.primary_accent, base.primary_accent),
+        secondary_accent: sanitizeHex(custom.secondary_accent, base.secondary_accent),
+        text_primary: sanitizeHex(custom.text_primary, base.text_primary),
+        text_secondary: sanitizeHex(custom.text_secondary, base.text_secondary),
+        button_background: sanitizeHex(custom.button_background, base.button_background),
+        button_text: sanitizeHex(custom.button_text, base.button_text),
+        inactive_ring: sanitizeHex(custom.inactive_ring, base.inactive_ring),
+        scheduled_dot: sanitizeHex(custom.scheduled_dot, base.scheduled_dot),
+        // Semantic LIVE ring invariant: ALWAYS green regardless of selected theme
+        live_ring: LIVE_RING_SEMANTIC_GREEN,
+      }
+    : {
+        ...base,
+        live_ring: LIVE_RING_SEMANTIC_GREEN,
+      };
+  return {
+    preset_key: presetKey,
+    label_fa: presetKey === "CUSTOM" ? "سفارشی" : (LIVE_HALL_THEME_PRESETS[presetKey]?.label_fa || ""),
+    colors,
+    updated_by: String(config?.updated_by || ""),
+    updated_at: String(config?.updated_at || ""),
+  };
+}
+
+export function getLiveHallsTheme(authService) {
+  const s = ensureStore(authService.state);
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      theme: resolveEffectiveThemeColors(s.musicHallThemeConfig),
+      presets: Object.values(LIVE_HALL_THEME_PRESETS),
+    },
+  };
+}
+
+export function saveLiveHallsTheme(authService, { auth, payload = {}, nowMs = Date.now(), discoveryBroadcaster = null }) {
+  if (!auth?.ok || !auth.admin) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
+  }
+  if (!canAdminManageHall(auth.admin)) {
+    return { ok: false, status: 403, code: "FORBIDDEN_HALL_SCOPE", message: "مجوز تغییر تم تالارهای زنده برای حساب شما فعال نیست." };
+  }
+  const presetRaw = String(payload.preset_key || payload.presetKey || "MOK_BLACK_GOLD").trim().toUpperCase();
+  if (!ALLOWED_THEME_PRESETS.has(presetRaw)) {
+    return { ok: false, status: 400, code: "INVALID_THEME_PRESET", message: "قالب تم انتخاب‌شده معتبر نیست." };
+  }
+  const s = ensureStore(authService.state);
+  const rawCustom = payload.custom_colors || payload.customColors || {};
+  const base = LIVE_HALL_THEME_PRESETS.MOK_BLACK_GOLD;
+  const customColors = presetRaw === "CUSTOM"
+    ? {
+        background: sanitizeHex(rawCustom.background, base.background),
+        surface: sanitizeHex(rawCustom.surface, base.surface),
+        card_background: sanitizeHex(rawCustom.card_background, base.card_background),
+        border: sanitizeHex(rawCustom.border, base.border),
+        primary_accent: sanitizeHex(rawCustom.primary_accent, base.primary_accent),
+        secondary_accent: sanitizeHex(rawCustom.secondary_accent, base.secondary_accent),
+        text_primary: sanitizeHex(rawCustom.text_primary, base.text_primary),
+        text_secondary: sanitizeHex(rawCustom.text_secondary, base.text_secondary),
+        button_background: sanitizeHex(rawCustom.button_background, base.button_background),
+        button_text: sanitizeHex(rawCustom.button_text, base.button_text),
+        inactive_ring: sanitizeHex(rawCustom.inactive_ring, base.inactive_ring),
+        scheduled_dot: sanitizeHex(rawCustom.scheduled_dot, base.scheduled_dot),
+        live_ring: LIVE_RING_SEMANTIC_GREEN,
+      }
+    : {};
+
+  s.musicHallThemeConfig = {
+    preset_key: presetRaw,
+    custom_colors: customColors,
+    updated_by: String(auth.admin.username || ""),
+    updated_at: new Date(nowMs).toISOString(),
+  };
+
+  const theme = resolveEffectiveThemeColors(s.musicHallThemeConfig);
+  appendHallAudit(authService, {
+    admin: auth.admin,
+    hallId: "GLOBAL",
+    action: "UPDATE_LIVE_HALLS_THEME",
+    targetType: "theme",
+    targetId: presetRaw,
+    summary: `به‌روزرسانی تم تالارهای زنده به ${theme.label_fa || presetRaw}`,
+    nowMs,
+  });
+  if (typeof authService._persist === "function") authService._persist();
+  if (typeof discoveryBroadcaster === "function") {
+    discoveryBroadcaster({ type: "HALL_THEME_UPDATED", theme, server_now_epoch_ms: nowMs });
+  }
+  return { ok: true, status: 200, data: { theme, presets: Object.values(LIVE_HALL_THEME_PRESETS) } };
 }
 
 function hasEffectivePerm(perms, needed) {
@@ -277,14 +587,32 @@ function formatHallPublic(state, hall, { viewerActorKey = "", nowMs = Date.now()
   const followersCount = state.musicHallFollowers.filter((f) => f.hall_id === hall.hall_id).length;
   const isFollowing = Boolean(viewerActorKey && state.musicHallFollowers.some((f) => f.hall_id === hall.hall_id && f.actor_key === viewerActorKey));
 
+  const normalizedStatus = String(hall.status || "INACTIVE").toUpperCase();
+  const isActuallyLive = normalizedStatus === "LIVE" && Boolean(activeLive) && String(activeLive.status || "").toUpperCase() === "LIVE";
+  const scheduledStartMs = Number(hall.scheduled_start_epoch_ms || activeSchedule?.opens_at_epoch_ms || 0) || null;
+  const remainingMs = scheduledStartMs && scheduledStartMs > nowMs ? scheduledStartMs - nowMs : 0;
+
   const out = {
     ...hall,
+    event_type: hall.event_type || "",
+    location: hall.location || "",
+    latitude: hall.latitude ?? null,
+    longitude: hall.longitude ?? null,
+    event_date: hall.event_date || "",
+    start_time: hall.start_time || "",
+    end_time: hall.end_time || "",
+    performer_name: hall.performer_name || "",
+    performer_image_url: hall.performer_image_url || "",
+    external_links: Array.isArray(hall.external_links) ? hall.external_links : [],
+    scheduled_start_epoch_ms: scheduledStartMs,
+    remaining_ms: remainingMs,
+    streaming_config: hall.streaming_config && typeof hall.streaming_config === "object" ? hall.streaming_config : {},
     is_following: isFollowing,
     followers_count: followersCount,
     events_count: activeEvents.length,
     videos_count: publishedMedia.length,
-    has_active_live: Boolean(activeLive),
-    active_live: activeLive ? {
+    has_active_live: isActuallyLive,
+    active_live: isActuallyLive ? {
       live_id: activeLive.live_id,
       title: activeLive.title,
       status: activeLive.status,
@@ -329,8 +657,9 @@ export function evaluateMusicHallSchedules(authService, nowMs = Date.now()) {
       sc.auto_opened_at = new Date(nowMs).toISOString();
       sc.updated_at = sc.auto_opened_at;
       const hall = s.musicHalls.find((h) => h.hall_id === sc.hall_id && !h.deleted_at);
-      if (hall && (hall.status === "SCHEDULED" || hall.status === "CLOSED")) {
-        hall.status = sc.destination_type === "LIVE" ? "OPEN" : "OPEN";
+      if (hall && (hall.status === "SCHEDULED" || hall.status === "COUNTDOWN" || hall.status === "CLOSED")) {
+        // Countdown reaching 0 NEVER independently grants LIVE broadcast access.
+        hall.status = "OPEN";
         hall.updated_at = sc.auto_opened_at;
       }
       if (sc.event_id) {
@@ -449,26 +778,64 @@ export function listMusicHalls(authService, { isAdmin = false, auth = null, user
 
   let items = s.musicHalls.filter((h) => !h.deleted_at);
   if (!isAdmin) {
-    items = items.filter((h) => h.status !== "INACTIVE" && h.status !== "ARCHIVED");
+    items = items.filter((h) => h.status !== "ARCHIVED");
   }
   if (statusFilter && statusFilter !== "ALL") {
     items = items.filter((h) => h.status === statusFilter);
   }
   if (query) {
     items = items.filter((h) =>
-      `${h.name} ${h.intro_title} ${h.address} ${(h.music_genres || []).join(" ")} ${h.activity_type}`.toLowerCase().includes(query)
+      `${h.name} ${h.intro_title} ${h.event_type || ""} ${h.location || ""} ${h.address} ${h.performer_name || ""} ${(h.music_genres || []).join(" ")} ${h.activity_type}`.toLowerCase().includes(query)
     );
   }
-  items.sort((a, b) => (b.has_active_live ? 1 : 0) - (a.has_active_live ? 1 : 0) || (b.updated_at_epoch_ms || 0) - (a.updated_at_epoch_ms || 0));
 
   const includePrivate = isAdmin && auth?.ok && canAdminManageHall(auth.admin);
+  const formatted = items.map((h) => formatHallPublic(s, h, { viewerActorKey, nowMs, includePrivate }));
+  const rank = (h) => {
+    if (h.has_active_live) return 0;
+    if (h.status === "COUNTDOWN") return 1;
+    if (h.status === "SCHEDULED") return 2;
+    if (h.status === "OPEN") return 3;
+    if (h.status === "INACTIVE") return 4;
+    if (h.status === "FINISHED") return 5;
+    if (h.status === "CANCELLED") return 6;
+    return 7;
+  };
+  formatted.sort((a, b) => rank(a) - rank(b) || (b.updated_at_epoch_ms || 0) - (a.updated_at_epoch_ms || 0));
+
   return {
     ok: true,
     status: 200,
     data: {
-      total: items.length,
+      total: formatted.length,
+      live_count: formatted.filter((h) => h.has_active_live).length,
       server_now_epoch_ms: nowMs,
-      items: items.map((h) => formatHallPublic(s, h, { viewerActorKey, nowMs, includePrivate })),
+      theme: resolveEffectiveThemeColors(s.musicHallThemeConfig),
+      items: formatted,
+    },
+  };
+}
+
+export function listLiveMusicHalls(authService, { userAuth = null, guestToken = "", nowMs = Date.now() } = {}) {
+  evaluateMusicHallSchedules(authService, nowMs);
+  const s = ensureStore(authService.state);
+  const actor = resolveActorIdentity(authService, { userAuth, guestToken });
+  const viewerActorKey = actor.ok ? actor.actorKey : "";
+
+  const liveItems = s.musicHalls
+    .filter((h) => !h.deleted_at && String(h.status || "").toUpperCase() === "LIVE")
+    .map((h) => formatHallPublic(s, h, { viewerActorKey, nowMs, includePrivate: false }))
+    .filter((h) => h.has_active_live && h.active_live && String(h.active_live.status || "").toUpperCase() === "LIVE")
+    .sort((a, b) => (b.active_live?.viewer_count || 0) - (a.active_live?.viewer_count || 0));
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      total: liveItems.length,
+      live_count: liveItems.length,
+      server_now_epoch_ms: nowMs,
+      items: liveItems,
     },
   };
 }
@@ -527,7 +894,7 @@ export function getMusicHallDetail(authService, { hallId, auth = null, userAuth 
   };
 }
 
-export function upsertMusicHall(authService, { auth, payload = {}, nowMs = Date.now() }) {
+export function upsertMusicHall(authService, { auth, payload = {}, nowMs = Date.now(), discoveryBroadcaster = null }) {
   if (!auth?.ok || !auth.admin) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
   }
@@ -544,8 +911,8 @@ export function upsertMusicHall(authService, { auth, payload = {}, nowMs = Date.
     return { ok: false, status: 400, code: "HALL_NAME_REQUIRED", message: "نام تالار الزامی است." };
   }
 
-  const statusRaw = String(payload.status || existing?.status || "OPEN").trim().toUpperCase();
-  const status = HALL_STATUSES.has(statusRaw) ? statusRaw : "OPEN";
+  const statusRaw = String(payload.status || existing?.status || "INACTIVE").trim().toUpperCase();
+  const status = HALL_STATUSES.has(statusRaw) ? statusRaw : "INACTIVE";
   const nowIso = new Date(nowMs).toISOString();
   const capacity = Math.max(0, Math.min(200000, Number.parseInt(String(payload.capacity ?? existing?.capacity ?? 0), 10) || 0));
 
@@ -562,10 +929,37 @@ export function upsertMusicHall(authService, { auth, payload = {}, nowMs = Date.
 
   hall.name = name;
   hall.intro_title = cleanText(payload.intro_title ?? payload.introTitle ?? hall.intro_title, 200);
+  hall.event_type = cleanText(payload.event_type ?? payload.eventType ?? hall.event_type ?? "", 160);
+  hall.location = cleanText(payload.location ?? hall.location ?? "", 240);
   hall.history = cleanText(payload.history ?? hall.history, 3000);
-  hall.activity_type = cleanText(payload.activity_type ?? payload.activityType ?? hall.activity_type ?? "اجرای زنده موسیقی", 120);
+  hall.activity_type = cleanText(payload.activity_type ?? payload.activityType ?? hall.event_type ?? hall.activity_type ?? "اجرای زنده", 120);
   hall.address = cleanText(payload.address ?? hall.address, 400);
   hall.phone = cleanText(payload.phone ?? hall.phone, 40);
+  hall.latitude = payload.latitude !== undefined ? parseOptionalCoord(payload.latitude, -90, 90) : (hall.latitude ?? null);
+  hall.longitude = payload.longitude !== undefined ? parseOptionalCoord(payload.longitude, -180, 180) : (hall.longitude ?? null);
+  hall.event_date = cleanText(payload.event_date ?? payload.eventDate ?? hall.event_date ?? "", 40);
+  hall.start_time = cleanText(payload.start_time ?? payload.startTime ?? hall.start_time ?? "", 20);
+  hall.end_time = cleanText(payload.end_time ?? payload.endTime ?? hall.end_time ?? "", 20);
+  hall.performer_name = cleanText(payload.performer_name ?? payload.performerName ?? hall.performer_name ?? "", 160);
+  hall.performer_image_url = cleanText(payload.performer_image_url ?? payload.performerImageUrl ?? hall.performer_image_url ?? "", 600);
+  if (payload.external_links !== undefined || payload.externalLinks !== undefined) {
+    hall.external_links = sanitizeExternalLinks(payload.external_links ?? payload.externalLinks);
+  } else if (!Array.isArray(hall.external_links)) {
+    hall.external_links = [];
+  }
+  const incomingSchedMs = payload.scheduled_start_epoch_ms ?? payload.scheduledStartEpochMs;
+  if (incomingSchedMs !== undefined) {
+    const parsed = Number(incomingSchedMs);
+    hall.scheduled_start_epoch_ms = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } else if (hall.scheduled_start_epoch_ms === undefined) {
+    hall.scheduled_start_epoch_ms = null;
+  }
+  if (payload.streaming_config !== undefined || payload.streamingConfig !== undefined) {
+    const sc = payload.streaming_config ?? payload.streamingConfig;
+    hall.streaming_config = sc && typeof sc === "object" ? sc : {};
+  } else if (!hall.streaming_config) {
+    hall.streaming_config = {};
+  }
   hall.capacity = capacity;
   hall.music_genres = payload.music_genres !== undefined || payload.musicGenres !== undefined
     ? cleanStringList(payload.music_genres ?? payload.musicGenres, 20, 60)
@@ -598,14 +992,24 @@ export function upsertMusicHall(authService, { auth, payload = {}, nowMs = Date.
 
   if (typeof authService._persist === "function") authService._persist();
 
+  const formatted = formatHallPublic(s, hall, { includePrivate: true, nowMs });
+  if (typeof discoveryBroadcaster === "function") {
+    discoveryBroadcaster({
+      type: existing ? "HALL_UPDATED" : "HALL_CREATED",
+      hall_id: hall.hall_id,
+      status: hall.status,
+      server_now_epoch_ms: nowMs,
+    });
+  }
+
   return {
     ok: true,
     status: existing ? 200 : 201,
-    data: { hall: formatHallPublic(s, hall, { includePrivate: true, nowMs }) },
+    data: { hall: formatted },
   };
 }
 
-export function setHallStatus(authService, { auth, hallId, status, closedMessage = "", nowMs = Date.now() }) {
+export function setHallStatus(authService, { auth, hallId, status, closedMessage = "", nowMs = Date.now(), liveBroadcaster = null, discoveryBroadcaster = null }) {
   if (!auth?.ok || !auth.admin) return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
   const s = ensureStore(authService.state);
   const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
@@ -615,16 +1019,21 @@ export function setHallStatus(authService, { auth, hallId, status, closedMessage
   const cleanStatus = String(status || "").trim().toUpperCase();
   if (!HALL_STATUSES.has(cleanStatus)) return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت معتبر نیست." };
   const nowIso = new Date(nowMs).toISOString();
+  const prevStatus = String(hall.status || "").toUpperCase();
   hall.status = cleanStatus;
   if (closedMessage !== undefined) hall.closed_message = cleanText(closedMessage, 500);
   hall.updated_at = nowIso;
   hall.updated_at_epoch_ms = nowMs;
 
-  if (cleanStatus === "CLOSED" || cleanStatus === "ARCHIVED" || cleanStatus === "INACTIVE") {
+  if (["CLOSED", "ARCHIVED", "INACTIVE", "FINISHED", "CANCELLED"].includes(cleanStatus)) {
     for (const l of s.musicHallLivestreams) {
       if (l.hall_id === hallId && (l.status === "LIVE" || l.status === "PAUSED")) {
         l.status = "ENDED";
         l.ended_at = nowIso;
+        safelyEndLiveKitRoom(l.sfu_room_name);
+        if (typeof liveBroadcaster === "function") {
+          liveBroadcaster(l.live_id, { type: "LIVE_STATUS", live_id: l.live_id, status: "ENDED", ended_at: nowIso });
+        }
       }
     }
   }
@@ -635,10 +1044,176 @@ export function setHallStatus(authService, { auth, hallId, status, closedMessage
     action: `SET_STATUS_${cleanStatus}`,
     targetType: "hall",
     targetId: hallId,
-    summary: `تغییر وضعیت تالار «${hall.name}» به ${cleanStatus}`,
+    summary: `تغییر وضعیت تالار «${hall.name}» از ${prevStatus} به ${cleanStatus}`,
     nowMs,
   });
   if (typeof authService._persist === "function") authService._persist();
+  if (typeof discoveryBroadcaster === "function") {
+    discoveryBroadcaster({
+      type: "HALL_STATUS_CHANGED",
+      hall_id: hallId,
+      previous_status: prevStatus,
+      status: cleanStatus,
+      server_now_epoch_ms: nowMs,
+    });
+  }
+  return { ok: true, status: 200, data: { hall: formatHallPublic(s, hall, { includePrivate: true, nowMs }) } };
+}
+
+/**
+ * Authoritative lifecycle transition state machine for Live Halls 2.0.
+ * Enforces safe atomic-style transitions, duplicate-start idempotency, and LiveKit room cleanup.
+ */
+export function transitionHallLifecycle(
+  authService,
+  { auth, hallId, action, payload = {}, nowMs = Date.now(), liveBroadcaster = null, discoveryBroadcaster = null }
+) {
+  if (!auth?.ok || !auth.admin) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
+  }
+  const s = ensureStore(authService.state);
+  const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
+  if (!hall) return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار یافت نشد." };
+  if (!canAdminManageHall(auth.admin, hall)) {
+    return { ok: false, status: 403, code: "FORBIDDEN_HALL_SCOPE", message: "مجوز مدیریت چرخه حیات این تالار را ندارید." };
+  }
+
+  const act = String(action || "").trim().toUpperCase();
+  const prevStatus = String(hall.status || "INACTIVE").toUpperCase();
+  const nowIso = new Date(nowMs).toISOString();
+  const reason = cleanText(payload.reason || payload.message || "", 500);
+
+  if (act === "ACTIVATE" || act === "REOPEN") {
+    hall.status = "OPEN";
+    if (reason) hall.closed_message = "";
+  } else if (act === "DEACTIVATE") {
+    hall.status = "INACTIVE";
+    if (reason) hall.closed_message = reason;
+    for (const l of s.musicHallLivestreams) {
+      if (l.hall_id === hallId && (l.status === "LIVE" || l.status === "PAUSED")) {
+        l.status = "ENDED";
+        l.ended_at = nowIso;
+        safelyEndLiveKitRoom(l.sfu_room_name);
+        if (typeof liveBroadcaster === "function") {
+          liveBroadcaster(l.live_id, { type: "LIVE_STATUS", live_id: l.live_id, status: "ENDED", ended_at: nowIso });
+        }
+      }
+    }
+  } else if (act === "SCHEDULE" || act === "POSTPONE") {
+    const startMs = Number(payload.scheduled_start_epoch_ms ?? payload.scheduledStartEpochMs ?? 0) ||
+      parseOpensAtEpochMs({
+        opensAtIso: payload.opens_at_iso || payload.opensAtIso,
+        dateStr: payload.event_date || payload.open_date || payload.eventDate || payload.openDate,
+        timeStr: payload.start_time || payload.open_time || payload.startTime || payload.openTime,
+        timezone: payload.timezone || "Asia/Tehran",
+      });
+    if (!startMs || startMs <= 0) {
+      return { ok: false, status: 400, code: "INVALID_SCHEDULE_TIME", message: "زمان شروع معتبر برای زمان‌بندی الزامی است." };
+    }
+    hall.scheduled_start_epoch_ms = startMs;
+    if (payload.event_date || payload.eventDate) hall.event_date = cleanText(payload.event_date || payload.eventDate, 40);
+    if (payload.start_time || payload.startTime) hall.start_time = cleanText(payload.start_time || payload.startTime, 20);
+    if (payload.end_time !== undefined || payload.endTime !== undefined) hall.end_time = cleanText(payload.end_time ?? payload.endTime, 20);
+    hall.status = act === "POSTPONE" ? "SCHEDULED" : (startMs > nowMs ? "SCHEDULED" : "OPEN");
+    if (reason) hall.closed_message = reason;
+
+    // Also update or create linked schedule so countdown endpoints stay synced
+    const existingSch = s.musicHallSchedules
+      .filter((sc) => !sc.deleted_at && sc.hall_id === hallId)
+      .sort((a, b) => (b.opens_at_epoch_ms || 0) - (a.opens_at_epoch_ms || 0))[0];
+    const sch = existingSch || { schedule_id: genId("sch"), hall_id: hallId, created_at: nowIso, deleted_at: null };
+    sch.opens_at_epoch_ms = startMs;
+    sch.opens_at_iso = new Date(startMs).toISOString();
+    sch.open_date = hall.event_date || sch.open_date || "";
+    sch.open_time = hall.start_time || sch.open_time || "";
+    sch.timezone = cleanText(payload.timezone || sch.timezone || "Asia/Tehran", 60);
+    sch.pre_open_message = reason || sch.pre_open_message || `تالار «${hall.name}» به‌زودی آغاز می‌شود.`;
+    sch.destination_type = DEST_TYPES.has(String(payload.destination_type || "").toUpperCase())
+      ? String(payload.destination_type).toUpperCase()
+      : (sch.destination_type || "LIVE");
+    sch.destination_id = hallId;
+    sch.status = startMs > nowMs ? "SCHEDULED" : "OPEN";
+    sch.is_active = true;
+    sch.updated_at = nowIso;
+    if (!existingSch) s.musicHallSchedules.push(sch);
+  } else if (act === "START_COUNTDOWN") {
+    const startMs = Number(payload.scheduled_start_epoch_ms ?? payload.scheduledStartEpochMs ?? hall.scheduled_start_epoch_ms ?? 0);
+    if (startMs > nowMs) hall.scheduled_start_epoch_ms = startMs;
+    hall.status = "COUNTDOWN";
+  } else if (act === "START_NOW") {
+    // Delegate to idempotent startHallLive (even if hall was in COUNTDOWN or SCHEDULED)
+    return startHallLive(authService, {
+      auth,
+      hallId,
+      payload,
+      nowMs,
+      liveBroadcaster,
+      discoveryBroadcaster,
+    });
+  } else if (act === "CANCEL") {
+    hall.status = "CANCELLED";
+    hall.closed_message = reason || "این مراسم لغو شده است.";
+    for (const l of s.musicHallLivestreams) {
+      if (l.hall_id === hallId && (l.status === "LIVE" || l.status === "PAUSED")) {
+        l.status = "ENDED";
+        l.ended_at = nowIso;
+        safelyEndLiveKitRoom(l.sfu_room_name);
+        if (typeof liveBroadcaster === "function") {
+          liveBroadcaster(l.live_id, { type: "LIVE_STATUS", live_id: l.live_id, status: "ENDED", ended_at: nowIso });
+        }
+      }
+    }
+  } else if (act === "FINISH") {
+    hall.status = "FINISHED";
+    hall.closed_message = reason || "این مراسم به پایان رسیده است.";
+    for (const l of s.musicHallLivestreams) {
+      if (l.hall_id === hallId && (l.status === "LIVE" || l.status === "PAUSED")) {
+        l.status = "ENDED";
+        l.ended_at = nowIso;
+        safelyEndLiveKitRoom(l.sfu_room_name);
+        if (typeof liveBroadcaster === "function") {
+          liveBroadcaster(l.live_id, { type: "LIVE_STATUS", live_id: l.live_id, status: "ENDED", ended_at: nowIso });
+        }
+      }
+    }
+  } else {
+    return { ok: false, status: 400, code: "INVALID_LIFECYCLE_ACTION", message: "عملیات چرخه حیات تالار نامعتبر است." };
+  }
+
+  hall.updated_at = nowIso;
+  hall.updated_at_epoch_ms = nowMs;
+
+  appendHallAudit(authService, {
+    admin: auth.admin,
+    hallId,
+    action: `LIFECYCLE_${act}`,
+    targetType: "hall",
+    targetId: hallId,
+    summary: `انتقال چرخه حیات «${hall.name}»: ${prevStatus} → ${hall.status} (${act})`,
+    meta: reason ? { reason } : null,
+    nowMs,
+  });
+  if (typeof authService._persist === "function") authService._persist();
+
+  if (typeof discoveryBroadcaster === "function") {
+    discoveryBroadcaster({
+      type: "HALL_STATUS_CHANGED",
+      hall_id: hallId,
+      previous_status: prevStatus,
+      status: hall.status,
+      action: act,
+      server_now_epoch_ms: nowMs,
+    });
+    if (["CANCEL", "FINISH", "DEACTIVATE"].includes(act)) {
+      discoveryBroadcaster({
+        type: "HALL_LIVE_ENDED",
+        hall_id: hallId,
+        status: hall.status,
+        server_now_epoch_ms: nowMs,
+      });
+    }
+  }
+
   return { ok: true, status: 200, data: { hall: formatHallPublic(s, hall, { includePrivate: true, nowMs }) } };
 }
 
@@ -1149,16 +1724,38 @@ export function blockUserInHall(authService, { auth, hallId, actorKey = "", comm
   return { ok: true, status: 200, data: { block } };
 }
 
-// --- LIVE STREAMING (REAL WEBRTC / LIVEKIT SFU + SIGNALING) ---
-export function startHallLive(authService, { auth, hallId, payload = {}, nowMs = Date.now(), liveBroadcaster = null }) {
+// --- LIVE STREAMING (REAL ONE-WAY LIVEKIT SFU + SIGNALING) ---
+export function startHallLive(authService, { auth, hallId, payload = {}, nowMs = Date.now(), liveBroadcaster = null, discoveryBroadcaster = null }) {
   if (!auth?.ok || !auth.admin) return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
   const s = ensureStore(authService.state);
   const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
   if (!hall) return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار یافت نشد." };
   if (!canAdminManageHall(auth.admin, hall)) return { ok: false, status: 403, code: "FORBIDDEN_HALL_SCOPE", message: "مجوز شروع پخش زنده این تالار را ندارید." };
 
-  const liveId = genId("hall_live");
   const nowIso = new Date(nowMs).toISOString();
+
+  // Duplicate-start safety: return existing active live session idempotently unless force_new is requested
+  const existingLive = !payload.force_new
+    ? s.musicHallLivestreams.find((l) => !l.deleted_at && l.hall_id === hallId && l.status === "LIVE")
+    : null;
+  if (existingLive) {
+    hall.status = "LIVE";
+    hall.updated_at = nowIso;
+    hall.updated_at_epoch_ms = nowMs;
+    const sfu = buildHallLiveSfuCredentials({
+      live: existingLive,
+      participant: {
+        userId: `host_${auth.admin.username || "admin"}`,
+        displayName: String(auth.admin.displayName || auth.admin.username || "مدیر تالار"),
+      },
+      isBroadcaster: true,
+      tokenSecret: authService.tokenSecret,
+      nowMs,
+    });
+    return { ok: true, status: 200, data: { live: existingLive, sfu, reused: true } };
+  }
+
+  const liveId = genId("hall_live");
   const title = cleanText(payload.title || `پخش زنده ${hall.name}`, 180);
   const qualityProfile = cleanText(payload.quality_profile || payload.qualityProfile || "AUTO_720P", 40);
 
@@ -1184,25 +1781,40 @@ export function startHallLive(authService, { auth, hallId, payload = {}, nowMs =
   };
   s.musicHallLivestreams.push(live);
   hall.status = "LIVE";
+  hall.closed_message = "";
   hall.updated_at = nowIso;
+  hall.updated_at_epoch_ms = nowMs;
 
-  const sfu = buildSfuSessionCredentials({
-    room: { id: liveId, sfuRoomName: live.sfu_room_name },
-    participant: { userId: `host_${auth.admin.username || "admin"}`, displayName: live.host_display_name, canSpeak: true, isServerMuted: false },
+  const sfu = buildHallLiveSfuCredentials({
+    live,
+    participant: {
+      userId: `host_${auth.admin.username || "admin"}`,
+      displayName: live.host_display_name,
+    },
+    isBroadcaster: true,
     tokenSecret: authService.tokenSecret,
     nowMs,
   });
-  sfu.signalingPath = "/ws/hall-live";
 
   appendHallAudit(authService, { admin: auth.admin, hallId, action: "START_LIVE", targetType: "livestream", targetId: liveId, summary: `شروع پخش زنده «${title}» (mode=${sfu.sfuMode})`, nowMs });
   if (typeof authService._persist === "function") authService._persist();
   if (typeof liveBroadcaster === "function") {
     liveBroadcaster(liveId, { type: "LIVE_STATUS", live_id: liveId, status: "LIVE" });
   }
+  if (typeof discoveryBroadcaster === "function") {
+    discoveryBroadcaster({
+      type: "HALL_LIVE_STARTED",
+      hall_id: hallId,
+      live_id: liveId,
+      status: "LIVE",
+      title,
+      server_now_epoch_ms: nowMs,
+    });
+  }
   return { ok: true, status: 201, data: { live, sfu } };
 }
 
-export function controlHallLive(authService, { auth, hallId, liveId, action, payload = {}, nowMs = Date.now(), liveBroadcaster = null }) {
+export function controlHallLive(authService, { auth, hallId, liveId, action, payload = {}, nowMs = Date.now(), liveBroadcaster = null, discoveryBroadcaster = null }) {
   if (!auth?.ok || !auth.admin) return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
   const s = ensureStore(authService.state);
   const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
@@ -1222,7 +1834,12 @@ export function controlHallLive(authService, { auth, hallId, liveId, action, pay
     const alreadyEnded = String(live.status || "").toUpperCase() === "ENDED";
     live.status = "ENDED";
     if (!alreadyEnded || !live.ended_at) live.ended_at = nowIso;
-    if (hall.status === "LIVE") hall.status = "OPEN";
+    if (hall.status === "LIVE") {
+      hall.status = payload.finish_hall === false ? "OPEN" : "FINISHED";
+      hall.updated_at = nowIso;
+      hall.updated_at_epoch_ms = nowMs;
+    }
+    safelyEndLiveKitRoom(live.sfu_room_name);
     if ((!alreadyEnded || !live.archived_media_id) && payload.archive_as_video && payload.recorded_video_url) {
       const vidRes = upsertHallVideo(authService, {
         auth,
@@ -1255,13 +1872,27 @@ export function controlHallLive(authService, { auth, hallId, liveId, action, pay
       archived_media_id: live.archived_media_id || "",
     });
   }
-  return { ok: true, status: 200, data: { live } };
+  if (typeof discoveryBroadcaster === "function" && (act === "END" || act === "PAUSE" || act === "RESUME")) {
+    discoveryBroadcaster({
+      type: act === "END" ? "HALL_LIVE_ENDED" : "HALL_STATUS_CHANGED",
+      hall_id: hallId,
+      live_id: liveId,
+      status: hall.status,
+      live_status: live.status,
+      server_now_epoch_ms: nowMs,
+    });
+  }
+  return { ok: true, status: 200, data: { live, hall_status: hall.status } };
 }
 
 export function joinHallLive(authService, { hallId, liveId, userAuth = null, guestToken = "", nowMs = Date.now() }) {
   const s = ensureStore(authService.state);
   const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
   if (!hall) return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار یافت نشد." };
+  const hallStatus = String(hall.status || "").toUpperCase();
+  if (["CANCELLED", "FINISHED", "INACTIVE", "ARCHIVED"].includes(hallStatus)) {
+    return { ok: false, status: 403, code: `HALL_${hallStatus}`, message: hall.closed_message || "ورود به پخش زنده این تالار در حال حاضر مجاز نیست." };
+  }
   const live = s.musicHallLivestreams.find((l) => l.live_id === liveId && l.hall_id === hallId && !l.deleted_at);
   if (!live) return { ok: false, status: 404, code: "LIVE_NOT_FOUND", message: "پخش زنده یافت نشد." };
   if (String(live.status || "").toUpperCase() === "ENDED") {
@@ -1274,13 +1905,14 @@ export function joinHallLive(authService, { hallId, liveId, userAuth = null, gue
     return { ok: false, status: 403, code: "BLOCKED_IN_HALL", message: "دسترسی شما به این پخش زنده محدود شده است." };
   }
 
-  const sfu = buildSfuSessionCredentials({
-    room: { id: liveId, sfuRoomName: live.sfu_room_name },
-    participant: { userId: viewerKey, displayName: actor.ok ? actor.displayName : "بیننده", canSpeak: false, isServerMuted: true },
+  // One-way broadcast enforcement: viewers NEVER receive publish permission
+  const sfu = buildHallLiveSfuCredentials({
+    live,
+    participant: { userId: viewerKey, displayName: actor.ok ? actor.displayName : "بیننده" },
+    isBroadcaster: false,
     tokenSecret: authService.tokenSecret,
     nowMs,
   });
-  sfu.signalingPath = "/ws/hall-live";
 
   const recentComments = listHallComments(authService, { hallId, targetType: "LIVE", targetId: liveId, userAuth, guestToken }).data.comments.slice(-60);
   return {
@@ -1289,9 +1921,49 @@ export function joinHallLive(authService, { hallId, liveId, userAuth = null, gue
     data: {
       live,
       sfu,
+      hall: formatHallPublic(s, hall, { viewerActorKey: actor.ok ? actor.actorKey : "", nowMs }),
       comments: recentComments,
       likes_count: s.musicHallLikes.filter((l) => l.target_type === "LIVE" && l.target_id === liveId).length,
       is_liked: Boolean(actor.ok && s.musicHallLikes.some((l) => l.target_type === "LIVE" && l.target_id === liveId && l.actor_key === actor.actorKey)),
+      server_now_epoch_ms: nowMs,
+    },
+  };
+}
+
+export function getHallLiveMonitoring(authService, { auth, hallId, wsCoordinator = null, nowMs = Date.now() }) {
+  if (!auth?.ok || !auth.admin) return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
+  const s = ensureStore(authService.state);
+  const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
+  if (!hall) return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار یافت نشد." };
+  if (!canAdminManageHall(auth.admin, hall)) {
+    return { ok: false, status: 403, code: "FORBIDDEN_HALL_SCOPE", message: "مجوز مشاهده مانیتورینگ این تالار را ندارید." };
+  }
+  const activeLive = s.musicHallLivestreams.find(
+    (l) => !l.deleted_at && l.hall_id === hallId && (l.status === "LIVE" || l.status === "PAUSED")
+  ) || null;
+  const diag = activeLive && wsCoordinator && typeof wsCoordinator.getRoomDiagnostics === "function"
+    ? wsCoordinator.getRoomDiagnostics(activeLive.live_id)
+    : { connectedViewers: activeLive ? Number(activeLive.viewer_count || 0) : 0, hostConnected: false, activeSockets: 0 };
+  const recentModeration = s.musicHallAuditLogs
+    .filter((a) => a.hall_id === hallId && /BLOCK|UNBLOCK|DELETE|LIVE_|LIFECYCLE_/.test(String(a.action || "")))
+    .slice(-20)
+    .reverse();
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      hall_id: hallId,
+      hall_status: hall.status,
+      has_active_live: Boolean(activeLive),
+      active_live: activeLive,
+      broadcaster_connected: diag.hostConnected,
+      viewer_count: diag.connectedViewers,
+      active_sockets: diag.activeSockets,
+      livekit_configured: Boolean(resolvePublicLiveKitUrl(process.env) && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET),
+      open_reports_count: s.musicHallReports.filter((r) => r.hall_id === hallId && r.status === "OPEN").length,
+      blocked_users_count: s.musicHallBlocks.filter((b) => b.hall_id === hallId && b.active !== false).length,
+      recent_moderation_events: recentModeration,
       server_now_epoch_ms: nowMs,
     },
   };

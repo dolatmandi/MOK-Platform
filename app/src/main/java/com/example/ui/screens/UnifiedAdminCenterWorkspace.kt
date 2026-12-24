@@ -57,6 +57,10 @@ import com.example.ui.components.UnifiedAdminBreadcrumbBar
 import com.example.ui.components.UnifiedAdminMenuPanel
 import com.example.ui.components.buildAdminCenterMenuTree
 import com.example.ui.components.sectionMembershipManagementSection
+import com.example.ui.halls.AdminLiveHallsEditorDialog
+import com.example.ui.halls.MusicHall
+import com.example.ui.halls.adminLiveHallsSection
+import com.example.ui.halls.rememberAdminLiveHallsState
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.GoldAccent
@@ -137,6 +141,8 @@ fun UnifiedAdminCenterWorkspace(
     var unifiedFilterCategory by remember { mutableStateOf("ALL") }
     var unifiedSearchQuery by remember { mutableStateOf("") }
     var unifiedEnsembleFilters by remember { mutableStateOf(AdminEnsembleFilterState()) }
+    val liveHallsBearerToken = portalSession.token.takeIf { portalSession.authenticated }.orEmpty()
+    val liveHallsAdminController = rememberAdminLiveHallsState(liveHallsBearerToken)
 
     val xlsxCreateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -625,6 +631,29 @@ fun UnifiedAdminCenterWorkspace(
                                 onOpenDossier = { row -> viewModel.loadMembershipDossier(row.id) }
                             )
                         }
+                        currentDestination.routeId == "HALLS_LIVE_V2" -> {
+                            adminLiveHallsSection(
+                                bearerToken = liveHallsBearerToken,
+                                halls = liveHallsAdminController.halls,
+                                themeConfig = liveHallsAdminController.themeConfig,
+                                isLoading = liveHallsAdminController.isLoading,
+                                isSavingTheme = liveHallsAdminController.isSavingTheme,
+                                feedback = liveHallsAdminController.feedback,
+                                selectedMonitoringHallId = liveHallsAdminController.selectedMonitoringHallId,
+                                monitoringInfo = liveHallsAdminController.monitoringInfo,
+                                analyticsInfo = liveHallsAdminController.analyticsInfo,
+                                activeTabKey = liveHallsAdminController.activeTabKey,
+                                onSelectTab = { liveHallsAdminController.activeTabKey = it },
+                                onRefresh = { liveHallsAdminController.refreshAll() },
+                                onCreateHall = { liveHallsAdminController.editingHall = MusicHall() },
+                                onEditHall = { liveHallsAdminController.editingHall = it },
+                                onLifecycleAction = { hall, action -> liveHallsAdminController.runLifecycle(hall, action) },
+                                onSelectMonitoringHall = { liveHallsAdminController.loadMonitoring(it) },
+                                onDeleteComment = { hId, cId -> liveHallsAdminController.deleteComment(hId, cId) },
+                                onUnblockActor = { hId, key -> liveHallsAdminController.unblockActor(hId, key) },
+                                onSaveTheme = { liveHallsAdminController.saveTheme(it) }
+                            )
+                        }
                         currentDestination.sectionType != null -> {
                             unifiedStructureDirectorySection(
                                 destination = currentDestination,
@@ -867,6 +896,16 @@ fun UnifiedAdminCenterWorkspace(
                 centerFeedback = "تنظیمات ظرفیت «${upd.title}» ذخیره و همگام‌سازی شد."
                 editingCapacityStructure = null
             }
+        )
+    }
+
+    val editingLiveHall = liveHallsAdminController.editingHall
+    if (editingLiveHall != null) {
+        AdminLiveHallsEditorDialog(
+            initial = editingLiveHall,
+            isSubmitting = liveHallsAdminController.isSubmittingHall,
+            onDismiss = { liveHallsAdminController.editingHall = null },
+            onSave = { updated -> liveHallsAdminController.saveHall(updated) }
         )
     }
 }

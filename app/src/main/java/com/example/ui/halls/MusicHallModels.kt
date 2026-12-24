@@ -3,6 +3,32 @@ package com.example.ui.halls
 import androidx.compose.runtime.Immutable
 
 @Immutable
+data class HallExternalLink(
+    val label: String = "",
+    val url: String = ""
+)
+
+enum class HallLifecycleState {
+    INACTIVE,
+    SCHEDULED,
+    COUNTDOWN,
+    OPEN,
+    LIVE,
+    FINISHED,
+    CANCELLED,
+    ARCHIVED;
+
+    val isLive: Boolean get() = this == LIVE
+    val isScheduledOrCountdown: Boolean get() = this == SCHEDULED || this == COUNTDOWN
+    val isClosedOrEnded: Boolean get() = this == INACTIVE || this == FINISHED || this == CANCELLED || this == ARCHIVED
+
+    companion object {
+        fun fromWire(raw: String?): HallLifecycleState =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: INACTIVE
+    }
+}
+
+@Immutable
 data class MusicHallSchedule(
     val scheduleId: String = "",
     val hallId: String = "",
@@ -40,14 +66,26 @@ data class MusicHall(
     val introTitle: String = "",
     val history: String = "",
     val activityType: String = "اجرای زنده موسیقی",
+    val eventType: String = "",
+    val location: String = "",
     val address: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val eventDate: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val performerName: String = "",
+    val performerImageUrl: String = "",
+    val externalLinks: List<HallExternalLink> = emptyList(),
+    val scheduledStartEpochMs: Long = 0L,
+    val remainingMs: Long = 0L,
     val phone: String = "",
     val capacity: Int = 0,
     val musicGenres: List<String> = emptyList(),
     val fullDescription: String = "",
     val coverImageUrl: String = "",
     val galleryUrls: List<String> = emptyList(),
-    val status: String = "OPEN", // OPEN, CLOSED, SCHEDULED, LIVE, ARCHIVED, INACTIVE
+    val status: String = "OPEN", // INACTIVE, SCHEDULED, COUNTDOWN, OPEN, LIVE, FINISHED, CANCELLED, ARCHIVED
     val closedMessage: String = "",
     val managerName: String = "",
     val managerPhone: String = "",
@@ -62,7 +100,32 @@ data class MusicHall(
     val activeLive: MusicHallLiveSummary? = null,
     val activeSchedule: MusicHallSchedule? = null,
     val serverNowEpochMs: Long = 0L
-)
+) {
+    val lifecycleState: HallLifecycleState get() = HallLifecycleState.fromWire(status)
+
+    /** Authoritative live check: status must be LIVE with an active non-ended live session. */
+    val isActuallyLive: Boolean
+        get() = lifecycleState == HallLifecycleState.LIVE &&
+            hasActiveLive &&
+            activeLive != null &&
+            activeLive.status.equals("LIVE", ignoreCase = true)
+
+    val displayEventType: String
+        get() = eventType.ifBlank { activityType.ifBlank { introTitle } }
+
+    val displayLocation: String
+        get() = listOf(location, address).filter { it.isNotBlank() }.distinct().joinToString("، ")
+
+    val displayTimeRange: String
+        get() {
+            val timePart = when {
+                startTime.isNotBlank() && endTime.isNotBlank() -> "$startTime الی $endTime"
+                startTime.isNotBlank() -> "ساعت $startTime"
+                else -> ""
+            }
+            return listOf(eventDate, timePart).filter { it.isNotBlank() }.joinToString(" — ")
+        }
+}
 
 @Immutable
 data class MusicHallEvent(
@@ -125,6 +188,10 @@ data class MusicHallSfuInfo(
     val sfuUrl: String = "",
     val sfuRoomName: String = "",
     val sfuToken: String = "",
+    val canPublish: Boolean = false,
+    val canSubscribe: Boolean = true,
+    val canPublishData: Boolean = true,
+    val canPublishSources: List<String> = emptyList(),
     val signalingPath: String = "/ws/hall-live",
     val iceUrls: List<String> = listOf("stun:stun.l.google.com:19302")
 )
@@ -227,5 +294,30 @@ data class HallLiveJoinPayload(
     val comments: List<MusicHallComment>,
     val likesCount: Int,
     val isLiked: Boolean,
+    val serverNowEpochMs: Long,
+    val hall: MusicHall? = null
+)
+
+@Immutable
+data class MusicHallsListPayload(
+    val items: List<MusicHall>,
+    val liveCount: Int,
+    val theme: LiveHallsThemeConfig,
     val serverNowEpochMs: Long
+)
+
+@Immutable
+data class HallLiveMonitoringInfo(
+    val hallId: String = "",
+    val hallStatus: String = "INACTIVE",
+    val hasActiveLive: Boolean = false,
+    val activeLive: MusicHallLiveSession? = null,
+    val broadcasterConnected: Boolean = false,
+    val viewerCount: Int = 0,
+    val activeSockets: Int = 0,
+    val liveKitConfigured: Boolean = false,
+    val openReportsCount: Int = 0,
+    val blockedUsersCount: Int = 0,
+    val recentModerationEvents: List<MusicHallAuditItem> = emptyList(),
+    val serverNowEpochMs: Long = 0L
 )

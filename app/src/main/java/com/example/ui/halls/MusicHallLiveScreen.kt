@@ -98,6 +98,11 @@ import kotlinx.coroutines.launch
 import org.webrtc.SurfaceViewRenderer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
+import io.livekit.android.renderer.SurfaceViewRenderer as LkSurfaceViewRenderer
 
 @Composable
 fun MusicHallLiveScreen(
@@ -183,6 +188,7 @@ fun MusicHallLiveScreen(
             appContext = context.applicationContext,
             isHost = isHost,
             baseHttpUrl = MusicHallsApiClient.baseUrl(),
+            hallId = hallId,
             liveId = liveId,
             authToken = if (isHost) bearerToken else (bearerToken.ifBlank { activeGuestToken }),
             sfuInfo = p.sfu,
@@ -287,6 +293,8 @@ fun MusicHallLiveScreen(
             if (entryTransitionActive) {
                 LiveRoomTransitionOverlay(
                     mode = LiveTransitionMode.ENTRY,
+                    hallName = joinPayload?.hall?.name?.ifBlank { joinPayload?.live?.title.orEmpty() }
+                        ?: joinPayload?.live?.title.orEmpty(),
                     isConnectionReady = isEntryReady,
                     hasConnectionError = hasEntryError,
                     onCompleted = { entryTransitionActive = false },
@@ -296,17 +304,29 @@ fun MusicHallLiveScreen(
                 return@Box
             }
 
-            // Real WebRTC Video Surface (mounted only after transition completes to avoid SurfaceView Z-order bleed)
+            // Real One-Way Video Surface (LiveKit SFU primary, WebRTC P2P fallback)
             if (engine != null && connState != HallLiveConnState.ERROR && loadError == null) {
-                AndroidView(
-                    factory = { ctx ->
-                        SurfaceViewRenderer(ctx).also { renderer ->
-                            if (isHost) engine.attachLocalRenderer(renderer)
-                            else engine.attachRemoteRenderer(renderer)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (engine.usesLiveKitSfu) {
+                    AndroidView(
+                        factory = { ctx ->
+                            LkSurfaceViewRenderer(ctx).also { renderer ->
+                                if (isHost) engine.attachLiveKitLocalRenderer(renderer)
+                                else engine.attachLiveKitRemoteRenderer(renderer)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    AndroidView(
+                        factory = { ctx ->
+                            SurfaceViewRenderer(ctx).also { renderer ->
+                                if (isHost) engine.attachLocalRenderer(renderer)
+                                else engine.attachRemoteRenderer(renderer)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             } else if (isHost && !hasMediaPermissions && loadError == null) {
                 Column(
                     modifier = Modifier.align(Alignment.Center).padding(28.dp),
@@ -371,66 +391,137 @@ fun MusicHallLiveScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Top HUD bar (Instagram-Live caliber with MOK luxury styling)
-            Row(
+            val liveColors = LiveHallsThemeHolder.current.colors
+            val displayHallName = joinPayload?.hall?.name?.ifBlank { joinPayload?.live?.title.orEmpty() }
+                ?: joinPayload?.live?.title.orEmpty().ifBlank { "تالار زنده موک" }
+
+            // Top Floating Rounded Info Card matching Live Halls 2.0 design
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .align(Alignment.TopCenter),
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Black.copy(alpha = 0.56f),
+                border = BorderStroke(0.8.dp, liveColors.primaryAccent.copy(alpha = 0.35f))
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        color = if (connState == HallLiveConnState.LIVE) Color(0xFFD32F2F) else MokDeepNavy.copy(alpha = 0.8f),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.4f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        // Gold "موک" brand badge
+                        Surface(
+                            color = liveColors.surface.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, liveColors.primaryAccent.copy(alpha = 0.5f)),
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(Icons.Default.RadioButtonChecked, null, tint = WarmWhite, modifier = Modifier.size(14.dp))
-                            MokText(
-                                text = if (connState == HallLiveConnState.LIVE) "LIVE" else connState.labelFa,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WarmWhite,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                MokText(
+                                    text = "موک",
+                                    color = liveColors.primaryAccent,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MokText(
+                                    text = displayHallName,
+                                    color = WarmWhite,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    color = if (connState == HallLiveConnState.LIVE) LiveBadgeDangerRed else liveColors.surface,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White)
+                                        )
+                                        MokText(
+                                            text = if (connState == HallLiveConnState.LIVE) "زنده" else connState.labelFa,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.RemoveRedEye,
+                                    contentDescription = "تعداد بینندگان",
+                                    tint = WarmWhite.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                MokText(
+                                    text = "${formatPersianCount(viewerCount)} بیننده",
+                                    color = WarmWhite.copy(alpha = 0.9f),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         }
                     }
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.48f),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isHost) {
+                            IconButton(onClick = { engine?.switchCamera() }) {
+                                Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = WarmWhite)
+                            }
+                        }
+                        IconButton(onClick = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "پخش زنده $displayHallName\n${MusicHallsApiClient.baseUrl()}/halls/$hallId/live/$liveId")
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(share, "اشتراک‌گذاری پخش زنده")) }
+                        }) {
+                            Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری", tint = liveColors.primaryAccent)
+                        }
+                        IconButton(
+                            onClick = { leaveManually() },
+                            modifier = Modifier
+                                .testTag("live_close_btn")
                         ) {
-                            Icon(Icons.Default.RemoveRedEye, null, tint = GoldLight, modifier = Modifier.size(15.dp))
-                            MokText(viewerCount.toString(), color = WarmWhite, style = MaterialTheme.typography.labelSmall)
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "خروج", tint = WarmWhite, modifier = Modifier.size(18.dp))
+                            }
                         }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isHost) {
-                        IconButton(onClick = { engine?.switchCamera() }) {
-                            Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = WarmWhite)
-                        }
-                    }
-                    IconButton(onClick = {
-                        val share = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "پخش زنده ${joinPayload?.live?.title.orEmpty()}\n${MusicHallsApiClient.baseUrl()}/halls/$hallId/live/$liveId")
-                        }
-                        runCatching { context.startActivity(Intent.createChooser(share, "اشتراک‌گذاری پخش زنده")) }
-                    }) {
-                        Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری", tint = GoldLight)
-                    }
-                    IconButton(onClick = { leaveManually() }, modifier = Modifier.testTag("live_close_btn")) {
-                        Icon(Icons.Default.Close, contentDescription = "خروج", tint = WarmWhite)
                     }
                 }
             }
@@ -466,46 +557,75 @@ fun MusicHallLiveScreen(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Scrolling live comment overlay
+                // Floating RTL live comment stream with circular avatars & gold author names
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth(0.82f)
-                        .heightIn(max = 210.dp),
+                        .fillMaxWidth(0.84f)
+                        .heightIn(max = 220.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(liveComments.takeLast(12), key = { it.commentId }) { c ->
                         Surface(
-                            color = Color.Black.copy(alpha = 0.44f),
-                            shape = RoundedCornerShape(14.dp)
+                            color = Color.Black.copy(alpha = 0.50f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    MokText(
-                                        text = c.authorName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (c.isAdminReply) GoldLight else Color(0xFFFFD580),
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    MokText(c.body, style = MaterialTheme.typography.bodySmall, color = WarmWhite, lineHeight = 18.sp)
+                                // Circular user avatar
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(liveColors.primaryAccent.copy(alpha = 0.25f))
+                                        .border(1.dp, liveColors.primaryAccent.copy(alpha = 0.45f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (c.authorAvatarUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = c.authorAvatarUrl,
+                                            contentDescription = c.authorName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                        )
+                                    } else {
+                                        MokText(
+                                            text = c.authorName.trim().take(1).ifBlank { "ک" },
+                                            color = liveColors.secondaryAccent,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
+
+                                MokText(
+                                    text = "${c.authorName}: ${c.body}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WarmWhite,
+                                    lineHeight = 18.sp,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+
                                 if (isHost) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "حذف",
-                                        tint = Color.White.copy(alpha = 0.65f),
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable {
-                                                scope.launch {
-                                                    MusicHallsApiClient.deleteComment(bearerToken, hallId, c.commentId)
-                                                        .onSuccess { liveComments.removeAll { it.commentId == c.commentId } }
-                                                }
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                MusicHallsApiClient.deleteComment(bearerToken, hallId, c.commentId)
+                                                    .onSuccess { liveComments.removeAll { it.commentId == c.commentId } }
                                             }
-                                    )
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "حذف دیدگاه",
+                                            tint = Color.White.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -554,48 +674,63 @@ fun MusicHallLiveScreen(
                     }
                 }
 
-                // Comment Input & Floating Heart Button
+                // Bottom Composer: pill input with inline golden send icon + golden circular heart button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (commentsEnabled) {
                         OutlinedTextField(
                             value = commentDraft,
                             onValueChange = { commentDraft = it },
-                            placeholder = { MokText("دیدگاه زنده...", color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall) },
+                            placeholder = {
+                                MokText(
+                                    "نظر خود را بنویسید...",
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
                             singleLine = true,
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { sendCommentNow() },
+                                    modifier = Modifier.testTag("live_comment_send_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = "ارسال دیدگاه",
+                                        tint = liveColors.primaryAccent
+                                    )
+                                }
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = GoldLight,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.4f),
+                                focusedContainerColor = Color.Black.copy(alpha = 0.55f),
+                                unfocusedContainerColor = Color.Black.copy(alpha = 0.45f),
+                                focusedBorderColor = liveColors.primaryAccent.copy(alpha = 0.8f),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
                                 focusedTextColor = WarmWhite,
                                 unfocusedTextColor = WarmWhite,
-                                cursorColor = GoldLight
+                                cursorColor = liveColors.primaryAccent
                             ),
                             modifier = Modifier.weight(1f).testTag("live_comment_input")
                         )
-                        IconButton(
-                            onClick = { sendCommentNow() },
-                            modifier = Modifier.clip(CircleShape).background(GoldAccent).testTag("live_comment_send_btn")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال", tint = MokMidnight)
-                        }
                     } else {
                         Surface(
-                            color = Color.Black.copy(alpha = 0.48f),
-                            shape = RoundedCornerShape(24.dp),
+                            color = Color.Black.copy(alpha = 0.52f),
+                            shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             MokText(
                                 "دیدگاه‌ها توسط میزبان غیرفعال شده‌اند.",
                                 color = CreamBg.copy(alpha = 0.78f),
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                             )
                         }
                     }
+
                     IconButton(
                         onClick = {
                             heartColorIndex = (heartColorIndex + 1) % 5
@@ -609,12 +744,16 @@ fun MusicHallLiveScreen(
                             }
                         },
                         modifier = Modifier
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.5f))
-                            .border(1.dp, HeartCrimson.copy(alpha = 0.6f), CircleShape)
+                            .background(liveColors.buttonBackground)
                             .testTag("live_heart_btn")
                     ) {
-                        Icon(Icons.Filled.Favorite, contentDescription = "ارسال قلب", tint = HeartCrimson)
+                        Icon(
+                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = "ارسال قلب",
+                            tint = liveColors.buttonText
+                        )
                     }
                 }
             }

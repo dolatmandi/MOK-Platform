@@ -49,6 +49,11 @@ import {
   joinHallLive,
   upsertHallSchedule,
   getHallAnalytics,
+  transitionHallLifecycle,
+  getLiveHallsTheme,
+  saveLiveHallsTheme,
+  getHallLiveMonitoring,
+  listLiveMusicHalls,
 } from "./musicHallsModule.mjs";
 import {
   getContentEngagementSummary,
@@ -235,6 +240,7 @@ export function createBetmoHttpServer(
   }
   const hallLiveWs = new HallLiveWsCoordinator(authService);
   const hallLiveBroadcaster = (liveId, event) => hallLiveWs.broadcast(liveId, event);
+  const hallDiscoveryBroadcaster = (event) => hallLiveWs.broadcastDiscovery(event);
   const resolveLiveAuth = (token) => {
     const clean = String(token || "").trim();
     if (!clean) return null;
@@ -5001,6 +5007,14 @@ export function createBetmoHttpServer(
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
+      if (req.method === "GET" && url.pathname === "/api/portal/halls/live") {
+        const result = listLiveMusicHalls(authService, {
+          userAuth: tryUserAuth(),
+          guestToken: extractHallGuestToken(),
+          nowMs: nowMs(),
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
       if (req.method === "GET" && url.pathname === "/api/admin/halls") {
         const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
         if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
@@ -5013,11 +5027,28 @@ export function createBetmoHttpServer(
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
+      if (req.method === "GET" && url.pathname === "/api/portal/halls/theme") {
+        const result = getLiveHallsTheme(authService);
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/halls/theme") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const result = getLiveHallsTheme(authService);
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/halls/theme") {
+        const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+        if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+        const body = await readJsonBody(req);
+        const result = saveLiveHallsTheme(authService, { auth, payload: body, nowMs: nowMs(), discoveryBroadcaster: hallDiscoveryBroadcaster });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
       if (req.method === "POST" && url.pathname === "/api/admin/halls") {
         const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
         if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
         const body = await readJsonBody(req);
-        const result = upsertMusicHall(authService, { auth, payload: body, nowMs: nowMs() });
+        const result = upsertMusicHall(authService, { auth, payload: body, nowMs: nowMs(), discoveryBroadcaster: hallDiscoveryBroadcaster });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
       {
@@ -5039,7 +5070,43 @@ export function createBetmoHttpServer(
           const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
           if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
           const body = await readJsonBody(req);
-          const result = setHallStatus(authService, { auth, hallId: decodeURIComponent(mHallStatus[1]), status: body.status, closedMessage: body.closed_message ?? body.closedMessage ?? "", nowMs: nowMs() });
+          const result = setHallStatus(authService, {
+            auth,
+            hallId: decodeURIComponent(mHallStatus[1]),
+            status: body.status,
+            closedMessage: body.closed_message ?? body.closedMessage ?? "",
+            nowMs: nowMs(),
+            liveBroadcaster: hallLiveBroadcaster,
+            discoveryBroadcaster: hallDiscoveryBroadcaster,
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallLifecycle = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/lifecycle$/);
+        if (req.method === "POST" && mHallLifecycle) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const body = await readJsonBody(req);
+          const result = transitionHallLifecycle(authService, {
+            auth,
+            hallId: decodeURIComponent(mHallLifecycle[1]),
+            action: body.action || "",
+            payload: body,
+            nowMs: nowMs(),
+            liveBroadcaster: hallLiveBroadcaster,
+            discoveryBroadcaster: hallDiscoveryBroadcaster,
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
+        const mHallMonitoring = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/monitoring$/);
+        if (req.method === "GET" && mHallMonitoring) {
+          const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
+          if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
+          const result = getHallLiveMonitoring(authService, {
+            auth,
+            hallId: decodeURIComponent(mHallMonitoring[1]),
+            wsCoordinator: hallLiveWs,
+            nowMs: nowMs(),
+          });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
         const mHallDel = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)$/);
@@ -5278,7 +5345,14 @@ export function createBetmoHttpServer(
           const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
           if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
           const body = await readJsonBody(req);
-          const result = startHallLive(authService, { auth, hallId: decodeURIComponent(mHallLiveStart[1]), payload: body, nowMs: nowMs(), liveBroadcaster: hallLiveBroadcaster });
+          const result = startHallLive(authService, {
+            auth,
+            hallId: decodeURIComponent(mHallLiveStart[1]),
+            payload: body,
+            nowMs: nowMs(),
+            liveBroadcaster: hallLiveBroadcaster,
+            discoveryBroadcaster: hallDiscoveryBroadcaster,
+          });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
         const mHallLiveCtrl = url.pathname.match(/^\/api\/admin\/halls\/([^/]+)\/live\/([^/]+)\/control$/);
@@ -5286,7 +5360,16 @@ export function createBetmoHttpServer(
           const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
           if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
           const body = await readJsonBody(req);
-          const result = controlHallLive(authService, { auth, hallId: decodeURIComponent(mHallLiveCtrl[1]), liveId: decodeURIComponent(mHallLiveCtrl[2]), action: body.action || "", payload: body, nowMs: nowMs(), liveBroadcaster: hallLiveBroadcaster });
+          const result = controlHallLive(authService, {
+            auth,
+            hallId: decodeURIComponent(mHallLiveCtrl[1]),
+            liveId: decodeURIComponent(mHallLiveCtrl[2]),
+            action: body.action || "",
+            payload: body,
+            nowMs: nowMs(),
+            liveBroadcaster: hallLiveBroadcaster,
+            discoveryBroadcaster: hallDiscoveryBroadcaster,
+          });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
         const mHallLiveJoin = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/live\/([^/]+)\/join$/);

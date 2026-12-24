@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -38,9 +39,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.RadioButtonChecked
@@ -201,16 +205,18 @@ fun MusicHallDetailScreen(
         scope.launch { snackbarHostState.showSnackbar("لینک کپی شد.") }
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Scaffold(
-            containerColor = MokMidnight,
-            snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+    ProvideLiveHallsTheme(LiveHallsThemeHolder.current) {
+        val hallTheme = LocalLiveHallsTheme.current
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Scaffold(
+                containerColor = hallTheme.background,
+                snackbarHost = { SnackbarHost(snackbarHostState) }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                 when {
                     isLoading && detail == null -> {
                         CircularProgressIndicator(
@@ -326,24 +332,50 @@ fun MusicHallDetailScreen(
                                                 fontWeight = FontWeight.Medium,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            if (hall.hasActiveLive) {
+                                            if (hall.isActuallyLive) {
                                                 Surface(
-                                                    color = Color(0xFFD32F2F),
-                                                    shape = RoundedCornerShape(50)
+                                                    color = LiveBadgeDangerRed,
+                                                    shape = RoundedCornerShape(50),
+                                                    border = BorderStroke(1.dp, hallTheme.semanticLiveRing)
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
-                                                        Icon(Icons.Default.RadioButtonChecked, null, tint = WarmWhite, modifier = Modifier.size(14.dp))
-                                                        MokText("LIVE", style = MaterialTheme.typography.labelSmall, color = WarmWhite)
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(7.dp)
+                                                                .clip(CircleShape)
+                                                                .background(hallTheme.semanticLiveRing)
+                                                        )
+                                                        MokText("زنده", style = MaterialTheme.typography.labelSmall, color = WarmWhite)
                                                     }
+                                                }
+                                            } else {
+                                                val badgeLabel = hallLifecycleBadgeFa(hall.lifecycleState)
+                                                val badgeBg = when (hall.lifecycleState) {
+                                                    HallLifecycleState.CANCELLED -> Color(0xFF7F1D1D)
+                                                    HallLifecycleState.FINISHED -> Color(0xFF334155)
+                                                    HallLifecycleState.COUNTDOWN, HallLifecycleState.SCHEDULED -> hallTheme.surface
+                                                    else -> Color(0xFF1F2937)
+                                                }
+                                                Surface(
+                                                    color = badgeBg,
+                                                    shape = RoundedCornerShape(50),
+                                                    border = BorderStroke(1.dp, hallTheme.border)
+                                                ) {
+                                                    MokText(
+                                                        badgeLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (hall.lifecycleState.isScheduledOrCountdown) hallTheme.primaryAccent else CreamBg,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    )
                                                 }
                                             }
                                         }
-                                        if (hall.introTitle.isNotBlank()) {
-                                            MokText(hall.introTitle, style = MaterialTheme.typography.bodyMedium, color = GoldLight)
+                                        if (hall.displayEventType.isNotBlank()) {
+                                            MokText(hall.displayEventType, style = MaterialTheme.typography.bodyMedium, color = hallTheme.secondaryAccent)
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -391,10 +423,8 @@ fun MusicHallDetailScreen(
                                 }
                             }
 
-                            // Active LIVE Banner
-                            val activeLive = hall.activeLive ?: d.livestreams.firstOrNull { it.status.equals("LIVE", true) }?.let {
-                                MusicHallLiveSummary(it.liveId, it.title, it.status, it.viewerCount, it.likesCount, it.startedAt)
-                            }
+                            // Active LIVE Banner (strictly gated on authoritative LIVE state)
+                            val activeLive = if (hall.isActuallyLive) hall.activeLive else null
                             if (activeLive != null) {
                                 item {
                                     Surface(
@@ -404,8 +434,8 @@ fun MusicHallDetailScreen(
                                             .clickable { onOpenLive(hall.hallId, activeLive.liveId, canManage) }
                                             .testTag("hall_active_live_banner"),
                                         shape = RoundedCornerShape(18.dp),
-                                        color = Color(0xFF4A0D16),
-                                        border = BorderStroke(1.2.dp, Color(0xFFFF5252))
+                                        color = hallTheme.cardBackground,
+                                        border = BorderStroke(1.5.dp, hallTheme.semanticLiveRing)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(14.dp),
@@ -416,25 +446,67 @@ fun MusicHallDetailScreen(
                                                 modifier = Modifier
                                                     .size(46.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFFD32F2F)),
+                                                    .background(LiveBadgeDangerRed),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(Icons.Default.Videocam, null, tint = WarmWhite)
                                             }
                                             Column(Modifier.weight(1f)) {
-                                                MokText("هم‌اکنون در حال پخش زنده", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF8A80))
-                                                MokText(activeLive.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite)
-                                                MokText("${activeLive.viewerCount} بیننده آنلاین", style = MaterialTheme.typography.labelSmall, color = CreamBg.copy(alpha = 0.78f))
+                                                MokText("هم‌اکنون در حال پخش زنده", style = MaterialTheme.typography.labelMedium, color = hallTheme.semanticLiveRing)
+                                                MokText(activeLive.title, style = MaterialTheme.typography.titleSmall, color = hallTheme.textPrimary)
+                                                MokText("${formatPersianCount(activeLive.viewerCount)} بیننده آنلاین", style = MaterialTheme.typography.labelSmall, color = hallTheme.textSecondary)
                                             }
-                                            MokText("ورود", color = GoldLight, style = MaterialTheme.typography.labelLarge)
+                                            Surface(
+                                                color = hallTheme.buttonBackground,
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) {
+                                                MokText(
+                                                    "ورود",
+                                                    color = hallTheme.buttonText,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (hall.lifecycleState.isClosedOrEnded) {
+                                item {
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                            .testTag("hall_status_notice_banner"),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = hallTheme.cardBackground,
+                                        border = BorderStroke(1.dp, hallTheme.border)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(Icons.Default.EventBusy, null, tint = hallTheme.primaryAccent)
+                                            MokText(
+                                                text = hall.closedMessage.ifBlank {
+                                                    when (hall.lifecycleState) {
+                                                        HallLifecycleState.CANCELLED -> "این مراسم لغو شده است."
+                                                        HallLifecycleState.FINISHED -> "پخش زنده این تالار به پایان رسیده است."
+                                                        HallLifecycleState.ARCHIVED -> "این تالار آرشیو شده است."
+                                                        else -> "این تالار در حال حاضر غیرفعال است."
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = hallTheme.textSecondary
+                                            )
                                         }
                                     }
                                 }
                             }
 
-                            // Countdown Card if scheduled or locked
+                            // Per-hall Countdown Card (never auto-grants live access; re-queries authoritative backend)
                             val activeSchedule = hall.activeSchedule ?: d.schedules.firstOrNull { !it.isUnlocked && it.status.equals("SCHEDULED", true) }
-                            if (activeSchedule != null) {
+                            if (activeSchedule != null && !hall.isActuallyLive && !hall.lifecycleState.isClosedOrEnded) {
                                 item {
                                     MusicHallCountdownCard(
                                         hallName = hall.name,
@@ -442,12 +514,7 @@ fun MusicHallDetailScreen(
                                         schedule = activeSchedule,
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                         onAutoOpened = { _, _ -> reload(false) },
-                                        onOpenNowClick = {
-                                            when (activeSchedule.destinationType.uppercase()) {
-                                                "LIVE" -> activeLive?.let { onOpenLive(hall.hallId, it.liveId, false) }
-                                                else -> reload(false)
-                                            }
-                                        }
+                                        onOpenNowClick = { reload(false) }
                                     )
                                 }
                             }
@@ -539,24 +606,71 @@ fun MusicHallDetailScreen(
                                                 }
                                             }
                                         }
-                                        if (hall.address.isNotBlank()) {
+                                        if (hall.displayLocation.isNotBlank()) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Icon(Icons.Default.LocationOn, null, tint = GoldLight, modifier = Modifier.size(18.dp))
-                                                MokText(hall.address, style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                                Icon(Icons.Default.LocationOn, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(18.dp))
+                                                MokText(hall.displayLocation, style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
+                                            }
+                                        }
+                                        if (hall.displayTimeRange.isNotBlank()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Icon(Icons.Default.Schedule, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(18.dp))
+                                                MokText(hall.displayTimeRange, style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
+                                            }
+                                        }
+                                        if (hall.performerName.isNotBlank()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (hall.performerImageUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = hall.performerImageUrl,
+                                                        contentDescription = hall.performerName,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.size(28.dp).clip(CircleShape)
+                                                    )
+                                                } else {
+                                                    Icon(Icons.Default.Person, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(18.dp))
+                                                }
+                                                MokText("هنرمند / مجری: ${hall.performerName}", style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
                                             }
                                         }
                                         if (hall.phone.isNotBlank() || hall.capacity > 0) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 if (hall.phone.isNotBlank()) {
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                        Icon(Icons.Default.Phone, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                                        MokText(hall.phone, style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                                        Icon(Icons.Default.Phone, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(16.dp))
+                                                        MokText(hall.phone, style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
                                                     }
                                                 }
                                                 if (hall.capacity > 0) {
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                        Icon(Icons.Default.Groups, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                                        MokText("ظرفیت ${hall.capacity} نفر", style = MaterialTheme.typography.bodySmall, color = CreamBg)
+                                                        Icon(Icons.Default.Groups, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(16.dp))
+                                                        MokText("ظرفیت ${formatPersianCount(hall.capacity)} نفر", style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (hall.externalLinks.isNotEmpty()) {
+                                            Row(
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                hall.externalLinks.forEach { link ->
+                                                    val safeUrl = link.url.trim()
+                                                    if (safeUrl.startsWith("https://") || safeUrl.startsWith("http://")) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                runCatching {
+                                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                                                }
+                                                            },
+                                                            border = BorderStroke(1.dp, hallTheme.primaryAccent.copy(alpha = 0.55f)),
+                                                            shape = RoundedCornerShape(50),
+                                                            modifier = Modifier.heightIn(min = 48.dp)
+                                                        ) {
+                                                            Icon(Icons.Default.OpenInNew, contentDescription = null, tint = hallTheme.secondaryAccent, modifier = Modifier.size(15.dp))
+                                                            Spacer(Modifier.width(4.dp))
+                                                            MokText(link.label.ifBlank { "لینک" }, color = hallTheme.secondaryAccent, style = MaterialTheme.typography.labelMedium)
+                                                        }
                                                     }
                                                 }
                                             }
@@ -672,6 +786,7 @@ fun MusicHallDetailScreen(
                 }
             }
         }
+    }
     }
 
     // Comments Bottom Sheet
@@ -873,6 +988,17 @@ fun MusicHallDetailScreen(
             }
         )
     }
+}
+
+private fun hallLifecycleBadgeFa(state: HallLifecycleState): String = when (state) {
+    HallLifecycleState.LIVE -> "زنده"
+    HallLifecycleState.COUNTDOWN -> "شمارش معکوس"
+    HallLifecycleState.SCHEDULED -> "زمان‌بندی‌شده"
+    HallLifecycleState.OPEN -> "آماده و فعال"
+    HallLifecycleState.FINISHED -> "پایان‌یافته"
+    HallLifecycleState.CANCELLED -> "لغوشده"
+    HallLifecycleState.ARCHIVED -> "آرشیوشده"
+    HallLifecycleState.INACTIVE -> "غیرفعال"
 }
 
 @Composable

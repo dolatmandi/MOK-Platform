@@ -1,7 +1,11 @@
 package com.example.auth
 
 import android.content.Context
+import com.example.ui.halls.HallExternalLink
 import com.example.ui.halls.HallLiveJoinPayload
+import com.example.ui.halls.HallLiveMonitoringInfo
+import com.example.ui.halls.LiveHallsThemeConfig
+import com.example.ui.halls.LiveHallsThemeHolder
 import com.example.ui.halls.MusicHall
 import com.example.ui.halls.MusicHallAnalytics
 import com.example.ui.halls.MusicHallAuditItem
@@ -16,6 +20,8 @@ import com.example.ui.halls.MusicHallReportItem
 import com.example.ui.halls.MusicHallSchedule
 import com.example.ui.halls.MusicHallSfuInfo
 import com.example.ui.halls.MusicHallVideo
+import com.example.ui.halls.MusicHallsListPayload
+import com.example.ui.halls.toHexRgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -56,6 +62,12 @@ object MusicHallsGuestStore {
             .apply()
     }
 }
+
+class HallApiException(
+    val statusCode: Int,
+    val endpointPath: String,
+    message: String
+) : IllegalStateException(message)
 
 object MusicHallsApiClient {
 
@@ -99,9 +111,36 @@ object MusicHallsApiClient {
         val raw = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
         val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
         if (code !in 200..299) {
-            throw IllegalStateException(json.optString("message").ifBlank { "خطای سرور (کد $code)" })
+            throw HallApiException(
+                statusCode = code,
+                endpointPath = path.substringBefore('?'),
+                message = json.optString("message").ifBlank { "خطای سرور (کد $code)" }
+            )
         }
         return json
+    }
+
+    suspend fun listHallsWithTheme(
+        token: String = "",
+        guestToken: String = "",
+        isAdmin: Boolean = false,
+        query: String = ""
+    ): Result<MusicHallsListPayload> = withContext(Dispatchers.IO) {
+        runCatching {
+            val path = if (isAdmin) "/api/admin/halls" else "/api/portal/halls"
+            val q = if (query.isNotBlank()) "?q=${URLEncoder.encode(query, "UTF-8")}" else ""
+            val json = execJson("$path$q", "GET", token, guestToken)
+            val arr = json.optJSONArray("items") ?: JSONArray()
+            val items = (0 until arr.length()).mapNotNull { parseHall(arr.optJSONObject(it)) }
+            val theme = LiveHallsThemeConfig.fromJson(json.optJSONObject("theme"))
+            LiveHallsThemeHolder.current = theme
+            MusicHallsListPayload(
+                items = items,
+                liveCount = json.optInt("live_count", items.count { it.isActuallyLive }),
+                theme = theme,
+                serverNowEpochMs = json.optLong("server_now_epoch_ms", System.currentTimeMillis())
+            )
+        }
     }
 
     suspend fun listHalls(
@@ -109,15 +148,132 @@ object MusicHallsApiClient {
         guestToken: String = "",
         isAdmin: Boolean = false,
         query: String = ""
+    ): Result<List<MusicHall>> = listHallsWithTheme(token, guestToken, isAdmin, query).map { it.items }
+
+    /**
+     * Authoritative live-only broadcast feed logically separated from the full hall catalog.
+     */
+    suspend fun listLiveHalls(
+        token: String = "",
+        guestToken: String = ""
     ): Result<List<MusicHall>> = withContext(Dispatchers.IO) {
         runCatching {
-            val path = if (isAdmin) "/api/admin/halls" else "/api/portal/halls"
-            val q = if (query.isNotBlank()) "?q=${URLEncoder.encode(query, "UTF-8")}" else ""
-            val json = execJson("$path$q", "GET", token, guestToken)
+            val json = execJson("/api/portal/halls/live", "GET", token, guestToken)
             val arr = json.optJSONArray("items") ?: JSONArray()
             (0 until arr.length()).mapNotNull { parseHall(arr.optJSONObject(it)) }
+                .filter { it.isActuallyLive }
         }
     }
+
+    suspend fun fetchTheme(): Result<LiveHallsThemeConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = execJson("/api/portal/halls/theme", "GET")
+            val theme = LiveHallsThemeConfig.fromJson(json.optJSONObject("theme"))
+            LiveHallsThemeHolder.current = theme
+            theme
+        }
+    }
+
+    suspend fun saveTheme(token: String, theme: LiveHallsThemeConfig): Result<LiveHallsThemeConfig> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("preset_key", theme.presetKey)
+                    if (theme.presetKey.equals(LiveHallsThemeConfig.PRESET_CUSTOM, ignoreCase = true)) {
+                        val c = theme.colors
+                        put(
+                            "custom_colors",
+                            JSONObject().apply {
+                                put("background", c.background.toHexRgb())
+                                put("surface", c.surface.toHexRgb())
+                                put("card_background", c.cardBackground.toHexRgb())
+                                put("border", c.border.toHexRgb())
+                                put("primary_accent", c.primaryAccent.toHexRgb())
+                                put("secondary_accent", c.secondaryAccent.toHexRgb())
+                                put("text_primary", c.textPrimary.toHexRgb())
+                                put("text_secondary", c.textSecondary.toHexRgb())
+                                put("button_background", c.buttonBackground.toHexRgb())
+                                put("button_text", c.buttonText.toHexRgb())
+                                put("inactive_ring", c.inactiveRing.toHexRgb())
+                                put("scheduled_dot", c.scheduledDot.toHexRgb())
+                            }
+                        )
+                    }
+                }
+                val json = execJson("/api/admin/halls/theme", "POST", token, body = body)
+                val saved = LiveHallsThemeConfig.fromJson(json.optJSONObject("theme"))
+                LiveHallsThemeHolder.current = saved
+                saved
+            }
+        }
+
+    suspend fun transitionLifecycle(
+        token: String,
+        hallId: String,
+        action: String,
+        reason: String = "",
+        scheduledStartEpochMs: Long? = null,
+        eventDate: String = "",
+        startTime: String = "",
+        endTime: String = ""
+    ): Result<MusicHall> = withContext(Dispatchers.IO) {
+        runCatching {
+            val enc = URLEncoder.encode(hallId, "UTF-8")
+            val body = JSONObject().apply {
+                put("action", action)
+                if (reason.isNotBlank()) put("reason", reason)
+                if (scheduledStartEpochMs != null && scheduledStartEpochMs > 0L) {
+                    put("scheduled_start_epoch_ms", scheduledStartEpochMs)
+                }
+                if (eventDate.isNotBlank()) put("event_date", eventDate)
+                if (startTime.isNotBlank()) put("start_time", startTime)
+                if (endTime.isNotBlank()) put("end_time", endTime)
+            }
+            val json = execJson("/api/admin/halls/$enc/lifecycle", "POST", token, body = body)
+            val hallObj = json.optJSONObject("hall")
+            if (hallObj != null) {
+                parseHall(hallObj) ?: error("انتقال وضعیت تالار ناموفق بود.")
+            } else {
+                // START_NOW delegates to startHallLive and returns live payload; fetch fresh detail
+                getHallDetail(hallId, token = token, trackView = false).getOrThrow().hall
+            }
+        }
+    }
+
+    suspend fun fetchLiveMonitoring(token: String, hallId: String): Result<HallLiveMonitoringInfo> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val enc = URLEncoder.encode(hallId, "UTF-8")
+                val json = execJson("/api/admin/halls/$enc/monitoring", "GET", token)
+                val audits = (json.optJSONArray("recent_moderation_events") ?: JSONArray()).let { a ->
+                    (0 until a.length()).mapNotNull { i ->
+                        a.optJSONObject(i)?.let {
+                            MusicHallAuditItem(
+                                it.optString("id"),
+                                it.optString("actor_display_name"),
+                                it.optString("action"),
+                                it.optString("summary"),
+                                it.optString("created_at")
+                            )
+                        }
+                    }
+                }
+                HallLiveMonitoringInfo(
+                    hallId = json.optString("hall_id", hallId),
+                    hallStatus = json.optString("hall_status", "INACTIVE"),
+                    hasActiveLive = json.optBoolean("has_active_live", false),
+                    activeLive = parseLive(json.optJSONObject("active_live")),
+                    broadcasterConnected = json.optBoolean("broadcaster_connected", false),
+                    viewerCount = json.optInt("viewer_count", 0),
+                    activeSockets = json.optInt("active_sockets", 0),
+                    liveKitConfigured = json.optBoolean("livekit_configured", false),
+                    openReportsCount = json.optInt("open_reports_count", 0),
+                    blockedUsersCount = json.optInt("blocked_users_count", 0),
+                    recentModerationEvents = audits,
+                    serverNowEpochMs = json.optLong("server_now_epoch_ms", System.currentTimeMillis())
+                )
+            }
+        }
 
     suspend fun getHallDetail(
         hallId: String,
@@ -153,7 +309,25 @@ object MusicHallsApiClient {
                 put("intro_title", hall.introTitle)
                 put("history", hall.history)
                 put("activity_type", hall.activityType)
+                put("event_type", hall.eventType)
+                put("location", hall.location)
                 put("address", hall.address)
+                if (hall.latitude != null) put("latitude", hall.latitude)
+                if (hall.longitude != null) put("longitude", hall.longitude)
+                put("event_date", hall.eventDate)
+                put("start_time", hall.startTime)
+                put("end_time", hall.endTime)
+                put("performer_name", hall.performerName)
+                put("performer_image_url", hall.performerImageUrl)
+                put(
+                    "external_links",
+                    JSONArray().apply {
+                        hall.externalLinks.forEach { link ->
+                            put(JSONObject().put("label", link.label).put("url", link.url))
+                        }
+                    }
+                )
+                if (hall.scheduledStartEpochMs > 0L) put("scheduled_start_epoch_ms", hall.scheduledStartEpochMs)
                 put("phone", hall.phone)
                 put("capacity", hall.capacity)
                 put("music_genres", JSONArray(hall.musicGenres))
@@ -418,7 +592,8 @@ object MusicHallsApiClient {
                     comments = comments,
                     likesCount = json.optInt("likes_count", live.likesCount),
                     isLiked = json.optBoolean("is_liked", false),
-                    serverNowEpochMs = json.optLong("server_now_epoch_ms", System.currentTimeMillis())
+                    serverNowEpochMs = json.optLong("server_now_epoch_ms", System.currentTimeMillis()),
+                    hall = parseHall(json.optJSONObject("hall"))
                 )
             }
         }
@@ -523,14 +698,33 @@ object MusicHallsApiClient {
             introTitle = o.optString("intro_title"),
             history = o.optString("history"),
             activityType = o.optString("activity_type", "اجرای زنده موسیقی"),
+            eventType = o.optString("event_type"),
+            location = o.optString("location"),
             address = o.optString("address"),
+            latitude = if (o.has("latitude") && !o.isNull("latitude")) o.optDouble("latitude") else null,
+            longitude = if (o.has("longitude") && !o.isNull("longitude")) o.optDouble("longitude") else null,
+            eventDate = o.optString("event_date"),
+            startTime = o.optString("start_time"),
+            endTime = o.optString("end_time"),
+            performerName = o.optString("performer_name"),
+            performerImageUrl = o.optString("performer_image_url"),
+            externalLinks = (o.optJSONArray("external_links") ?: JSONArray()).let { a ->
+                (0 until a.length()).mapNotNull { i ->
+                    a.optJSONObject(i)?.let {
+                        val u = it.optString("url")
+                        if (u.isBlank()) null else HallExternalLink(it.optString("label", "لینک"), u)
+                    }
+                }
+            },
+            scheduledStartEpochMs = o.optLong("scheduled_start_epoch_ms", 0L),
+            remainingMs = o.optLong("remaining_ms", 0L),
             phone = o.optString("phone"),
             capacity = o.optInt("capacity", 0),
             musicGenres = parseStringList(o.optJSONArray("music_genres")),
             fullDescription = o.optString("full_description"),
             coverImageUrl = o.optString("cover_image_url"),
             galleryUrls = parseStringList(o.optJSONArray("gallery_urls")),
-            status = o.optString("status", "OPEN"),
+            status = o.optString("status", "INACTIVE"),
             closedMessage = o.optString("closed_message"),
             managerName = o.optString("manager_name"),
             managerPhone = o.optString("manager_phone"),
@@ -641,6 +835,10 @@ object MusicHallsApiClient {
             sfuUrl = o.optString("sfuUrl"),
             sfuRoomName = o.optString("sfuRoomName"),
             sfuToken = o.optString("sfuToken"),
+            canPublish = o.optBoolean("canPublish", false),
+            canSubscribe = o.optBoolean("canSubscribe", true),
+            canPublishData = o.optBoolean("canPublishData", true),
+            canPublishSources = parseStringList(o.optJSONArray("canPublishSources")),
             signalingPath = o.optString("signalingPath", "/ws/hall-live"),
             iceUrls = iceUrls
         )

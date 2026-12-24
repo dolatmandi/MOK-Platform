@@ -58,9 +58,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.OunBaManCampaignStatus
+import com.example.data.model.OunBaManContentType
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.OunBaManParticipationRequest
 import com.example.data.model.OunBaManParticipationStatus
+import com.example.data.model.OunBaManPublicationStatus
+import com.example.data.model.OunBaManUrgencyLevel
 import com.example.data.model.OunBaManVideoItem
 import com.example.data.model.OunBaManViewpoint
 import com.example.ui.theme.CreamBg
@@ -434,6 +437,7 @@ private fun AdminParticipationRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdminNeedEditorDialog(
     initial: OunBaManNeedItem,
@@ -441,6 +445,7 @@ private fun AdminNeedEditorDialog(
     onSave: (OunBaManNeedItem, (Boolean, String) -> Unit) -> Unit
 ) {
     var title by remember(initial) { mutableStateOf(initial.title) }
+    var shortDescription by remember(initial) { mutableStateOf(initial.shortDescription) }
     var city by remember(initial) { mutableStateOf(initial.city.ifBlank { "کرمانشاه" }) }
     var category by remember(initial) { mutableStateOf(initial.category) }
     var description by remember(initial) { mutableStateOf(initial.description) }
@@ -450,10 +455,14 @@ private fun AdminNeedEditorDialog(
     var additionalInfo by remember(initial) { mutableStateOf(initial.additionalInfo) }
     var contactPhone by remember(initial) { mutableStateOf(initial.contactPhone) }
     var externalLink by remember(initial) { mutableStateOf(initial.externalLink) }
+    var coverImageUrl by remember(initial) { mutableStateOf(initial.coverImageUrl) }
     var videoUrl by remember(initial) { mutableStateOf(initial.videoUrl) }
     var capacityText by remember(initial) { mutableStateOf(initial.totalCapacity.toString()) }
     var isBand by remember(initial) { mutableStateOf(initial.isBandRequirement) }
     var statusKey by remember(initial) { mutableStateOf(initial.parsedCampaignStatus.key) }
+    var contentType by remember(initial) { mutableStateOf(initial.parsedContentType) }
+    var urgencyLevel by remember(initial) { mutableStateOf(initial.parsedUrgencyLevel) }
+    var publicationStatus by remember(initial) { mutableStateOf(initial.parsedPublicationStatus) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     MokSafeFormDialog(
@@ -474,9 +483,18 @@ private fun AdminNeedEditorDialog(
                         errorMsg = "عنوان باید حداقل ۳ کاراکتر باشد."
                         return@MokFormActionFooter
                     }
+                    if (contentType == OunBaManContentType.VIDEO && videoUrl.trim().isBlank()) {
+                        errorMsg = "برای نوع محتوای ویدیویی، وارد کردن نشانی ویدیو الزامی است."
+                        return@MokFormActionFooter
+                    }
+                    if ((contentType == OunBaManContentType.IMAGE || contentType == OunBaManContentType.GALLERY) && coverImageUrl.trim().isBlank() && initial.mediaItems.isEmpty()) {
+                        errorMsg = "برای محتوای تصویری/گالری، وارد کردن نشانی تصویر کاور الزامی است."
+                        return@MokFormActionFooter
+                    }
                     onSave(
                         initial.copy(
                             title = title.trim(),
+                            shortDescription = shortDescription.trim(),
                             city = city.trim().ifBlank { "کرمانشاه" },
                             category = category.trim(),
                             description = description.trim(),
@@ -486,11 +504,15 @@ private fun AdminNeedEditorDialog(
                             additionalInfo = additionalInfo.trim(),
                             contactPhone = contactPhone.trim(),
                             externalLink = externalLink.trim(),
+                            coverImageUrl = coverImageUrl.trim(),
                             videoUrl = videoUrl.trim(),
                             totalCapacity = capacityText.toIntOrNull() ?: 0,
                             isBandRequirement = isBand,
                             campaignStatusKey = statusKey,
-                            active = statusKey != OunBaManCampaignStatus.HIDDEN.key
+                            contentType = contentType.key,
+                            urgencyLevel = urgencyLevel.key,
+                            publicationStatus = publicationStatus.key,
+                            active = statusKey != OunBaManCampaignStatus.HIDDEN.key && publicationStatus == OunBaManPublicationStatus.PUBLISHED
                         )
                     ) { ok, msg -> if (!ok) errorMsg = msg }
                 },
@@ -500,6 +522,40 @@ private fun AdminNeedEditorDialog(
         }
     ) {
         OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { MokText("عنوان فرصت یا نیازمندی") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = shortDescription, onValueChange = { shortDescription = it }, label = { MokText("خلاصه کوتاه برای کارت لیست") }, modifier = Modifier.fillMaxWidth())
+        MokText("نوع محتوای نیازمندی:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OunBaManContentType.entries.forEach { ct ->
+                FilterChip(
+                    selected = contentType == ct,
+                    onClick = { contentType = ct; errorMsg = null },
+                    label = { MokText(ct.labelFa, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
+        }
+        MokText("سطح فوریت:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OunBaManUrgencyLevel.entries.forEach { ul ->
+                FilterChip(
+                    selected = urgencyLevel == ul,
+                    onClick = { urgencyLevel = ul },
+                    label = { MokText(ul.labelFa, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
+        }
+        MokText("وضعیت انتشار:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OunBaManPublicationStatus.entries.forEach { ps ->
+                FilterChip(
+                    selected = publicationStatus == ps,
+                    onClick = { publicationStatus = ps },
+                    label = { MokText(ps.labelFa, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
+        }
         OutlinedTextField(value = city, onValueChange = { city = it }, label = { MokText("شهر یا محل") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = category, onValueChange = { category = it }, label = { MokText("دسته‌بندی") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = description, onValueChange = { description = it }, label = { MokText("شرح کامل نیاز") }, minLines = 2, modifier = Modifier.fillMaxWidth())
@@ -509,7 +565,8 @@ private fun AdminNeedEditorDialog(
         OutlinedTextField(value = additionalInfo, onValueChange = { additionalInfo = it }, label = { MokText("اطلاعات تکمیلی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { MokText("شماره تماس هماهنگی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { MokText("لینک خارجی (اختیاری)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { MokText("لینک ویدیوی پشتیبان (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = coverImageUrl, onValueChange = { coverImageUrl = it; errorMsg = null }, label = { MokText("نشانی تصویر کاور") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it; errorMsg = null }, label = { MokText("لینک ویدیو (فقط برای نوع ویدیویی)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { MokText("ظرفیت کل (۰ = نامحدود)") }, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = isBand, onCheckedChange = { isBand = it })

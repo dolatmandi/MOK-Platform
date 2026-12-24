@@ -108,4 +108,64 @@ class LiveHallsV2Test {
         assertEquals("۱۲۰", formatPersianCount(120))
         assertEquals("۱۴۰۵/۱۰/۰۹", toPersianDigits("1405/10/09"))
     }
+
+    @Test
+    fun kermanshahDirectory_containsOnlyUnactivatedRealVenuesWithoutFakePhotos() {
+        val venues = KermanshahVenueDirectory.verifiedPublicVenues
+        assertTrue(venues.size >= 10)
+        venues.forEach { v ->
+            assertTrue(v.name.isNotBlank())
+            assertTrue(v.address.contains("کرمانشاه"))
+            assertTrue(v.sourceLabel.isNotBlank())
+            val draft = v.toInactiveHallDraft()
+            assertEquals("INACTIVE", draft.status)
+            assertEquals("", draft.coverImageUrl)
+            assertFalse(draft.isActuallyLive)
+        }
+    }
+
+    @Test
+    fun kermanshahDirectory_duplicateMatchingNormalizesPersianVariantsAndPhones() {
+        val existing = listOf(
+            MusicHall(hallId = "h_1", name = "تالار شاهکار", phone = "09183311309", status = "INACTIVE"),
+            MusicHall(hallId = "h_2", name = "باغ تالار عروسى دهكده باران", status = "OPEN")
+        )
+        val shahkar = KermanshahVenueDirectory.verifiedPublicVenues.first { it.suggestionId == "ksh_shahkar" }
+        val baran = KermanshahVenueDirectory.verifiedPublicVenues.first { it.suggestionId == "ksh_dehkadeh_baran" }
+        val entezar = KermanshahVenueDirectory.verifiedPublicVenues.first { it.suggestionId == "ksh_entezar" }
+
+        assertEquals("h_1", KermanshahVenueDirectory.findMatchingExistingHall(shahkar, existing)?.hallId)
+        assertEquals("h_2", KermanshahVenueDirectory.findMatchingExistingHall(baran, existing)?.hallId)
+        assertEquals(null, KermanshahVenueDirectory.findMatchingExistingHall(entezar, existing))
+    }
+
+    @Test
+    fun customTheme_preservesAllColorTokensAndGreenLiveRing() {
+        val json = JSONObject().apply {
+            put("preset_key", "CUSTOM")
+            put(
+                "colors",
+                JSONObject().apply {
+                    put("background", "#08090C")
+                    put("surface", "#12151C")
+                    put("card_background", "#181C26")
+                    put("border", "#2D3442")
+                    put("primary_accent", "#C084FC")
+                    put("secondary_accent", "#F472B6")
+                    put("text_primary", "#FFFFFF")
+                    put("text_secondary", "#9CA3AF")
+                    put("button_background", "#C084FC")
+                    put("button_text", "#0A0A0C")
+                    put("inactive_ring", "#4B5563")
+                    put("scheduled_dot", "#F472B6")
+                    put("live_ring", "#FF1111")
+                }
+            )
+        }
+        val parsed = LiveHallsThemeConfig.fromJson(json)
+        assertEquals(Color(0xFF9CA3AF), parsed.colors.textSecondary)
+        assertEquals(Color(0xFF4B5563), parsed.colors.inactiveRing)
+        assertEquals(Color(0xFFF472B6), parsed.colors.scheduledDot)
+        assertEquals(LiveRingEmerald, parsed.colors.liveRing)
+    }
 }

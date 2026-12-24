@@ -4,16 +4,22 @@ import android.net.Uri
 import android.util.Log
 import com.example.data.model.OunBaManAdminReply
 import com.example.data.model.OunBaManApplicantContext
+import com.example.data.model.OunBaManCallOutcome
 import com.example.data.model.OunBaManCampaignStatus
 import com.example.data.model.OunBaManCityNeedHistoryItem
 import com.example.data.model.OunBaManCityNeedStatus
 import com.example.data.model.OunBaManCityNeedStatusEvent
+import com.example.data.model.OunBaManContentType
 import com.example.data.model.OunBaManDashboardSnapshot
+import com.example.data.model.OunBaManMediaItem
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.OunBaManNeedStatus
 import com.example.data.model.OunBaManParticipationRequest
 import com.example.data.model.OunBaManParticipationStatus
+import com.example.data.model.OunBaManParticipationStatusEvent
+import com.example.data.model.OunBaManPublicationStatus
 import com.example.data.model.OunBaManSubmittedNeedItem
+import com.example.data.model.OunBaManUrgencyLevel
 import com.example.data.model.OunBaManVideoItem
 import com.example.data.model.OunBaManViewpoint
 import kotlinx.coroutines.Dispatchers
@@ -134,16 +140,94 @@ object OunBaManApiClient {
         ).map { obj -> parseNeed(obj.optJSONObject("need") ?: obj) }
     }
 
+    data class NeedsPageResult(
+        val items: List<OunBaManNeedItem>,
+        val total: Int,
+        val page: Int,
+        val pageSize: Int,
+        val totalPages: Int,
+        val categories: List<String>,
+        val cities: List<String>
+    )
+
+    suspend fun fetchNeedsPage(
+        token: String? = null,
+        query: String = "",
+        category: String = "",
+        status: String = "ALL",
+        urgency: String = "ALL",
+        contentType: String = "ALL",
+        sort: String = "newest",
+        page: Int = 1,
+        pageSize: Int = 20,
+        overrideBaseUrl: String? = null
+    ): Result<NeedsPageResult> = withContext(Dispatchers.IO) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val qs = buildList {
+            if (query.isNotBlank()) add("q=${Uri.encode(query.trim())}")
+            if (category.isNotBlank() && category != "ALL") add("category=${Uri.encode(category.trim())}")
+            if (status.isNotBlank() && status != "ALL") add("status=${Uri.encode(status.trim())}")
+            if (urgency.isNotBlank() && urgency != "ALL") add("urgency=${Uri.encode(urgency.trim())}")
+            if (contentType.isNotBlank() && contentType != "ALL") add("contentType=${Uri.encode(contentType.trim())}")
+            add("sort=${Uri.encode(sort.trim().ifBlank { "newest" })}")
+            add("page=$page")
+            add("pageSize=$pageSize")
+        }.joinToString("&")
+        AdminAuthClient.requestJson(
+            method = "GET",
+            endpoint = "$baseUrl/api/portal/oun-ba-man/needs?$qs",
+            payload = null,
+            token = token?.takeIf { it.isNotBlank() }
+        ).map { obj ->
+            val cats = mutableListOf<String>()
+            obj.optJSONArray("categories")?.let { arr ->
+                for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(cats::add)
+            }
+            val cities = mutableListOf<String>()
+            obj.optJSONArray("cities")?.let { arr ->
+                for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let(cities::add)
+            }
+            NeedsPageResult(
+                items = parseListSafe(obj.optJSONArray("items"), "items", ::parseNeed),
+                total = obj.optInt("total", 0),
+                page = obj.optInt("page", 1),
+                pageSize = obj.optInt("pageSize", pageSize),
+                totalPages = obj.optInt("totalPages", 1),
+                categories = cats,
+                cities = cities
+            )
+        }
+    }
+
+    suspend fun fetchNeedDetail(
+        token: String? = null,
+        needId: String,
+        trackView: Boolean = true,
+        overrideBaseUrl: String? = null
+    ): Result<OunBaManNeedItem> = withContext(Dispatchers.IO) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        AdminAuthClient.requestJson(
+            method = "GET",
+            endpoint = "$baseUrl/api/portal/oun-ba-man/needs/${Uri.encode(needId.trim())}?trackView=$trackView",
+            payload = null,
+            token = token?.takeIf { it.isNotBlank() }
+        ).map { obj -> parseNeed(obj.optJSONObject("need") ?: obj) }
+    }
+
     suspend fun deleteNeed(
         token: String,
         needId: String,
+        archiveOnly: Boolean = false,
         overrideBaseUrl: String? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val suffix = if (archiveOnly) "?archive=true" else ""
         AdminAuthClient.requestJson(
             method = "DELETE",
-            endpoint = "$baseUrl/api/admin/oun-ba-man/needs/${Uri.encode(needId.trim())}",
+            endpoint = "$baseUrl/api/admin/oun-ba-man/needs/${Uri.encode(needId.trim())}$suffix",
             payload = null,
             token = token
         ).map { Unit }
@@ -235,13 +319,26 @@ object OunBaManApiClient {
         participationId: String,
         statusKey: String,
         adminNotes: String,
+        assignedSpecialistName: String? = null,
+        publicResponse: String? = null,
+        callOutcome: String? = null,
+        callOutcomeNote: String? = null,
+        followUpNote: String? = null,
         overrideBaseUrl: String? = null
     ): Result<OunBaManParticipationRequest> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         val payload = JSONObject().apply {
             put("statusKey", statusKey)
+            put("internalNotes", adminNotes.trim())
             put("adminNotes", adminNotes.trim())
+            if (assignedSpecialistName != null) put("assignedSpecialistName", assignedSpecialistName.trim())
+            if (publicResponse != null) put("publicResponse", publicResponse.trim())
+            if (!callOutcome.isNullOrBlank()) {
+                put("callOutcome", callOutcome.trim())
+                if (!callOutcomeNote.isNullOrBlank()) put("callOutcomeNote", callOutcomeNote.trim())
+            }
+            if (!followUpNote.isNullOrBlank()) put("followUpNote", followUpNote.trim())
         }
         AdminAuthClient.requestJson(
             method = "PATCH",
@@ -443,8 +540,12 @@ object OunBaManApiClient {
     fun encodeNeedPayload(n: OunBaManNeedItem): JSONObject = JSONObject().apply {
         if (n.id.isNotBlank()) put("id", n.id)
         put("title", n.title)
+        put("shortDescription", n.shortDescription)
         put("city", n.city)
         put("category", n.category)
+        put("contentType", n.parsedContentType.key)
+        put("urgencyLevel", n.parsedUrgencyLevel.key)
+        put("publicationStatus", n.parsedPublicationStatus.key)
         put("description", n.description)
         put("requiredSkills", n.requiredSkills)
         put("requiredEquipment", n.requiredEquipment)
@@ -453,12 +554,26 @@ object OunBaManApiClient {
         put("participationRequirements", n.participationRequirements)
         put("contactPhone", n.contactPhone)
         put("externalLink", n.externalLink)
+        put("coverImageUrl", n.resolvedCoverUrl)
         put("imageUrls", JSONArray().apply { n.imageUrls.forEach { put(it) } })
+        if (n.mediaItems.isNotEmpty()) {
+            put("mediaItems", JSONArray().apply {
+                n.mediaItems.forEachIndexed { idx, m ->
+                    put(JSONObject().apply {
+                        put("url", m.url)
+                        put("caption", m.caption)
+                        put("order", idx)
+                        put("isFeatured", m.isFeatured)
+                    })
+                }
+            })
+        }
         put("videoUrl", n.videoUrl)
         put("isBandRequirement", n.isBandRequirement)
         put("totalCapacity", n.totalCapacity.coerceAtLeast(0))
         put("registeredCount", n.registeredCount.coerceAtLeast(0))
         put("statusKey", n.parsedCampaignStatus.key)
+        put("isArchived", n.isArchived)
         put("adminNotes", n.adminNotes)
         put("sortOrder", n.sortOrder)
     }
@@ -473,14 +588,38 @@ object OunBaManApiClient {
                 }
             }
         }
+        val mediaItems = parseListSafe(o.optJSONArray("mediaItems"), "mediaItems") { m ->
+            OunBaManMediaItem(
+                url = m.optString("url", "").trim(),
+                caption = m.optString("caption", ""),
+                order = m.optInt("order", 0),
+                isFeatured = m.optBoolean("isFeatured", false)
+            )
+        }.filter { it.url.isNotBlank() }
         val rawStatus = o.optString("campaignStatusKey", o.optString("statusKey", o.optString("status_key", "ACTIVE")))
         val parsedStatus = OunBaManCampaignStatus.fromKey(rawStatus)
         val active = o.optBoolean("active", parsedStatus != OunBaManCampaignStatus.HIDDEN)
+        val cover = o.optString("coverImageUrl", "").ifBlank {
+            mediaItems.firstOrNull { it.isFeatured }?.url ?: imageUrls.firstOrNull().orEmpty()
+        }
+        val rawPubStatus = o.optString("publicationStatus", rawStatus)
         return OunBaManNeedItem(
             id = o.optString("id", "").trim(),
             title = o.optString("title", ""),
+            shortDescription = o.optString("shortDescription", ""),
             city = o.optString("city", "کرمانشاه").ifBlank { "کرمانشاه" },
             category = o.optString("category", "نیازمندی موسیقی"),
+            contentType = OunBaManContentType.fromKey(o.optString("contentType", "")).key.let { parsedType ->
+                if (o.has("contentType")) parsedType
+                else when {
+                    o.optString("videoUrl", "").isNotBlank() -> OunBaManContentType.VIDEO.key
+                    imageUrls.size > 1 || mediaItems.size > 1 -> OunBaManContentType.GALLERY.key
+                    cover.isNotBlank() -> OunBaManContentType.IMAGE.key
+                    else -> OunBaManContentType.TEXT.key
+                }
+            },
+            urgencyLevel = OunBaManUrgencyLevel.fromKey(o.optString("urgencyLevel", "NORMAL")).key,
+            publicationStatus = OunBaManPublicationStatus.fromKey(rawPubStatus).key,
             description = o.optString("description", ""),
             requiredSkills = o.optString("requiredSkills", o.optString("required_skills", "")),
             requiredEquipment = o.optString("requiredEquipment", o.optString("required_equipment", "")),
@@ -489,11 +628,15 @@ object OunBaManApiClient {
             participationRequirements = o.optString("participationRequirements", o.optString("participation_requirements", "")),
             contactPhone = o.optString("contactPhone", o.optString("contact_phone", "")),
             externalLink = o.optString("externalLink", o.optString("external_link", "")),
-            imageUrls = imageUrls,
+            coverImageUrl = cover,
+            mediaItems = mediaItems,
+            imageUrls = imageUrls.ifEmpty { mediaItems.map { it.url } },
             videoUrl = o.optString("videoUrl", o.optString("video_url", "")),
             isBandRequirement = o.optBoolean("isBandRequirement", o.optBoolean("is_band_requirement", false)),
             totalCapacity = o.optInt("totalCapacity", o.optInt("total_capacity", 0)).coerceAtLeast(0),
             registeredCount = o.optInt("registeredCount", o.optInt("registered_count", 0)).coerceAtLeast(0),
+            viewCount = o.optLong("viewCount", 0L).coerceAtLeast(0L),
+            isArchived = o.optBoolean("isArchived", false),
             campaignStatusKey = if (!active) OunBaManCampaignStatus.HIDDEN.key else parsedStatus.key,
             statusKey = OunBaManNeedStatus.fromKey(o.optString("legacyStatusKey", o.optString("statusKey", "OPEN"))).key,
             responsibleUserId = o.optString("responsibleUserId", ""),
@@ -501,6 +644,9 @@ object OunBaManApiClient {
             responsiblePhone = o.optString("responsiblePhone", ""),
             acceptanceNote = o.optString("acceptanceNote", ""),
             adminNotes = o.optString("adminNotes", ""),
+            createdByAdminName = o.optString("createdByAdminName", ""),
+            updatedByAdminName = o.optString("updatedByAdminName", ""),
+            publishedAtMs = o.optLong("publishedAtMs", 0L),
             sortOrder = o.optLong("sortOrder", 1L),
             active = active && parsedStatus != OunBaManCampaignStatus.HIDDEN,
             createdAtMs = o.optLong("createdAtMs", 0L),
@@ -580,25 +726,53 @@ object OunBaManApiClient {
         put("updatedAtMs", p.updatedAtMs)
     }
 
-    fun parseParticipation(o: JSONObject): OunBaManParticipationRequest = OunBaManParticipationRequest(
-        id = o.optString("id", "").trim(),
-        targetType = o.optString("targetType", "CAMPAIGN"),
-        needId = o.optString("needId", ""),
-        needTitle = o.optString("needTitle", ""),
-        videoId = o.optString("videoId", ""),
-        videoTitle = o.optString("videoTitle", ""),
-        applicantUserId = o.optString("applicantUserId", ""),
-        applicantName = o.optString("applicantName", ""),
-        phone = o.optString("phone", ""),
-        city = o.optString("city", "کرمانشاه"),
-        skillOrPlan = o.optString("skillOrPlan", ""),
-        message = o.optString("message", ""),
-        statusKey = OunBaManParticipationStatus.fromKey(o.optString("statusKey", "PENDING")).key,
-        adminNotes = o.optString("adminNotes", ""),
-        createdAtMs = o.optLong("createdAtMs", 0L),
-        createdAtText = o.optString("createdAtText", ""),
-        updatedAtMs = o.optLong("updatedAtMs", 0L)
-    )
+    fun parseParticipation(o: JSONObject): OunBaManParticipationRequest {
+        val calls = parseListSafe(o.optJSONArray("callOutcomes"), "callOutcomes") { c ->
+            OunBaManCallOutcome(
+                outcome = c.optString("outcome", ""),
+                note = c.optString("note", ""),
+                actorName = c.optString("actorName", ""),
+                atMs = c.optLong("atMs", 0L)
+            )
+        }
+        val history = parseListSafe(o.optJSONArray("statusHistory"), "statusHistory") { h ->
+            OunBaManParticipationStatusEvent(
+                statusKey = h.optString("statusKey", ""),
+                note = h.optString("note", ""),
+                actorName = h.optString("actorName", ""),
+                atMs = h.optLong("atMs", 0L)
+            )
+        }
+        return OunBaManParticipationRequest(
+            id = o.optString("id", "").trim(),
+            targetType = o.optString("targetType", "CAMPAIGN"),
+            needId = o.optString("needId", ""),
+            needTitle = o.optString("needTitle", ""),
+            videoId = o.optString("videoId", ""),
+            videoTitle = o.optString("videoTitle", ""),
+            applicantUserId = o.optString("applicantUserId", ""),
+            isGuest = o.optBoolean("isGuest", o.optString("applicantUserId", "").isBlank()),
+            linkingStatus = o.optString("linkingStatus", ""),
+            firstName = o.optString("firstName", ""),
+            lastName = o.optString("lastName", ""),
+            applicantName = o.optString("applicantName", ""),
+            phone = o.optString("phone", ""),
+            city = o.optString("city", "کرمانشاه"),
+            skillOrPlan = o.optString("skillOrPlan", ""),
+            message = o.optString("message", ""),
+            statusKey = OunBaManParticipationStatus.fromKey(o.optString("statusKey", "NEW")).key,
+            assignedSpecialistId = o.optString("assignedSpecialistId", ""),
+            assignedSpecialistName = o.optString("assignedSpecialistName", ""),
+            internalNotes = o.optString("internalNotes", ""),
+            adminNotes = o.optString("adminNotes", o.optString("internalNotes", "")),
+            publicResponse = o.optString("publicResponse", ""),
+            callOutcomes = calls,
+            statusHistory = history,
+            createdAtMs = o.optLong("createdAtMs", 0L),
+            createdAtText = o.optString("createdAtText", ""),
+            updatedAtMs = o.optLong("updatedAtMs", 0L)
+        )
+    }
 
     private fun encodeHistoryList(list: List<OunBaManCityNeedHistoryItem>): JSONArray = JSONArray().apply {
         list.forEach { h ->

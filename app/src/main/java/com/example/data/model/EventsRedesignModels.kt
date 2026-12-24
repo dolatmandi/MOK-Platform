@@ -373,8 +373,12 @@ enum class OunBaManNeedStatus(val key: String, val labelFa: String) {
 data class OunBaManNeedItem(
     val id: String = "",
     val title: String = "",
+    val shortDescription: String = "",
     val city: String = "کرمانشاه",
     val category: String = "نیازمندی موسیقی",
+    val contentType: String = OunBaManContentType.TEXT.key,
+    val urgencyLevel: String = OunBaManUrgencyLevel.NORMAL.key,
+    val publicationStatus: String = OunBaManPublicationStatus.PUBLISHED.key,
     val description: String = "",
     val requiredSkills: String = "",
     val requiredEquipment: String = "",
@@ -383,11 +387,15 @@ data class OunBaManNeedItem(
     val participationRequirements: String = "",
     val contactPhone: String = "",
     val externalLink: String = "",
+    val coverImageUrl: String = "",
+    val mediaItems: List<OunBaManMediaItem> = emptyList(),
     val imageUrls: List<String> = emptyList(),
     val videoUrl: String = "",
     val isBandRequirement: Boolean = false,
     val totalCapacity: Int = 0,
     val registeredCount: Int = 0,
+    val viewCount: Long = 0L,
+    val isArchived: Boolean = false,
     val campaignStatusKey: String = OunBaManCampaignStatus.ACTIVE.key,
     val statusKey: String = OunBaManNeedStatus.OPEN.key,
     val responsibleUserId: String = "",
@@ -395,6 +403,9 @@ data class OunBaManNeedItem(
     val responsiblePhone: String = "",
     val acceptanceNote: String = "",
     val adminNotes: String = "",
+    val createdByAdminName: String = "",
+    val updatedByAdminName: String = "",
+    val publishedAtMs: Long = 0L,
     val sortOrder: Long = 1L,
     val active: Boolean = true,
     val createdAtMs: Long = 0L,
@@ -402,6 +413,18 @@ data class OunBaManNeedItem(
 ) {
     val parsedCampaignStatus: OunBaManCampaignStatus
         get() = if (!active) OunBaManCampaignStatus.HIDDEN else OunBaManCampaignStatus.fromKey(campaignStatusKey)
+
+    val parsedContentType: OunBaManContentType
+        get() = OunBaManContentType.fromKey(contentType)
+
+    val parsedUrgencyLevel: OunBaManUrgencyLevel
+        get() = OunBaManUrgencyLevel.fromKey(urgencyLevel)
+
+    val parsedPublicationStatus: OunBaManPublicationStatus
+        get() = OunBaManPublicationStatus.fromKey(publicationStatus.ifBlank { campaignStatusKey })
+
+    val resolvedCoverUrl: String
+        get() = coverImageUrl.ifBlank { mediaItems.firstOrNull { it.isFeatured }?.url ?: imageUrls.firstOrNull().orEmpty() }
 
     val remainingCapacity: Int
         get() = if (totalCapacity > 0) (totalCapacity - registeredCount).coerceAtLeast(0) else -1
@@ -411,7 +434,8 @@ data class OunBaManNeedItem(
             (totalCapacity > 0 && registeredCount >= totalCapacity)
 
     val isParticipationOpen: Boolean
-        get() = parsedCampaignStatus == OunBaManCampaignStatus.ACTIVE && !isFull
+        get() = parsedCampaignStatus == OunBaManCampaignStatus.ACTIVE && !isFull &&
+            parsedPublicationStatus == OunBaManPublicationStatus.PUBLISHED && !isArchived
 }
 
 @Immutable

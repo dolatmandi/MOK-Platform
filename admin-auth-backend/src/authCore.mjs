@@ -80,6 +80,9 @@ import {
   deleteOunBaManParticipation,
   deleteOunBaManVideo,
   ensureOunBaManStore,
+  getOunBaManNeedDetail,
+  listOunBaManNeedsQuery,
+  listOunBaManParticipationsQuery,
   listOunBaManSubmittedNeeds,
   moderateOunBaManComment,
   patchOunBaManNeed,
@@ -91,6 +94,17 @@ import {
   upsertOunBaManNeed,
   upsertOunBaManVideo,
 } from "./ounBaManModule.mjs";
+import {
+  buildUserDataHubDashboard,
+  buildUserDataHubDossier,
+  buildUserDataHubExportDataset,
+  canAccessUserDataHub,
+  exportUserDataHubXlsx as exportUserDataHubXlsxPure,
+  queryUserDataHubSection,
+  queryUserDataHubUsers,
+  recordUserDataHubAudit,
+  USER_DATA_HUB_SECTIONS,
+} from "./userDataHubModule.mjs";
 import {
   buildBtmoLockedErrorForEvent,
   listAdminPerformerApplications as listAdminPerformerApplicationsPure,
@@ -15956,6 +15970,24 @@ export class BetmoAuthService {
     });
     return { ok: true, status: 200, data };
   }
+  listOunBaManNeeds({ token = "", query = {} } = {}) {
+    const actor = this._resolveOunBaManActor(token);
+    const data = listOunBaManNeedsQuery(this.state, query, {
+      isAdmin: actor.isAdmin,
+      nowMs: this.nowFn(),
+    });
+    return { ok: true, status: 200, data };
+  }
+  getOunBaManNeedDetail({ token = "", needId = "", incrementView = true } = {}) {
+    const actor = this._resolveOunBaManActor(token);
+    const res = getOunBaManNeedDetail(this.state, needId, {
+      isAdmin: actor.isAdmin,
+      incrementView: Boolean(incrementView) && !actor.isAdmin,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok && incrementView && !actor.isAdmin) this._persist();
+    return res;
+  }
   submitOunBaManComment({ token = "", payload = {} } = {}) {
     const actor = this._resolveOunBaManActor(token);
     const res = createOunBaManComment(this.state, payload, { actorUser: actor.actorUser, nowMs: this.nowFn() });
@@ -15999,7 +16031,7 @@ export class BetmoAuthService {
   upsertOunBaManNeed({ token = "", payload = {} } = {}) {
     const auth = this._requireOunBaManAdmin(token);
     if (!auth.ok) return auth;
-    const res = upsertOunBaManNeed(this.state, payload, this.nowFn());
+    const res = upsertOunBaManNeed(this.state, payload, this.nowFn(), { admin: auth.admin });
     if (res.ok) {
       this._recordAuditLog({
         actorUsername: auth.admin.username,
@@ -16007,7 +16039,7 @@ export class BetmoAuthService {
         action: "UPSERT_OUN_BA_MAN_NEED",
         targetType: "oun_ba_man_need",
         targetId: res.data.need.id,
-        summary: `ثبت/ویرایش نیازمندی پویش اون با من: ${res.data.need.title}`,
+        summary: `ثبت/ویرایش نیازمندی پویش اون با من: ${res.data.need.title} (${res.data.need.contentType || "TEXT"})`,
       });
       this._persist();
     }
@@ -16016,7 +16048,7 @@ export class BetmoAuthService {
   patchOunBaManNeed({ token = "", needId = "", payload = {} } = {}) {
     const auth = this._requireOunBaManAdmin(token);
     if (!auth.ok) return auth;
-    const res = patchOunBaManNeed(this.state, needId, payload, this.nowFn());
+    const res = patchOunBaManNeed(this.state, needId, payload, this.nowFn(), { admin: auth.admin });
     if (res.ok) {
       this._recordAuditLog({
         actorUsername: auth.admin.username,
@@ -16024,24 +16056,24 @@ export class BetmoAuthService {
         action: "PATCH_OUN_BA_MAN_NEED",
         targetType: "oun_ba_man_need",
         targetId: String(needId),
-        summary: `به‌روزرسانی ظرفیت/وضعیت نیازمندی پویش اون با من: ${res.data.need.title} (${res.data.need.statusKey})`,
+        summary: `به‌روزرسانی نیازمندی پویش اون با من: ${res.data.need.title} (${res.data.need.publicationStatus || res.data.need.statusKey})`,
       });
       this._persist();
     }
     return res;
   }
-  deleteOunBaManNeed({ token = "", needId = "" } = {}) {
+  deleteOunBaManNeed({ token = "", needId = "", archiveOnly = false } = {}) {
     const auth = this._requireOunBaManAdmin(token);
     if (!auth.ok) return auth;
-    const res = deleteOunBaManNeed(this.state, needId, this.nowFn());
+    const res = deleteOunBaManNeed(this.state, needId, this.nowFn(), { archiveOnly: Boolean(archiveOnly) });
     if (res.ok) {
       this._recordAuditLog({
         actorUsername: auth.admin.username,
         actorRole: auth.admin.role,
-        action: "DELETE_OUN_BA_MAN_NEED",
+        action: archiveOnly ? "ARCHIVE_OUN_BA_MAN_NEED" : "DELETE_OUN_BA_MAN_NEED",
         targetType: "oun_ba_man_need",
         targetId: String(needId),
-        summary: `حذف نیازمندی پویش اون با من: ${String(needId)}`,
+        summary: `${archiveOnly ? "بایگانی" : "حذف"} نیازمندی پویش اون با من: ${String(needId)}`,
       });
       this._persist();
     }
@@ -16098,34 +16130,116 @@ export class BetmoAuthService {
     }
     return res;
   }
+  _emitOunBaManNotification({ audienceMode, targetUserId = "", targetRole = "", title, body, dedupKey = "" }) {
+    try {
+      if (!Array.isArray(this.state.notifications)) this.state.notifications = [];
+      const nowIso = new Date(this.nowFn()).toISOString();
+      const notif = {
+        id: `notif_obm_${crypto.randomBytes(5).toString("hex")}`,
+        audienceMode,
+        targetUserId,
+        targetUserIds: targetUserId ? [targetUserId] : [],
+        targetRole,
+        targetOrganizationId: "",
+        targetSectionType: "OUN_BA_MAN",
+        targetSectionId: "",
+        targetMembershipStatus: "",
+        targetSummary: audienceMode === "ROLE" ? "مدیران و کارشناسان اون با من" : "کاربر متقاضی مشارکت",
+        title: String(title || "").slice(0, 140),
+        body: String(body || "").slice(0, 400),
+        category: "SYSTEM",
+        routeKey: "oun_ba_man",
+        imageUrl: "",
+        targetVersionCode: 0,
+        targetVersionName: "",
+        downloadUrl: "",
+        actionLabel: "مشاهده در اون با من",
+        publishedAt: nowIso,
+        status: "PUBLISHED",
+        scheduledAt: "",
+        dedupKey,
+        deliveryStatus: "PENDING",
+        deliveredCount: 0,
+        failedCount: 0,
+        targetedRecipientsCount: 0,
+        targetedTokensCount: 0,
+        createdBy: "system:oun-ba-man",
+        readBy: [],
+        isRead: false,
+        createdAt: nowIso,
+      };
+      this.state.notifications.unshift(notif);
+      if (typeof this._dispatchMobilePushNotification === "function") {
+        Promise.resolve(this._dispatchMobilePushNotification(notif)).catch(() => {});
+      }
+      return notif;
+    } catch {
+      return null;
+    }
+  }
   submitOunBaManParticipation({ token = "", payload = {} } = {}) {
     const actor = this._resolveOunBaManActor(token);
     const res = submitOunBaManParticipation(this.state, payload, { actorUser: actor.actorUser, nowMs: this.nowFn() });
-    if (res.ok) this._persist();
+    if (res.ok) {
+      if (!res.data?.deduplicated && res.data?.participation) {
+        const p = res.data.participation;
+        this._emitOunBaManNotification({
+          audienceMode: "ROLE",
+          targetRole: "Admin",
+          title: "درخواست مشارکت جدید در «اون با من»",
+          body: `${p.applicantName} برای «${p.needTitle || p.videoTitle || "پویش اون با من"}» درخواست ثبت کرد.`,
+          dedupKey: `obm_new_${p.id}`,
+        });
+      }
+      this._persist();
+    }
     return res;
   }
-  listOunBaManParticipations({ token = "", needId = "", videoId = "", status = "" } = {}) {
+  listOunBaManParticipations({ token = "", needId = "", videoId = "", status = "", query = {} } = {}) {
     const auth = this._requireOunBaManAdmin(token);
     if (!auth.ok) return auth;
-    const store = ensureOunBaManStore(this.state, this.nowFn());
-    const items = store.participations
-      .filter((p) => (!needId || p.needId === needId) && (!videoId || p.videoId === videoId) && (!status || p.statusKey === status.toUpperCase()))
-      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    const items = listOunBaManParticipationsQuery(this.state, {
+      ...query,
+      needId: needId || query.needId || "",
+      videoId: videoId || query.videoId || "",
+      status: status || query.status || "",
+    }, this.nowFn());
     return { ok: true, status: 200, data: { items } };
   }
   updateOunBaManParticipation({ token = "", participationId = "", payload = {} } = {}) {
     const auth = this._requireOunBaManAdmin(token);
     if (!auth.ok) return auth;
-    const res = updateOunBaManParticipation(this.state, participationId, payload, this.nowFn());
+    const res = updateOunBaManParticipation(this.state, participationId, payload, this.nowFn(), { admin: auth.admin });
     if (res.ok) {
+      const p = res.data.participation;
       this._recordAuditLog({
         actorUsername: auth.admin.username,
         actorRole: auth.admin.role,
         action: "UPDATE_OUN_BA_MAN_PARTICIPATION",
         targetType: "oun_ba_man_participation",
         targetId: String(participationId),
-        summary: `تغییر وضعیت مشارکت اون با من: ${res.data.participation.statusKey}`,
+        summary: `تغییر وضعیت/ارجاع مشارکت اون با من: ${p.statusKey}${p.assignedSpecialistName ? ` | کارشناس: ${p.assignedSpecialistName}` : ""}`,
       });
+      if (res.data.statusChanged && p.applicantUserId) {
+        const statusFaMap = {
+          NEW: "جدید",
+          PENDING_REVIEW: "در انتظار بررسی",
+          CONTACTED: "تماس گرفته شده",
+          APPROVED: "تأیید شده",
+          IN_PROGRESS: "در حال انجام",
+          COMPLETED: "انجام شده",
+          REJECTED: "رد شده",
+          CANCELLED: "لغو شده",
+        };
+        const stFa = statusFaMap[p.statusKey] || p.statusKey;
+        this._emitOunBaManNotification({
+          audienceMode: "USER",
+          targetUserId: p.applicantUserId,
+          title: "به‌روزرسانی وضعیت درخواست «اون با من»",
+          body: `وضعیت درخواست شما برای «${p.needTitle || p.videoTitle || "پویش اون با من"}» به «${stFa}» تغییر کرد.`,
+          dedupKey: `obm_st_${p.id}_${p.statusKey}_${this.nowFn()}`,
+        });
+      }
       this._persist();
     }
     return res;
@@ -16146,6 +16260,127 @@ export class BetmoAuthService {
       this._persist();
     }
     return res;
+  }
+
+  // --- UNIFIED USER DATA AT A GLANCE HUB (STRICT OWNER / SENIOR ADMIN ONLY, ZERO FINANCIAL DATA) ---
+  _requireUserDataHubAdmin(token = "") {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    if (!canAccessUserDataHub(auth)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "USER_DATA_HUB_FORBIDDEN",
+        message: "دسترسی به بخش «داده‌های کاربران در یک نگاه» فقط برای مالک اصلی و مدیر ارشد مجاز است.",
+      };
+    }
+    return auth;
+  }
+  getUserDataHubDashboard({ token = "", timeframe = "30d" } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const data = buildUserDataHubDashboard(this.state, { timeframe, auth, nowMs: this.nowFn() });
+    recordUserDataHubAudit(this.state, {
+      admin: auth.admin,
+      action: "ENTER_HUB_DASHBOARD",
+      section: "DASHBOARD",
+      summary: `مشاهده داشبورد داده‌های کاربران (بازه: ${timeframe})`,
+    }, this.nowFn());
+    this._persist();
+    return { ok: true, status: 200, data };
+  }
+  getUserDataHubCounters({ token = "" } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const dash = buildUserDataHubDashboard(this.state, { timeframe: "30d", auth, nowMs: this.nowFn() });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        sections: USER_DATA_HUB_SECTIONS,
+        sectionCounters: dash.sectionCounters,
+        totalUnread: dash.kpis.newUnreviewedRequests,
+        updatedAtMs: dash.generatedAtMs,
+      },
+    };
+  }
+  listUserDataHubUsers({ token = "", query = {} } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const data = queryUserDataHubUsers(this.state, query, { auth, nowMs: this.nowFn() });
+    if (query.q && String(query.q).trim().length > 0) {
+      recordUserDataHubAudit(this.state, {
+        admin: auth.admin,
+        action: "SEARCH_USERS",
+        section: query.sectionKey || "USERS",
+        summary: `جستجو در داده‌های کاربران: «${String(query.q).trim().slice(0, 60)}»`,
+      }, this.nowFn());
+      this._persist();
+    }
+    return { ok: true, status: 200, data };
+  }
+  getUserDataHubDossier({ token = "", userId = "" } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const res = buildUserDataHubDossier(this.state, userId, { auth, nowMs: this.nowFn() });
+    if (res.ok) {
+      recordUserDataHubAudit(this.state, {
+        admin: auth.admin,
+        action: "VIEW_USER_DOSSIER",
+        section: "DOSSIER",
+        recordId: String(userId),
+        summary: `مشاهده پرونده جامع کاربر: ${res.data.summary.fullName || userId}`,
+      }, this.nowFn());
+      this._persist();
+    }
+    return res;
+  }
+  listUserDataHubSection({ token = "", sectionKey = "", query = {} } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const data = queryUserDataHubSection(this.state, sectionKey, query, { auth, nowMs: this.nowFn() });
+    return { ok: true, status: 200, data };
+  }
+  exportUserDataHubXlsx({ token = "", scope = "USERS", sectionKey = "", userId = "", query = {} } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const res = exportUserDataHubXlsxPure(this.state, { scope, sectionKey, userId, query, auth, nowMs: this.nowFn() });
+    if (res.ok) {
+      recordUserDataHubAudit(this.state, {
+        admin: auth.admin,
+        action: "EXPORT_XLSX",
+        section: sectionKey || scope,
+        recordId: userId || "",
+        summary: `خروجی اکسل ${res.data.filename} (${res.data.count} رکورد)`,
+      }, this.nowFn());
+      this._persist();
+    }
+    return res;
+  }
+  getUserDataHubPdfData({ token = "", scope = "USERS", sectionKey = "", userId = "", query = {} } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const res = buildUserDataHubExportDataset(this.state, { scope, sectionKey, userId, query, auth, nowMs: this.nowFn() });
+    if (res.ok) {
+      recordUserDataHubAudit(this.state, {
+        admin: auth.admin,
+        action: "EXPORT_PDF",
+        section: sectionKey || scope,
+        recordId: userId || "",
+        summary: `خروجی PDF ${res.data.title} (${res.data.count} رکورد)`,
+      }, this.nowFn());
+      this._persist();
+      return { ok: true, status: 200, data: res.data };
+    }
+    return { ok: false, status: res.status || 404, code: res.code || "EXPORT_ERROR", message: res.message || "خطا در تهیه گزارش PDF." };
+  }
+  listUserDataHubAuditLogs({ token = "", limit = 100 } = {}) {
+    const auth = this._requireUserDataHubAdmin(token);
+    if (!auth.ok) return auth;
+    const logs = (Array.isArray(this.state.auditLogs) ? this.state.auditLogs : [])
+      .filter((l) => String(l?.targetType || "").startsWith("USER_DATA_HUB:") || String(l?.targetType || "").startsWith("oun_ba_man"))
+      .slice(0, Math.min(300, Math.max(1, Number(limit) || 100)));
+    return { ok: true, status: 200, data: { items: logs } };
   }
   submitOunBaManCityNeed({ token = "", payload = {}, clientIp = "unknown" } = {}) {
     const actor = this._resolveOunBaManActor(token);

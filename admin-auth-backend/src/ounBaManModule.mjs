@@ -8,9 +8,35 @@ export const OUN_BA_MAN_STATUSES = Object.freeze([
   "CLOSED",
 ]);
 
+export const OUN_BA_MAN_PUBLICATION_STATUSES = Object.freeze([
+  "DRAFT",
+  "PUBLISHED",
+  "PAUSED",
+  "COMPLETED",
+]);
+
+export const OUN_BA_MAN_CONTENT_TYPES = Object.freeze([
+  "IMAGE",
+  "VIDEO",
+  "TEXT",
+  "GALLERY",
+]);
+
+export const OUN_BA_MAN_URGENCY_LEVELS = Object.freeze([
+  "LOW",
+  "NORMAL",
+  "HIGH",
+  "URGENT",
+]);
+
 export const OUN_BA_MAN_PARTICIPATION_STATUSES = Object.freeze([
+  "NEW",
   "PENDING",
+  "PENDING_REVIEW",
+  "CONTACTED",
   "APPROVED",
+  "IN_PROGRESS",
+  "COMPLETED",
   "REJECTED",
   "CANCELLED",
 ]);
@@ -28,7 +54,15 @@ const COMMENT_DUPLICATE_WINDOW_MS = 60 * 1000;
 const CITY_NEED_DUPLICATE_WINDOW_MS = 60 * 1000;
 const CITY_NEED_RATE_WINDOW_MS = 10 * 60 * 1000;
 const CITY_NEED_RATE_LIMIT = 20;
-const COUNTED_PARTICIPATION_STATUSES = new Set(["PENDING", "APPROVED"]);
+const COUNTED_PARTICIPATION_STATUSES = new Set([
+  "NEW",
+  "PENDING",
+  "PENDING_REVIEW",
+  "CONTACTED",
+  "APPROVED",
+  "IN_PROGRESS",
+  "COMPLETED",
+]);
 
 const FAKE_PLACEHOLDER_TOKENS = new Set([
   "مهمان",
@@ -109,14 +143,171 @@ export function sanitizeSafeHttpUrl(raw) {
 export function normalizeCampaignStatus(raw, fallback = "ACTIVE") {
   const upper = String(raw ?? "").trim().toUpperCase();
   if (OUN_BA_MAN_STATUSES.includes(upper)) return upper;
-  if (upper === "OPEN" || upper === "ACCEPTED" || upper === "IN_PROGRESS") return "ACTIVE";
+  if (upper === "PUBLISHED" || upper === "OPEN" || upper === "ACCEPTED" || upper === "IN_PROGRESS") return "ACTIVE";
+  if (upper === "DRAFT") return "HIDDEN";
   if (upper === "COMPLETED") return "CLOSED";
   return fallback;
 }
 
-export function normalizeParticipationStatus(raw, fallback = "PENDING") {
+export function normalizePublicationStatus(raw, fallback = "PUBLISHED") {
   const upper = String(raw ?? "").trim().toUpperCase();
-  return OUN_BA_MAN_PARTICIPATION_STATUSES.includes(upper) ? upper : fallback;
+  if (OUN_BA_MAN_PUBLICATION_STATUSES.includes(upper)) return upper;
+  if (upper === "ACTIVE" || upper === "FULL" || upper === "OPEN") return "PUBLISHED";
+  if (upper === "HIDDEN") return "DRAFT";
+  if (upper === "CLOSED") return "COMPLETED";
+  return fallback;
+}
+
+export function normalizeContentType(raw, fallback = "TEXT") {
+  const upper = String(raw ?? "").trim().toUpperCase();
+  if (OUN_BA_MAN_CONTENT_TYPES.includes(upper)) return upper;
+  return fallback;
+}
+
+export function inferNeedContentType(need = {}) {
+  if (need.contentType && OUN_BA_MAN_CONTENT_TYPES.includes(String(need.contentType).toUpperCase())) {
+    return String(need.contentType).toUpperCase();
+  }
+  const hasVideo = Boolean(sanitizeSafeHttpUrl(need.videoUrl));
+  const imgs = Array.isArray(need.imageUrls) ? need.imageUrls.filter(Boolean) : [];
+  if (hasVideo) return "VIDEO";
+  if (imgs.length > 1) return "GALLERY";
+  if (imgs.length === 1 || sanitizeSafeHttpUrl(need.coverImageUrl)) return "IMAGE";
+  return "TEXT";
+}
+
+export function normalizeUrgencyLevel(raw, fallback = "NORMAL") {
+  const upper = String(raw ?? "").trim().toUpperCase();
+  if (OUN_BA_MAN_URGENCY_LEVELS.includes(upper)) return upper;
+  if (upper === "CRITICAL" || upper === "IMMEDIATE") return "URGENT";
+  if (upper === "MEDIUM") return "NORMAL";
+  return fallback;
+}
+
+export function normalizeMediaItems(rawItems, fallbackImageUrls = [], coverImageUrl = "") {
+  const items = [];
+  if (Array.isArray(rawItems)) {
+    rawItems.forEach((item, idx) => {
+      if (typeof item === "string") {
+        const url = sanitizeSafeHttpUrl(item);
+        if (url) items.push({ url, caption: "", order: idx, isFeatured: idx === 0 });
+      } else if (item && typeof item === "object") {
+        const url = sanitizeSafeHttpUrl(item.url || item.imageUrl || "");
+        if (url) {
+          items.push({
+            url,
+            caption: cleanText(item.caption || item.alt || "", 300),
+            order: Number.isFinite(Number(item.order)) ? Number(item.order) : idx,
+            isFeatured: Boolean(item.isFeatured),
+          });
+        }
+      }
+    });
+  } else if (Array.isArray(fallbackImageUrls)) {
+    fallbackImageUrls.forEach((rawUrl, idx) => {
+      const url = sanitizeSafeHttpUrl(rawUrl);
+      if (url) {
+        items.push({ url, caption: "", order: idx, isFeatured: url === coverImageUrl || idx === 0 });
+      }
+    });
+  }
+  const sorted = items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).slice(0, 12);
+  sorted.forEach((it, idx) => { it.order = idx; });
+  if (sorted.length > 0 && !sorted.some((it) => it.isFeatured)) {
+    sorted[0].isFeatured = true;
+  }
+  return sorted;
+}
+
+function validateNeedContentType(contentType, { coverImageUrl, videoUrl, mediaItems, description }) {
+  if (contentType === "IMAGE") {
+    if (!coverImageUrl && mediaItems.length === 0) {
+      return { ok: false, code: "IMAGE_REQUIRED", message: "برای نیازمندی تصویری حداقل یک تصویر یا تصویر کاور الزامی است." };
+    }
+  } else if (contentType === "VIDEO") {
+    if (!videoUrl) {
+      return { ok: false, code: "VIDEO_REQUIRED", message: "برای نیازمندی ویدیویی، نشانی یا فایل ویدیو الزامی است." };
+    }
+  } else if (contentType === "GALLERY") {
+    if (mediaItems.length < 2) {
+      return { ok: false, code: "GALLERY_MIN_IMAGES", message: "برای نیازمندی گالری حداقل دو تصویر مورد نیاز است." };
+    }
+  } else if (contentType === "TEXT") {
+    if (cleanText(description, 4000).length < 10) {
+      return { ok: false, code: "TEXT_BODY_REQUIRED", message: "برای نیازمندی متنی حداقل ۱۰ کاراکتر متن توضیحی الزامی است." };
+    }
+  }
+  return { ok: true };
+}
+
+function normalizeFaSearch(raw) {
+  return normalizeDigits(raw)
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/ة/g, "ه")
+    .trim()
+    .toLowerCase();
+}
+
+export function normalizeParticipationStatus(raw, fallback = "NEW") {
+  const upper = String(raw ?? "").trim().toUpperCase();
+  if (upper === "PENDING") return "PENDING_REVIEW";
+  if (upper === "REVIEWING") return "PENDING_REVIEW";
+  if (OUN_BA_MAN_PARTICIPATION_STATUSES.includes(upper)) return upper;
+  return fallback;
+}
+
+const URGENCY_WEIGHT = { URGENT: 4, HIGH: 3, NORMAL: 2, LOW: 1 };
+
+function enrichNeedRecord(n, { isAdmin = false } = {}) {
+  const mediaItems = normalizeMediaItems(n.mediaItems, n.imageUrls, n.coverImageUrl);
+  const coverImageUrl = sanitizeSafeHttpUrl(n.coverImageUrl) || mediaItems.find((m) => m.isFeatured)?.url || mediaItems[0]?.url || "";
+  const contentType = inferNeedContentType({ ...n, coverImageUrl, imageUrls: mediaItems.map((m) => m.url) });
+  const publicationStatus = normalizePublicationStatus(n.publicationStatus || n.statusKey, "PUBLISHED");
+  const urgencyLevel = normalizeUrgencyLevel(n.urgencyLevel, "NORMAL");
+  const remaining = n.totalCapacity > 0 ? Math.max(0, n.totalCapacity - (n.registeredCount || 0)) : -1;
+  const shortDescription = cleanText(n.shortDescription || "", 300) || cleanText(n.description || "", 200);
+  return {
+    ...n,
+    contentType,
+    urgencyLevel,
+    publicationStatus,
+    coverImageUrl,
+    mediaItems,
+    imageUrls: mediaItems.map((m) => m.url).slice(0, 12),
+    shortDescription,
+    viewCount: Number(n.viewCount || 0),
+    isArchived: Boolean(n.isArchived),
+    remainingCapacity: remaining,
+    isFull: n.statusKey === "FULL" || (n.totalCapacity > 0 && (n.registeredCount || 0) >= n.totalCapacity),
+    responsiblePhone: isAdmin ? (n.responsiblePhone || "") : "",
+    contactPhone: n.contactPhone || "",
+    adminNotes: isAdmin ? (n.adminNotes || "") : "",
+  };
+}
+
+function sanitizeParticipationForActor(p, { isAdmin = false } = {}) {
+  if (isAdmin) return { ...p };
+  const {
+    internalNotes: _internalNotes,
+    adminNotes: _adminNotes,
+    callOutcomes: _callOutcomes,
+    followUpHistory: _followUpHistory,
+    matchedExistingAccountHint: _hint,
+    ...publicFields
+  } = p;
+  return {
+    ...publicFields,
+    adminNotes: "",
+    internalNotes: "",
+    statusHistory: Array.isArray(p.statusHistory)
+      ? p.statusHistory.map((ev) => ({
+          statusKey: ev.statusKey,
+          note: ev.publicNote || "",
+          atMs: ev.atMs,
+        }))
+      : [],
+  };
 }
 
 export function sanitizeOunBaManConfig(rawCfg = {}, fallback = {}) {
@@ -357,17 +548,9 @@ export function buildOunBaManStatePayload(state, { isAdmin = false, actorUserId 
     }));
 
   const needs = store.needs
-    .filter((n) => isAdmin || n.statusKey !== "HIDDEN")
+    .filter((n) => isAdmin || (!n.isArchived && n.statusKey !== "HIDDEN" && normalizePublicationStatus(n.publicationStatus || n.statusKey, "PUBLISHED") !== "DRAFT"))
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (b.createdAtMs || 0) - (a.createdAtMs || 0))
-    .map((n) => {
-      const remaining = n.totalCapacity > 0 ? Math.max(0, n.totalCapacity - (n.registeredCount || 0)) : -1;
-      return {
-        ...n,
-        remainingCapacity: remaining,
-        isFull: n.statusKey === "FULL" || (n.totalCapacity > 0 && (n.registeredCount || 0) >= n.totalCapacity),
-        responsiblePhone: isAdmin ? n.responsiblePhone : "",
-      };
-    });
+    .map((n) => enrichNeedRecord(n, { isAdmin }));
 
   const videos = store.videos
     .filter((v) => isAdmin || v.statusKey !== "HIDDEN")
@@ -391,11 +574,14 @@ export function buildOunBaManStatePayload(state, { isAdmin = false, actorUserId 
     });
 
   const participations = isAdmin
-    ? [...store.participations].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+    ? [...store.participations]
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+        .map((p) => sanitizeParticipationForActor(p, { isAdmin: true }))
     : actorUserId
       ? store.participations
           .filter((p) => p.applicantUserId && p.applicantUserId === actorUserId)
           .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+          .map((p) => sanitizeParticipationForActor(p, { isAdmin: false }))
       : [];
 
   const submittedNeeds = isAdmin
@@ -406,6 +592,10 @@ export function buildOunBaManStatePayload(state, { isAdmin = false, actorUserId 
           applicantContext: buildCityNeedApplicantContext(state, item),
         }))
     : [];
+
+  const newParticipationsCount = isAdmin
+    ? store.participations.filter((p) => ["NEW", "PENDING", "PENDING_REVIEW"].includes(String(p.statusKey || "").toUpperCase())).length
+    : 0;
 
   return {
     config: sanitizeOunBaManConfig(state.portalConfig.oun_ba_man_config),
@@ -418,10 +608,100 @@ export function buildOunBaManStatePayload(state, { isAdmin = false, actorUserId 
     newSubmittedNeedsCount: isAdmin
       ? store.submittedNeeds.filter((item) => (item.statusKey || "NEW") === "NEW").length
       : 0,
+    newParticipationsCount,
     totalCommentsCount: store.comments.length,
     hiddenCommentsCount: store.comments.filter((c) => c.visibility === "HIDDEN").length,
     updatedAtMs: store.updatedAtMs || nowMs,
   };
+}
+
+export function listOunBaManNeedsQuery(state, query = {}, { isAdmin = false, nowMs = Date.now() } = {}) {
+  const store = ensureOunBaManStore(state, nowMs);
+  for (const n of store.needs) recomputeTargetCapacity(store, { needId: n.id });
+
+  const q = normalizeFaSearch(query.q || query.search || "");
+  const categoryFilter = normalizeFaSearch(query.category || "");
+  const statusFilter = String(query.status || query.publicationStatus || "ALL").trim().toUpperCase();
+  const urgencyFilter = String(query.urgency || query.urgencyLevel || "ALL").trim().toUpperCase();
+  const contentTypeFilter = String(query.contentType || "ALL").trim().toUpperCase();
+  const cityFilter = normalizeFaSearch(query.city || "");
+  const includeArchived = isAdmin && String(query.includeArchived || "").toLowerCase() === "true";
+  const sort = String(query.sort || "newest").trim().toLowerCase();
+  const page = parseSafeInt(query.page ?? 1, 1, 1, 10_000);
+  const pageSize = parseSafeInt(query.pageSize ?? query.limit ?? 20, 20, 1, 100);
+
+  const visibleBase = store.needs
+    .filter((n) => isAdmin || (!n.isArchived && n.statusKey !== "HIDDEN" && normalizePublicationStatus(n.publicationStatus || n.statusKey, "PUBLISHED") !== "DRAFT"))
+    .filter((n) => includeArchived || !n.isArchived)
+    .map((n) => enrichNeedRecord(n, { isAdmin }));
+
+  const categories = Array.from(new Set(visibleBase.map((n) => n.category).filter(Boolean)));
+  const cities = Array.from(new Set(visibleBase.map((n) => n.city).filter(Boolean)));
+
+  const filtered = visibleBase.filter((n) => {
+    if (q) {
+      const hay = normalizeFaSearch([n.title, n.shortDescription, n.description, n.category, n.city, n.requiredSkills].join(" "));
+      if (!hay.includes(q)) return false;
+    }
+    if (categoryFilter && categoryFilter !== "all" && normalizeFaSearch(n.category) !== categoryFilter) {
+      return false;
+    }
+    if (cityFilter && cityFilter !== "all" && normalizeFaSearch(n.city) !== cityFilter) {
+      return false;
+    }
+    if (statusFilter && statusFilter !== "ALL") {
+      if (n.publicationStatus !== statusFilter && n.statusKey !== statusFilter) return false;
+    }
+    if (urgencyFilter && urgencyFilter !== "ALL" && n.urgencyLevel !== urgencyFilter) {
+      return false;
+    }
+    if (contentTypeFilter && contentTypeFilter !== "ALL" && n.contentType !== contentTypeFilter) {
+      return false;
+    }
+    return true;
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    if (sort === "oldest") return (a.createdAtMs || 0) - (b.createdAtMs || 0);
+    if (sort === "most_viewed" || sort === "views") return (b.viewCount || 0) - (a.viewCount || 0) || (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    if (sort === "urgent") return (URGENCY_WEIGHT[b.urgencyLevel] || 0) - (URGENCY_WEIGHT[a.urgencyLevel] || 0) || (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    if (sort === "sort_order") return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    return (b.publishedAtMs || b.createdAtMs || 0) - (a.publishedAtMs || a.createdAtMs || 0);
+  });
+
+  const total = sorted.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const start = (safePage - 1) * pageSize;
+  const items = sorted.slice(start, start + pageSize);
+
+  return {
+    items,
+    total,
+    page: safePage,
+    pageSize,
+    totalPages,
+    categories,
+    cities,
+    updatedAtMs: store.updatedAtMs || nowMs,
+  };
+}
+
+export function getOunBaManNeedDetail(state, needId, { isAdmin = false, incrementView = true, nowMs = Date.now() } = {}) {
+  const store = ensureOunBaManStore(state, nowMs);
+  const existing = store.needs.find((n) => n.id === needId);
+  if (!existing) {
+    return { ok: false, status: 404, code: "NEED_NOT_FOUND", message: "نیازمندی مورد نظر یافت نشد." };
+  }
+  const pubStatus = normalizePublicationStatus(existing.publicationStatus || existing.statusKey, "PUBLISHED");
+  if (!isAdmin && (existing.isArchived || existing.statusKey === "HIDDEN" || pubStatus === "DRAFT")) {
+    return { ok: false, status: 404, code: "NEED_NOT_FOUND", message: "نیازمندی مورد نظر در دسترس نیست." };
+  }
+  recomputeTargetCapacity(store, { needId: existing.id });
+  if (incrementView) {
+    existing.viewCount = Number(existing.viewCount || 0) + 1;
+  }
+  return { ok: true, status: 200, data: { need: enrichNeedRecord(existing, { isAdmin }) } };
 }
 
 export function createOunBaManComment(state, payload = {}, { actorUser = null, nowMs = Date.now() } = {}) {
@@ -947,7 +1227,7 @@ export function updateOunBaManSubmittedNeed(
 }
 
 
-export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now()) {
+export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now(), { admin = null } = {}) {
   const store = ensureOunBaManStore(state, nowMs);
   const title = cleanText(payload.title, 200);
   if (title.length < 3) {
@@ -956,17 +1236,64 @@ export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now()) {
   const incomingId = cleanText(payload.id, 120);
   const existing = incomingId ? store.needs.find((n) => n.id === incomingId) : null;
   const totalCapacity = parseSafeInt(payload.totalCapacity ?? existing?.totalCapacity ?? 0, 0, 0, 100_000);
-  const requestedStatus = payload.statusKey !== undefined
-    ? normalizeCampaignStatus(payload.statusKey, existing?.statusKey || "ACTIVE")
-    : (existing?.statusKey || "ACTIVE");
+
+  let requestedStatus;
+  let publicationStatus;
+  if (payload.publicationStatus !== undefined) {
+    publicationStatus = normalizePublicationStatus(payload.publicationStatus, existing?.publicationStatus || "PUBLISHED");
+    requestedStatus = normalizeCampaignStatus(publicationStatus, existing?.statusKey || "ACTIVE");
+  } else if (payload.statusKey !== undefined) {
+    requestedStatus = normalizeCampaignStatus(payload.statusKey, existing?.statusKey || "ACTIVE");
+    publicationStatus = normalizePublicationStatus(requestedStatus, existing?.publicationStatus || "PUBLISHED");
+  } else {
+    requestedStatus = existing?.statusKey || "ACTIVE";
+    publicationStatus = normalizePublicationStatus(existing?.publicationStatus || requestedStatus, "PUBLISHED");
+  }
   const manualFull = requestedStatus === "FULL" && payload.manualFull !== false;
+
+  const description = cleanText(payload.description ?? existing?.description ?? "", 4000);
+  const shortDescription = cleanText(payload.shortDescription ?? existing?.shortDescription ?? "", 300) || description.slice(0, 200);
+  const videoUrl = sanitizeSafeHttpUrl(payload.videoUrl ?? existing?.videoUrl ?? "");
+  const incomingCover = sanitizeSafeHttpUrl(payload.coverImageUrl ?? existing?.coverImageUrl ?? "");
+  const mediaItems = normalizeMediaItems(
+    payload.mediaItems !== undefined ? payload.mediaItems : existing?.mediaItems,
+    payload.imageUrls !== undefined ? payload.imageUrls : existing?.imageUrls,
+    incomingCover
+  );
+  const coverImageUrl = incomingCover || mediaItems.find((m) => m.isFeatured)?.url || mediaItems[0]?.url || "";
+  const explicitContentType = payload.contentType !== undefined && String(payload.contentType || "").trim() !== "";
+  const contentType = explicitContentType
+    ? normalizeContentType(payload.contentType, "TEXT")
+    : inferNeedContentType({
+        contentType: existing?.contentType,
+        videoUrl,
+        coverImageUrl,
+        imageUrls: mediaItems.map((m) => m.url),
+      });
+
+  if (explicitContentType && payload.skipContentValidation !== true) {
+    const validation = validateNeedContentType(contentType, { coverImageUrl, videoUrl, mediaItems, description });
+    if (!validation.ok) {
+      return { ok: false, status: 400, code: validation.code, message: validation.message };
+    }
+  }
+
+  const urgencyLevel = normalizeUrgencyLevel(payload.urgencyLevel ?? existing?.urgencyLevel ?? "NORMAL", "NORMAL");
+  const adminId = cleanText(admin?.id || admin?.username || "", 120);
+  const adminName = cleanText(admin?.displayTitle || admin?.displayName || admin?.username || "", 160);
+  const publishedAtMs = publicationStatus === "PUBLISHED"
+    ? (existing?.publishedAtMs || nowMs)
+    : (existing?.publishedAtMs || 0);
 
   const need = {
     id: existing?.id || incomingId || `obmn_${nowMs}_${crypto.randomBytes(3).toString("hex")}`,
     title,
+    shortDescription,
     city: cleanText(payload.city ?? existing?.city ?? "کرمانشاه", 120) || "کرمانشاه",
     category: cleanText(payload.category ?? existing?.category ?? "نیازمندی موسیقی", 120),
-    description: cleanText(payload.description ?? existing?.description ?? "", 4000),
+    contentType,
+    urgencyLevel,
+    description,
     requiredSkills: cleanText(payload.requiredSkills ?? existing?.requiredSkills ?? "", 600),
     requiredEquipment: cleanText(payload.requiredEquipment ?? existing?.requiredEquipment ?? "", 600),
     opportunities: cleanText(payload.opportunities ?? existing?.opportunities ?? "", 1200),
@@ -974,22 +1301,31 @@ export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now()) {
     participationRequirements: cleanText(payload.participationRequirements ?? existing?.participationRequirements ?? "", 600),
     contactPhone: normalizePhone(payload.contactPhone ?? existing?.contactPhone ?? ""),
     externalLink: sanitizeSafeHttpUrl(payload.externalLink ?? existing?.externalLink ?? ""),
-    imageUrls: Array.isArray(payload.imageUrls)
-      ? payload.imageUrls.map(sanitizeSafeHttpUrl).filter(Boolean).slice(0, 6)
-      : (existing?.imageUrls || []),
-    videoUrl: sanitizeSafeHttpUrl(payload.videoUrl ?? existing?.videoUrl ?? ""),
+    coverImageUrl,
+    mediaItems,
+    imageUrls: mediaItems.map((m) => m.url).slice(0, 12),
+    videoUrl,
     isBandRequirement: Boolean(payload.isBandRequirement ?? existing?.isBandRequirement ?? false),
     totalCapacity,
     registeredCount: existing?.registeredCount || 0,
+    viewCount: Number(existing?.viewCount || 0),
     manualFull,
     statusKey: requestedStatus,
+    publicationStatus,
     legacyStatusKey: requestedStatus === "CLOSED" ? "COMPLETED" : "OPEN",
+    isArchived: Boolean(payload.isArchived ?? existing?.isArchived ?? false),
+    archivedAtMs: payload.isArchived ? (existing?.archivedAtMs || nowMs) : 0,
     responsibleUserId: existing?.responsibleUserId || "",
     responsibleName: cleanText(payload.responsibleName ?? existing?.responsibleName ?? "", 160),
     responsiblePhone: normalizePhone(payload.responsiblePhone ?? existing?.responsiblePhone ?? ""),
     acceptanceNote: cleanText(payload.acceptanceNote ?? existing?.acceptanceNote ?? "", 1000),
     adminNotes: cleanText(payload.adminNotes ?? existing?.adminNotes ?? "", 1500),
+    createdByAdminId: existing?.createdByAdminId || adminId,
+    createdByAdminName: existing?.createdByAdminName || adminName,
+    updatedByAdminId: adminId || existing?.updatedByAdminId || "",
+    updatedByAdminName: adminName || existing?.updatedByAdminName || "",
     sortOrder: Number.isFinite(Number(payload.sortOrder)) ? Number(payload.sortOrder) : (existing?.sortOrder ?? store.needs.length + 1),
+    publishedAtMs,
     createdAtMs: existing?.createdAtMs || nowMs,
     updatedAtMs: nowMs,
   };
@@ -1002,10 +1338,10 @@ export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now()) {
   recomputeTargetCapacity(store, { needId: need.id });
   store.updatedAtMs = nowMs;
   syncLegacyPortalConfigMirrors(state, store);
-  return { ok: true, status: existing ? 200 : 201, data: { need: existing || need } };
+  return { ok: true, status: existing ? 200 : 201, data: { need: enrichNeedRecord(existing || need, { isAdmin: true }) } };
 }
 
-export function patchOunBaManNeed(state, needId, payload = {}, nowMs = Date.now()) {
+export function patchOunBaManNeed(state, needId, payload = {}, nowMs = Date.now(), { admin = null } = {}) {
   const store = ensureOunBaManStore(state, nowMs);
   const existing = store.needs.find((n) => n.id === needId);
   if (!existing) {
@@ -1016,6 +1352,7 @@ export function patchOunBaManNeed(state, needId, payload = {}, nowMs = Date.now(
     if (t.length < 3) return { ok: false, status: 400, code: "INVALID_NEED_TITLE", message: "عنوان نیاز باید حداقل ۳ کاراکتر باشد." };
     existing.title = t;
   }
+  if (payload.shortDescription !== undefined) existing.shortDescription = cleanText(payload.shortDescription, 300);
   if (payload.city !== undefined) existing.city = cleanText(payload.city, 120) || "کرمانشاه";
   if (payload.category !== undefined) existing.category = cleanText(payload.category, 120);
   if (payload.description !== undefined) existing.description = cleanText(payload.description, 4000);
@@ -1027,9 +1364,35 @@ export function patchOunBaManNeed(state, needId, payload = {}, nowMs = Date.now(
   if (payload.contactPhone !== undefined) existing.contactPhone = normalizePhone(payload.contactPhone);
   if (payload.externalLink !== undefined) existing.externalLink = sanitizeSafeHttpUrl(payload.externalLink);
   if (payload.videoUrl !== undefined) existing.videoUrl = sanitizeSafeHttpUrl(payload.videoUrl);
-  if (Array.isArray(payload.imageUrls)) existing.imageUrls = payload.imageUrls.map(sanitizeSafeHttpUrl).filter(Boolean).slice(0, 6);
+  if (payload.coverImageUrl !== undefined) existing.coverImageUrl = sanitizeSafeHttpUrl(payload.coverImageUrl);
+  if (payload.mediaItems !== undefined || Array.isArray(payload.imageUrls)) {
+    existing.mediaItems = normalizeMediaItems(
+      payload.mediaItems !== undefined ? payload.mediaItems : undefined,
+      payload.imageUrls !== undefined ? payload.imageUrls : existing.imageUrls,
+      existing.coverImageUrl
+    );
+    existing.imageUrls = existing.mediaItems.map((m) => m.url).slice(0, 12);
+    if (!existing.coverImageUrl && existing.mediaItems.length > 0) {
+      existing.coverImageUrl = existing.mediaItems.find((m) => m.isFeatured)?.url || existing.mediaItems[0].url;
+    }
+  }
+  if (payload.contentType !== undefined) {
+    existing.contentType = normalizeContentType(payload.contentType, existing.contentType || "TEXT");
+  }
+  if (payload.urgencyLevel !== undefined) {
+    existing.urgencyLevel = normalizeUrgencyLevel(payload.urgencyLevel, existing.urgencyLevel || "NORMAL");
+  }
   if (payload.isBandRequirement !== undefined) existing.isBandRequirement = Boolean(payload.isBandRequirement);
   if (payload.adminNotes !== undefined) existing.adminNotes = cleanText(payload.adminNotes, 1500);
+  if (payload.isArchived !== undefined || payload.archived !== undefined) {
+    const arc = Boolean(payload.isArchived ?? payload.archived);
+    existing.isArchived = arc;
+    existing.archivedAtMs = arc ? nowMs : 0;
+    if (arc) {
+      existing.statusKey = "HIDDEN";
+      existing.publicationStatus = "COMPLETED";
+    }
+  }
   if (payload.totalCapacity !== undefined) {
     existing.totalCapacity = parseSafeInt(payload.totalCapacity, existing.totalCapacity, 0, 100_000);
     if (existing.totalCapacity === 0 || existing.totalCapacity > existing.registeredCount) {
@@ -1039,24 +1402,46 @@ export function patchOunBaManNeed(state, needId, payload = {}, nowMs = Date.now(
       }
     }
   }
-  if (payload.statusKey !== undefined) {
+  if (payload.publicationStatus !== undefined) {
+    const nextPub = normalizePublicationStatus(payload.publicationStatus, existing.publicationStatus || "PUBLISHED");
+    existing.publicationStatus = nextPub;
+    existing.statusKey = normalizeCampaignStatus(nextPub, existing.statusKey);
+    existing.legacyStatusKey = nextPub === "COMPLETED" ? "COMPLETED" : "OPEN";
+    if (nextPub === "PUBLISHED" && !existing.publishedAtMs) existing.publishedAtMs = nowMs;
+  } else if (payload.statusKey !== undefined) {
     const nextStatus = normalizeCampaignStatus(payload.statusKey, existing.statusKey);
     existing.statusKey = nextStatus;
+    existing.publicationStatus = normalizePublicationStatus(nextStatus, existing.publicationStatus || "PUBLISHED");
     existing.manualFull = nextStatus === "FULL";
     existing.legacyStatusKey = nextStatus === "CLOSED" ? "COMPLETED" : "OPEN";
+    if (nextStatus === "ACTIVE" && !existing.publishedAtMs) existing.publishedAtMs = nowMs;
+  }
+  if (admin) {
+    existing.updatedByAdminId = cleanText(admin.id || admin.username || "", 120);
+    existing.updatedByAdminName = cleanText(admin.displayTitle || admin.displayName || admin.username || "", 160);
   }
   existing.updatedAtMs = nowMs;
   recomputeTargetCapacity(store, { needId: existing.id });
   store.updatedAtMs = nowMs;
   syncLegacyPortalConfigMirrors(state, store);
-  return { ok: true, status: 200, data: { need: existing } };
+  return { ok: true, status: 200, data: { need: enrichNeedRecord(existing, { isAdmin: true }) } };
 }
 
-export function deleteOunBaManNeed(state, needId, nowMs = Date.now()) {
+export function deleteOunBaManNeed(state, needId, nowMs = Date.now(), { archiveOnly = false } = {}) {
   const store = ensureOunBaManStore(state, nowMs);
   const idx = store.needs.findIndex((n) => n.id === needId);
   if (idx < 0) {
     return { ok: false, status: 404, code: "NEED_NOT_FOUND", message: "نیاز یا فرصت مورد نظر یافت نشد." };
+  }
+  if (archiveOnly) {
+    const existing = store.needs[idx];
+    existing.isArchived = true;
+    existing.archivedAtMs = nowMs;
+    existing.statusKey = "HIDDEN";
+    existing.updatedAtMs = nowMs;
+    store.updatedAtMs = nowMs;
+    syncLegacyPortalConfigMirrors(state, store);
+    return { ok: true, status: 200, data: { archivedId: existing.id, need: enrichNeedRecord(existing, { isAdmin: true }) } };
   }
   const [removed] = store.needs.splice(idx, 1);
   store.updatedAtMs = nowMs;
@@ -1174,17 +1559,21 @@ export function deleteOunBaManVideo(state, videoId, nowMs = Date.now()) {
  */
 export function submitOunBaManParticipation(state, payload = {}, { actorUser = null, nowMs = Date.now() } = {}) {
   const store = ensureOunBaManStore(state, nowMs);
-  const applicantName = cleanText(payload.applicantName || actorUser?.displayName || "", 160);
-  const phone = normalizePhone(payload.phone || actorUser?.phone || "");
-  const city = cleanText(payload.city || "کرمانشاه", 120) || "کرمانشاه";
-  const skillOrPlan = cleanText(payload.skillOrPlan || payload.skills || "", 600);
-  const message = cleanText(payload.message || payload.notes || "", 2000);
+  const firstName = cleanText(payload.firstName || actorUser?.firstName || "", 80);
+  const lastName = cleanText(payload.lastName || actorUser?.lastName || "", 80);
+  const combinedFromParts = `${firstName} ${lastName}`.trim();
+  const applicantName = cleanText(payload.applicantName || combinedFromParts || actorUser?.displayName || actorUser?.fullName || "", 160);
+  const rawPhone = payload.phone || actorUser?.phone || "";
+  const phone = normalizeIranianMobile(rawPhone) || normalizePhone(rawPhone);
+  const city = cleanText(payload.city || actorUser?.city || "کرمانشاه", 120) || "کرمانشاه";
+  const skillOrPlan = cleanText(payload.skillOrPlan || payload.skills || payload.methodOrExtent || "", 600);
+  const message = cleanText(payload.message || payload.notes || payload.participationDescription || "", 2000);
   const idempotencyKey = cleanText(payload.idempotencyKey, 120);
   const videoId = cleanText(payload.videoId, 120);
   let needId = cleanText(payload.needId, 120);
 
-  if (applicantName.length < 2) {
-    return { ok: false, status: 400, code: "INVALID_APPLICANT_NAME", message: "نام و نام خانوادگی الزامی است." };
+  if (applicantName.length < 2 || isPlaceholderFakeName(applicantName)) {
+    return { ok: false, status: 400, code: "INVALID_APPLICANT_NAME", message: "نام و نام خانوادگی معتبر الزامی است." };
   }
   if (phone.length < 8) {
     return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
@@ -1193,7 +1582,14 @@ export function submitOunBaManParticipation(state, payload = {}, { actorUser = n
   if (idempotencyKey) {
     const existingByKey = store.participations.find((p) => p.idempotencyKey === idempotencyKey);
     if (existingByKey) {
-      return { ok: true, status: 200, data: { participation: existingByKey, deduplicated: true } };
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          participation: sanitizeParticipationForActor(existingByKey, { isAdmin: false }),
+          deduplicated: true,
+        },
+      };
     }
   }
 
@@ -1214,13 +1610,13 @@ export function submitOunBaManParticipation(state, payload = {}, { actorUser = n
   // Validate availability on video (if provided) and need (if provided)
   for (const [label, target] of [["ویدیو", video], ["نیازمندی", need]]) {
     if (!target) continue;
-    if (target.statusKey === "HIDDEN") {
+    if (target.isArchived || target.statusKey === "HIDDEN") {
       return { ok: false, status: 404, code: "TARGET_HIDDEN", message: `این ${label} در حال حاضر در دسترس نیست.` };
     }
     if (target.statusKey === "PAUSED") {
       return { ok: false, status: 409, code: "CAMPAIGN_PAUSED", message: `پذیرش مشارکت برای این ${label} موقتاً متوقف شده است.` };
     }
-    if (target.statusKey === "CLOSED") {
+    if (target.statusKey === "CLOSED" || target.publicationStatus === "COMPLETED") {
       return { ok: false, status: 409, code: "CAMPAIGN_CLOSED", message: `مهلت مشارکت در این ${label} به پایان رسیده است.` };
     }
     if (target.statusKey === "FULL" || (target.totalCapacity > 0 && (target.registeredCount || 0) >= target.totalCapacity)) {
@@ -1228,14 +1624,34 @@ export function submitOunBaManParticipation(state, payload = {}, { actorUser = n
     }
   }
 
-  // Prevent duplicate active participation for same phone/user on same target
+  // Strict safe account linking (NO OTP, NO SMS, NO unauthenticated takeover, NO overwriting existing profile!)
   const actorId = cleanText(actorUser?.userId || actorUser?.id || "", 120);
+  const normPhone = normalizeIranianMobile(phone);
+  let linkingStatus = "GUEST_NO_ACCOUNT";
+  let matchedExistingAccountHint = false;
+  if (actorId) {
+    linkingStatus = "LINKED_SESSION";
+  } else if (normPhone && state.users && typeof state.users === "object") {
+    const matched = Object.values(state.users).find(
+      (u) => u && !u.isDeleted && normalizeIranianMobile(u.phone) === normPhone
+    );
+    if (matched) {
+      // Do NOT expose account info or attach unauthenticated guest to another user's private session.
+      // Flag for specialist review while keeping record linked safely by phone only in admin scope.
+      linkingStatus = "GUEST_PHONE_MATCH_UNVERIFIED";
+      matchedExistingAccountHint = true;
+    }
+  }
+
+  // Prevent duplicate active participation for same phone/user on same target
   const targetType = video ? "VIDEO" : (need ? "NEED" : "CAMPAIGN");
   const duplicate = store.participations.find((p) => {
-    if (!COUNTED_PARTICIPATION_STATUSES.has(p.statusKey)) return false;
+    if (!COUNTED_PARTICIPATION_STATUSES.has(p.statusKey) || p.statusKey === "REJECTED" || p.statusKey === "CANCELLED") {
+      return false;
+    }
     const sameTarget = (video && p.videoId === video.id) || (need && p.needId === need.id && (!video || !p.videoId));
     if (!sameTarget) return false;
-    const samePhone = p.phone && phone && p.phone === phone;
+    const samePhone = p.phone && normPhone && normalizeIranianMobile(p.phone) === normPhone;
     const sameUser = actorId && p.applicantUserId && p.applicantUserId === actorId;
     return samePhone || sameUser;
   });
@@ -1256,13 +1672,34 @@ export function submitOunBaManParticipation(state, payload = {}, { actorUser = n
     videoId: video?.id || "",
     videoTitle: video?.title || "",
     applicantUserId: actorId,
+    isGuest: !actorId,
+    linkingStatus,
+    matchedExistingAccountHint,
+    firstName,
+    lastName,
     applicantName,
     phone,
     city,
     skillOrPlan,
     message,
-    statusKey: "PENDING",
+    statusKey: "NEW",
+    assignedSpecialistId: "",
+    assignedSpecialistName: "",
+    internalNotes: "",
     adminNotes: "",
+    publicResponse: "",
+    callOutcomes: [],
+    followUpHistory: [],
+    statusHistory: [
+      {
+        statusKey: "NEW",
+        note: "ثبت اولیه درخواست مشارکت",
+        publicNote: "درخواست شما ثبت شد و در انتظار بررسی کارشناس است.",
+        actorId: actorId || "guest",
+        actorName: applicantName,
+        atMs: nowMs,
+      },
+    ],
     idempotencyKey,
     createdAtMs: nowMs,
     createdAtText: cleanText(payload.createdAtText, 80) || new Date(nowMs).toISOString().slice(0, 10),
@@ -1289,30 +1726,129 @@ export function submitOunBaManParticipation(state, payload = {}, { actorUser = n
     ok: true,
     status: 201,
     data: {
-      participation,
-      need: need || null,
+      participation: sanitizeParticipationForActor(participation, { isAdmin: false }),
+      need: need ? enrichNeedRecord(need, { isAdmin: false }) : null,
       video: video || null,
     },
   };
 }
 
-export function updateOunBaManParticipation(state, participationId, payload = {}, nowMs = Date.now()) {
+export function listOunBaManParticipationsQuery(state, query = {}, nowMs = Date.now()) {
+  const store = ensureOunBaManStore(state, nowMs);
+  const q = normalizeFaSearch(query.q || query.search || "");
+  const needId = cleanText(query.needId || "", 120);
+  const videoId = cleanText(query.videoId || "", 120);
+  const status = String(query.status || "ALL").trim().toUpperCase();
+  const fromMs = Number(query.fromMs || 0) || (query.fromDate ? Date.parse(String(query.fromDate)) || 0 : 0);
+  const toMs = Number(query.toMs || 0) || (query.toDate ? (Date.parse(String(query.toDate)) || 0) + 86_400_000 : 0);
+
+  const items = store.participations
+    .filter((p) => {
+      if (needId && p.needId !== needId) return false;
+      if (videoId && p.videoId !== videoId) return false;
+      if (status && status !== "ALL" && String(p.statusKey || "").toUpperCase() !== status) return false;
+      if (fromMs > 0 && (p.createdAtMs || 0) < fromMs) return false;
+      if (toMs > 0 && (p.createdAtMs || 0) > toMs) return false;
+      if (q) {
+        const hay = normalizeFaSearch([p.applicantName, p.firstName, p.lastName, p.phone, p.needTitle, p.videoTitle, p.city, p.assignedSpecialistName].join(" "));
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+    .map((p) => sanitizeParticipationForActor(p, { isAdmin: true }));
+
+  return items;
+}
+
+export function updateOunBaManParticipation(state, participationId, payload = {}, nowMs = Date.now(), { admin = null } = {}) {
   const store = ensureOunBaManStore(state, nowMs);
   const existing = store.participations.find((p) => p.id === participationId);
   if (!existing) {
     return { ok: false, status: 404, code: "PARTICIPATION_NOT_FOUND", message: "درخواست مشارکت مورد نظر یافت نشد." };
   }
+  const actorId = cleanText(admin?.id || admin?.username || "admin", 120);
+  const actorName = cleanText(admin?.displayTitle || admin?.displayName || admin?.username || "مدیر", 160);
+  const prevStatus = existing.statusKey;
+  let statusChanged = false;
+
   if (payload.statusKey !== undefined) {
-    existing.statusKey = normalizeParticipationStatus(payload.statusKey, existing.statusKey);
+    const nextStatus = normalizeParticipationStatus(payload.statusKey, existing.statusKey);
+    if (nextStatus !== existing.statusKey) {
+      statusChanged = true;
+      existing.statusKey = nextStatus;
+    }
   }
-  if (payload.adminNotes !== undefined) {
-    existing.adminNotes = cleanText(payload.adminNotes, 1500);
+  if (payload.internalNotes !== undefined) {
+    existing.internalNotes = cleanText(payload.internalNotes, 2000);
+    existing.adminNotes = existing.internalNotes;
+  } else if (payload.adminNotes !== undefined) {
+    existing.adminNotes = cleanText(payload.adminNotes, 2000);
+    existing.internalNotes = existing.adminNotes;
   }
+  if (payload.publicResponse !== undefined) {
+    existing.publicResponse = cleanText(payload.publicResponse, 1500);
+  }
+  if (payload.assignedSpecialistId !== undefined) {
+    existing.assignedSpecialistId = cleanText(payload.assignedSpecialistId, 120);
+  }
+  if (payload.assignedSpecialistName !== undefined) {
+    existing.assignedSpecialistName = cleanText(payload.assignedSpecialistName, 160);
+  }
+  if (payload.callOutcome && typeof payload.callOutcome === "object") {
+    if (!Array.isArray(existing.callOutcomes)) existing.callOutcomes = [];
+    existing.callOutcomes.unshift({
+      outcome: cleanText(payload.callOutcome.outcome || "CONTACTED", 80),
+      note: cleanText(payload.callOutcome.note || "", 1000),
+      actorId,
+      actorName,
+      atMs: nowMs,
+    });
+  } else if (typeof payload.callOutcome === "string" && cleanText(payload.callOutcome, 200)) {
+    if (!Array.isArray(existing.callOutcomes)) existing.callOutcomes = [];
+    existing.callOutcomes.unshift({
+      outcome: cleanText(payload.callOutcome, 200),
+      note: cleanText(payload.callOutcomeNote || "", 1000),
+      actorId,
+      actorName,
+      atMs: nowMs,
+    });
+  }
+  if (payload.followUpNote && cleanText(payload.followUpNote, 1000)) {
+    if (!Array.isArray(existing.followUpHistory)) existing.followUpHistory = [];
+    existing.followUpHistory.unshift({
+      note: cleanText(payload.followUpNote, 1000),
+      actorId,
+      actorName,
+      atMs: nowMs,
+    });
+  }
+  if (statusChanged || payload.assignedSpecialistName !== undefined || payload.followUpNote) {
+    if (!Array.isArray(existing.statusHistory)) existing.statusHistory = [];
+    existing.statusHistory.unshift({
+      statusKey: existing.statusKey,
+      previousStatusKey: prevStatus,
+      note: cleanText(payload.historyNote || payload.followUpNote || (statusChanged ? `تغییر وضعیت از ${prevStatus} به ${existing.statusKey}` : `ارجاع به ${existing.assignedSpecialistName || "کارشناس"}`), 500),
+      publicNote: statusChanged ? cleanText(payload.publicResponse || "", 500) : "",
+      actorId,
+      actorName,
+      atMs: nowMs,
+    });
+  }
+
   existing.updatedAtMs = nowMs;
   recomputeTargetCapacity(store, { needId: existing.needId, videoId: existing.videoId });
   store.updatedAtMs = nowMs;
   syncLegacyPortalConfigMirrors(state, store);
-  return { ok: true, status: 200, data: { participation: existing } };
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      participation: sanitizeParticipationForActor(existing, { isAdmin: true }),
+      statusChanged,
+      previousStatus: prevStatus,
+    },
+  };
 }
 
 export function deleteOunBaManParticipation(state, participationId, nowMs = Date.now()) {

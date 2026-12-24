@@ -2742,6 +2742,17 @@ export function createBetmoHttpServer(
         const result = await authService.getOunBaManState({ token: extractBearer(req) });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
+      if (req.method === "GET" && url.pathname === "/api/portal/oun-ba-man/needs") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await authService.listOunBaManNeeds({ token: extractBearer(req), query });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/portal/oun-ba-man/needs/")) {
+        const needId = decodeURIComponent(url.pathname.slice("/api/portal/oun-ba-man/needs/".length));
+        const incrementView = url.searchParams.get("trackView") !== "false";
+        const result = await authService.getOunBaManNeedDetail({ token: extractBearer(req), needId, incrementView });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
       if (req.method === "POST" && url.pathname === "/api/portal/oun-ba-man/comments") {
         const body = await readJsonBody(req);
         const result = await authService.submitOunBaManComment({ token: extractBearer(req), payload: body });
@@ -2777,7 +2788,8 @@ export function createBetmoHttpServer(
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
         if (req.method === "DELETE") {
-          const result = await authService.deleteOunBaManNeed({ token: extractBearer(req), needId });
+          const archiveOnly = url.searchParams.get("archive") === "true";
+          const result = await authService.deleteOunBaManNeed({ token: extractBearer(req), needId, archiveOnly });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
       }
@@ -2799,11 +2811,13 @@ export function createBetmoHttpServer(
         }
       }
       if (req.method === "GET" && url.pathname === "/api/admin/oun-ba-man/participations") {
+        const query = Object.fromEntries(url.searchParams.entries());
         const result = await authService.listOunBaManParticipations({
           token: extractBearer(req),
-          needId: url.searchParams.get("needId") || "",
-          videoId: url.searchParams.get("videoId") || "",
-          status: url.searchParams.get("status") || "",
+          needId: query.needId || "",
+          videoId: query.videoId || "",
+          status: query.status || "",
+          query,
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
@@ -2847,6 +2861,112 @@ export function createBetmoHttpServer(
           });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
+      }
+
+      // --- UNIFIED USER DATA AT A GLANCE HUB (STRICT OWNER / ADMIN ONLY, ZERO FINANCIAL DATA) ---
+      if (req.method === "GET" && url.pathname === "/api/admin/user-data-hub/dashboard") {
+        const result = await authService.getUserDataHubDashboard({
+          token: extractBearer(req),
+          timeframe: url.searchParams.get("timeframe") || "30d",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/user-data-hub/counters") {
+        const result = await authService.getUserDataHubCounters({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/user-data-hub/users") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await authService.listUserDataHubUsers({ token: extractBearer(req), query });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/user-data-hub/users/") && url.pathname.endsWith("/dossier/export/xlsx")) {
+        const userId = decodeURIComponent(url.pathname.slice("/api/admin/user-data-hub/users/".length, -"/dossier/export/xlsx".length));
+        const result = await authService.exportUserDataHubXlsx({
+          token: extractBearer(req),
+          scope: "DOSSIER",
+          userId,
+        });
+        if (!result.ok) {
+          return sendJson(res, result.status, { error: result.code, message: result.message }, nowMs());
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${result.data.filename}"`,
+          "Content-Length": String(result.data.buffer.length),
+          "Cache-Control": "no-store",
+        });
+        res.end(result.data.buffer);
+        return;
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/user-data-hub/users/") && url.pathname.endsWith("/dossier/export/pdf-data")) {
+        const userId = decodeURIComponent(url.pathname.slice("/api/admin/user-data-hub/users/".length, -"/dossier/export/pdf-data".length));
+        const result = await authService.getUserDataHubPdfData({
+          token: extractBearer(req),
+          scope: "DOSSIER",
+          userId,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/user-data-hub/users/") && url.pathname.endsWith("/dossier")) {
+        const userId = decodeURIComponent(url.pathname.slice("/api/admin/user-data-hub/users/".length, -"/dossier".length));
+        const result = await authService.getUserDataHubDossier({ token: extractBearer(req), userId });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/user-data-hub/sections/")) {
+        const sectionKey = decodeURIComponent(url.pathname.slice("/api/admin/user-data-hub/sections/".length));
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await authService.listUserDataHubSection({ token: extractBearer(req), sectionKey, query });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/user-data-hub/export/xlsx") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const scope = query.scope || (query.sectionKey ? "SECTION" : "USERS");
+        const result = await authService.exportUserDataHubXlsx({
+          token: extractBearer(req),
+          scope,
+          sectionKey: query.sectionKey || "",
+          userId: query.userId || "",
+          query,
+        });
+        if (!result.ok) {
+          return sendJson(res, result.status, { error: result.code, message: result.message }, nowMs());
+        }
+        if (query.format === "json") {
+          return sendJson(res, 200, {
+            filename: result.data.filename,
+            sheetName: result.data.sheetName,
+            count: result.data.count,
+            base64: result.data.buffer.toString("base64"),
+          }, nowMs());
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${result.data.filename}"`,
+          "Content-Length": String(result.data.buffer.length),
+          "Cache-Control": "no-store",
+        });
+        res.end(result.data.buffer);
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/user-data-hub/export/pdf-data") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const scope = query.scope || (query.sectionKey ? "SECTION" : "USERS");
+        const result = await authService.getUserDataHubPdfData({
+          token: extractBearer(req),
+          scope,
+          sectionKey: query.sectionKey || "",
+          userId: query.userId || "",
+          query,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/user-data-hub/audit-logs") {
+        const result = await authService.listUserDataHubAuditLogs({
+          token: extractBearer(req),
+          limit: url.searchParams.get("limit") || 100,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
 
       if (req.method === "GET" && url.pathname === "/api/portal/config") {

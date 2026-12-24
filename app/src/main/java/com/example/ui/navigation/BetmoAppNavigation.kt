@@ -344,6 +344,7 @@ private object BetmoRoutes {
     const val SEARCH = "search"
     const val CONTACT = "contact"
     const val ADMIN = "admin"
+    const val USER_DATA_HUB = "user_data_hub"
     const val OUN_BA_MAN = "oun_ba_man"
     const val TALENT_PLAN = "talent_plan"
     const val SUPPORT_TICKETS = "support_tickets"
@@ -3845,6 +3846,18 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
                                     },
                                     onOpenAdmin = openAdminPanelOrAuth,
+                                    onOpenUserDataHub = if (
+                                        com.example.data.model.isStrictUserDataHubRole(
+                                            portalSession.role.backendValue,
+                                            portalSession.isAdminSession
+                                        )
+                                    ) {
+                                        {
+                                            navController.navigate(BetmoRoutes.USER_DATA_HUB) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    } else null,
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
@@ -3975,6 +3988,15 @@ private fun BetmoMainPortal(
                                     onDisablePersonalPin = { curPin, curPwd, cb ->
                                         viewModel.disableOwnPin(curPin, curPwd, cb)
                                     }
+                                )
+                            }
+
+                            composable(BetmoRoutes.USER_DATA_HUB) {
+                                com.example.ui.datahub.UserDataHubScreen(
+                                    authToken = portalSession.token.takeIf { portalSession.authenticated && it.isNotBlank() },
+                                    role = portalSession.role.backendValue,
+                                    isAdminSession = portalSession.isAdminSession,
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
 

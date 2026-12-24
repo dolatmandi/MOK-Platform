@@ -29,18 +29,112 @@ enum class OunBaManCampaignStatus(
     }
 }
 
+enum class OunBaManContentType(
+    val key: String,
+    val labelFa: String
+) {
+    IMAGE("IMAGE", "تصویری"),
+    VIDEO("VIDEO", "ویدیویی"),
+    TEXT("TEXT", "متنی"),
+    GALLERY("GALLERY", "گالری تصاویر");
+
+    companion object {
+        fun fromKey(raw: String?): OunBaManContentType =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: TEXT
+    }
+}
+
+enum class OunBaManUrgencyLevel(
+    val key: String,
+    val labelFa: String
+) {
+    LOW("LOW", "عادی"),
+    NORMAL("NORMAL", "متوسط"),
+    HIGH("HIGH", "مهم"),
+    URGENT("URGENT", "فوری");
+
+    companion object {
+        fun fromKey(raw: String?): OunBaManUrgencyLevel = when (raw?.trim()?.uppercase()) {
+            "LOW" -> LOW
+            "NORMAL", "MEDIUM" -> NORMAL
+            "HIGH" -> HIGH
+            "URGENT", "CRITICAL", "IMMEDIATE" -> URGENT
+            else -> NORMAL
+        }
+    }
+}
+
+enum class OunBaManPublicationStatus(
+    val key: String,
+    val labelFa: String
+) {
+    DRAFT("DRAFT", "پیش‌نویس"),
+    PUBLISHED("PUBLISHED", "منتشرشده"),
+    PAUSED("PAUSED", "متوقف"),
+    COMPLETED("COMPLETED", "تکمیل‌شده");
+
+    companion object {
+        fun fromKey(raw: String?): OunBaManPublicationStatus = when (raw?.trim()?.uppercase()) {
+            "DRAFT", "HIDDEN" -> DRAFT
+            "PUBLISHED", "ACTIVE", "FULL", "OPEN" -> PUBLISHED
+            "PAUSED" -> PAUSED
+            "COMPLETED", "CLOSED" -> COMPLETED
+            else -> PUBLISHED
+        }
+    }
+}
+
+@Immutable
+data class OunBaManMediaItem(
+    val url: String = "",
+    val caption: String = "",
+    val order: Int = 0,
+    val isFeatured: Boolean = false
+)
+
+@Immutable
+data class OunBaManCallOutcome(
+    val outcome: String = "",
+    val note: String = "",
+    val actorName: String = "",
+    val atMs: Long = 0L
+)
+
+@Immutable
+data class OunBaManParticipationStatusEvent(
+    val statusKey: String = "",
+    val note: String = "",
+    val actorName: String = "",
+    val atMs: Long = 0L
+)
+
 enum class OunBaManParticipationStatus(
     val key: String,
     val labelFa: String
 ) {
+    NEW("NEW", "جدید"),
     PENDING("PENDING", "در انتظار بررسی"),
+    PENDING_REVIEW("PENDING_REVIEW", "در حال بررسی کارشناس"),
+    CONTACTED("CONTACTED", "تماس گرفته شده"),
     APPROVED("APPROVED", "تأیید شده"),
+    IN_PROGRESS("IN_PROGRESS", "در حال انجام"),
+    COMPLETED("COMPLETED", "انجام شده"),
     REJECTED("REJECTED", "رد شده"),
     CANCELLED("CANCELLED", "لغو شده");
 
     companion object {
-        fun fromKey(raw: String?): OunBaManParticipationStatus =
-            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: PENDING
+        fun fromKey(raw: String?): OunBaManParticipationStatus = when (raw?.trim()?.uppercase()) {
+            "NEW" -> NEW
+            "PENDING", "REVIEWING" -> PENDING_REVIEW
+            "PENDING_REVIEW" -> PENDING_REVIEW
+            "CONTACTED" -> CONTACTED
+            "APPROVED" -> APPROVED
+            "IN_PROGRESS" -> IN_PROGRESS
+            "COMPLETED" -> COMPLETED
+            "REJECTED" -> REJECTED
+            "CANCELLED" -> CANCELLED
+            else -> NEW
+        }
     }
 }
 
@@ -109,13 +203,23 @@ data class OunBaManParticipationRequest(
     val videoId: String = "",
     val videoTitle: String = "",
     val applicantUserId: String = "",
+    val isGuest: Boolean = false,
+    val linkingStatus: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
     val applicantName: String = "",
     val phone: String = "",
     val city: String = "کرمانشاه",
     val skillOrPlan: String = "",
     val message: String = "",
-    val statusKey: String = OunBaManParticipationStatus.PENDING.key,
+    val statusKey: String = OunBaManParticipationStatus.NEW.key,
+    val assignedSpecialistId: String = "",
+    val assignedSpecialistName: String = "",
+    val internalNotes: String = "",
     val adminNotes: String = "",
+    val publicResponse: String = "",
+    val callOutcomes: List<OunBaManCallOutcome> = emptyList(),
+    val statusHistory: List<OunBaManParticipationStatusEvent> = emptyList(),
     val createdAtMs: Long = 0L,
     val createdAtText: String = "",
     val updatedAtMs: Long = 0L

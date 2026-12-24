@@ -767,6 +767,7 @@ fun PerformancesScreen(
                     portalSession = portalSession,
                     onOpenHall = onOpenMusicHall,
                     onOpenLive = onOpenMusicHallLive,
+                    onUploadMediaFile = onUploadMediaFile,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {

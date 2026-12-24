@@ -825,6 +825,11 @@ fun OunBaManEventScreen(
     var showAdminPanel by remember { mutableStateOf(false) }
     var participationTargetNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var participationTargetVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
+    var detailTargetNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
+    var v2SearchQuery by remember { mutableStateOf("") }
+    var v2SelectedCategory by remember { mutableStateOf("ALL") }
+    var v2SelectedUrgency by remember { mutableStateOf("ALL") }
+    var v2SelectedSort by remember { mutableStateOf("newest") }
 
     LaunchedEffect(session.token) {
         onRefresh()
@@ -840,7 +845,39 @@ fun OunBaManEventScreen(
     val visibleNeeds by remember(snapshot.needs, needs, useSnapshot, isAdmin) {
         derivedStateOf {
             val base = if (useSnapshot) snapshot.needs else needs
-            if (isAdmin) base else base.filter { it.active && it.parsedCampaignStatus != OunBaManCampaignStatus.HIDDEN }
+            if (isAdmin) base else base.filter { it.active && !it.isArchived && it.parsedCampaignStatus != OunBaManCampaignStatus.HIDDEN }
+        }
+    }
+    val v2Categories by remember(visibleNeeds) {
+        derivedStateOf { visibleNeeds.mapNotNull { it.category.takeIf(String::isNotBlank) }.distinct() }
+    }
+    val filteredV2Needs by remember(visibleNeeds, v2SearchQuery, v2SelectedCategory, v2SelectedUrgency, v2SelectedSort) {
+        derivedStateOf {
+            val q = v2SearchQuery.trim().lowercase()
+            visibleNeeds.filter { item ->
+                val matchesQ = q.isEmpty() ||
+                    item.title.lowercase().contains(q) ||
+                    item.description.lowercase().contains(q) ||
+                    item.city.lowercase().contains(q) ||
+                    item.category.lowercase().contains(q)
+                val matchesCat = v2SelectedCategory == "ALL" || item.category == v2SelectedCategory
+                val matchesUrg = v2SelectedUrgency == "ALL" || item.urgencyLevel.equals(v2SelectedUrgency, ignoreCase = true)
+                matchesQ && matchesCat && matchesUrg
+            }.sortedWith(
+                when (v2SelectedSort) {
+                    "oldest" -> compareBy { it.createdAtMs }
+                    "most_viewed" -> compareByDescending<OunBaManNeedItem> { it.viewCount }.thenByDescending { it.createdAtMs }
+                    "urgent" -> compareByDescending<OunBaManNeedItem> {
+                        when (it.parsedUrgencyLevel) {
+                            com.example.data.model.OunBaManUrgencyLevel.URGENT -> 4
+                            com.example.data.model.OunBaManUrgencyLevel.HIGH -> 3
+                            com.example.data.model.OunBaManUrgencyLevel.NORMAL -> 2
+                            com.example.data.model.OunBaManUrgencyLevel.LOW -> 1
+                        }
+                    }.thenByDescending { it.createdAtMs }
+                    else -> compareByDescending { it.publishedAtMs.takeIf { ms -> ms > 0L } ?: it.createdAtMs }
+                }
+            )
         }
     }
     val visibleVideos by remember(snapshot.videos, isAdmin) {
@@ -1046,7 +1083,7 @@ fun OunBaManEventScreen(
             }
         }
 
-        // 2. Admin-Managed Campaign Needs & Opportunities (Strictly separate from Participant Comments)
+        // 2. On Ba Man V2 Listing & Needs-Based Discovery (Strictly independent from Bargrizan)
         if (banner?.isSectionEnabled("needs") != false) {
             item {
             Row(
@@ -1060,7 +1097,7 @@ fun OunBaManEventScreen(
                 ) {
                     Icon(Icons.Default.VolunteerActivism, contentDescription = null, tint = TraditionalJade)
                     MokText(
-                        text = "نیازها و فرصت‌های مشارکت پویش",
+                        text = "نیازمندی‌ها و فرصت‌های مشارکت",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Normal
@@ -1071,13 +1108,28 @@ fun OunBaManEventScreen(
                         onClick = { showAdminPanel = true },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        MokText("افزودن / ویرایش", color = TraditionalJade)
+                        MokText("مدیریت نیازمندی‌ها", color = TraditionalJade)
                     }
                 }
             }
         }
 
-        if (visibleNeeds.isEmpty()) {
+        item {
+            com.example.ui.components.OunBaManV2FilterBar(
+                searchQuery = v2SearchQuery,
+                onSearchChange = { v2SearchQuery = it },
+                categories = v2Categories,
+                selectedCategory = v2SelectedCategory,
+                onSelectCategory = { v2SelectedCategory = it },
+                selectedUrgency = v2SelectedUrgency,
+                onSelectUrgency = { v2SelectedUrgency = it },
+                selectedSort = v2SelectedSort,
+                onSelectSort = { v2SelectedSort = it },
+                accent = accent
+            )
+        }
+
+        if (filteredV2Needs.isEmpty()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -1088,7 +1140,11 @@ fun OunBaManEventScreen(
                         .testTag("oun_ba_man_needs_empty")
                 ) {
                     MokText(
-                        text = "در حال حاضر نیاز یا فرصت فعالی برای مشارکت منتشر نشده است.",
+                        text = if (visibleNeeds.isEmpty()) {
+                            "در حال حاضر نیازمندی فعالی برای مشارکت منتشر نشده است."
+                        } else {
+                            "موردی مطابق جستجو یا فیلتر انتخاب‌شده یافت نشد."
+                        },
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
@@ -1096,11 +1152,21 @@ fun OunBaManEventScreen(
                 }
             }
         } else {
-            items(items = visibleNeeds, key = { "need_${it.id}" }) { need ->
-                OunBaManNeedCard(
-                    need = need,
-                    authToken = session.token,
-                    onParticipate = { participationTargetNeed = need }
+            items(items = filteredV2Needs, key = { "need_v2_${it.id}" }) { need ->
+                com.example.ui.components.OunBaManV2NeedCard(
+                    item = need,
+                    accent = accent,
+                    isAdmin = isAdmin,
+                    onOpenDetail = { detailTargetNeed = it }
+                )
+            }
+        }
+
+        if (snapshot.participations.isNotEmpty() && !isAdmin) {
+            item {
+                com.example.ui.components.OunBaManMyRequestsTrackerCard(
+                    requests = snapshot.participations,
+                    accent = accent
                 )
             }
         }
@@ -1281,6 +1347,18 @@ fun OunBaManEventScreen(
                 } else {
                     onResult(false, "سرویس ثبت نیازمندی در حال دسترس نیست.")
                 }
+            }
+        )
+    }
+
+    detailTargetNeed?.let { need ->
+        com.example.ui.components.OunBaManNeedDetailDialog(
+            need = need,
+            accent = accent,
+            onDismiss = { detailTargetNeed = null },
+            onTakeResponsibility = { target ->
+                detailTargetNeed = null
+                participationTargetNeed = target
             }
         )
     }

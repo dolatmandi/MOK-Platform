@@ -174,6 +174,27 @@ object MusicHallsApiClient {
         }
     }
 
+    /**
+     * Fetches the authoritative theme via the admin-protected endpoint.
+     * Succeeds only if the server verifies management permissions for the bearer token.
+     */
+    suspend fun fetchAdminTheme(token: String): Result<LiveHallsThemeConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val json = execJson("/api/admin/halls/theme", "GET", token)
+            val theme = LiveHallsThemeConfig.fromJson(json.optJSONObject("theme"))
+            LiveHallsThemeHolder.current = theme
+            theme
+        }
+    }
+
+    suspend fun deleteHall(token: String, hallId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val enc = URLEncoder.encode(hallId, "UTF-8")
+            execJson("/api/admin/halls/$enc", "DELETE", token)
+            Unit
+        }
+    }
+
     suspend fun saveTheme(token: String, theme: LiveHallsThemeConfig): Result<LiveHallsThemeConfig> =
         withContext(Dispatchers.IO) {
             runCatching {

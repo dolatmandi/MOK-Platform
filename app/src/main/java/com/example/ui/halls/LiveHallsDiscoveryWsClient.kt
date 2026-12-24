@@ -67,6 +67,9 @@ class LiveHallsDiscoveryWsClient(
                     when (json.optString("type").uppercase()) {
                         "HALL_CREATED",
                         "HALL_UPDATED",
+                        "HALL_DELETED",
+                        "HALL_ARCHIVED",
+                        "HALL_SCHEDULED",
                         "HALL_STATUS_CHANGED",
                         "HALL_LIVE_STARTED",
                         "HALL_LIVE_ENDED" -> onRefreshNeeded()

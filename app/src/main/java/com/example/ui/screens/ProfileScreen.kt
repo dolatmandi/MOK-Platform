@@ -189,6 +189,7 @@ fun ProfileScreen(
     onOpenNotifications: () -> Unit,
     onOpenTickets: () -> Unit,
     onOpenAdmin: () -> Unit,
+    onOpenUserDataHub: (() -> Unit)? = null,
     onOpenContact: () -> Unit,
     requests: List<UserRequest> = emptyList(),
     joinedClubIds: Set<String> = emptySet(),
@@ -879,6 +880,21 @@ fun ProfileScreen(
                                     Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = LuxuryBlack)
                                     Spacer(Modifier.width(8.dp))
                                     MokText("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = TextPrimary)
+                                }
+                                if (onOpenUserDataHub != null && com.example.data.model.isStrictUserDataHubRole(portalSession.role.backendValue, portalSession.isAdminSession)) {
+                                    OutlinedButton(
+                                        onClick = onOpenUserDataHub,
+                                        border = BorderStroke(1.dp, GoldAccent),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("profile_open_user_data_hub_btn")
+                                    ) {
+                                        Icon(Icons.Default.Groups, contentDescription = "داده‌های کاربران در یک نگاه", tint = GoldAccent)
+                                        Spacer(Modifier.width(8.dp))
+                                        MokText("داده‌های کاربران در یک نگاه", fontWeight = FontWeight.Bold, color = GoldAccent)
+                                    }
                                 }
                             }
                         }

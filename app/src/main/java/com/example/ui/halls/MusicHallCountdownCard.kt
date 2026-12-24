@@ -83,6 +83,7 @@ fun MusicHallCountdownCard(
     onAutoOpened: (destinationType: String, destinationId: String) -> Unit = { _, _ -> },
     onOpenNowClick: (() -> Unit)? = null
 ) {
+    val liveTheme = LocalLiveHallsTheme.current
     val anchorServerMs = remember(schedule.scheduleId, schedule.serverNowEpochMs, schedule.opensAtEpochMs) {
         if (schedule.serverNowEpochMs > 0L) schedule.serverNowEpochMs else System.currentTimeMillis()
     }
@@ -148,8 +149,8 @@ fun MusicHallCountdownCard(
             .animateContentSize()
             .testTag("music_hall_countdown_card"),
         shape = RoundedCornerShape(22.dp),
-        color = MokMidnight,
-        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+        color = liveTheme.background,
+        border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = 0.5f)),
         shadowElevation = 8.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -169,8 +170,8 @@ fun MusicHallCountdownCard(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                MokMidnight.copy(alpha = 0.72f),
-                                MokDeepNavy.copy(alpha = 0.92f)
+                                liveTheme.background.copy(alpha = 0.78f),
+                                liveTheme.surface.copy(alpha = 0.94f)
                             )
                         )
                     )
@@ -185,8 +186,8 @@ fun MusicHallCountdownCard(
                 // Status pill
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (isOpen) SuccessGreen.copy(alpha = 0.25f) else GoldAccent.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, if (isOpen) SuccessGreen else GoldLight)
+                    color = if (isOpen) SuccessGreen.copy(alpha = 0.25f) else liveTheme.primaryAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, if (isOpen) SuccessGreen else liveTheme.primaryAccent.copy(alpha = 0.65f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -198,12 +199,12 @@ fun MusicHallCountdownCard(
                                 .size(8.dp)
                                 .clip(CircleShape)
                                 .alpha(pulse)
-                                .background(if (isOpen) Color(0xFF4ADE80) else GoldLight)
+                                .background(if (isOpen) Color(0xFF4ADE80) else liveTheme.primaryAccent)
                         )
                         MokText(
                             text = if (isOpen) "بازگشایی شد • $destinationLabel" else "شمارش معکوس بازگشایی • $destinationLabel",
                             style = MaterialTheme.typography.labelMedium,
-                            color = WarmWhite
+                            color = liveTheme.textPrimary
                         )
                     }
                 }
@@ -212,7 +213,7 @@ fun MusicHallCountdownCard(
                     MokText(
                         text = schedule.preOpenMessage,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = CreamBg,
+                        color = liveTheme.textSecondary,
                         textAlign = TextAlign.Center,
                         lineHeight = 22.sp
                     )
@@ -227,14 +228,14 @@ fun MusicHallCountdownCard(
                         MokText(
                             text = "درِ $hallName اکنون باز است",
                             style = MaterialTheme.typography.titleMedium,
-                            color = WarmWhite,
+                            color = liveTheme.textPrimary,
                             fontWeight = FontWeight.Medium
                         )
                     }
                     if (onOpenNowClick != null) {
                         Button(
                             onClick = onOpenNowClick,
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                            colors = ButtonDefaults.buttonColors(containerColor = liveTheme.buttonBackground, contentColor = liveTheme.buttonText),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -265,13 +266,13 @@ fun MusicHallCountdownCard(
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
-                            tint = GoldLight.copy(alpha = 0.8f),
+                            tint = liveTheme.secondaryAccent.copy(alpha = 0.85f),
                             modifier = Modifier.size(16.dp)
                         )
                         MokText(
                             text = "زمان بازگشایی: ${schedule.openDate} • ساعت ${schedule.openTime} (${schedule.timezone})",
                             style = MaterialTheme.typography.labelSmall,
-                            color = GoldLight.copy(alpha = 0.88f)
+                            color = liveTheme.textSecondary
                         )
                     }
                 }
@@ -286,18 +287,19 @@ private fun CountdownDigitBox(
     label: String,
     modifier: Modifier = Modifier
 ) {
+    val liveTheme = LocalLiveHallsTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(MokRoyalNavy.copy(alpha = 0.88f))
-            .border(1.dp, GoldAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .background(liveTheme.cardBackground.copy(alpha = 0.92f))
+            .border(1.dp, liveTheme.border, RoundedCornerShape(14.dp))
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MokText(
             text = value.toString().padStart(2, '0'),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-            color = GoldLight
+            color = liveTheme.secondaryAccent
         )
         Spacer(Modifier.height(2.dp))
         MokText(

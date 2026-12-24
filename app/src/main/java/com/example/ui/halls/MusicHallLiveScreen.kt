@@ -138,6 +138,7 @@ fun MusicHallLiveScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val liveTheme = LocalLiveHallsTheme.current
     val scope = rememberCoroutineScope()
     val bearerToken = portalSession.token.takeIf { portalSession.authenticated }.orEmpty()
     var guestIdentity by remember { mutableStateOf(MusicHallsGuestStore.load(context)) }
@@ -442,10 +443,10 @@ fun MusicHallLiveScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MokText("برای شروع پخش زنده، دسترسی دوربین و میکروفون لازم است.", color = WarmWhite)
+                    MokText("برای شروع پخش زنده، دسترسی دوربین و میکروفون لازم است.", color = liveTheme.textPrimary)
                     Button(
                         onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                        colors = ButtonDefaults.buttonColors(containerColor = liveTheme.buttonBackground, contentColor = liveTheme.buttonText),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) { MokText("دادن دسترسی دوربین و میکروفون") }
                 }
@@ -455,7 +456,7 @@ fun MusicHallLiveScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MokText(loadError ?: engineError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = WarmWhite)
+                    MokText(loadError ?: engineError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = liveTheme.textPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (loadError == null || !loadError.orEmpty().contains("پایان")) {
                             Button(
@@ -464,17 +465,17 @@ fun MusicHallLiveScreen(
                                     joinPayload = null
                                     joinAttempt += 1
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                                colors = ButtonDefaults.buttonColors(containerColor = liveTheme.buttonBackground, contentColor = liveTheme.buttonText),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) { MokText("تلاش مجدد") }
                         }
                         TextButton(onClick = { leaveManually() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            MokText("بازگشت", color = GoldLight)
+                            MokText("بازگشت", color = liveTheme.secondaryAccent)
                         }
                     }
                 }
             } else {
-                CircularProgressIndicator(color = GoldLight, modifier = Modifier.align(Alignment.Center))
+                CircularProgressIndicator(color = liveTheme.primaryAccent, modifier = Modifier.align(Alignment.Center))
             }
 
             // Atmospheric top/bottom scrims
@@ -746,8 +747,8 @@ fun MusicHallLiveScreen(
                         .statusBarsPadding()
                         .padding(top = 84.dp, start = 16.dp, end = 16.dp)
                         .testTag("live_camera_notice_banner"),
-                    color = MokDeepNavy.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f)),
+                    color = liveTheme.surface.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = 0.45f)),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Row(
@@ -755,9 +756,9 @@ fun MusicHallLiveScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MokText(notice, color = WarmWhite, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        MokText(notice, color = liveTheme.textPrimary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = { engine?.dismissCameraNotice() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            MokText("متوجه شدم", color = GoldLight)
+                            MokText("متوجه شدم", color = liveTheme.secondaryAccent)
                         }
                     }
                 }
@@ -1011,9 +1012,9 @@ fun MusicHallLiveScreen(
     if (showEndDialog) {
         AlertDialog(
             onDismissRequest = { showEndDialog = false },
-            containerColor = MokDeepNavy,
-            titleContentColor = GoldLight,
-            textContentColor = CreamBg,
+            containerColor = liveTheme.surface,
+            titleContentColor = liveTheme.secondaryAccent,
+            textContentColor = liveTheme.textPrimary,
             title = { MokText("پایان پخش زنده") },
             text = {
                 androidx.compose.foundation.layout.Column(
@@ -1056,7 +1057,7 @@ fun MusicHallLiveScreen(
                 ) { MokText("پایان پخش") }
             },
             dismissButton = {
-                TextButton(onClick = { showEndDialog = false }) { MokText("ادامه پخش", color = GoldLight) }
+                TextButton(onClick = { showEndDialog = false }) { MokText("ادامه پخش", color = liveTheme.secondaryAccent) }
             }
         )
     }
@@ -1064,9 +1065,9 @@ fun MusicHallLiveScreen(
     if (showLandscapeExitConfirm) {
         AlertDialog(
             onDismissRequest = { showLandscapeExitConfirm = false },
-            containerColor = MokDeepNavy,
-            titleContentColor = GoldLight,
-            textContentColor = CreamBg,
+            containerColor = liveTheme.surface,
+            titleContentColor = liveTheme.secondaryAccent,
+            textContentColor = liveTheme.textPrimary,
             title = { MokText("خروج از پخش زنده") },
             text = { MokText("آیا مطمئن هستید که می‌خواهید از پخش زنده خارج شوید؟") },
             confirmButton = {
@@ -1090,7 +1091,7 @@ fun MusicHallLiveScreen(
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        MokText("بازگشت به عادی", color = GoldLight)
+                        MokText("بازگشت به عادی", color = liveTheme.secondaryAccent)
                     }
                     TextButton(
                         onClick = { showLandscapeExitConfirm = false },

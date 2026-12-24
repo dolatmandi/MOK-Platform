@@ -48,12 +48,7 @@ import com.example.data.model.userDataHubStatusLabelFa
 import com.example.ui.cms.MokCmsTextRole
 import com.example.ui.cms.MokText
 import com.example.ui.cms.ProvideMokScreenScope
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.MokDeepNavy
-import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
-
-private val HubMutedText = Color(0xFF9FB0C7)
 
 /**
  * Full-screen RTL dossier dialog showing all 12 MOK sections aggregated
@@ -82,14 +77,15 @@ fun UserDataHubDossierDialog(
                         .fillMaxHeight(0.92f)
                         .testTag("user_data_hub_dossier_dialog"),
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF0A1628),
-                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f))
+                    color = HubObsidianBlack,
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, HubBorderNavy)
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MokDeepNavy)
+                                .background(HubDeepNavy)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -99,13 +95,13 @@ fun UserDataHubDossierDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Person, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Default.Person, contentDescription = null, tint = HubWhite, modifier = Modifier.size(22.dp))
                                 Column {
                                     val headerTitle = dossier?.summary?.fullName?.ifBlank { dossier.summary.userId }
                                     if (headerTitle != null) {
                                         MokText(
                                             text = headerTitle,
-                                            color = WarmWhite,
+                                            color = HubWhite,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp,
                                             maxLines = 1,
@@ -115,7 +111,7 @@ fun UserDataHubDossierDialog(
                                     } else {
                                         MokText(
                                             text = "پرونده جامع کاربر",
-                                            color = WarmWhite,
+                                            color = HubWhite,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp,
                                             maxLines = 1,
@@ -135,7 +131,7 @@ fun UserDataHubDossierDialog(
                                 onClick = onDismiss,
                                 modifier = Modifier.testTag("dossier_close_button")
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "بستن پرونده", tint = WarmWhite)
+                                Icon(Icons.Default.Close, contentDescription = "بستن پرونده", tint = HubWhite)
                             }
                         }
 
@@ -143,7 +139,7 @@ fun UserDataHubDossierDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFF10203A))
+                                    .background(HubNavySurface)
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -151,8 +147,8 @@ fun UserDataHubDossierDialog(
                                     onClick = { onExportXlsx(dossier.summary.userId) },
                                     enabled = !isExporting,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = GoldAccent,
-                                        contentColor = Color(0xFF0A1628)
+                                        containerColor = HubWhite,
+                                        contentColor = HubObsidianBlack
                                     ),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
@@ -172,8 +168,8 @@ fun UserDataHubDossierDialog(
                                 OutlinedButton(
                                     onClick = { onExportPdf(dossier.summary.userId) },
                                     enabled = !isExporting,
-                                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldAccent),
+                                    border = BorderStroke(1.dp, HubWhite.copy(alpha = 0.55f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HubWhite),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -195,12 +191,12 @@ fun UserDataHubDossierDialog(
                         when {
                             isLoading -> {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = GoldAccent)
+                                    CircularProgressIndicator(color = HubWhite)
                                 }
                             }
                             !errorMessage.isNullOrBlank() -> {
                                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                                    MokText(errorMessage, color = Color(0xFFFF8A80), fontSize = 13.sp)
+                                    MokText(errorMessage, color = HubErrorCoral, fontSize = 13.sp)
                                 }
                             }
                             dossier != null -> {
@@ -355,8 +351,9 @@ private fun DossierSectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF101F36),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+        color = HubNavySurface,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, HubBorderNavy)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -369,7 +366,7 @@ private fun DossierSectionCard(
             ) {
                 MokText(
                     text = title,
-                    color = GoldAccent,
+                    color = HubWhite,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     cmsRole = MokCmsTextRole.TITLE,
@@ -396,7 +393,7 @@ private fun DossierKvRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         MokText(label, color = HubMutedText, fontSize = 12.sp)
-        MokText(value, color = WarmWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium, cmsEditable = false)
+        MokText(value, color = HubWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium, cmsEditable = false)
     }
 }
 
@@ -431,7 +428,8 @@ private fun DossierRecordRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
-        color = Color.White.copy(alpha = 0.04f)
+        color = HubObsidianBlack.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, HubBorderSubtle)
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
@@ -441,7 +439,7 @@ private fun DossierRecordRow(
             ) {
                 MokText(
                     text = title,
-                    color = WarmWhite,
+                    color = HubWhite,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -452,7 +450,7 @@ private fun DossierRecordRow(
                 if (status.isNotBlank() && status != "ندارد") {
                     MokText(
                         text = status,
-                        color = GoldAccent,
+                        color = HubSoftWhite,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         cmsEditable = false

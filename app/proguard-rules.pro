@@ -57,3 +57,27 @@
 -keep class android.gov.nist.** { *; }
 -dontwarn com.sun.nio.sctp.*
 -dontwarn org.apache.log4j.**
+
+# Preserve stack trace line numbers safely
+-keepattributes SourceFile,LineNumberTable
+
+# MOK Models, Auth & Live Halls (JSON / reflection / state safety)
+-keep class com.example.data.model.** { *; }
+-keep class com.example.auth.** { *; }
+-keep class com.example.ui.halls.MusicHall* { *; }
+-keep class com.example.ui.halls.LiveHallsTheme* { *; }
+
+# Firebase & Firestore
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**
+
+# Media3 / ExoPlayer
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
+
+# Coil & OkHttp / Okio
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keepattributes Signature
+-keep class coil.** { *; }
+-dontwarn coil.**

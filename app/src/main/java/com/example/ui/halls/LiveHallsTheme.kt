@@ -20,20 +20,20 @@ val LiveBadgeDangerRed = Color(0xFFEF4444)
 
 @Immutable
 data class LiveHallsThemeColors(
-    val background: Color = Color(0xFF0B0D10),
-    val backgroundSecondary: Color = Color(0xFF14110B),
-    val surface: Color = Color(0xFF171A1E),
-    val cardBackground: Color = Color(0xFF1B1E23),
-    val border: Color = Color(0xFF3A3323),
-    val primaryAccent: Color = Color(0xFFD9B44A),
-    val secondaryAccent: Color = Color(0xFFF3D98B),
-    val glowAccent: Color = Color(0xFFD9B44A),
-    val textPrimary: Color = Color(0xFFF8F7F2),
-    val textSecondary: Color = Color(0xFFC4BEB0),
-    val buttonBackground: Color = Color(0xFFD9B44A),
-    val buttonText: Color = Color(0xFF121316),
-    val inactiveRing: Color = Color(0xFF4D535E),
-    val scheduledDot: Color = Color(0xFFD9B44A),
+    val background: Color = Color(0xFF05070C),
+    val backgroundSecondary: Color = Color(0xFF0B1426),
+    val surface: Color = Color(0xFF0E1A30),
+    val cardBackground: Color = Color(0xFF13223B),
+    val border: Color = Color(0xFF283B5C),
+    val primaryAccent: Color = Color(0xFFC9A962),
+    val secondaryAccent: Color = Color(0xFFE3CFA0),
+    val glowAccent: Color = Color(0xFF1E3A66),
+    val textPrimary: Color = Color(0xFFFFFFFF),
+    val textSecondary: Color = Color(0xFFB8C4D8),
+    val buttonBackground: Color = Color(0xFFC9A962),
+    val buttonText: Color = Color(0xFF060A12),
+    val inactiveRing: Color = Color(0xFF3E506E),
+    val scheduledDot: Color = Color(0xFFC9A962),
     val liveRing: Color = LiveRingEmerald
 ) {
     /** Always returns the semantic green LIVE ring regardless of preset/custom overrides. */
@@ -43,8 +43,8 @@ data class LiveHallsThemeColors(
 @Immutable
 data class LiveHallsThemeConfig(
     val presetKey: String = PRESET_MOK_BLACK_GOLD,
-    val labelFa: String = "مشکی و طلایی موک (پیش‌فرض)",
-    val moodFa: String = "لوکس کلاسیک و هویت اصلی موک",
+    val labelFa: String = "مشکی، سرمه‌ای و طلایی موک (پیش‌فرض)",
+    val moodFa: String = "سرمه‌ای عمیق و مشکی با جزئیات طلایی متین",
     val motifStyle: String = "GOLD_ARCH",
     val isHtmlTheme: Boolean = false,
     val assetName: String = "",
@@ -328,7 +328,7 @@ data class LiveHallsThemeConfig(
         )
 
         val AllPresets: List<LiveHallsThemeConfig> = listOf(
-            LiveHallsThemeConfig(PRESET_MOK_BLACK_GOLD, "مشکی و طلایی موک", "لوکس کلاسیک و هویت اصلی موک", "GOLD_ARCH", false, "", true, false, "", MokBlackGoldColors),
+            LiveHallsThemeConfig(PRESET_MOK_BLACK_GOLD, "مشکی، سرمه‌ای و طلایی موک", "سرمه‌ای عمیق و مشکی با جزئیات طلایی متین", "GOLD_ARCH", false, "", true, false, "", MokBlackGoldColors),
             LiveHallsThemeConfig(PRESET_MOK_SIGNATURE, "امضای موک (ویژه)", "تم اختصاصی شبانه با انیمیشن زنده شکوفه", "SIGNATURE_HTML", true, "queen_of_the_night.html", true, false, "", MokSignatureColors),
             LiveHallsThemeConfig(PRESET_GOLDEN_ROYAL, "طلایی سلطنتی", "پرده مخملی و نورپردازی سلطنتی طلایی", "ROYAL_CROWN", false, "", true, false, "", GoldenRoyalColors),
             LiveHallsThemeConfig(PRESET_ROSE_GARDEN, "باغ رز", "گلبرگ‌های رز و هاله لطیف شبانه", "ROSE_PETALS", false, "", true, false, "", RoseGardenColors),

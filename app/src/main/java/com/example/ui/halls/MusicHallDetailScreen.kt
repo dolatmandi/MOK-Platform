@@ -872,17 +872,17 @@ fun MusicHallDetailScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp),
                                     shape = RoundedCornerShape(18.dp),
-                                    color = MokDeepNavy,
-                                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.3f))
+                                    color = hallTheme.cardBackground,
+                                    border = BorderStroke(1.dp, hallTheme.border)
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        MokText("معرفی و مشخصات تالار", style = MaterialTheme.typography.titleMedium, color = GoldLight)
+                                        MokText("معرفی و مشخصات تالار", style = MaterialTheme.typography.titleMedium, color = hallTheme.secondaryAccent)
                                         if (hall.fullDescription.isNotBlank()) {
-                                            MokText(hall.fullDescription, style = MaterialTheme.typography.bodyMedium, color = CreamBg, lineHeight = 22.sp)
+                                            MokText(hall.fullDescription, style = MaterialTheme.typography.bodyMedium, color = hallTheme.textPrimary, lineHeight = 22.sp)
                                         }
                                         if (hall.history.isNotBlank()) {
-                                            MokText("تاریخچه", style = MaterialTheme.typography.labelLarge, color = GoldLight)
-                                            MokText(hall.history, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.85f), lineHeight = 20.sp)
+                                            MokText("تاریخچه", style = MaterialTheme.typography.labelLarge, color = hallTheme.secondaryAccent)
+                                            MokText(hall.history, style = MaterialTheme.typography.bodySmall, color = hallTheme.textSecondary, lineHeight = 20.sp)
                                         }
                                         if (hall.musicGenres.isNotEmpty()) {
                                             Row(
@@ -993,7 +993,7 @@ fun MusicHallDetailScreen(
                                     MokText(
                                         text = "برنامه‌ها و رویدادهای آینده",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = GoldLight,
+                                        color = hallTheme.secondaryAccent,
                                         modifier = Modifier.padding(horizontal = 16.dp)
                                     )
                                 }
@@ -1001,27 +1001,27 @@ fun MusicHallDetailScreen(
                                     Surface(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                         shape = RoundedCornerShape(16.dp),
-                                        color = MokRoyalNavy.copy(alpha = 0.72f),
-                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.28f))
+                                        color = hallTheme.cardBackground,
+                                        border = BorderStroke(1.dp, hallTheme.border)
                                     ) {
                                         Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(58.dp)
                                                     .clip(RoundedCornerShape(12.dp))
-                                                    .background(MokMidnight),
+                                                    .background(hallTheme.background),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 if (ev.promoImageUrl.isNotBlank()) {
                                                     AsyncImage(model = ev.promoImageUrl, contentDescription = ev.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                                 } else {
-                                                    Icon(Icons.Default.CalendarMonth, null, tint = GoldLight)
+                                                    Icon(Icons.Default.CalendarMonth, null, tint = hallTheme.primaryAccent)
                                                 }
                                             }
                                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                MokText(ev.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite)
-                                                MokText("${ev.eventDate} • ${ev.startTime}${if (ev.endTime.isNotBlank()) " تا ${ev.endTime}" else ""}", style = MaterialTheme.typography.labelSmall, color = GoldLight)
-                                                if (ev.description.isNotBlank()) MokText(ev.description, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                MokText(ev.title, style = MaterialTheme.typography.titleSmall, color = hallTheme.textPrimary)
+                                                MokText("${ev.eventDate} • ${ev.startTime}${if (ev.endTime.isNotBlank()) " تا ${ev.endTime}" else ""}", style = MaterialTheme.typography.labelSmall, color = hallTheme.secondaryAccent)
+                                                if (ev.description.isNotBlank()) MokText(ev.description, style = MaterialTheme.typography.bodySmall, color = hallTheme.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -1410,17 +1410,18 @@ private fun hallLifecycleBadgeFa(state: HallLifecycleState): String = when (stat
 private fun AdminPillButton(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    accent: Color = MokRoyalNavy,
+    accent: Color = LocalLiveHallsTheme.current.cardBackground,
     onClick: () -> Unit
 ) {
+    val liveTheme = LocalLiveHallsTheme.current
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = WarmWhite),
-        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = liveTheme.textPrimary),
+        border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(50),
         modifier = Modifier.heightIn(min = 48.dp)
     ) {
-        Icon(icon, null, modifier = Modifier.size(17.dp), tint = GoldLight)
+        Icon(icon, null, modifier = Modifier.size(17.dp), tint = liveTheme.secondaryAccent)
         Spacer(Modifier.width(5.dp))
         MokText(label, style = MaterialTheme.typography.labelLarge)
     }
@@ -1438,14 +1439,15 @@ private fun HallVideoSocialCard(
     onShare: () -> Unit,
     onCopyLink: () -> Unit
 ) {
+    val liveTheme = LocalLiveHallsTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .testTag("hall_video_card_${video.mediaId}"),
         shape = RoundedCornerShape(20.dp),
-        color = MokDeepNavy,
-        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.32f)),
+        color = liveTheme.cardBackground,
+        border = BorderStroke(1.dp, liveTheme.border),
         shadowElevation = 6.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1488,23 +1490,23 @@ private fun HallVideoSocialCard(
                                 modifier = Modifier
                                     .size(62.dp)
                                     .clip(CircleShape)
-                                    .background(MokMidnight.copy(alpha = 0.78f))
-                                    .border(1.5.dp, MetallicGoldBrush, CircleShape),
+                                    .background(liveTheme.background.copy(alpha = 0.82f))
+                                    .border(1.5.dp, liveTheme.primaryAccent, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.PlayCircleOutline, contentDescription = "پخش ویدیو", tint = GoldLight, modifier = Modifier.size(34.dp))
+                                Icon(Icons.Default.PlayCircleOutline, contentDescription = "پخش ویدیو", tint = liveTheme.secondaryAccent, modifier = Modifier.size(34.dp))
                             }
                         }
                     }
                 }
             }
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                MokText(video.title, style = MaterialTheme.typography.titleSmall, color = WarmWhite, fontWeight = FontWeight.Medium)
+                MokText(video.title, style = MaterialTheme.typography.titleSmall, color = liveTheme.textPrimary, fontWeight = FontWeight.Medium)
                 if (video.description.isNotBlank()) {
-                    MokText(video.description, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    MokText(video.description, style = MaterialTheme.typography.bodySmall, color = liveTheme.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (video.publishedAt.isNotBlank()) {
-                    MokText("تاریخ انتشار: ${toPersianDigits(video.publishedAt.take(10))}", style = MaterialTheme.typography.labelSmall, color = GoldLight.copy(alpha = 0.8f))
+                    MokText("تاریخ انتشار: ${toPersianDigits(video.publishedAt.take(10))}", style = MaterialTheme.typography.labelSmall, color = liveTheme.secondaryAccent.copy(alpha = 0.85f))
                 }
             }
             MokSocialActionBar(

@@ -88,16 +88,25 @@ import com.example.data.model.userDataHubStatusLabelFa
 import com.example.ui.cms.MokCmsTextRole
 import com.example.ui.cms.MokText
 import com.example.ui.cms.ProvideMokScreenScope
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.MokDeepNavy
-import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
 import com.example.util.UserDataHubExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val HubScreenMutedText = Color(0xFF9FB0C7)
+internal val HubObsidianBlack = Color(0xFF04070D)
+internal val HubDeepNavy = Color(0xFF0A1629)
+internal val HubNavySurface = Color(0xFF0F1F38)
+internal val HubNavyElevated = Color(0xFF15294A)
+internal val HubWhite = Color(0xFFFFFFFF)
+internal val HubSoftWhite = Color(0xFFE9EFF8)
+internal val HubMutedText = Color(0xFF9EB3D1)
+internal val HubBorderNavy = Color(0xFF23395C)
+internal val HubBorderSubtle = Color(0x1FFFFFFF)
+internal val HubChartBlue = Color(0xFF4F8CC9)
+internal val HubErrorCoral = Color(0xFFFF8A80)
+internal val HubBadgeRed = Color(0xFFD94A4A)
+internal val HubStatusGreen = Color(0xFF81C784)
 
 /**
  * Unified "User Data at a Glance" (داده‌های کاربران در یک نگاه) hub.
@@ -122,31 +131,32 @@ fun UserDataHubScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xFF071120))
+                        .background(HubObsidianBlack)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF101F36),
-                        border = BorderStroke(1.dp, Color(0xFFFF8A80).copy(alpha = 0.5f))
+                        color = HubNavySurface,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, HubErrorCoral.copy(alpha = 0.5f))
                     ) {
                         Column(
                             modifier = Modifier.padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFFFF8A80), modifier = Modifier.size(40.dp))
-                            MokText("عدم دسترسی", color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp, cmsRole = MokCmsTextRole.TITLE)
+                            Icon(Icons.Default.Shield, contentDescription = null, tint = HubErrorCoral, modifier = Modifier.size(40.dp))
+                            MokText("عدم دسترسی", color = HubWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp, cmsRole = MokCmsTextRole.TITLE)
                             MokText(
                                 "این مرکز فقط برای مالک (Owner) و مدیر ارشد (Admin) قابل دسترس است.",
-                                color = HubScreenMutedText,
+                                color = HubMutedText,
                                 fontSize = 13.sp,
                                 cmsRole = MokCmsTextRole.DESCRIPTION
                             )
                             Button(
                                 onClick = onBack,
-                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color(0xFF071120)),
+                                colors = ButtonDefaults.buttonColors(containerColor = HubWhite, contentColor = HubObsidianBlack),
                                 modifier = Modifier.height(48.dp)
                             ) { MokText("بازگشت", cmsRole = MokCmsTextRole.BUTTON_LABEL) }
                         }
@@ -297,58 +307,63 @@ fun UserDataHubScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF071120))
+                    .background(HubObsidianBlack)
                     .testTag("user_data_hub_screen")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MokDeepNavy)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = HubDeepNavy,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("user_data_hub_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = WarmWhite)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        MokText(
-                            "داده‌های کاربران در یک نگاه",
-                            color = GoldAccent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            cmsRole = MokCmsTextRole.TITLE
-                        )
-                        MokText(
-                            "گزارش‌گیری و پایش یکپارچه (بدون اطلاعات مالی)",
-                            color = HubScreenMutedText,
-                            fontSize = 11.sp,
-                            cmsRole = MokCmsTextRole.SUBTITLE
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            when (activeTab) {
-                                0 -> loadDashboard()
-                                1 -> loadUsers()
-                                2 -> loadSection()
-                                3 -> loadAudit()
-                            }
-                        },
-                        modifier = Modifier.testTag("user_data_hub_refresh_btn")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی", tint = GoldAccent)
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("user_data_hub_back_btn")) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = HubWhite)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            MokText(
+                                "داده‌های کاربران در یک نگاه",
+                                color = HubWhite,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                cmsRole = MokCmsTextRole.TITLE
+                            )
+                            MokText(
+                                "گزارش‌گیری و پایش یکپارچه (بدون اطلاعات مالی)",
+                                color = HubMutedText,
+                                fontSize = 11.sp,
+                                cmsRole = MokCmsTextRole.SUBTITLE
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                when (activeTab) {
+                                    0 -> loadDashboard()
+                                    1 -> loadUsers()
+                                    2 -> loadSection()
+                                    3 -> loadAudit()
+                                }
+                            },
+                            modifier = Modifier.testTag("user_data_hub_refresh_btn")
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی", tint = HubSoftWhite)
+                        }
                     }
                 }
 
                 val tabs = listOf("داشبورد", "کاربران", "بخش‌ها", "گزارش دسترسی")
                 TabRow(
                     selectedTabIndex = activeTab,
-                    containerColor = MokDeepNavy,
-                    contentColor = GoldAccent,
+                    containerColor = HubDeepNavy,
+                    contentColor = HubWhite,
                     indicator = { positions ->
                         SecondaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(positions[activeTab]),
-                            color = GoldAccent
+                            color = HubWhite
                         )
                     }
                 ) {
@@ -359,7 +374,7 @@ fun UserDataHubScreen(
                             text = {
                                 MokText(
                                     label,
-                                    color = if (activeTab == idx) GoldAccent else HubScreenMutedText,
+                                    color = if (activeTab == idx) HubWhite else HubMutedText,
                                     fontSize = 12.sp,
                                     fontWeight = if (activeTab == idx) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1,
@@ -462,9 +477,16 @@ private fun DashboardTabContent(
                         onClick = { onTimeframeChange(tf) },
                         label = { MokText(tf.labelFa, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = GoldAccent.copy(alpha = 0.2f),
-                            selectedLabelColor = GoldAccent,
-                            labelColor = HubScreenMutedText
+                            containerColor = HubDeepNavy,
+                            selectedContainerColor = HubNavyElevated,
+                            selectedLabelColor = HubWhite,
+                            labelColor = HubMutedText
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = timeframe == tf,
+                            borderColor = HubBorderNavy,
+                            selectedBorderColor = HubWhite.copy(alpha = 0.55f)
                         ),
                         modifier = Modifier.height(48.dp)
                     )
@@ -473,11 +495,11 @@ private fun DashboardTabContent(
         }
 
         if (isLoading && dashboard == null) {
-            item { Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GoldAccent) } }
+            item { Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HubWhite) } }
             return@LazyColumn
         }
         if (!error.isNullOrBlank() && dashboard == null) {
-            item { MokText(error, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+            item { MokText(error, color = HubErrorCoral, fontSize = 13.sp) }
             return@LazyColumn
         }
 
@@ -513,8 +535,8 @@ private fun DashboardTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.Analytics, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
-                    MokText("دسته‌بندی مستقل ۱۲ بخش MOK", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp, cmsRole = MokCmsTextRole.TITLE)
+                    Icon(Icons.Default.Analytics, contentDescription = null, tint = HubWhite, modifier = Modifier.size(18.dp))
+                    MokText("دسته‌بندی مستقل ۱۲ بخش MOK", color = HubWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp, cmsRole = MokCmsTextRole.TITLE)
                 }
             }
 
@@ -539,15 +561,16 @@ private fun KpiTile(
             .height(74.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = if (highlight) GoldAccent.copy(alpha = 0.14f) else Color(0xFF101F36),
-        border = BorderStroke(1.dp, if (highlight) GoldAccent else Color.White.copy(alpha = 0.08f))
+        color = if (highlight) HubNavyElevated else HubNavySurface,
+        shadowElevation = if (highlight) 4.dp else 2.dp,
+        border = BorderStroke(1.dp, if (highlight) HubWhite.copy(alpha = 0.65f) else HubBorderNavy)
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            MokText(value.toString(), color = if (highlight) GoldAccent else WarmWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp, cmsEditable = false)
-            MokText(label, color = HubScreenMutedText, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MokText(value.toString(), color = HubWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp, cmsEditable = false)
+            MokText(label, color = if (highlight) HubSoftWhite else HubMutedText, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -558,11 +581,12 @@ private fun GrowthTrendChart(points: List<UserDataHubGrowthPoint>) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF101F36),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+        color = HubNavySurface,
+        shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, HubBorderNavy)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MokText("روند رشد کاربران (طلایی) و درخواست‌ها (آبی)", color = WarmWhite, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, cmsRole = MokCmsTextRole.TITLE)
+            MokText("روند رشد کاربران (سفید) و درخواست‌ها (آبی)", color = HubWhite, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, cmsRole = MokCmsTextRole.TITLE)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -575,13 +599,13 @@ private fun GrowthTrendChart(points: List<UserDataHubGrowthPoint>) {
                     val uH = (pt.newUsers.toFloat() / maxVal) * (size.height - 8f)
                     val rH = (pt.newRequests.toFloat() / maxVal) * (size.height - 8f)
                     drawRoundRect(
-                        color = Color(0xFFD9A83E),
+                        color = HubWhite,
                         topLeft = Offset(cx - barW - 2f, size.height - uH),
                         size = Size(barW, uH.coerceAtLeast(2f)),
                         cornerRadius = CornerRadius(4f, 4f)
                     )
                     drawRoundRect(
-                        color = Color(0xFF5FA8D3),
+                        color = HubChartBlue,
                         topLeft = Offset(cx + 2f, size.height - rH),
                         size = Size(barW, rH.coerceAtLeast(2f)),
                         cornerRadius = CornerRadius(4f, 4f)
@@ -590,7 +614,7 @@ private fun GrowthTrendChart(points: List<UserDataHubGrowthPoint>) {
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 points.forEach { pt ->
-                    MokText(pt.label, color = HubScreenMutedText, fontSize = 9.5.sp, cmsEditable = false)
+                    MokText(pt.label, color = HubMutedText, fontSize = 9.5.sp, cmsEditable = false)
                 }
             }
         }
@@ -608,8 +632,9 @@ private fun ModuleCategoryCard(
             .clickable(onClick = onClick)
             .testTag("hub_section_card_${mod.key}"),
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF101F36),
-        border = BorderStroke(1.dp, if (mod.unreadCount > 0) GoldAccent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f))
+        color = HubNavySurface,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, if (mod.unreadCount > 0) HubWhite.copy(alpha = 0.5f) else HubBorderNavy)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -617,24 +642,24 @@ private fun ModuleCategoryCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                MokText(mod.titleFa, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, cmsRole = MokCmsTextRole.TITLE)
+                MokText(mod.titleFa, color = HubWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, cmsRole = MokCmsTextRole.TITLE)
                 if (mod.subtitleFa.isNotBlank()) {
-                    MokText(mod.subtitleFa, color = HubScreenMutedText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, cmsRole = MokCmsTextRole.SUBTITLE)
+                    MokText(mod.subtitleFa, color = HubMutedText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, cmsRole = MokCmsTextRole.SUBTITLE)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MokText(mod.usersCount.toString(), color = HubScreenMutedText, fontSize = 11.5.sp, cmsEditable = false)
-                    MokText("کاربر", color = HubScreenMutedText, fontSize = 11.sp)
+                    MokText(mod.usersCount.toString(), color = HubSoftWhite, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, cmsEditable = false)
+                    MokText("کاربر", color = HubMutedText, fontSize = 11.sp)
                 }
                 if (mod.unreadCount > 0) {
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color(0xFFD94A4A))
+                            .background(HubBadgeRed)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
-                        MokText(mod.unreadCount.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
+                        MokText(mod.unreadCount.toString(), color = HubWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
                     }
                 }
             }
@@ -664,16 +689,19 @@ private fun UsersTabContent(
                     MokText(
                         "جستجو با نام، موبایل یا شناسه کاربر...",
                         fontSize = 12.sp,
-                        color = HubScreenMutedText,
+                        color = HubMutedText,
                         cmsRole = MokCmsTextRole.PLACEHOLDER
                     )
                 },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = GoldAccent,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
-                    focusedTextColor = WarmWhite,
-                    unfocusedTextColor = WarmWhite
+                    focusedBorderColor = HubWhite,
+                    unfocusedBorderColor = HubBorderNavy,
+                    focusedContainerColor = HubDeepNavy,
+                    unfocusedContainerColor = HubDeepNavy,
+                    focusedTextColor = HubWhite,
+                    unfocusedTextColor = HubSoftWhite,
+                    cursorColor = HubWhite
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -681,7 +709,7 @@ private fun UsersTabContent(
             )
             Button(
                 onClick = { onApplyQuery(query.copy(page = 1)) },
-                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color(0xFF071120)),
+                colors = ButtonDefaults.buttonColors(containerColor = HubWhite, contentColor = HubObsidianBlack),
                 modifier = Modifier.height(52.dp).testTag("hub_users_search_btn")
             ) {
                 Icon(Icons.Default.Search, contentDescription = "جستجو")
@@ -702,9 +730,16 @@ private fun UsersTabContent(
                     },
                     label = { MokText(label, fontSize = 11.5.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = GoldAccent.copy(alpha = 0.22f),
-                        selectedLabelColor = GoldAccent,
-                        labelColor = HubScreenMutedText
+                        containerColor = HubDeepNavy,
+                        selectedContainerColor = HubNavyElevated,
+                        selectedLabelColor = HubWhite,
+                        labelColor = HubMutedText
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = query.sectionKey == key,
+                        borderColor = HubBorderNavy,
+                        selectedBorderColor = HubWhite.copy(alpha = 0.55f)
                     ),
                     modifier = Modifier.height(48.dp)
                 )
@@ -721,9 +756,16 @@ private fun UsersTabContent(
                     },
                     label = { MokText(label, fontSize = 11.5.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) },
                     colors = FilterChipDefaults.filterChipColors(
+                        containerColor = HubDeepNavy,
                         selectedContainerColor = Color(0xFF2E7D32).copy(alpha = 0.35f),
                         selectedLabelColor = Color(0xFFA5D6A7),
-                        labelColor = HubScreenMutedText
+                        labelColor = HubMutedText
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = HubBorderNavy,
+                        selectedBorderColor = Color(0xFFA5D6A7).copy(alpha = 0.6f)
                     ),
                     modifier = Modifier.height(48.dp)
                 )
@@ -742,10 +784,10 @@ private fun UsersTabContent(
         Spacer(Modifier.height(6.dp))
 
         when {
-            isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GoldAccent) }
-            !error.isNullOrBlank() -> MokText(error, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+            isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HubWhite) }
+            !error.isNullOrBlank() -> MokText(error, color = HubErrorCoral, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             page == null || page.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                MokText("کاربری با این فیلترها یافت نشد.", color = HubScreenMutedText, fontSize = 13.sp)
+                MokText("کاربری با این فیلترها یافت نشد.", color = HubMutedText, fontSize = 13.sp)
             }
             else -> {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -779,21 +821,22 @@ private fun UserHubRowCard(row: UserDataHubUserRow, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .testTag("hub_user_row_${row.userId}"),
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF101F36),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+        color = HubNavySurface,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, HubBorderNavy)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                MokText(row.displayName, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, cmsEditable = false)
-                MokText(userDataHubStatusLabelFa(row.accountStatus), color = if (row.accountStatus == "ACTIVE") Color(0xFF81C784) else HubScreenMutedText, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
+                MokText(row.displayName, color = HubWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, cmsEditable = false)
+                MokText(userDataHubStatusLabelFa(row.accountStatus), color = if (row.accountStatus == "ACTIVE") HubStatusGreen else HubMutedText, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
             }
-            MokText("${row.phone.ifBlank { "بدون شماره" }} • ${row.city.ifBlank { "بدون شهر" }} • ${row.roleLabel}", color = HubScreenMutedText, fontSize = 11.5.sp, cmsEditable = false)
+            MokText("${row.phone.ifBlank { "بدون شماره" }} • ${row.city.ifBlank { "بدون شهر" }} • ${row.roleLabel}", color = HubMutedText, fontSize = 11.5.sp, cmsEditable = false)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MokText("اشتراک:", color = GoldAccent, fontSize = 11.sp)
-                    MokText(userDataHubStatusLabelFa(row.subscriptionStatus), color = GoldAccent, fontSize = 11.sp, cmsEditable = false)
+                    MokText("اشتراک:", color = HubMutedText, fontSize = 11.sp)
+                    MokText(userDataHubStatusLabelFa(row.subscriptionStatus), color = HubSoftWhite, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, cmsEditable = false)
                 }
-                MokText("اون‌بامن: ${row.onBaManRequestsCount} • رویداد: ${row.eventsCount} • تیکت باز: ${row.openTicketsCount}", color = HubScreenMutedText, fontSize = 11.sp, cmsEditable = false)
+                MokText("اون‌بامن: ${row.onBaManRequestsCount} • رویداد: ${row.eventsCount} • تیکت باز: ${row.openTicketsCount}", color = HubMutedText, fontSize = 11.sp, cmsEditable = false)
             }
         }
     }
@@ -831,9 +874,16 @@ private fun SectionsTabContent(
                             }
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = GoldAccent.copy(alpha = 0.22f),
-                            selectedLabelColor = GoldAccent,
-                            labelColor = HubScreenMutedText
+                            containerColor = HubDeepNavy,
+                            selectedContainerColor = HubNavyElevated,
+                            selectedLabelColor = HubWhite,
+                            labelColor = HubMutedText
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selectedKey == mod.key,
+                            borderColor = HubBorderNavy,
+                            selectedBorderColor = HubWhite.copy(alpha = 0.55f)
                         ),
                         modifier = Modifier.height(48.dp)
                     )
@@ -847,20 +897,23 @@ private fun SectionsTabContent(
                 value = search,
                 onValueChange = onSearchChange,
                 placeholder = {
-                    MokText("جستجو در این بخش...", fontSize = 12.sp, color = HubScreenMutedText, cmsRole = MokCmsTextRole.PLACEHOLDER)
+                    MokText("جستجو در این بخش...", fontSize = 12.sp, color = HubMutedText, cmsRole = MokCmsTextRole.PLACEHOLDER)
                 },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = GoldAccent,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
-                    focusedTextColor = WarmWhite,
-                    unfocusedTextColor = WarmWhite
+                    focusedBorderColor = HubWhite,
+                    unfocusedBorderColor = HubBorderNavy,
+                    focusedContainerColor = HubDeepNavy,
+                    unfocusedContainerColor = HubDeepNavy,
+                    focusedTextColor = HubWhite,
+                    unfocusedTextColor = HubSoftWhite,
+                    cursorColor = HubWhite
                 ),
                 modifier = Modifier.weight(1f)
             )
             Button(
                 onClick = onSearchSubmit,
-                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color(0xFF071120)),
+                colors = ButtonDefaults.buttonColors(containerColor = HubWhite, contentColor = HubObsidianBlack),
                 modifier = Modifier.height(52.dp)
             ) { Icon(Icons.Default.Search, contentDescription = "جستجو") }
         }
@@ -870,9 +923,9 @@ private fun SectionsTabContent(
         Spacer(Modifier.height(6.dp))
 
         when {
-            isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GoldAccent) }
+            isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HubWhite) }
             page == null || page.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                MokText("رکوردی در این بخش ثبت نشده است.", color = HubScreenMutedText, fontSize = 13.sp)
+                MokText("رکوردی در این بخش ثبت نشده است.", color = HubMutedText, fontSize = 13.sp)
             }
             else -> {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -882,17 +935,18 @@ private fun SectionsTabContent(
                                 .fillMaxWidth()
                                 .clickable(enabled = item.userId.isNotBlank()) { onOpenDossier(item.userId) },
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF101F36),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                            color = HubNavySurface,
+                            shadowElevation = 2.dp,
+                            border = BorderStroke(1.dp, HubBorderNavy)
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    MokText(item.title, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, cmsEditable = false)
-                                    MokText(userDataHubStatusLabelFa(item.status), color = GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
+                                    MokText(item.title, color = HubWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, cmsEditable = false)
+                                    MokText(userDataHubStatusLabelFa(item.status), color = HubSoftWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
                                 }
-                                MokText("${item.userName.ifBlank { "—" }} • ${item.phone.ifBlank { "—" }} • ${item.city.ifBlank { "—" }}", color = HubScreenMutedText, fontSize = 11.sp, cmsEditable = false)
+                                MokText("${item.userName.ifBlank { "—" }} • ${item.phone.ifBlank { "—" }} • ${item.city.ifBlank { "—" }}", color = HubMutedText, fontSize = 11.sp, cmsEditable = false)
                                 if (item.subtitle.isNotBlank()) {
-                                    MokText(item.subtitle, color = HubScreenMutedText, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, cmsEditable = false)
+                                    MokText(item.subtitle, color = HubMutedText, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, cmsEditable = false)
                                 }
                             }
                         }
@@ -909,9 +963,9 @@ private fun SectionsTabContent(
 @Composable
 private fun AuditTabContent(items: List<UserDataHubAuditItem>, isLoading: Boolean) {
     when {
-        isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GoldAccent) }
+        isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HubWhite) }
         items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            MokText("هنوز گزارشی ثبت نشده است.", color = HubScreenMutedText, fontSize = 13.sp)
+            MokText("هنوز گزارشی ثبت نشده است.", color = HubMutedText, fontSize = 13.sp)
         }
         else -> {
             LazyColumn(
@@ -922,17 +976,18 @@ private fun AuditTabContent(items: List<UserDataHubAuditItem>, isLoading: Boolea
                 items(items, key = { it.id }) { log ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF101F36),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                        color = HubNavySurface,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, HubBorderNavy),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.History, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.History, contentDescription = null, tint = HubWhite, modifier = Modifier.size(20.dp))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                MokText(userDataHubActionLabelFa(log.action), color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, cmsEditable = false)
-                                if (log.summary.isNotBlank()) MokText(log.summary, color = HubScreenMutedText, fontSize = 11.5.sp, cmsEditable = false)
+                                MokText(userDataHubActionLabelFa(log.action), color = HubWhite, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, cmsEditable = false)
+                                if (log.summary.isNotBlank()) MokText(log.summary, color = HubMutedText, fontSize = 11.5.sp, cmsEditable = false)
                                 val dt = log.createdAtIso.takeIf { it.isNotBlank() }?.let { JalaliCalendar.formatIsoDateTimeJalali(it, it.take(16)) } ?: ""
-                                MokText("${log.actorName.ifBlank { log.actorRole }} • $dt", color = HubScreenMutedText, fontSize = 10.5.sp, cmsEditable = false)
+                                MokText("${log.actorName.ifBlank { log.actorRole }} • $dt", color = HubMutedText, fontSize = 10.5.sp, cmsEditable = false)
                             }
                         }
                     }
@@ -955,13 +1010,13 @@ private fun ExportBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            MokText(totalCount.toString(), color = HubScreenMutedText, fontSize = 12.sp, cmsEditable = false)
-            MokText("رکورد", color = HubScreenMutedText, fontSize = 12.sp)
+            MokText(totalCount.toString(), color = HubSoftWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, cmsEditable = false)
+            MokText("رکورد", color = HubMutedText, fontSize = 12.sp)
         }
         Button(
             onClick = onExportXlsx,
             enabled = !isExporting,
-            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color(0xFF071120)),
+            colors = ButtonDefaults.buttonColors(containerColor = HubWhite, contentColor = HubObsidianBlack),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.height(48.dp).testTag("hub_export_xlsx_btn")
         ) {
@@ -972,8 +1027,8 @@ private fun ExportBar(
         OutlinedButton(
             onClick = onExportPdf,
             enabled = !isExporting,
-            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldAccent),
+            border = BorderStroke(1.dp, HubWhite.copy(alpha = 0.5f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubWhite),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.height(48.dp).testTag("hub_export_pdf_btn")
         ) {
@@ -998,18 +1053,22 @@ private fun PaginationRow(
         OutlinedButton(
             onClick = { onPage((currentPage - 1).coerceAtLeast(1)) },
             enabled = currentPage > 1,
+            border = BorderStroke(1.dp, HubBorderNavy),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubWhite),
             modifier = Modifier.height(48.dp)
-        ) { MokText("صفحه قبل", color = WarmWhite, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) }
+        ) { MokText("صفحه قبل", color = if (currentPage > 1) HubWhite else HubMutedText, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            MokText("صفحه", color = HubScreenMutedText, fontSize = 12.sp)
-            MokText(currentPage.toString(), color = HubScreenMutedText, fontSize = 12.sp, cmsEditable = false)
-            MokText("از", color = HubScreenMutedText, fontSize = 12.sp)
-            MokText(totalPages.toString(), color = HubScreenMutedText, fontSize = 12.sp, cmsEditable = false)
+            MokText("صفحه", color = HubMutedText, fontSize = 12.sp)
+            MokText(currentPage.toString(), color = HubWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
+            MokText("از", color = HubMutedText, fontSize = 12.sp)
+            MokText(totalPages.toString(), color = HubMutedText, fontSize = 12.sp, cmsEditable = false)
         }
         OutlinedButton(
             onClick = { onPage((currentPage + 1).coerceAtMost(totalPages)) },
             enabled = currentPage < totalPages,
+            border = BorderStroke(1.dp, HubBorderNavy),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = HubWhite),
             modifier = Modifier.height(48.dp)
-        ) { MokText("صفحه بعد", color = WarmWhite, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) }
+        ) { MokText("صفحه بعد", color = if (currentPage < totalPages) HubWhite else HubMutedText, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) }
     }
 }

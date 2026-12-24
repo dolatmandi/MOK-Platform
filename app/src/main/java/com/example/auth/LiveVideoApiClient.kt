@@ -295,7 +295,11 @@ object LiveVideoApiClient {
             canPublishSources = sources,
             signalingPath = j.optString("signalingPath", "/ws/live-rooms"),
             videoQualityPreset = LiveVideoQualityPreset.fromKey(j.optString("videoQualityPreset", "720p30")),
-            iceServers = iceServers
+            iceServers = iceServers,
+            iceTransportPolicy = j.optString("iceTransportPolicy", "all").ifBlank { "all" },
+            iceConfigSource = j.optString("iceConfigSource"),
+            turnConfigured = j.optBoolean("turnConfigured", false),
+            turnExpiresAt = j.optLong("turnExpiresAt", 0L)
         )
     }
 }

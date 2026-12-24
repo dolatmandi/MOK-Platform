@@ -3,8 +3,12 @@ package com.example.ui.halls
 import com.example.ui.cms.MokText
 
 import android.Manifest
-import android.content.Intent
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,11 +42,13 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CommentsDisabled
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RemoveRedEye
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,8 +79,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -82,6 +90,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.auth.MusicHallsApiClient
 import com.example.auth.MusicHallsGuestStore
 import com.example.data.model.PortalAuthSession
@@ -104,12 +115,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
 import io.livekit.android.renderer.SurfaceViewRenderer as LkSurfaceViewRenderer
 
+enum class LiveFullscreenMode {
+    NORMAL,
+    PORTRAIT_FULLSCREEN,
+    LANDSCAPE_FULLSCREEN
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun MusicHallLiveScreen(
     hallId: String,
     liveId: String,
     isHost: Boolean,
     portalSession: PortalAuthSession,
+    skipEntryAnimation: Boolean = false,
+    onFullscreenChanged: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -153,11 +178,76 @@ fun MusicHallLiveScreen(
     var showEndDialog by remember { mutableStateOf(false) }
     var archiveUrlInput by remember { mutableStateOf("") }
     var endErrorMsg by remember { mutableStateOf<String?>(null) }
-    var entryTransitionActive by remember(hallId, liveId) { mutableStateOf(true) }
+    var entryTransitionActive by remember(hallId, liveId, skipEntryAnimation) {
+        mutableStateOf(!skipEntryAnimation)
+    }
     var exitTransitionActive by remember(hallId, liveId) { mutableStateOf(false) }
     var exitTransitionTriggered by remember(hallId, liveId) { mutableStateOf(false) }
     var liveEndedByServer by remember(hallId, liveId) { mutableStateOf(false) }
     var joinAttempt by remember { mutableIntStateOf(0) }
+    var fullscreenMode by remember { mutableStateOf(LiveFullscreenMode.NORMAL) }
+    var showLandscapeExitConfirm by remember { mutableStateOf(false) }
+    var userForcedOrientation by remember { mutableStateOf(false) }
+
+    val view = LocalView.current
+    val configuration = LocalConfiguration.current
+    val activity = remember(context) { context.findActivity() }
+    val initialOrientation = remember(activity) {
+        activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
+    // Follow physical rotation cleanly when the user has not explicitly locked a mode.
+    LaunchedEffect(configuration.orientation) {
+        if (!userForcedOrientation) {
+            fullscreenMode = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                LiveFullscreenMode.LANDSCAPE_FULLSCREEN
+            } else if (fullscreenMode == LiveFullscreenMode.LANDSCAPE_FULLSCREEN) {
+                LiveFullscreenMode.NORMAL
+            } else {
+                fullscreenMode
+            }
+        }
+    }
+
+    // Apply immersive system bars & requested orientation without recreating the Activity.
+    LaunchedEffect(fullscreenMode, activity) {
+        onFullscreenChanged(fullscreenMode != LiveFullscreenMode.NORMAL)
+        val win = activity?.window
+        if (win != null) {
+            val controller = WindowCompat.getInsetsController(win, view)
+            if (fullscreenMode != LiveFullscreenMode.NORMAL) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    DisposableEffect(activity) {
+        onDispose {
+            onFullscreenChanged(false)
+            activity?.let { act ->
+                val controller = WindowCompat.getInsetsController(act.window, view)
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                act.requestedOrientation = initialOrientation
+            }
+        }
+    }
+
+    fun applyFullscreenMode(next: LiveFullscreenMode, forceOrientation: Boolean = true) {
+        userForcedOrientation = forceOrientation
+        fullscreenMode = next
+        activity?.requestedOrientation = when (next) {
+            LiveFullscreenMode.LANDSCAPE_FULLSCREEN -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            LiveFullscreenMode.PORTRAIT_FULLSCREEN -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            LiveFullscreenMode.NORMAL -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (next == LiveFullscreenMode.NORMAL) {
+            userForcedOrientation = false
+        }
+    }
 
     LaunchedEffect(hallId, liveId, joinAttempt) {
         loadError = null
@@ -181,7 +271,13 @@ fun MusicHallLiveScreen(
             }
     }
 
-    val engine = remember(joinPayload?.sfu?.sfuRoomName, hasMediaPermissions, isHost) {
+    val engine = remember(
+        joinPayload?.sfu?.sfuRoomName,
+        joinPayload?.sfu?.sfuToken,
+        joinPayload?.sfu?.turnExpiresAt,
+        hasMediaPermissions,
+        isHost
+    ) {
         val p = joinPayload ?: return@remember null
         if (isHost && !hasMediaPermissions) return@remember null
         HallLiveVideoEngine(
@@ -225,10 +321,17 @@ fun MusicHallLiveScreen(
         onDispose { engine?.release() }
     }
 
+    LaunchedEffect(fullscreenMode, engine) {
+        engine?.setFullscreenScaling(fitContent = fullscreenMode == LiveFullscreenMode.LANDSCAPE_FULLSCREEN)
+    }
+
     val connState by (engine?.connState?.collectAsState() ?: remember { mutableStateOf(HallLiveConnState.CONNECTING) })
+    val engineError by (engine?.connectionError?.collectAsState() ?: remember { mutableStateOf<String?>(null) })
     val viewerCount by (engine?.viewerCount?.collectAsState() ?: remember { mutableStateOf(joinPayload?.live?.viewerCount ?: 0) })
+    val cameraNotice by (engine?.cameraNotice?.collectAsState() ?: remember { mutableStateOf<String?>(null) })
 
     fun leaveManually() {
+        applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
         engine?.release()
         onBack()
     }
@@ -238,6 +341,8 @@ fun MusicHallLiveScreen(
         exitTransitionTriggered = true
         entryTransitionActive = false
         showEndDialog = false
+        showLandscapeExitConfirm = false
+        applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
         engine?.stopForEnd()
         exitTransitionActive = true
     }
@@ -249,7 +354,11 @@ fun MusicHallLiveScreen(
     }
 
     BackHandler(enabled = !entryTransitionActive && !exitTransitionActive) {
-        leaveManually()
+        if (fullscreenMode != LiveFullscreenMode.NORMAL) {
+            applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
+        } else {
+            leaveManually()
+        }
     }
 
     val isEntryReady = joinPayload != null && (
@@ -346,7 +455,7 @@ fun MusicHallLiveScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MokText(loadError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = WarmWhite)
+                    MokText(loadError ?: engineError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = WarmWhite)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (loadError == null || !loadError.orEmpty().contains("پایان")) {
                             Button(
@@ -384,17 +493,101 @@ fun MusicHallLiveScreen(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
             )
 
-            // Floating live hearts canvas
-            MokFloatingHeartsOverlay(
-                triggerCount = heartTrigger,
-                lastColorIndex = heartColorIndex,
-                modifier = Modifier.fillMaxSize()
-            )
+            // Floating live hearts canvas (hidden in landscape fullscreen for unobstructed view)
+            if (fullscreenMode != LiveFullscreenMode.LANDSCAPE_FULLSCREEN) {
+                MokFloatingHeartsOverlay(
+                    triggerCount = heartTrigger,
+                    lastColorIndex = heartColorIndex,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             val liveColors = LiveHallsThemeHolder.current.colors
             val displayHallName = joinPayload?.hall?.name?.ifBlank { joinPayload?.live?.title.orEmpty() }
                 ?: joinPayload?.live?.title.orEmpty().ifBlank { "تالار زنده موک" }
 
+            // In LANDSCAPE_FULLSCREEN: hide all overlays and show ONLY one clear «خروج از لایو» button.
+            if (fullscreenMode == LiveFullscreenMode.LANDSCAPE_FULLSCREEN) {
+                Button(
+                    onClick = { showLandscapeExitConfirm = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Black.copy(alpha = 0.72f),
+                        contentColor = WarmWhite
+                    ),
+                    border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.75f)),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(18.dp)
+                        .heightIn(min = 48.dp)
+                        .testTag("live_landscape_exit_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "خروج از لایو",
+                        tint = GoldLight,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    MokText("خروج از لایو", color = WarmWhite, fontWeight = FontWeight.Bold)
+                }
+                return@Box
+            }
+
+            if (fullscreenMode == LiveFullscreenMode.PORTRAIT_FULLSCREEN) {
+                // Compact floating controls in Portrait Fullscreen while keeping comments & composer accessible below.
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag("live_portrait_fullscreen_controls"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.58f))
+                            .testTag("live_exit_fullscreen_btn")
+                    ) {
+                        Icon(Icons.Default.FullscreenExit, contentDescription = "خروج از تمام‌صفحه", tint = liveColors.primaryAccent)
+                    }
+                    IconButton(
+                        onClick = { applyFullscreenMode(LiveFullscreenMode.LANDSCAPE_FULLSCREEN, forceOrientation = true) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.58f))
+                            .testTag("live_rotate_landscape_btn")
+                    ) {
+                        Icon(Icons.Default.ScreenRotation, contentDescription = "نمای افقی تمام‌صفحه", tint = WarmWhite)
+                    }
+                    if (isHost) {
+                        IconButton(
+                            onClick = { engine?.switchCamera() },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .testTag("live_fullscreen_switch_camera_btn")
+                        ) {
+                            Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = WarmWhite)
+                        }
+                    }
+                    IconButton(
+                        onClick = { leaveManually() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.58f))
+                            .testTag("live_fullscreen_close_btn")
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "خروج", tint = WarmWhite)
+                    }
+                }
+            } else {
             // Top Floating Rounded Info Card matching Live Halls 2.0 design
             Surface(
                 modifier = Modifier
@@ -498,14 +691,32 @@ fun MusicHallLiveScreen(
                                 Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = WarmWhite)
                             }
                         }
-                        IconButton(onClick = {
-                            val share = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "پخش زنده $displayHallName\n${MusicHallsApiClient.baseUrl()}/halls/$hallId/live/$liveId")
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(share, "اشتراک‌گذاری پخش زنده")) }
-                        }) {
-                            Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری", tint = liveColors.primaryAccent)
+                        IconButton(
+                            onClick = {
+                                val next = when (fullscreenMode) {
+                                    LiveFullscreenMode.NORMAL -> LiveFullscreenMode.PORTRAIT_FULLSCREEN
+                                    LiveFullscreenMode.PORTRAIT_FULLSCREEN -> LiveFullscreenMode.LANDSCAPE_FULLSCREEN
+                                    LiveFullscreenMode.LANDSCAPE_FULLSCREEN -> LiveFullscreenMode.NORMAL
+                                }
+                                applyFullscreenMode(next, forceOrientation = true)
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("live_fullscreen_toggle_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (fullscreenMode == LiveFullscreenMode.NORMAL) {
+                                    Icons.Default.Fullscreen
+                                } else {
+                                    Icons.Default.FullscreenExit
+                                },
+                                contentDescription = if (fullscreenMode == LiveFullscreenMode.NORMAL) {
+                                    "تمام‌صفحه"
+                                } else {
+                                    "خروج از تمام‌صفحه"
+                                },
+                                tint = liveColors.primaryAccent
+                            )
                         }
                         IconButton(
                             onClick = { leaveManually() },
@@ -525,6 +736,32 @@ fun MusicHallLiveScreen(
                     }
                 }
             }
+            }
+
+            // Camera fallback notice banner (e.g., rear camera unavailable)
+            cameraNotice?.let { notice ->
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 84.dp, start = 16.dp, end = 16.dp)
+                        .testTag("live_camera_notice_banner"),
+                    color = MokDeepNavy.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MokText(notice, color = WarmWhite, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { engine?.dismissCameraNotice() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            MokText("متوجه شدم", color = GoldLight)
+                        }
+                    }
+                }
+            }
 
             // Host-end feedback banner when ending fails
             endErrorMsg?.let { msg ->
@@ -532,7 +769,7 @@ fun MusicHallLiveScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 60.dp, start = 16.dp, end = 16.dp),
+                        .padding(top = if (cameraNotice != null) 142.dp else 84.dp, start = 16.dp, end = 16.dp),
                     color = ErrorRed.copy(alpha = 0.9f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
@@ -820,6 +1057,48 @@ fun MusicHallLiveScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEndDialog = false }) { MokText("ادامه پخش", color = GoldLight) }
+            }
+        )
+    }
+
+    if (showLandscapeExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLandscapeExitConfirm = false },
+            containerColor = MokDeepNavy,
+            titleContentColor = GoldLight,
+            textContentColor = CreamBg,
+            title = { MokText("خروج از پخش زنده") },
+            text = { MokText("آیا مطمئن هستید که می‌خواهید از پخش زنده خارج شوید؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLandscapeExitConfirm = false
+                        leaveManually()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    MokText("خروج از لایو")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            showLandscapeExitConfirm = false
+                            applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        MokText("بازگشت به عادی", color = GoldLight)
+                    }
+                    TextButton(
+                        onClick = { showLandscapeExitConfirm = false },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        MokText("ادامه تماشا", color = CreamBg)
+                    }
+                }
             }
         )
     }

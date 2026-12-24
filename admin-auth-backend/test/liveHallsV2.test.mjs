@@ -18,6 +18,9 @@ import {
   blockUserInHall,
   postHallComment,
   deleteHallCommentSoft,
+  toggleHallFollow,
+  setHallFollowNotifications,
+  getMusicHallDetail,
 } from "../src/musicHallsModule.mjs";
 import { HallLiveWsCoordinator } from "../src/hallLiveWsServer.mjs";
 
@@ -387,3 +390,123 @@ test("Live Halls 2.0: Separate catalog (all 25 non-archived halls) vs live-only 
   assert.equal(liveOnly.data.items.length, 2, "Live-only endpoint must return strictly 2 broadcasting halls");
   assert.ok(liveOnly.data.items.every((h) => h.status === "LIVE" && h.has_active_live));
 });
+
+test("Halls Upgrade: 10+ distinct themes, MOK_SIGNATURE toggle, per-hall override & revert", () => {
+  const svc = makeMockAuthService();
+  const keys = Object.keys(LIVE_HALL_THEME_PRESETS);
+  assert.ok(keys.length >= 12, `Expected at least 12 theme presets, got ${keys.length}`);
+  for (const required of [
+    "GOLDEN_ROYAL",
+    "ROSE_GARDEN",
+    "MIDNIGHT_LUXURY",
+    "PERSIAN_HERITAGE",
+    "CRYSTAL_BLUE",
+    "EMERALD_PALACE",
+    "PURPLE_GALAXY",
+    "ROMANTIC_NIGHT",
+    "MINIMAL_GOLD",
+    "FLORAL_FANTASY",
+    "MOK_SIGNATURE",
+  ]) {
+    assert.ok(LIVE_HALL_THEME_PRESETS[required], `Missing preset ${required}`);
+    assert.equal(LIVE_HALL_THEME_PRESETS[required].live_ring, LIVE_RING_SEMANTIC_GREEN);
+  }
+  assert.equal(LIVE_HALL_THEME_PRESETS.MOK_SIGNATURE.is_html_theme, true);
+  assert.equal(LIVE_HALL_THEME_PRESETS.MOK_SIGNATURE.asset_name, "queen_of_the_night.html");
+
+  // Global save & revert
+  const s1 = saveLiveHallsTheme(svc, { auth: ownerAuth, payload: { preset_key: "PERSIAN_HERITAGE" } });
+  assert.equal(s1.ok, true);
+  assert.equal(s1.data.theme.preset_key, "PERSIAN_HERITAGE");
+  assert.equal(s1.data.theme.has_previous_theme, true);
+  assert.equal(s1.data.theme.previous_preset_key, "MOK_BLACK_GOLD");
+
+  // Disable MOK_SIGNATURE globally -> attempting to select it must fail cleanly
+  const disabledSig = saveLiveHallsTheme(svc, {
+    auth: ownerAuth,
+    payload: { preset_key: "MOK_SIGNATURE", mok_signature_enabled: false },
+  });
+  assert.equal(disabledSig.ok, false);
+  assert.equal(disabledSig.code, "MOK_SIGNATURE_DISABLED");
+
+  // Per-hall theme override (does not mutate global theme)
+  const hall = upsertMusicHall(svc, { auth: ownerAuth, payload: { name: "تالار ارکیده", status: "OPEN" } }).data.hall;
+  const hallSave = saveLiveHallsTheme(svc, {
+    auth: ownerAuth,
+    payload: { hall_id: hall.hall_id, preset_key: "ROSE_GARDEN" },
+  });
+  assert.equal(hallSave.ok, true);
+  assert.equal(hallSave.data.has_custom_theme, true);
+  assert.equal(hallSave.data.theme.preset_key, "ROSE_GARDEN");
+
+  const globalCheck = getLiveHallsTheme(svc);
+  assert.equal(globalCheck.data.theme.preset_key, "PERSIAN_HERITAGE");
+
+  const detailCheck = getMusicHallDetail(svc, { hallId: hall.hall_id, incrementView: false });
+  assert.equal(detailCheck.data.hall.theme.preset_key, "ROSE_GARDEN");
+  assert.equal(detailCheck.data.hall.has_custom_theme, true);
+
+  // Revert per-hall theme to previous
+  const hallSave2 = saveLiveHallsTheme(svc, {
+    auth: ownerAuth,
+    payload: { hall_id: hall.hall_id, preset_key: "EMERALD_PALACE" },
+  });
+  assert.equal(hallSave2.data.theme.preset_key, "EMERALD_PALACE");
+  const reverted = saveLiveHallsTheme(svc, {
+    auth: ownerAuth,
+    payload: { hall_id: hall.hall_id, revert: true },
+  });
+  assert.equal(reverted.ok, true);
+  assert.equal(reverted.data.theme.preset_key, "ROSE_GARDEN");
+
+  // Reset per-hall back to global theme
+  const reset = saveLiveHallsTheme(svc, {
+    auth: ownerAuth,
+    payload: { hall_id: hall.hall_id, reset_to_global: true },
+  });
+  assert.equal(reset.ok, true);
+  assert.equal(reset.data.has_custom_theme, false);
+  assert.equal(reset.data.theme.preset_key, "PERSIAN_HERITAGE");
+});
+
+test("Halls Upgrade: Follower-only deduplicated live-start notifications route to HALL_DETAIL", () => {
+  const svc = makeMockAuthService();
+  svc.state.notifications = [];
+  const hall = upsertMusicHall(svc, { auth: ownerAuth, payload: { name: "تالار فیروزه", status: "OPEN" } }).data.hall;
+
+  const userA = { ok: true, user: { id: "u_alice", username: "alice", displayName: "آلیس" } };
+  const userB = { ok: true, user: { id: "u_bob", username: "bob", displayName: "بابک" } };
+  const userC = { ok: true, user: { id: "u_charlie", username: "charlie", displayName: "سارا" } };
+
+  // Alice follows (notifications ON by default)
+  const fA = toggleHallFollow(svc, { hallId: hall.hall_id, userAuth: userA });
+  assert.equal(fA.ok, true);
+  assert.equal(fA.data.following, true);
+  assert.equal(fA.data.notifications_enabled, true);
+
+  // Bob follows then turns notifications OFF
+  toggleHallFollow(svc, { hallId: hall.hall_id, userAuth: userB });
+  const prefB = setHallFollowNotifications(svc, { hallId: hall.hall_id, enabled: false, userAuth: userB });
+  assert.equal(prefB.ok, true);
+  assert.equal(prefB.data.notifications_enabled, false);
+
+  // Charlie does NOT follow
+  const started = startHallLive(svc, { auth: ownerAuth, hallId: hall.hall_id, payload: { title: "شب موسیقی" } });
+  assert.equal(started.ok, true);
+  assert.equal(started.data.notified_followers_count, 1);
+
+  assert.equal(svc.state.notifications.length, 1);
+  const ntf = svc.state.notifications[0];
+  assert.equal(ntf.targetUserId, "u_alice");
+  assert.equal(ntf.routeKey, `HALL_DETAIL:${hall.hall_id}`);
+  assert.ok(ntf.body.includes("تالار فیروزه"));
+
+  // Duplicate start call must NOT duplicate notification
+  const dup = startHallLive(svc, { auth: ownerAuth, hallId: hall.hall_id, payload: { title: "شب موسیقی" } });
+  assert.equal(dup.data.reused, true);
+  assert.equal(svc.state.notifications.length, 1);
+
+  // Verify userC never received a notification
+  assert.equal(svc.state.notifications.some((n) => n.targetUserId === userC.user.id), false);
+});
+

@@ -79,7 +79,7 @@ enum class LiveTransitionMode(
     val minDurationMs: Long,
     val fadeOutMs: Int
 ) {
-    ENTRY(minDurationMs = 4500L, fadeOutMs = 650),
+    ENTRY(minDurationMs = 7200L, fadeOutMs = 700),
     EXIT(minDurationMs = 3800L, fadeOutMs = 700)
 }
 

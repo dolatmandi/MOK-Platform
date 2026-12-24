@@ -382,7 +382,8 @@ fun MusicHallsHubBlock(
         }
     }
 
-    // Authoritative status check before entering live room or hall detail page
+    // Always route normal user taps to the dedicated Hall Public View first.
+    // Entry into Live happens ONLY via the prominent «ورود به تالار» button after full entry animation.
     fun handleHallTap(hall: MusicHall, enterLivePreferred: Boolean, fromCircle: Boolean) {
         if (fromCircle && isVerifiedManager && managerModeEnabled) {
             managerError = null
@@ -400,22 +401,13 @@ fun MusicHallsHubBlock(
             ).onSuccess { detail ->
                 val fresh = detail.hall
                 catalogHalls = catalogHalls.map { if (it.hallId == fresh.hallId) fresh else it }
-                val freshLive = fresh.activeLive
-                if (fresh.isActuallyLive && freshLive != null) {
-                    onOpenLive(fresh.hallId, freshLive.liveId, false)
-                } else {
+                if (!fresh.isActuallyLive) {
                     liveHalls = liveHalls.filterNot { it.hallId == fresh.hallId }
-                    onOpenHall(fresh.hallId)
                 }
-            }.onFailure { err ->
-                val cachedLive = hall.activeLive
-                if (enterLivePreferred && hall.isActuallyLive && cachedLive != null) {
-                    onOpenLive(hall.hallId, cachedLive.liveId, false)
-                } else if (!enterLivePreferred) {
-                    onOpenHall(hall.hallId)
-                } else {
-                    liveFeedError = formatApiError(err, "امکان بررسی وضعیت تالار در حال حاضر وجود ندارد.")
-                }
+                onOpenHall(fresh.hallId)
+            }.onFailure {
+                // Still open the public hall view so the screen can retry or display authoritative status.
+                onOpenHall(hall.hallId)
             }
             busyHallId = null
         }
@@ -722,22 +714,48 @@ fun MusicHallsHubBlock(
                     currentTheme = themeConfig,
                     isSaving = isSavingTheme,
                     errorMessage = themeServerError,
+                    scopeTitle = "قالب نمایش تالارهای زنده (سراسری)",
+                    isPerHallScope = false,
+                    onRevertTheme = {
+                        if (isSavingTheme) return@LiveHallsThemeEditorDialog
+                        isSavingTheme = true
+                        themeServerError = null
+                        scope.launch {
+                            MusicHallsApiClient.saveTheme(
+                                token = bearerToken,
+                                theme = themeConfig,
+                                revert = true
+                            ).onSuccess { saved ->
+                                themeConfig = saved
+                                LiveHallsThemeHolder.current = saved
+                                showThemeEditor = false
+                                managerFeedback = "قالب قبلی «${saved.labelFa}» بازیابی شد."
+                                reloadAll()
+                            }.onFailure { err ->
+                                themeServerError = formatApiError(err, "بازگشت به قالب قبلی ناموفق بود.")
+                            }
+                            isSavingTheme = false
+                        }
+                    },
                     onDismiss = { showThemeEditor = false; themeServerError = null },
                     onSaveTheme = { next ->
                         if (isSavingTheme) return@LiveHallsThemeEditorDialog
                         isSavingTheme = true
                         themeServerError = null
                         scope.launch {
-                            MusicHallsApiClient.saveTheme(bearerToken, next)
-                                .onSuccess { saved ->
-                                    themeConfig = saved
-                                    LiveHallsThemeHolder.current = saved
-                                    showThemeEditor = false
-                                    managerFeedback = "قالب «${saved.labelFa}» ذخیره و همگام‌سازی شد."
-                                }
-                                .onFailure { err ->
-                                    themeServerError = formatApiError(err, "ذخیره قالب ناموفق بود.")
-                                }
+                            MusicHallsApiClient.saveTheme(
+                                token = bearerToken,
+                                theme = next,
+                                mokSignatureEnabled = next.mokSignatureEnabled
+                            ).onSuccess { saved ->
+                                themeConfig = saved
+                                LiveHallsThemeHolder.current = saved
+                                showThemeEditor = false
+                                managerFeedback = "قالب «${saved.labelFa}» ذخیره و همگام‌سازی شد."
+                                reloadAll()
+                            }.onFailure { err ->
+                                themeServerError = formatApiError(err, "ذخیره قالب ناموفق بود.")
+                            }
                             isSavingTheme = false
                         }
                     }

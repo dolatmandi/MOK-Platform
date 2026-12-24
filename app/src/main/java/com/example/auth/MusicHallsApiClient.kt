@@ -195,35 +195,56 @@ object MusicHallsApiClient {
         }
     }
 
-    suspend fun saveTheme(token: String, theme: LiveHallsThemeConfig): Result<LiveHallsThemeConfig> =
+    suspend fun saveTheme(
+        token: String,
+        theme: LiveHallsThemeConfig,
+        hallId: String = "",
+        mokSignatureEnabled: Boolean? = null,
+        revert: Boolean = false,
+        resetToGlobal: Boolean = false
+    ): Result<LiveHallsThemeConfig> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val body = JSONObject().apply {
-                    put("preset_key", theme.presetKey)
-                    if (theme.presetKey.equals(LiveHallsThemeConfig.PRESET_CUSTOM, ignoreCase = true)) {
-                        val c = theme.colors
-                        put(
-                            "custom_colors",
-                            JSONObject().apply {
-                                put("background", c.background.toHexRgb())
-                                put("surface", c.surface.toHexRgb())
-                                put("card_background", c.cardBackground.toHexRgb())
-                                put("border", c.border.toHexRgb())
-                                put("primary_accent", c.primaryAccent.toHexRgb())
-                                put("secondary_accent", c.secondaryAccent.toHexRgb())
-                                put("text_primary", c.textPrimary.toHexRgb())
-                                put("text_secondary", c.textSecondary.toHexRgb())
-                                put("button_background", c.buttonBackground.toHexRgb())
-                                put("button_text", c.buttonText.toHexRgb())
-                                put("inactive_ring", c.inactiveRing.toHexRgb())
-                                put("scheduled_dot", c.scheduledDot.toHexRgb())
-                            }
-                        )
+                    if (hallId.isNotBlank()) put("hall_id", hallId)
+                    if (revert) {
+                        put("revert", true)
+                    } else if (resetToGlobal) {
+                        put("reset_to_global", true)
+                    } else {
+                        put("preset_key", theme.presetKey)
+                        if (mokSignatureEnabled != null) {
+                            put("mok_signature_enabled", mokSignatureEnabled)
+                        }
+                        if (theme.presetKey.equals(LiveHallsThemeConfig.PRESET_CUSTOM, ignoreCase = true)) {
+                            val c = theme.colors
+                            put(
+                                "custom_colors",
+                                JSONObject().apply {
+                                    put("background", c.background.toHexRgb())
+                                    put("background_secondary", c.backgroundSecondary.toHexRgb())
+                                    put("surface", c.surface.toHexRgb())
+                                    put("card_background", c.cardBackground.toHexRgb())
+                                    put("border", c.border.toHexRgb())
+                                    put("primary_accent", c.primaryAccent.toHexRgb())
+                                    put("secondary_accent", c.secondaryAccent.toHexRgb())
+                                    put("glow_accent", c.glowAccent.toHexRgb())
+                                    put("text_primary", c.textPrimary.toHexRgb())
+                                    put("text_secondary", c.textSecondary.toHexRgb())
+                                    put("button_background", c.buttonBackground.toHexRgb())
+                                    put("button_text", c.buttonText.toHexRgb())
+                                    put("inactive_ring", c.inactiveRing.toHexRgb())
+                                    put("scheduled_dot", c.scheduledDot.toHexRgb())
+                                }
+                            )
+                        }
                     }
                 }
                 val json = execJson("/api/admin/halls/theme", "POST", token, body = body)
                 val saved = LiveHallsThemeConfig.fromJson(json.optJSONObject("theme"))
-                LiveHallsThemeHolder.current = saved
+                if (hallId.isBlank()) {
+                    LiveHallsThemeHolder.current = saved
+                }
                 saved
             }
         }
@@ -481,6 +502,25 @@ object MusicHallsApiClient {
                 json.optBoolean("following", false) to json.optInt("followers_count", 0)
             }
         }
+
+    suspend fun setFollowNotifications(
+        hallId: String,
+        enabled: Boolean,
+        token: String = "",
+        guestToken: String = ""
+    ): Result<Pair<Boolean, Boolean>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().put("enabled", enabled)
+            val json = execJson(
+                "/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/follow/notifications",
+                "POST",
+                token,
+                guestToken,
+                body
+            )
+            json.optBoolean("following", false) to json.optBoolean("notifications_enabled", false)
+        }
+    }
 
     suspend fun listComments(
         hallId: String,
@@ -754,8 +794,14 @@ object MusicHallsApiClient {
             viewsCount = o.optLong("views_count", 0L),
             followersCount = o.optInt("followers_count", 0),
             isFollowing = o.optBoolean("is_following", false),
+            notificationsEnabled = o.optBoolean("notifications_enabled", false),
             eventsCount = o.optInt("events_count", 0),
             videosCount = o.optInt("videos_count", 0),
+            livesCount = o.optInt("lives_count", 0),
+            createdAt = o.optString("created_at"),
+            hasCustomTheme = o.optBoolean("has_custom_theme", false),
+            mokSignatureEnabled = o.optBoolean("mok_signature_enabled", true),
+            theme = o.optJSONObject("theme")?.let { LiveHallsThemeConfig.fromJson(it) },
             hasActiveLive = o.optBoolean("has_active_live", false),
             activeLive = activeLiveObj?.let {
                 MusicHallLiveSummary(
@@ -839,17 +885,29 @@ object MusicHallsApiClient {
     private fun parseSfu(o: JSONObject?): MusicHallSfuInfo {
         if (o == null) return MusicHallSfuInfo()
         val iceArr = o.optJSONArray("iceServers")
-        val iceUrls = buildList {
+        val iceServers = buildList {
             if (iceArr != null) {
                 for (i in 0 until iceArr.length()) {
                     val srv = iceArr.optJSONObject(i) ?: continue
-                    val single = srv.optString("urls")
-                    if (single.isNotBlank() && !single.startsWith("[")) add(single)
-                    val arr = srv.optJSONArray("urls")
-                    if (arr != null) for (j in 0 until arr.length()) add(arr.optString(j))
+                    val urls = when (val rawUrls = srv.opt("urls")) {
+                        is JSONArray -> List(rawUrls.length()) { idx -> rawUrls.optString(idx) }.filter { it.isNotBlank() }
+                        is String -> rawUrls.takeIf { it.isNotBlank() && !it.startsWith("[") }?.let { listOf(it) }.orEmpty()
+                        else -> srv.optString("url").takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
+                    }
+                    if (urls.isNotEmpty()) {
+                        add(
+                            com.example.data.model.LiveRoomIceServer(
+                                urls = urls,
+                                username = srv.optString("username"),
+                                credential = srv.optString("credential")
+                            )
+                        )
+                    }
                 }
             }
-            if (isEmpty()) add("stun:stun.l.google.com:19302")
+        }
+        val iceUrls = iceServers.flatMap { it.urls }.ifEmpty {
+            listOf("stun:stun.l.google.com:19302")
         }
         return MusicHallSfuInfo(
             sfuMode = o.optString("sfuMode", "WEBRTC_SFU_SIGNALING"),
@@ -861,7 +919,12 @@ object MusicHallsApiClient {
             canPublishData = o.optBoolean("canPublishData", true),
             canPublishSources = parseStringList(o.optJSONArray("canPublishSources")),
             signalingPath = o.optString("signalingPath", "/ws/hall-live"),
-            iceUrls = iceUrls
+            iceUrls = iceUrls,
+            iceServers = iceServers,
+            iceTransportPolicy = o.optString("iceTransportPolicy", "all").ifBlank { "all" },
+            iceConfigSource = o.optString("iceConfigSource"),
+            turnConfigured = o.optBoolean("turnConfigured", false),
+            turnExpiresAt = o.optLong("turnExpiresAt", 0L)
         )
     }
 

@@ -5531,14 +5531,15 @@ object AdminAuthClient {
         val iceServers = buildList {
             for (i in 0 until iceArr.length()) {
                 val s = iceArr.optJSONObject(i) ?: continue
-                val urlsArr = s.optJSONArray("urls")
                 val urls = buildList {
-                    if (urlsArr != null) {
-                        for (j in 0 until urlsArr.length()) {
-                            urlsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                    when (val rawUrls = s.opt("urls")) {
+                        is JSONArray -> {
+                            for (j in 0 until rawUrls.length()) {
+                                rawUrls.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                            }
                         }
-                    } else {
-                        s.optString("url").takeIf { it.isNotBlank() }?.let(::add)
+                        is String -> rawUrls.takeIf { it.isNotBlank() && !it.startsWith("[") }?.let(::add)
+                        else -> s.optString("url").takeIf { it.isNotBlank() }?.let(::add)
                     }
                 }
                 if (urls.isNotEmpty()) {
@@ -5562,7 +5563,11 @@ object AdminAuthClient {
                 sfuToken = sfuObj.optString("sfuToken", ""),
                 canPublish = sfuObj.optBoolean("canPublish", false),
                 iceServers = iceServers,
-                signalingPath = sfuObj.optString("signalingPath", "/ws/audio-rooms")
+                signalingPath = sfuObj.optString("signalingPath", "/ws/audio-rooms"),
+                iceTransportPolicy = sfuObj.optString("iceTransportPolicy", "all").ifBlank { "all" },
+                iceConfigSource = sfuObj.optString("iceConfigSource", ""),
+                turnConfigured = sfuObj.optBoolean("turnConfigured", false),
+                turnExpiresAt = sfuObj.optLong("turnExpiresAt", 0L)
             )
         )
     }

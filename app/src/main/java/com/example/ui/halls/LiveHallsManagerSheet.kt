@@ -9,11 +9,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +35,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PlayArrow
@@ -42,6 +48,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -804,41 +811,137 @@ fun LiveHallsThemeEditorDialog(
     currentTheme: LiveHallsThemeConfig,
     isSaving: Boolean,
     errorMessage: String?,
+    scopeTitle: String = "قالب نمایش تالارهای زنده (سراسری)",
+    isPerHallScope: Boolean = false,
+    onRevertTheme: (() -> Unit)? = null,
+    onResetToGlobal: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSaveTheme: (LiveHallsThemeConfig) -> Unit
 ) {
+    var draftTheme by remember(currentTheme) { mutableStateOf(currentTheme) }
+
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 24.dp)
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.End
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, GoldHairline),
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.94f)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MokDeepNavy,
-                        modifier = Modifier
-                            .testTag("theme_dialog_close_btn")
-                    ) {
-                        IconButton(onClick = onDismiss, enabled = !isSaving) {
-                            Icon(Icons.Default.Close, contentDescription = "بستن", tint = WarmWhite)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Pinned compact header
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(WarmWhite)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Palette,
+                                contentDescription = null,
+                                tint = DeepGold
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                MokText(
+                                    scopeTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                MokText(
+                                    if (isPerHallScope) {
+                                        "این تنظیم فقط برای همین تالار ذخیره می‌شود و بقیه تالارها را تغییر نمی‌دهد."
+                                    } else {
+                                        "بیش از ۱۵ تم متمایز با پیش‌نمایش زنده. حلقه سبز «زنده» همیشه ثابت می‌ماند."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MokDeepNavy,
+                                modifier = Modifier.testTag("theme_dialog_close_btn")
+                            ) {
+                                IconButton(onClick = onDismiss, enabled = !isSaving) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "بستن",
+                                        tint = WarmWhite
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = GoldHairline)
+
+                        // Independently scrollable theme picker & preview body
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            AdminLiveHallsThemeCard(
+                                currentTheme = currentTheme,
+                                isSaving = isSaving,
+                                errorMessage = errorMessage,
+                                scopeTitle = scopeTitle,
+                                isPerHallScope = isPerHallScope,
+                                onSaveTheme = onSaveTheme,
+                                onRevertTheme = onRevertTheme,
+                                onResetToGlobal = onResetToGlobal,
+                                showHeader = false,
+                                showCardChrome = false,
+                                showFooterActions = false,
+                                onPreviewConfigChange = { draftTheme = it }
+                            )
+                        }
+
+                        // Sticky always-visible footer above Android navigation bar
+                        HorizontalDivider(color = GoldHairline)
+                        Surface(
+                            color = WarmWhite,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            LiveHallsThemeFooterActions(
+                                currentTheme = currentTheme,
+                                isSaving = isSaving,
+                                isPerHallScope = isPerHallScope,
+                                onRevertTheme = onRevertTheme,
+                                onResetToGlobal = onResetToGlobal,
+                                onSaveClick = { onSaveTheme(draftTheme) },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
                         }
                     }
                 }
-                AdminLiveHallsThemeCard(
-                    currentTheme = currentTheme,
-                    isSaving = isSaving,
-                    errorMessage = errorMessage,
-                    onSaveTheme = onSaveTheme
-                )
             }
         }
     }

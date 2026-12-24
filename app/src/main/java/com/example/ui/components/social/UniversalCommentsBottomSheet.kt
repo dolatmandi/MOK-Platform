@@ -3,6 +3,12 @@ package com.example.ui.components.social
 import com.example.ui.cms.MokText
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,14 +81,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -243,13 +254,21 @@ fun UniversalCommentsBottomSheet(
                                 text = "نظرات",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = primaryText,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
-                            MokText(
-                                text = toPersianDigits(totalCount.coerceAtLeast(0).toString()),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (darkSurface) GoldLight else DeepGold
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (darkSurface) GoldAccent.copy(alpha = 0.22f) else GoldLight.copy(alpha = 0.42f),
+                                border = BorderStroke(0.8.dp, if (darkSurface) GoldLight.copy(alpha = 0.42f) else GoldHairline)
+                            ) {
+                                MokText(
+                                    text = toPersianDigits(totalCount.coerceAtLeast(0).toString()),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (darkSurface) GoldLight else DeepGold,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                         if (title.isNotBlank()) {
                             MokText(
@@ -364,34 +383,66 @@ fun UniversalCommentsBottomSheet(
                                         )
                                         if (item.replies.isNotEmpty()) {
                                             if (repliesExpanded) {
-                                                Column(
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (darkSurface) MokRoyalNavy.copy(alpha = 0.34f) else CreamBg.copy(alpha = 0.72f),
                                                     modifier = Modifier
-                                                        .padding(start = 42.dp)
-                                                        .border(1.dp, dividerColor, RoundedCornerShape(12.dp))
-                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                        .fillMaxWidth()
+                                                        .padding(start = 30.dp)
                                                 ) {
-                                                    item.replies.forEach { reply ->
-                                                        CommentItem(
-                                                            comment = reply,
-                                                            isReply = true,
-                                                            darkSurface = darkSurface,
-                                                            canModerate = canModerate,
-                                                            onReply = { onReplyTargetChange(reply) },
-                                                            onLike = { onToggleCommentLike(reply) },
-                                                            onDelete = { onDeleteComment(reply) },
-                                                            onReport = onReportComment?.let { cb -> { cb(reply) } },
-                                                            onBlock = onBlockUser?.let { cb -> { cb(reply) } }
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(2.5.dp)
+                                                                .heightIn(min = 36.dp)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                    (if (darkSurface) GoldLight else DeepGold).copy(alpha = 0.48f)
+                                                                )
                                                         )
+                                                        Spacer(Modifier.width(10.dp))
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            item.replies.forEach { reply ->
+                                                                CommentItem(
+                                                                    comment = reply,
+                                                                    isReply = true,
+                                                                    darkSurface = darkSurface,
+                                                                    canModerate = canModerate,
+                                                                    onReply = { onReplyTargetChange(reply) },
+                                                                    onLike = { onToggleCommentLike(reply) },
+                                                                    onDelete = { onDeleteComment(reply) },
+                                                                    onReport = onReportComment?.let { cb -> { cb(reply) } },
+                                                                    onBlock = onBlockUser?.let { cb -> { cb(reply) } }
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
-                                            TextButton(
-                                                onClick = { expandedReplies[item.commentId] = !repliesExpanded },
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier
-                                                    .padding(start = 38.dp)
+                                                    .padding(start = 36.dp)
+                                                    .minimumInteractiveComponentSize()
                                                     .heightIn(min = 48.dp)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clickable { expandedReplies[item.commentId] = !repliesExpanded }
+                                                    .padding(horizontal = 8.dp)
                                             ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(20.dp)
+                                                        .height(1.2.dp)
+                                                        .background((if (darkSurface) GoldLight else DeepGold).copy(alpha = 0.55f))
+                                                )
+                                                Spacer(Modifier.width(8.dp))
                                                 MokText(
                                                     text = if (repliesExpanded) {
                                                         "پنهان کردن پاسخ‌ها"
@@ -399,7 +450,8 @@ fun UniversalCommentsBottomSheet(
                                                         "مشاهده ${toPersianDigits(item.replies.size.toString())} پاسخ"
                                                     },
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = if (darkSurface) GoldLight else DeepGold
+                                                    color = if (darkSurface) GoldLight else DeepGold,
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                         }
@@ -440,29 +492,44 @@ fun UniversalCommentsBottomSheet(
 
                 // Reply target chip
                 AnimatedVisibility(visible = replyingTo != null) {
-                    Row(
+                    Surface(
+                        color = if (darkSurface) MokRoyalNavy else CreamBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.8.dp, if (darkSurface) GoldAccent.copy(alpha = 0.35f) else GoldHairline),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (darkSurface) MokRoyalNavy else CreamBg)
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        MokText(
-                            text = "در حال پاسخ به ${replyingTo?.authorName.orEmpty()}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (darkSurface) GoldLight else DeepGold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { onReplyTargetChange(null) }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "لغو پاسخ",
-                                tint = primaryText,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = Icons.AutoMirrored.Filled.Reply,
+                                contentDescription = null,
+                                tint = if (darkSurface) GoldLight else DeepGold,
+                                modifier = Modifier.size(16.dp)
                             )
+                            MokText(
+                                text = "در حال پاسخ به ${replyingTo?.authorName.orEmpty()}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (darkSurface) GoldLight else DeepGold,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { onReplyTargetChange(null) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "لغو پاسخ",
+                                    tint = primaryText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -565,24 +632,46 @@ private fun CommentInputBar(
     onSend: () -> Unit
 ) {
     val bgColor = if (darkSurface) MokDeepNavy else CreamBg
+    val fieldBg = if (darkSurface) MokRoyalNavy.copy(alpha = 0.55f) else WarmWhite
     val textColor = if (darkSurface) WarmWhite else TextPrimary
     val hintColor = if (darkSurface) CreamBg.copy(alpha = 0.56f) else TextSecondary
     val accent = if (darkSurface) GoldLight else DeepGold
+    val canSend = draft.isNotBlank() && !isSending
+
+    val sendBg by animateColorAsState(
+        targetValue = when {
+            canSend && darkSurface -> GoldAccent
+            canSend -> MokDeepNavy
+            darkSurface -> MokRoyalNavy
+            else -> GoldHairline
+        },
+        animationSpec = tween(200),
+        label = "comment_send_bg"
+    )
+    val sendScale by animateFloatAsState(
+        targetValue = if (canSend) 1.04f else 0.96f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "comment_send_scale"
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(bgColor)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(40.dp)
                 .clip(CircleShape)
-                .background(if (darkSurface) MokRoyalNavy else WarmWhite)
-                .border(1.dp, accent.copy(alpha = 0.65f), CircleShape),
+                .background(
+                    Brush.linearGradient(
+                        if (darkSurface) listOf(MokRoyalNavy, MokMidnight) else listOf(WarmWhite, CreamBg)
+                    )
+                )
+                .border(1.4.dp, accent.copy(alpha = 0.72f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (avatarUrl.isNotBlank()) {
@@ -618,8 +707,10 @@ private fun CommentInputBar(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() }),
             colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = fieldBg,
+                unfocusedContainerColor = fieldBg,
                 focusedBorderColor = accent,
-                unfocusedBorderColor = accent.copy(alpha = 0.35f),
+                unfocusedBorderColor = accent.copy(alpha = 0.30f),
                 focusedTextColor = textColor,
                 unfocusedTextColor = textColor,
                 cursorColor = accent
@@ -628,39 +719,40 @@ private fun CommentInputBar(
                 .weight(1f)
                 .testTag("universal_comment_input")
         )
-        IconButton(
-            enabled = draft.isNotBlank() && !isSending,
-            onClick = onSend,
+        Surface(
+            shape = CircleShape,
+            color = sendBg,
+            shadowElevation = if (canSend) 4.dp else 0.dp,
             modifier = Modifier
                 .minimumInteractiveComponentSize()
+                .size(48.dp)
+                .graphicsLayer {
+                    scaleX = sendScale
+                    scaleY = sendScale
+                }
                 .clip(CircleShape)
-                .background(
-                    when {
-                        draft.isNotBlank() && darkSurface -> GoldAccent
-                        draft.isNotBlank() -> MokDeepNavy
-                        darkSurface -> MokRoyalNavy
-                        else -> GoldHairline
-                    }
-                )
+                .clickable(enabled = canSend, onClick = onSend)
                 .testTag("universal_comment_send_btn")
         ) {
-            if (isSending) {
-                CircularProgressIndicator(
-                    strokeWidth = 2.dp,
-                    color = if (darkSurface) MokMidnight else GoldLight,
-                    modifier = Modifier.size(18.dp)
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "ارسال نظر",
-                    tint = when {
-                        draft.isNotBlank() && darkSurface -> MokMidnight
-                        draft.isNotBlank() -> GoldLight
-                        else -> hintColor
-                    },
-                    modifier = Modifier.size(19.dp)
-                )
+            Box(contentAlignment = Alignment.Center) {
+                if (isSending) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = if (darkSurface) MokMidnight else GoldLight,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "ارسال نظر",
+                        tint = when {
+                            canSend && darkSurface -> MokMidnight
+                            canSend -> GoldLight
+                            else -> hintColor
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -681,178 +773,245 @@ fun CommentItem(
     var menuOpen by remember { mutableStateOf(false) }
     val primaryText = if (darkSurface) WarmWhite else TextPrimary
     val bodyText = if (darkSurface) CreamBg.copy(alpha = 0.94f) else TextPrimary
-    val secondaryText = if (darkSurface) CreamBg.copy(alpha = 0.60f) else TextSecondary
+    val secondaryText = if (darkSurface) CreamBg.copy(alpha = 0.62f) else TextSecondary
     val accent = if (darkSurface) GoldLight else DeepGold
     val showMenu = comment.isOwnComment || canModerate || onReport != null
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(if (isReply) 30.dp else 36.dp)
-                .clip(CircleShape)
-                .background(if (comment.isAdminReply) GoldAccent.copy(alpha = 0.25f) else if (darkSurface) MokRoyalNavy else CreamBg)
-                .border(1.dp, if (comment.isAdminReply || comment.isVerified) accent else accent.copy(alpha = 0.35f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            if (comment.authorAvatarUrl.isNotBlank()) {
-                AsyncImage(
-                    model = comment.authorAvatarUrl,
-                    contentDescription = comment.authorName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                MokText(
-                    text = comment.authorName.trim().take(1).ifBlank { "ک" },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent
-                )
-            }
+    val heartScale = remember { Animatable(1f) }
+    var prevLiked by remember { mutableStateOf(comment.isLiked) }
+    LaunchedEffect(comment.isLiked) {
+        if (comment.isLiked && !prevLiked) {
+            heartScale.snapTo(0.72f)
+            heartScale.animateTo(1.30f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))
+            heartScale.animateTo(1f, spring(dampingRatio = 0.6f))
         }
+        prevLiked = comment.isLiked
+    }
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+    val avatarSize = if (isReply) 32.dp else 40.dp
+    val avatarGradient = if (comment.isAdminReply) {
+        Brush.linearGradient(listOf(GoldAccent.copy(alpha = 0.42f), DeepGold.copy(alpha = 0.25f)))
+    } else if (darkSurface) {
+        Brush.linearGradient(listOf(MokRoyalNavy, MokDeepNavy))
+    } else {
+        Brush.linearGradient(listOf(GoldLight.copy(alpha = 0.30f), CreamBg))
+    }
+    val rowBg = when {
+        isReply -> Color.Transparent
+        comment.isAdminReply -> if (darkSurface) GoldAccent.copy(alpha = 0.08f) else GoldLight.copy(alpha = 0.16f)
+        darkSurface -> WarmWhite.copy(alpha = 0.03f)
+        else -> CreamBg.copy(alpha = 0.48f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = rowBg,
+        border = if (!isReply) BorderStroke(0.6.dp, if (comment.isAdminReply) accent.copy(alpha = 0.38f) else (if (darkSurface) WarmWhite.copy(alpha = 0.07f) else GoldHairline.copy(alpha = 0.7f))) else null,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isReply) 0.dp else 10.dp, vertical = if (isReply) 2.dp else 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Refined circular avatar with ring & soft gradient fallback
+            Box(
+                modifier = Modifier
+                    .size(avatarSize)
+                    .clip(CircleShape)
+                    .background(avatarGradient)
+                    .border(
+                        width = if (comment.isAdminReply || comment.isVerified) 1.6.dp else 1.dp,
+                        color = if (comment.isAdminReply || comment.isVerified) accent else accent.copy(alpha = 0.34f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                MokText(
-                    text = comment.authorName.ifBlank { "کاربر MOK" },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (comment.isAdminReply) accent else primaryText,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (comment.isVerified || comment.isAdminReply) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "تایید شده",
-                        tint = if (comment.isAdminReply) accent else Color(0xFF4FC3F7),
-                        modifier = Modifier.size(14.dp)
+                if (comment.authorAvatarUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = comment.authorAvatarUrl,
+                        contentDescription = comment.authorName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    MokText(
+                        text = comment.authorName.trim().take(1).ifBlank { "ک" },
+                        style = if (isReply) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        color = accent,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                if (comment.isAdminReply) {
-                    Surface(
-                        color = GoldAccent.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        MokText(
-                            text = "مدیریت",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                MokText(
-                    text = formatRelativeFa(comment.createdAtEpochMs, comment.createdAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = secondaryText
-                )
             }
 
-            MokText(
-                text = buildString {
-                    if (comment.replyToName.isNotBlank()) {
-                        append("@")
-                        append(comment.replyToName)
-                        append("  ")
-                    }
-                    append(comment.body)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = bodyText,
-                lineHeight = 20.sp
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onReply)
-                        .padding(horizontal = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Reply,
-                        contentDescription = "پاسخ",
-                        tint = secondaryText,
-                        modifier = Modifier.size(15.dp)
+                    MokText(
+                        text = comment.authorName.ifBlank { "کاربر MOK" },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (comment.isAdminReply) accent else primaryText,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.width(4.dp))
-                    MokText("پاسخ", style = MaterialTheme.typography.labelSmall, color = secondaryText)
-                }
-                if (showMenu) {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "گزینه‌های بیشتر",
-                                tint = secondaryText,
-                                modifier = Modifier.size(18.dp)
+                    if (comment.isVerified || comment.isAdminReply) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "تایید شده",
+                            tint = if (comment.isAdminReply) accent else Color(0xFF4FC3F7),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    if (comment.isAdminReply) {
+                        Surface(
+                            color = GoldAccent.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(0.6.dp, accent.copy(alpha = 0.45f))
+                        ) {
+                            MokText(
+                                text = "مدیریت",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false }
+                    }
+                    MokText(
+                        text = "• ${formatRelativeFa(comment.createdAtEpochMs, comment.createdAt)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText
+                    )
+                }
+
+                val commentAnnotated = remember(comment.replyToName, comment.body, accent, bodyText) {
+                    buildAnnotatedString {
+                        if (comment.replyToName.isNotBlank()) {
+                            withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) {
+                                append("@")
+                                append(comment.replyToName)
+                            }
+                            append("  ")
+                        }
+                        append(comment.body)
+                    }
+                }
+                Text(
+                    text = commentAnnotated,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = bodyText,
+                    lineHeight = 21.sp
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (darkSurface) WarmWhite.copy(alpha = 0.06f) else WarmWhite,
+                        border = BorderStroke(0.6.dp, if (darkSurface) WarmWhite.copy(alpha = 0.10f) else GoldHairline.copy(alpha = 0.8f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(onClick = onReply)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
-                            if (onReport != null) {
-                                DropdownMenuItem(
-                                    text = { MokText("گزارش نظر") },
-                                    leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
-                                    onClick = { menuOpen = false; onReport() }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Reply,
+                                contentDescription = "پاسخ",
+                                tint = accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            MokText(
+                                "پاسخ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = primaryText.copy(alpha = 0.85f),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    if (showMenu) {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "گزینه‌های بیشتر",
+                                    tint = secondaryText,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                            if (comment.isOwnComment || canModerate) {
-                                DropdownMenuItem(
-                                    text = { MokText("حذف نظر", color = ErrorRed) },
-                                    leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = ErrorRed) },
-                                    onClick = { menuOpen = false; onDelete() }
-                                )
-                            }
-                            if (canModerate && onBlock != null) {
-                                DropdownMenuItem(
-                                    text = { MokText("مسدودسازی کاربر", color = ErrorRed) },
-                                    leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, tint = ErrorRed) },
-                                    onClick = { menuOpen = false; onBlock() }
-                                )
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false }
+                            ) {
+                                if (onReport != null) {
+                                    DropdownMenuItem(
+                                        text = { MokText("گزارش نظر") },
+                                        leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
+                                        onClick = { menuOpen = false; onReport() }
+                                    )
+                                }
+                                if (comment.isOwnComment || canModerate) {
+                                    DropdownMenuItem(
+                                        text = { MokText("حذف نظر", color = ErrorRed) },
+                                        leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = ErrorRed) },
+                                        onClick = { menuOpen = false; onDelete() }
+                                    )
+                                }
+                                if (canModerate && onBlock != null) {
+                                    DropdownMenuItem(
+                                        text = { MokText("مسدودسازی کاربر", color = ErrorRed) },
+                                        leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, tint = ErrorRed) },
+                                        onClick = { menuOpen = false; onBlock() }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Independent Instagram-style comment heart like
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onLike)
-                .padding(horizontal = 6.dp, vertical = 8.dp)
-        ) {
-            Icon(
-                imageVector = if (comment.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                contentDescription = if (comment.isLiked) "لغو پسندیدن نظر" else "پسندیدن نظر",
-                tint = if (comment.isLiked) SocialHeartColor else secondaryText,
-                modifier = Modifier.size(18.dp)
-            )
-            if (comment.likesCount > 0) {
-                MokText(
-                    text = formatSocialCountFa(comment.likesCount.toLong()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (comment.isLiked) SocialHeartColor else secondaryText
+            // Independent Instagram-style animated comment heart like
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (comment.isLiked) SocialHeartColor.copy(alpha = 0.12f) else Color.Transparent)
+                    .clickable(onClick = onLike)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    imageVector = if (comment.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = if (comment.isLiked) "لغو پسندیدن نظر" else "پسندیدن نظر",
+                    tint = if (comment.isLiked) SocialHeartColor else secondaryText,
+                    modifier = Modifier
+                        .size(19.dp)
+                        .graphicsLayer {
+                            scaleX = heartScale.value
+                            scaleY = heartScale.value
+                        }
                 )
+                if (comment.likesCount > 0) {
+                    Spacer(Modifier.height(2.dp))
+                    MokText(
+                        text = formatSocialCountFa(comment.likesCount.toLong()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (comment.isLiked) SocialHeartColor else secondaryText,
+                        fontWeight = if (comment.isLiked) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
             }
         }
     }

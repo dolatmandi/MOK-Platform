@@ -375,7 +375,7 @@ private object BetmoRoutes {
     const val BTMO_SUBPAGE = "btmo_subpage/{subPageKey}"
     const val VENUE_DETAIL = "venue/{venueId}"
     const val MUSIC_HALL_DETAIL = "music_hall/{hallId}"
-    const val MUSIC_HALL_LIVE = "music_hall/{hallId}/live/{liveId}?isHost={isHost}"
+    const val MUSIC_HALL_LIVE = "music_hall/{hallId}/live/{liveId}?isHost={isHost}&skipEntry={skipEntry}"
     const val LIVE_VIDEO_ROOMS_HUB = "live_video_rooms"
     const val LIVE_VIDEO_ROOM = "live_video_room/{roomId}"
     const val VIDEO_PLAYER = "video/{mediaId}"
@@ -402,8 +402,12 @@ private object BetmoRoutes {
     fun btmoSubPage(subPageKey: String) = "btmo_subpage/${Uri.encode(subPageKey)}"
     fun venue(venueId: String) = "venue/${Uri.encode(venueId)}"
     fun musicHall(hallId: String) = "music_hall/${Uri.encode(hallId)}"
-    fun musicHallLive(hallId: String, liveId: String, isHost: Boolean = false) =
-        "music_hall/${Uri.encode(hallId)}/live/${Uri.encode(liveId)}?isHost=$isHost"
+    fun musicHallLive(
+        hallId: String,
+        liveId: String,
+        isHost: Boolean = false,
+        skipEntry: Boolean = false
+    ) = "music_hall/${Uri.encode(hallId)}/live/${Uri.encode(liveId)}?isHost=$isHost&skipEntry=$skipEntry"
     fun liveVideoRoom(roomId: String) = "live_video_room/${Uri.encode(roomId)}"
     fun video(mediaId: String) = "video/${Uri.encode(mediaId)}"
     fun campaign(campaignId: String) = "campaign/${Uri.encode(campaignId)}"
@@ -968,6 +972,12 @@ private fun BetmoMainPortal(
         else -> rawCurrentRoute
     }
     val isAccessHome = currentRoute == BetmoRoutes.ACCESS
+    val isMusicHallLive = currentRoute == BetmoRoutes.MUSIC_HALL_LIVE
+    var isLiveFullscreen by remember { mutableStateOf(false) }
+    val hideAppChrome = isAccessHome || isMusicHallLive || isLiveFullscreen
+    LaunchedEffect(isMusicHallLive) {
+        if (!isMusicHallLive) isLiveFullscreen = false
+    }
     LaunchedEffect(portalSession.authenticated, portalSession.userId, currentRoute) {
         if (portalSession.authenticated && currentRoute in setOf(
                 BetmoRoutes.COMMUNITY,
@@ -1107,7 +1117,15 @@ private fun BetmoMainPortal(
     }
 
     val navigateToElevatorFloorKey: (String) -> Unit = { rawKey ->
-        when (rawKey.trim().uppercase()) {
+        val trimmedKey = rawKey.trim()
+        if (trimmedKey.startsWith("HALL_DETAIL:", ignoreCase = true)) {
+            val targetHallId = trimmedKey.substringAfter(":").trim()
+            if (targetHallId.isNotBlank()) {
+                navController.navigate(BetmoRoutes.musicHall(targetHallId)) { launchSingleTop = true }
+            } else {
+                navController.navigate(BetmoRoutes.performances("HALL")) { launchSingleTop = true }
+            }
+        } else when (trimmedKey.uppercase()) {
             "ACCESS", "HOME", "QUICK_ACCESS" -> navigateToAccess()
             "LANDING" -> navController.navigate(BetmoRoutes.LANDING) { launchSingleTop = true }
             "PERFORMANCES", "PERFORMANCES_HALL" -> navController.navigate(BetmoRoutes.performances("HALL")) { launchSingleTop = true }
@@ -2090,15 +2108,15 @@ private fun BetmoMainPortal(
             }
 
             Scaffold(
-                contentWindowInsets = if (isAccessHome) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
+                contentWindowInsets = if (hideAppChrome) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 floatingActionButton = {
-                    if (!isAccessHome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
+                    if (!hideAppChrome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
                         PersistentSupportFab(onClick = { showSupportDialog = true })
                     }
                 },
                 topBar = {
-                    if (!isAccessHome) {
+                    if (!hideAppChrome) {
                         Column {
                             BetmoTopBar(
                                 title = screenTitle,
@@ -2127,7 +2145,7 @@ private fun BetmoMainPortal(
                     }
                 },
                 bottomBar = {
-                    if (!isAccessHome && !isWide && currentRoute != BetmoRoutes.CHAT_HUB) {
+                    if (!hideAppChrome && !isWide && currentRoute != BetmoRoutes.CHAT_HUB) {
                         val bottomBarColors = rememberMokResolvedColors(
                             componentId = "chrome_bottom_bar",
                             sectionId = MokThemeSections.ACCESS,
@@ -2255,7 +2273,7 @@ private fun BetmoMainPortal(
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding)
                 ) {
-                    if (!isAccessHome && isWide) {
+                    if (!hideAppChrome && isWide) {
                         val railColors = rememberMokResolvedColors(
                             componentId = "chrome_nav_rail",
                             sectionId = MokThemeSections.ACCESS,
@@ -4662,8 +4680,10 @@ private fun BetmoMainPortal(
                                     hallId = hallId,
                                     portalSession = portalSession,
                                     onBack = { navController.popBackStack() },
-                                    onOpenLive = { hid, lid, isHost ->
-                                        navController.navigate(BetmoRoutes.musicHallLive(hid, lid, isHost)) { launchSingleTop = true }
+                                    onOpenLive = { hid, lid, isHost, skipEntry ->
+                                        navController.navigate(
+                                            BetmoRoutes.musicHallLive(hid, lid, isHost, skipEntry)
+                                        ) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -4676,18 +4696,28 @@ private fun BetmoMainPortal(
                                     navArgument("isHost") {
                                         type = NavType.BoolType
                                         defaultValue = false
+                                    },
+                                    navArgument("skipEntry") {
+                                        type = NavType.BoolType
+                                        defaultValue = false
                                     }
                                 )
                             ) { entry ->
                                 val hallId = Uri.decode(entry.arguments?.getString("hallId").orEmpty())
                                 val liveId = Uri.decode(entry.arguments?.getString("liveId").orEmpty())
                                 val isHost = entry.arguments?.getBoolean("isHost") ?: false
+                                val skipEntry = entry.arguments?.getBoolean("skipEntry") ?: false
                                 MusicHallLiveScreen(
                                     hallId = hallId,
                                     liveId = liveId,
                                     isHost = isHost,
                                     portalSession = portalSession,
-                                    onBack = { navController.popBackStack() }
+                                    skipEntryAnimation = skipEntry,
+                                    onFullscreenChanged = { fs -> isLiveFullscreen = fs },
+                                    onBack = {
+                                        isLiveFullscreen = false
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
 
@@ -6679,7 +6709,7 @@ private fun BetmoMainPortal(
                         }
                         }
 
-                        if (!isAccessHome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
+                        if (!hideAppChrome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)

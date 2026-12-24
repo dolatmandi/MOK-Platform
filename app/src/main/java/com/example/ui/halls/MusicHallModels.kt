@@ -94,8 +94,14 @@ data class MusicHall(
     val viewsCount: Long = 0L,
     val followersCount: Int = 0,
     val isFollowing: Boolean = false,
+    val notificationsEnabled: Boolean = false,
     val eventsCount: Int = 0,
     val videosCount: Int = 0,
+    val livesCount: Int = 0,
+    val createdAt: String = "",
+    val hasCustomTheme: Boolean = false,
+    val mokSignatureEnabled: Boolean = true,
+    val theme: LiveHallsThemeConfig? = null,
     val hasActiveLive: Boolean = false,
     val activeLive: MusicHallLiveSummary? = null,
     val activeSchedule: MusicHallSchedule? = null,
@@ -193,7 +199,12 @@ data class MusicHallSfuInfo(
     val canPublishData: Boolean = true,
     val canPublishSources: List<String> = emptyList(),
     val signalingPath: String = "/ws/hall-live",
-    val iceUrls: List<String> = listOf("stun:stun.l.google.com:19302")
+    val iceUrls: List<String> = listOf("stun:stun.l.google.com:19302"),
+    val iceServers: List<com.example.data.model.LiveRoomIceServer> = emptyList(),
+    val iceTransportPolicy: String = "all",
+    val iceConfigSource: String = "",
+    val turnConfigured: Boolean = false,
+    val turnExpiresAt: Long = 0L
 )
 
 @Immutable

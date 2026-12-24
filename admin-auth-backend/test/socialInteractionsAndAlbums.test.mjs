@@ -6,8 +6,10 @@ import {
   getContentAlbum,
   getContentEngagementSummary,
   listContentComments,
+  listContentLikers,
   postContentComment,
   deleteContentComment,
+  reportContentComment,
   toggleContentLike,
   toggleContentReaction,
   saveContentAlbum,
@@ -404,5 +406,82 @@ describe("socialInteractionsModule — Comments, Replies, Likes, Reactions & Alb
       commentId: reply.data.comment.comment_id,
     });
     assert.equal(selfDel.ok, true);
+  });
+
+  it("lists likers with pagination and falls back cleanly for legacy likes without metadata", () => {
+    const svc = makeAuthService();
+    svc.state.users = [
+      { id: "u_legacy", displayName: "مریم قدیمی", avatarUrl: "https://cdn.mok.ir/leg.jpg", isVerified: true },
+    ];
+    svc.state.contentLikes = [
+      { id: "lk_old", content_type: "NEWS", content_id: "news_likers", actor_key: "user:u_legacy", created_at: "2026-01-01T10:00:00.000Z" },
+    ];
+
+    const l1 = toggleContentLike(svc, { contentType: "NEWS", contentId: "news_likers", action: "like", userAuth: userA, nowMs: Date.parse("2026-01-02T10:00:00.000Z") });
+    const l2 = toggleContentLike(svc, { contentType: "NEWS", contentId: "news_likers", action: "like", userAuth: userB, nowMs: Date.parse("2026-01-03T10:00:00.000Z") });
+    assert.equal(l1.ok, true);
+    assert.equal(l2.ok, true);
+
+    const p1 = listContentLikers(svc, { contentType: "NEWS", contentId: "news_likers", limit: 2, offset: 0 });
+    assert.equal(p1.ok, true);
+    assert.equal(p1.data.total, 3);
+    assert.equal(p1.data.has_more, true);
+    assert.equal(p1.data.next_offset, 2);
+    assert.equal(p1.data.likers[0].display_name, "علی رضایی");
+    assert.equal(p1.data.likers[0].is_verified, true);
+    assert.equal(p1.data.likers[1].display_name, "سارا محمدی");
+
+    const p2 = listContentLikers(svc, { contentType: "NEWS", contentId: "news_likers", limit: 2, offset: 2 });
+    assert.equal(p2.data.has_more, false);
+    assert.equal(p2.data.likers.length, 1);
+    assert.equal(p2.data.likers[0].display_name, "مریم قدیمی");
+    assert.equal(p2.data.likers[0].avatar_url, "https://cdn.mok.ir/leg.jpg");
+    assert.equal(p2.data.likers[0].is_verified, true);
+  });
+
+  it("supports comment reporting with deduplication, auth checks, and is_post_author flag + WS events", () => {
+    const svc = makeAuthService();
+    const events = [];
+    const onSocialEvent = (evt) => events.push(evt);
+
+    const c = postContentComment(svc, {
+      contentType: "NEWS",
+      contentId: "news_author",
+      body: "توضیح تکمیلی نویسنده",
+      authorUserId: "u_alice",
+      userAuth: userA,
+      onSocialEvent,
+    });
+    assert.equal(c.ok, true);
+    assert.equal(c.data.comment.is_post_author, true);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].type, "SOCIAL_COMMENT_CREATED");
+
+    const listed = listContentComments(svc, {
+      contentType: "NEWS",
+      contentId: "news_author",
+      userAuth: userB,
+      authorUserId: "u_alice",
+    });
+    assert.equal(listed.data.comments[0].is_post_author, true);
+
+    const cid = c.data.comment.comment_id;
+    const unauth = reportContentComment(svc, { contentType: "NEWS", contentId: "news_author", commentId: cid, reason: "SPAM", userAuth: null });
+    assert.equal(unauth.ok, false);
+    assert.equal(unauth.status, 401);
+
+    const r1 = reportContentComment(svc, { contentType: "NEWS", contentId: "news_author", commentId: cid, reason: "محتوای نامناسب", userAuth: userB });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.data.duplicate, false);
+
+    const r2 = reportContentComment(svc, { contentType: "NEWS", contentId: "news_author", commentId: cid, reason: "اسپم", userAuth: userB });
+    assert.equal(r2.ok, true);
+    assert.equal(r2.data.duplicate, true);
+    assert.equal(svc.state.contentCommentReports.length, 1);
+
+    toggleContentLike(svc, { contentType: "NEWS", contentId: "news_author", action: "toggle", userAuth: userB, onSocialEvent });
+    toggleContentReaction(svc, { contentType: "NEWS", contentId: "news_author", emoji: "🔥", userAuth: userB, onSocialEvent });
+    assert.equal(events.some((e) => e.type === "SOCIAL_LIKE_UPDATED"), true);
+    assert.equal(events.some((e) => e.type === "SOCIAL_REACTION_UPDATED"), true);
   });
 });

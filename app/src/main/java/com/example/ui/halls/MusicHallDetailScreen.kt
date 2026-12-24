@@ -43,9 +43,12 @@ import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Schedule
@@ -94,6 +97,8 @@ import coil.compose.AsyncImage
 import com.example.auth.MusicHallsApiClient
 import com.example.auth.MusicHallsGuestStore
 import com.example.data.model.PortalAuthSession
+import com.example.ui.components.LiveRoomTransitionOverlay
+import com.example.ui.components.LiveTransitionMode
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MokProgressiveVideoPlayer
 import com.example.ui.theme.CreamBg
@@ -111,7 +116,7 @@ fun MusicHallDetailScreen(
     hallId: String,
     portalSession: PortalAuthSession,
     onBack: () -> Unit,
-    onOpenLive: (hallId: String, liveId: String, isHost: Boolean) -> Unit
+    onOpenLive: (hallId: String, liveId: String, isHost: Boolean, skipEntryAnimation: Boolean) -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -142,9 +147,17 @@ fun MusicHallDetailScreen(
     var showSchedule by remember { mutableStateOf(false) }
     var showStartLive by remember { mutableStateOf(false) }
     var showAnalytics by remember { mutableStateOf(false) }
+    var showHallThemeEditor by remember { mutableStateOf(false) }
+    var hallThemeSaving by remember { mutableStateOf(false) }
+    var hallThemeError by remember { mutableStateOf<String?>(null) }
     var analyticsData by remember { mutableStateOf<MusicHallAnalytics?>(null) }
     var analyticsLoading by remember { mutableStateOf(false) }
     var dialogSubmitting by remember { mutableStateOf(false) }
+
+    // Entry animation gate state (strictly prevents duplicate animation or direct bypass)
+    var checkingEntryStatus by remember { mutableStateOf(false) }
+    var pendingEntryTarget by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) } // hallId, liveId, isHost
+    var notifToggling by remember { mutableStateOf(false) }
 
     fun reload(trackView: Boolean = false) {
         scope.launch {
@@ -205,12 +218,129 @@ fun MusicHallDetailScreen(
         scope.launch { snackbarHostState.showSnackbar("لینک کپی شد.") }
     }
 
-    ProvideLiveHallsTheme(LiveHallsThemeHolder.current) {
+    fun attemptEnterHall(hallSnapshot: MusicHall, canManage: Boolean) {
+        if (checkingEntryStatus || pendingEntryTarget != null) return
+        checkingEntryStatus = true
+        scope.launch {
+            // Step 1: Check authoritative hall active & LIVE status
+            val detailResult = MusicHallsApiClient.getHallDetail(hallId, bearerToken, activeGuestToken, trackView = false)
+            detailResult
+                .onSuccess { freshDetail ->
+                    detail = freshDetail
+                    val freshHall = freshDetail.hall
+                    val live = freshHall.activeLive
+                    if (!freshHall.isActuallyLive || live == null) {
+                        val msg = freshHall.closedMessage.ifBlank {
+                            when (freshHall.lifecycleState) {
+                                HallLifecycleState.CANCELLED -> "این مراسم لغو شده است و امکان ورود وجود ندارد."
+                                HallLifecycleState.FINISHED -> "پخش زنده این تالار به پایان رسیده است."
+                                HallLifecycleState.ARCHIVED -> "این تالار بایگانی شده است."
+                                HallLifecycleState.INACTIVE -> "این تالار در حال حاضر غیرفعال است."
+                                HallLifecycleState.SCHEDULED, HallLifecycleState.COUNTDOWN ->
+                                    "پخش زنده هنوز شروع نشده است. می‌توانید اعلان شروع را فعال کنید."
+                                else -> "در حال حاضر پخش زنده‌ای در این تالار فعال نیست."
+                            }
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                        checkingEntryStatus = false
+                        return@launch
+                    }
+
+                    // Step 2: Obtain & verify entry permission (checks block/end status without inflating viewer count)
+                    MusicHallsApiClient.joinLive(freshHall.hallId, live.liveId, bearerToken, activeGuestToken)
+                        .onSuccess { joinCheck ->
+                            if (joinCheck.live.status.equals("ENDED", ignoreCase = true)) {
+                                snackbarHostState.showSnackbar("این پخش زنده به پایان رسیده است.")
+                            } else {
+                                // Step 3: Trigger full custom entry animation before opening Live room
+                                pendingEntryTarget = Triple(freshHall.hallId, live.liveId, canManage)
+                            }
+                        }
+                        .onFailure { permErr ->
+                            snackbarHostState.showSnackbar(
+                                permErr.message ?: "دسترسی ورود به پخش زنده تأیید نشد. دوباره تلاش کنید."
+                            )
+                        }
+                }
+                .onFailure { err ->
+                    snackbarHostState.showSnackbar(err.message ?: "بررسی وضعیت تالار ناموفق بود. دوباره تلاش کنید.")
+                }
+            checkingEntryStatus = false
+        }
+    }
+
+    val effectiveTheme = remember(detail?.hall?.theme, LiveHallsThemeHolder.current) {
+        detail?.hall?.theme ?: LiveHallsThemeHolder.current
+    }
+
+    ProvideLiveHallsTheme(effectiveTheme) {
         val hallTheme = LocalLiveHallsTheme.current
+        val currentHall = detail?.hall
+        val canManageCurrent = detail?.canManage == true ||
+            (portalSession.isAdminSession && portalSession.hasPermission("VENUES"))
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Scaffold(
                 containerColor = hallTheme.background,
-                snackbarHost = { SnackbarHost(snackbarHostState) }
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    if (currentHall != null && pendingEntryTarget == null) {
+                        Surface(
+                            color = hallTheme.surface.copy(alpha = 0.96f),
+                            border = BorderStroke(1.dp, hallTheme.border.copy(alpha = 0.55f)),
+                            shadowElevation = 10.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val isLiveNow = currentHall.isActuallyLive && currentHall.activeLive != null
+                                Button(
+                                    onClick = { attemptEnterHall(currentHall, canManageCurrent) },
+                                    enabled = !checkingEntryStatus,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isLiveNow) hallTheme.buttonBackground else hallTheme.cardBackground,
+                                        contentColor = if (isLiveNow) hallTheme.buttonText else hallTheme.textSecondary
+                                    ),
+                                    border = if (isLiveNow) {
+                                        BorderStroke(1.dp, hallTheme.semanticLiveRing.copy(alpha = 0.7f))
+                                    } else {
+                                        BorderStroke(1.dp, hallTheme.border)
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .testTag("hall_enter_cta_btn")
+                                ) {
+                                    if (checkingEntryStatus) {
+                                        CircularProgressIndicator(
+                                            color = if (isLiveNow) hallTheme.buttonText else hallTheme.primaryAccent,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        MokText("در حال بررسی وضعیت...", fontWeight = FontWeight.Bold)
+                                    } else {
+                                        Icon(
+                                            imageVector = if (isLiveNow) Icons.Default.PlayArrow else Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        MokText(
+                                            text = if (isLiveNow) "ورود به تالار" else "ورود به تالار (${hallLifecycleBadgeFa(currentHall.lifecycleState)})",
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
@@ -243,34 +373,50 @@ fun MusicHallDetailScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("music_hall_detail_list"),
-                            contentPadding = PaddingValues(bottom = 36.dp),
+                            contentPadding = PaddingValues(bottom = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            // Hero Cover Header
+                            // Section 1: Hero Identity & Cover Header (supports MOK Signature HTML theme or Motif Canvas)
                             item {
+                                val showHtmlHero = effectiveTheme.presetKey.equals("MOK_SIGNATURE", ignoreCase = true) &&
+                                    effectiveTheme.mokSignatureEnabled &&
+                                    hall.mokSignatureEnabled &&
+                                    pendingEntryTarget == null
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(280.dp)
-                                        .background(MokDeepNavy)
+                                        .height(300.dp)
+                                        .background(hallTheme.backgroundSecondary)
                                 ) {
-                                    if (hall.coverImageUrl.isNotBlank()) {
-                                        AsyncImage(
-                                            model = hall.coverImageUrl,
-                                            contentDescription = hall.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.linearGradient(listOf(MokRoyalNavy, MokMidnight, Color(0xFF422A12)))
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Default.Stadium, null, tint = GoldLight.copy(alpha = 0.4f), modifier = Modifier.size(92.dp))
+                                    when {
+                                        showHtmlHero -> {
+                                            MokSignatureThemeBackground(
+                                                respectSystemBars = false,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        hall.coverImageUrl.isNotBlank() -> {
+                                            AsyncImage(
+                                                model = hall.coverImageUrl,
+                                                contentDescription = hall.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        else -> {
+                                            ThemeMotifArtCanvas(
+                                                motifStyle = effectiveTheme.motifStyle,
+                                                colors = hallTheme,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Icon(
+                                                Icons.Default.Stadium,
+                                                contentDescription = null,
+                                                tint = hallTheme.primaryAccent.copy(alpha = 0.28f),
+                                                modifier = Modifier
+                                                    .size(96.dp)
+                                                    .align(Alignment.Center)
+                                            )
                                         }
                                     }
                                     Box(
@@ -279,9 +425,9 @@ fun MusicHallDetailScreen(
                                             .background(
                                                 Brush.verticalGradient(
                                                     listOf(
-                                                        Color.Black.copy(alpha = 0.55f),
-                                                        Color.Transparent,
-                                                        MokMidnight
+                                                        Color.Black.copy(alpha = 0.56f),
+                                                        Color.Black.copy(alpha = 0.14f),
+                                                        hallTheme.background
                                                     )
                                                 )
                                             )
@@ -316,67 +462,118 @@ fun MusicHallDetailScreen(
                                         }
                                     }
 
-                                    // Bottom hero title & stats
+                                    // Bottom hero identity, avatar, status badge, intro, follow + notification bell
                                     Column(
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
                                             .fillMaxWidth()
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MokText(
-                                                text = hall.name,
-                                                style = MaterialTheme.typography.headlineSmall,
-                                                color = WarmWhite,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (hall.isActuallyLive) {
-                                                Surface(
-                                                    color = LiveBadgeDangerRed,
-                                                    shape = RoundedCornerShape(50),
-                                                    border = BorderStroke(1.dp, hallTheme.semanticLiveRing)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(7.dp)
-                                                                .clip(CircleShape)
-                                                                .background(hallTheme.semanticLiveRing)
-                                                        )
-                                                        MokText("زنده", style = MaterialTheme.typography.labelSmall, color = WarmWhite)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(58.dp)
+                                                    .clip(CircleShape)
+                                                    .border(
+                                                        width = if (hall.isActuallyLive) 2.5.dp else 1.5.dp,
+                                                        color = if (hall.isActuallyLive) hallTheme.semanticLiveRing else hallTheme.primaryAccent,
+                                                        shape = CircleShape
+                                                    )
+                                                    .padding(2.dp)
+                                                    .clip(CircleShape)
+                                                    .background(hallTheme.surface),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (hall.coverImageUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = hall.coverImageUrl,
+                                                        contentDescription = hall.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                                    )
+                                                } else {
+                                                    Icon(Icons.Default.Stadium, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(28.dp))
+                                                }
+                                            }
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    MokText(
+                                                        text = hall.name,
+                                                        style = MaterialTheme.typography.headlineSmall,
+                                                        color = WarmWhite,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    if (hall.isActuallyLive) {
+                                                        Surface(
+                                                            color = LiveBadgeDangerRed,
+                                                            shape = RoundedCornerShape(50),
+                                                            border = BorderStroke(1.dp, hallTheme.semanticLiveRing)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                            ) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(7.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(hallTheme.semanticLiveRing)
+                                                                )
+                                                                MokText("زنده", style = MaterialTheme.typography.labelSmall, color = WarmWhite, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                    } else {
+                                                        val badgeLabel = hallLifecycleBadgeFa(hall.lifecycleState)
+                                                        val badgeBg = when (hall.lifecycleState) {
+                                                            HallLifecycleState.CANCELLED -> Color(0xFF7F1D1D)
+                                                            HallLifecycleState.FINISHED -> Color(0xFF334155)
+                                                            HallLifecycleState.COUNTDOWN, HallLifecycleState.SCHEDULED -> hallTheme.surface
+                                                            else -> Color(0xFF1F2937)
+                                                        }
+                                                        Surface(
+                                                            color = badgeBg,
+                                                            shape = RoundedCornerShape(50),
+                                                            border = BorderStroke(1.dp, hallTheme.border)
+                                                        ) {
+                                                            MokText(
+                                                                badgeLabel,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = if (hall.lifecycleState.isScheduledOrCountdown) hallTheme.primaryAccent else CreamBg,
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
-                                            } else {
-                                                val badgeLabel = hallLifecycleBadgeFa(hall.lifecycleState)
-                                                val badgeBg = when (hall.lifecycleState) {
-                                                    HallLifecycleState.CANCELLED -> Color(0xFF7F1D1D)
-                                                    HallLifecycleState.FINISHED -> Color(0xFF334155)
-                                                    HallLifecycleState.COUNTDOWN, HallLifecycleState.SCHEDULED -> hallTheme.surface
-                                                    else -> Color(0xFF1F2937)
-                                                }
-                                                Surface(
-                                                    color = badgeBg,
-                                                    shape = RoundedCornerShape(50),
-                                                    border = BorderStroke(1.dp, hallTheme.border)
-                                                ) {
+                                                if (hall.introTitle.isNotBlank()) {
                                                     MokText(
-                                                        badgeLabel,
+                                                        hall.introTitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = hallTheme.secondaryAccent,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                } else if (hall.displayEventType.isNotBlank()) {
+                                                    MokText(hall.displayEventType, style = MaterialTheme.typography.bodySmall, color = hallTheme.secondaryAccent)
+                                                }
+                                                if (hall.isActuallyLive && hall.activeLive != null) {
+                                                    MokText(
+                                                        "${formatPersianCount(hall.activeLive.viewerCount)} بیننده آنلاین",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = if (hall.lifecycleState.isScheduledOrCountdown) hallTheme.primaryAccent else CreamBg,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                        color = hallTheme.semanticLiveRing,
+                                                        fontWeight = FontWeight.Bold
                                                     )
                                                 }
                                             }
                                         }
-                                        if (hall.displayEventType.isNotBlank()) {
-                                            MokText(hall.displayEventType, style = MaterialTheme.typography.bodyMedium, color = hallTheme.secondaryAccent)
-                                        }
+                                        // Section 3: Follow / Unfollow + Notification Bell Toggle
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -384,39 +581,109 @@ fun MusicHallDetailScreen(
                                         ) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Icon(Icons.Default.Visibility, null, tint = GoldLight, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Default.Visibility, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(16.dp))
                                                     MokText(formatCompactCount(hall.viewsCount), color = CreamBg, style = MaterialTheme.typography.labelMedium)
                                                 }
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Icon(Icons.Default.Groups, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                                    MokText("${hall.followersCount} دنبال‌کننده", color = CreamBg, style = MaterialTheme.typography.labelMedium)
+                                                    Icon(Icons.Default.Groups, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(16.dp))
+                                                    MokText("${formatPersianCount(hall.followersCount)} دنبال‌کننده", color = CreamBg, style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
-                                            Button(
-                                                onClick = {
-                                                    scope.launch {
-                                                        MusicHallsApiClient.toggleFollow(hall.hallId, bearerToken, activeGuestToken)
-                                                            .onSuccess { (following, count) ->
-                                                                detail = d.copy(hall = hall.copy(isFollowing = following, followersCount = count))
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                if (hall.isFollowing) {
+                                                    IconButton(
+                                                        enabled = !notifToggling,
+                                                        onClick = {
+                                                            notifToggling = true
+                                                            val nextEnabled = !hall.notificationsEnabled
+                                                            scope.launch {
+                                                                MusicHallsApiClient.setFollowNotifications(
+                                                                    hallId = hall.hallId,
+                                                                    enabled = nextEnabled,
+                                                                    token = bearerToken,
+                                                                    guestToken = activeGuestToken
+                                                                ).onSuccess { (following, enabled) ->
+                                                                    detail = d.copy(
+                                                                        hall = hall.copy(
+                                                                            isFollowing = following,
+                                                                            notificationsEnabled = enabled
+                                                                        )
+                                                                    )
+                                                                    snackbarHostState.showSnackbar(
+                                                                        if (enabled) "اعلان شروع پخش زنده فعال شد."
+                                                                        else "اعلان شروع پخش زنده غیرفعال شد."
+                                                                    )
+                                                                }.onFailure {
+                                                                    snackbarHostState.showSnackbar(it.message ?: "خطا در تغییر تنظیمات اعلان")
+                                                                }
+                                                                notifToggling = false
                                                             }
-                                                            .onFailure {
-                                                                snackbarHostState.showSnackbar(it.message ?: "خطا در دنبال کردن")
-                                                            }
+                                                        },
+                                                        modifier = Modifier
+                                                            .size(48.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (hall.notificationsEnabled) hallTheme.primaryAccent.copy(alpha = 0.22f)
+                                                                else hallTheme.surface.copy(alpha = 0.85f)
+                                                            )
+                                                            .border(
+                                                                1.dp,
+                                                                if (hall.notificationsEnabled) hallTheme.primaryAccent else hallTheme.border,
+                                                                CircleShape
+                                                            )
+                                                            .testTag("hall_notification_bell_btn")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (hall.notificationsEnabled) {
+                                                                Icons.Default.NotificationsActive
+                                                            } else {
+                                                                Icons.Default.NotificationsOff
+                                                            },
+                                                            contentDescription = if (hall.notificationsEnabled) {
+                                                                "غیرفعال‌سازی اعلان لایو"
+                                                            } else {
+                                                                "فعال‌سازی اعلان لایو"
+                                                            },
+                                                            tint = if (hall.notificationsEnabled) hallTheme.primaryAccent else hallTheme.textSecondary
+                                                        )
                                                     }
-                                                },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = if (hall.isFollowing) MokRoyalNavy else GoldAccent,
-                                                    contentColor = if (hall.isFollowing) GoldLight else MokMidnight
-                                                ),
-                                                border = if (hall.isFollowing) BorderStroke(1.dp, GoldLight) else null,
-                                                shape = RoundedCornerShape(50),
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("hall_follow_btn")
-                                            ) {
-                                                Icon(Icons.Default.NotificationsActive, null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                MokText(if (hall.isFollowing) "دنبال می‌کنید" else "دنبال کردن")
+                                                }
+                                                Button(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            MusicHallsApiClient.toggleFollow(hall.hallId, bearerToken, activeGuestToken)
+                                                                .onSuccess { (following, count) ->
+                                                                    detail = d.copy(
+                                                                        hall = hall.copy(
+                                                                            isFollowing = following,
+                                                                            followersCount = count,
+                                                                            notificationsEnabled = if (following) true else false
+                                                                        )
+                                                                    )
+                                                                    snackbarHostState.showSnackbar(
+                                                                        if (following) "تالار دنبال شد و اعلان شروع لایو فعال است."
+                                                                        else "دنبال کردن تالار لغو شد."
+                                                                    )
+                                                                }
+                                                                .onFailure {
+                                                                    snackbarHostState.showSnackbar(it.message ?: "خطا در دنبال کردن")
+                                                                }
+                                                        }
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = if (hall.isFollowing) hallTheme.surface else hallTheme.buttonBackground,
+                                                        contentColor = if (hall.isFollowing) hallTheme.secondaryAccent else hallTheme.buttonText
+                                                    ),
+                                                    border = if (hall.isFollowing) BorderStroke(1.dp, hallTheme.primaryAccent) else null,
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("hall_follow_btn")
+                                                ) {
+                                                    Icon(Icons.Default.NotificationsActive, null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    MokText(if (hall.isFollowing) "دنبال می‌کنید" else "دنبال کردن")
+                                                }
                                             }
                                         }
                                     }
@@ -431,7 +698,7 @@ fun MusicHallDetailScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 16.dp)
-                                            .clickable { onOpenLive(hall.hallId, activeLive.liveId, canManage) }
+                                            .clickable { attemptEnterHall(hall, canManage) }
                                             .testTag("hall_active_live_banner"),
                                         shape = RoundedCornerShape(18.dp),
                                         color = hallTheme.cardBackground,
@@ -530,6 +797,10 @@ fun MusicHallDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         AdminPillButton("ویرایش", Icons.Default.Edit) { showEditHall = true }
+                                        AdminPillButton("تم اختصاصی", Icons.Default.Palette) {
+                                            hallThemeError = null
+                                            showHallThemeEditor = true
+                                        }
                                         AdminPillButton("شروع لایو", Icons.Default.VideoCall, accent = Color(0xFFB31B2C)) { showStartLive = true }
                                         AdminPillButton("انتشار ویدیو", Icons.Default.PlayCircleOutline) { showPublishVideo = true }
                                         AdminPillButton("افزودن برنامه", Icons.Default.CalendarMonth) { showAddEvent = true }
@@ -543,6 +814,31 @@ fun MusicHallDetailScreen(
                                                     .onFailure { analyticsLoading = false }
                                             }
                                         }
+                                    }
+                                }
+                            }
+
+                            // Section 6: Hall Statistics Card (real backend values only)
+                            item {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .testTag("hall_stats_card"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = hallTheme.cardBackground,
+                                    border = BorderStroke(1.dp, hallTheme.border.copy(alpha = 0.65f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 14.dp, horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly
+                                    ) {
+                                        HallStatTile("دنبال‌کننده", formatPersianCount(hall.followersCount), hallTheme)
+                                        HallStatTile("برنامه", formatPersianCount(hall.eventsCount.coerceAtLeast(d.events.size)), hallTheme)
+                                        HallStatTile("لایو", formatPersianCount(hall.livesCount), hallTheme)
+                                        HallStatTile("بازدید", formatCompactCount(hall.viewsCount), hallTheme)
                                     }
                                 }
                             }
@@ -633,12 +929,24 @@ fun MusicHallDetailScreen(
                                                 MokText("هنرمند / مجری: ${hall.performerName}", style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
                                             }
                                         }
+                                        if (hall.managerName.isNotBlank()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Icon(Icons.Default.Person, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(18.dp))
+                                                MokText("مدیریت / مسئول: ${hall.managerName}", style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
+                                            }
+                                        }
+                                        if (hall.createdAt.isNotBlank()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Icon(Icons.Default.CalendarMonth, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(18.dp))
+                                                MokText("تاریخ ثبت در موک: ${toPersianDigits(hall.createdAt.take(10))}", style = MaterialTheme.typography.bodySmall, color = hallTheme.textSecondary)
+                                            }
+                                        }
                                         if (hall.phone.isNotBlank() || hall.capacity > 0) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 if (hall.phone.isNotBlank()) {
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                                         Icon(Icons.Default.Phone, null, tint = hallTheme.primaryAccent, modifier = Modifier.size(16.dp))
-                                                        MokText(hall.phone, style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
+                                                        MokText(toPersianDigits(hall.phone), style = MaterialTheme.typography.bodySmall, color = hallTheme.textPrimary)
                                                     }
                                                 }
                                                 if (hall.capacity > 0) {
@@ -786,6 +1094,31 @@ fun MusicHallDetailScreen(
                 }
             }
         }
+    }
+
+    // Full-screen Custom Entry Animation Overlay (plays start-to-end before navigating to Live)
+    val entryTarget = pendingEntryTarget
+    if (entryTarget != null) {
+        val (targetHallId, targetLiveId, targetIsHost) = entryTarget
+        LiveRoomTransitionOverlay(
+            mode = LiveTransitionMode.ENTRY,
+            hallName = detail?.hall?.name.orEmpty(),
+            isConnectionReady = true,
+            hasConnectionError = false,
+            onCompleted = {
+                pendingEntryTarget = null
+                onOpenLive(targetHallId, targetLiveId, targetIsHost, true)
+            },
+            onCancelled = {
+                pendingEntryTarget = null
+            },
+            onErrorExit = {
+                pendingEntryTarget = null
+                scope.launch {
+                    snackbarHostState.showSnackbar("اجرای انیمیشن ورود ناموفق بود. لطفاً دوباره تلاش کنید.")
+                }
+            }
+        )
     }
     }
 
@@ -951,9 +1284,81 @@ fun MusicHallDetailScreen(
                         .onSuccess { payload ->
                             dialogSubmitting = false
                             showStartLive = false
-                            onOpenLive(hallId, payload.live.liveId, true)
+                            onOpenLive(hallId, payload.live.liveId, true, false)
                         }
                         .onFailure { dialogSubmitting = false; snackbarHostState.showSnackbar(it.message ?: "شروع لایو ناموفق بود.") }
+                }
+            }
+        )
+    }
+    if (showHallThemeEditor && detail != null) {
+        val hallRef = detail!!.hall
+        val dialogTheme = hallRef.theme ?: LiveHallsThemeHolder.current
+        LiveHallsThemeEditorDialog(
+            currentTheme = dialogTheme,
+            isSaving = hallThemeSaving,
+            errorMessage = hallThemeError,
+            scopeTitle = "تم اختصاصی «${hallRef.name}»",
+            isPerHallScope = true,
+            onRevertTheme = {
+                if (hallThemeSaving) return@LiveHallsThemeEditorDialog
+                hallThemeSaving = true
+                hallThemeError = null
+                scope.launch {
+                    MusicHallsApiClient.saveTheme(
+                        token = bearerToken,
+                        theme = dialogTheme,
+                        hallId = hallId,
+                        revert = true
+                    ).onSuccess {
+                        showHallThemeEditor = false
+                        reload(false)
+                        snackbarHostState.showSnackbar("تم قبلی تالار بازیابی شد.")
+                    }.onFailure { err ->
+                        hallThemeError = err.message ?: "بازگشت به تم قبلی ناموفق بود."
+                    }
+                    hallThemeSaving = false
+                }
+            },
+            onResetToGlobal = {
+                if (hallThemeSaving) return@LiveHallsThemeEditorDialog
+                hallThemeSaving = true
+                hallThemeError = null
+                scope.launch {
+                    MusicHallsApiClient.saveTheme(
+                        token = bearerToken,
+                        theme = dialogTheme,
+                        hallId = hallId,
+                        resetToGlobal = true
+                    ).onSuccess {
+                        showHallThemeEditor = false
+                        reload(false)
+                        snackbarHostState.showSnackbar("تم تالار به تم سراسری بازنشانی شد.")
+                    }.onFailure { err ->
+                        hallThemeError = err.message ?: "بازنشانی تم ناموفق بود."
+                    }
+                    hallThemeSaving = false
+                }
+            },
+            onDismiss = { showHallThemeEditor = false; hallThemeError = null },
+            onSaveTheme = { next ->
+                if (hallThemeSaving) return@LiveHallsThemeEditorDialog
+                hallThemeSaving = true
+                hallThemeError = null
+                scope.launch {
+                    MusicHallsApiClient.saveTheme(
+                        token = bearerToken,
+                        theme = next,
+                        hallId = hallId,
+                        mokSignatureEnabled = next.mokSignatureEnabled
+                    ).onSuccess {
+                        showHallThemeEditor = false
+                        reload(false)
+                        snackbarHostState.showSnackbar("تم اختصاصی تالار ذخیره شد.")
+                    }.onFailure { err ->
+                        hallThemeError = err.message ?: "ذخیره تم اختصاصی ناموفق بود."
+                    }
+                    hallThemeSaving = false
                 }
             }
         )
@@ -1098,6 +1503,9 @@ private fun HallVideoSocialCard(
                 if (video.description.isNotBlank()) {
                     MokText(video.description, style = MaterialTheme.typography.bodySmall, color = CreamBg.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                if (video.publishedAt.isNotBlank()) {
+                    MokText("تاریخ انتشار: ${toPersianDigits(video.publishedAt.take(10))}", style = MaterialTheme.typography.labelSmall, color = GoldLight.copy(alpha = 0.8f))
+                }
             }
             MokSocialActionBar(
                 isLiked = video.isLiked,
@@ -1112,5 +1520,29 @@ private fun HallVideoSocialCard(
                 mediaIdTag = video.mediaId
             )
         }
+    }
+}
+
+@Composable
+private fun HallStatTile(
+    label: String,
+    value: String,
+    colors: LiveHallsThemeColors
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        MokText(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.primaryAccent,
+            fontWeight = FontWeight.Bold
+        )
+        MokText(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textSecondary
+        )
     }
 }

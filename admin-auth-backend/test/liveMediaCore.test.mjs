@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 import {
   mapPublishSourcesToLiveKitCodes,
   resolvePublicLiveKitUrl,
+  resolveIceConfigFromEnv,
+  generateTurnRestCredentials,
   mintLiveKitAccessToken,
   syncLiveKitParticipantPermissions,
   buildActorInfo,
@@ -154,3 +156,114 @@ test("buildActorInfo and canManageAudioRoom enforce RBAC boundaries", () => {
   assert.equal(canManageAudioRoom(viewer, roomA), false);
   assert.equal(canManageAudioRoom(viewer, { ...roomA, ownerUserId: "u2" }), true);
 });
+
+test("generateTurnRestCredentials follows TURN REST HMAC-SHA1/Base64 spec and clamps TTL to 12-24h", () => {
+  const nowMs = 1_700_000_000_000;
+  const secret = "unit-test-ephemeral-secret-value";
+  const creds = generateTurnRestCredentials({
+    secret,
+    userId: "user:42 name",
+    ttlSeconds: 600, // below 12h min -> clamped to 43200
+    nowMs,
+  });
+  assert.ok(creds);
+  assert.equal(creds.ttlSeconds, 12 * 3600);
+  assert.equal(creds.expiresAt, Math.floor(nowMs / 1000) + 12 * 3600);
+  assert.equal(creds.username, `${creds.expiresAt}:user_42_name`);
+  const expectedCred = crypto.createHmac("sha1", secret).update(creds.username, "utf8").digest("base64");
+  assert.equal(creds.credential, expectedCred);
+
+  const clampedHigh = generateTurnRestCredentials({
+    secret,
+    userId: "alice",
+    ttlSeconds: 999_999, // above 24h max -> clamped to 86400
+    nowMs,
+  });
+  assert.equal(clampedHigh.ttlSeconds, 24 * 3600);
+  assert.equal(generateTurnRestCredentials({ secret: "", userId: "alice", nowMs }), null);
+});
+
+test("resolveIceConfigFromEnv returns UDP+TCP TURN REST entries and avoids duplicate conflicts when LiveKit manages TURN", () => {
+  const nowMs = 1_700_000_000_000;
+  const turnRestCfg = resolveIceConfigFromEnv(
+    {
+      TURN_URL: "turn:5.160.203.192:3478",
+      TURN_REALM: "5.160.203.192",
+      TURN_SHARED_SECRET: "sample-secret-for-test-only",
+      TURN_TTL_SECONDS: "43200",
+    },
+    { userId: "u123", nowMs, forLiveKitSfu: true }
+  );
+  assert.equal(turnRestCfg.iceTransportPolicy, "all");
+  assert.equal(turnRestCfg.iceConfigSource, "BACKEND_TURN_REST");
+  assert.equal(turnRestCfg.turnConfigured, true);
+  assert.equal(turnRestCfg.turnExpiresAt, Math.floor(nowMs / 1000) + 43200);
+  const turnEntry = turnRestCfg.iceServers.find((s) => s.username && s.credential);
+  assert.ok(turnEntry);
+  assert.deepEqual(turnEntry.urls, [
+    "turn:5.160.203.192:3478?transport=udp",
+    "turn:5.160.203.192:3478?transport=tcp",
+  ]);
+  const expected = crypto
+    .createHmac("sha1", "sample-secret-for-test-only")
+    .update(turnEntry.username, "utf8")
+    .digest("base64");
+  assert.equal(turnEntry.credential, expected);
+
+  // When LiveKit Server itself serves TURN credentials, backend avoids sending duplicate client ICE servers.
+  const lkManagedCfg = resolveIceConfigFromEnv(
+    {
+      LIVEKIT_TURN_MANAGED_BY_SERVER: "true",
+      TURN_URL: "turn:5.160.203.192:3478",
+      TURN_SHARED_SECRET: "sample-secret-for-test-only",
+    },
+    { userId: "u123", nowMs, forLiveKitSfu: true }
+  );
+  assert.equal(lkManagedCfg.iceConfigSource, "LIVEKIT_SERVER");
+  assert.equal(lkManagedCfg.turnConfigured, true);
+  assert.deepEqual(lkManagedCfg.iceServers, []);
+});
+
+test("resolvePublicLiveKitUrl allows direct public IPv4 ws:// only when explicitly opted in", () => {
+  assert.equal(
+    resolvePublicLiveKitUrl({
+      NODE_ENV: "production",
+      LIVEKIT_PUBLIC_WSS_URL: "ws://5.160.203.192:7880",
+    }),
+    ""
+  );
+  assert.equal(
+    resolvePublicLiveKitUrl({
+      NODE_ENV: "production",
+      LIVEKIT_ALLOW_INSECURE_IP_WS: "true",
+      LIVEKIT_PUBLIC_WSS_URL: "ws://5.160.203.192:7880/",
+    }),
+    "ws://5.160.203.192:7880"
+  );
+  // Still blocks domains, localhost, and private RFC1918 even with opt-in
+  assert.equal(
+    resolvePublicLiveKitUrl({
+      NODE_ENV: "production",
+      LIVEKIT_ALLOW_INSECURE_IP_WS: "true",
+      LIVEKIT_PUBLIC_WSS_URL: "ws://live.example.com:7880",
+    }),
+    ""
+  );
+  assert.equal(
+    resolvePublicLiveKitUrl({
+      NODE_ENV: "production",
+      LIVEKIT_ALLOW_INSECURE_IP_WS: "true",
+      LIVEKIT_PUBLIC_WSS_URL: "ws://192.168.1.10:7880",
+    }),
+    ""
+  );
+  assert.equal(
+    resolvePublicLiveKitUrl({
+      NODE_ENV: "production",
+      LIVEKIT_ALLOW_INSECURE_IP_WS: "true",
+      LIVEKIT_PUBLIC_WSS_URL: "ws://127.0.0.1:7880",
+    }),
+    ""
+  );
+});
+

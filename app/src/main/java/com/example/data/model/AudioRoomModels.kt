@@ -128,7 +128,11 @@ data class SfuJoinCredentials(
     val sfuToken: String = "",
     val canPublish: Boolean = false,
     val iceServers: List<SfuIceServerConfig> = emptyList(),
-    val signalingPath: String = "/ws/audio-rooms"
+    val signalingPath: String = "/ws/audio-rooms",
+    val iceTransportPolicy: String = "all",
+    val iceConfigSource: String = "",
+    val turnConfigured: Boolean = false,
+    val turnExpiresAt: Long = 0L
 )
 
 @Immutable

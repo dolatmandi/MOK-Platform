@@ -149,6 +149,7 @@ import {
   evaluateRoomJoinAuthorization,
   formatAudioParticipant,
   formatAudioRoom,
+  resolveIceConfigFromEnv,
   resolveIceServersFromEnv,
   syncLiveKitParticipantPermissions,
 } from "./audioRoomModule.mjs";
@@ -14640,11 +14641,20 @@ export class BetmoAuthService {
   getAudioRoomIceConfig({ token }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    const iceConfig = resolveIceConfigFromEnv(process.env, {
+      userId: actor?.userId || "mok_user",
+      forLiveKitSfu: false,
+    });
     return {
       ok: true,
       status: 200,
       data: {
-        iceServers: resolveIceServersFromEnv(process.env),
+        iceServers: iceConfig.iceServers,
+        iceTransportPolicy: iceConfig.iceTransportPolicy,
+        iceConfigSource: iceConfig.iceConfigSource,
+        turnConfigured: iceConfig.turnConfigured,
+        turnExpiresAt: iceConfig.turnExpiresAt,
       },
     };
   }

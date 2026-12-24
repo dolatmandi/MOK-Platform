@@ -2,8 +2,16 @@ package com.example.ui.components
 
 import com.example.ui.cms.MokText
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -40,10 +49,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -76,6 +90,7 @@ import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.util.JalaliCalendar
 
 @Composable
@@ -527,30 +542,79 @@ private fun ClubArchiveSingleCommentRow(
 ) {
     var showReplyInput by remember(comment.id) { mutableStateOf(false) }
     var replyDraft by remember(comment.id) { mutableStateOf("") }
+    val heartScale = remember(comment.id) { Animatable(1f) }
+    var prevLiked by remember(comment.id) { mutableStateOf(isLiked) }
+    LaunchedEffect(isLiked) {
+        if (isLiked && !prevLiked) {
+            heartScale.snapTo(0.72f)
+            heartScale.animateTo(1.28f, spring(dampingRatio = 0.40f, stiffness = Spring.StiffnessMedium))
+            heartScale.animateTo(1f, spring(dampingRatio = 0.6f))
+        }
+        prevLiked = isLiked
+    }
+
+    val activeHeart = Color(0xFFFF304F)
+    val replyCanSend = replyDraft.trim().length >= 2
+    val replySendBg by animateColorAsState(
+        targetValue = if (replyCanSend) accentColor else accentColor.copy(alpha = 0.16f),
+        animationSpec = tween(180),
+        label = "archive_reply_send_bg"
+    )
+
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         color = CreamBg,
-        border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.2f)),
+        border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.22f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("archive_comment_card_${comment.id}")
     ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MokText(
-                    text = "${comment.userName} • ${comment.createdAtText}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accentColor,
-                    fontWeight = FontWeight.Normal
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(accentColor.copy(alpha = 0.22f), WarmWhite)))
+                            .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MokText(
+                            text = comment.userName.trim().take(1).ifBlank { "ک" },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accentColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Column {
+                        MokText(
+                            text = comment.userName,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        MokText(
+                            text = comment.createdAtText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
                 if (isAdmin) {
                     TextButton(
                         onClick = { onDeleteComment(comment.id) },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
                         MokText("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
                     }
@@ -558,38 +622,72 @@ private fun ClubArchiveSingleCommentRow(
             }
             MokText(
                 text = comment.body,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = { onToggleLikeComment(comment.id) },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    modifier = Modifier.testTag("archive_comment_like_${comment.id}")
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isLiked) activeHeart.copy(alpha = 0.12f) else WarmWhite,
+                    border = BorderStroke(0.8.dp, if (isLiked) activeHeart.copy(alpha = 0.45f) else accentColor.copy(alpha = 0.2f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onToggleLikeComment(comment.id) }
+                        .testTag("archive_comment_like_${comment.id}")
                 ) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "پسندیدن نظر",
-                        tint = if (isLiked) ErrorRed else DarkBrown.copy(alpha = 0.7f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    MokText(
-                        text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "پسندیدن نظر",
+                            tint = if (isLiked) activeHeart else DarkBrown.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer {
+                                    scaleX = heartScale.value
+                                    scaleY = heartScale.value
+                                }
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        MokText(
+                            text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isLiked) activeHeart else TextPrimary,
+                            fontWeight = if (isLiked) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 }
-                TextButton(
-                    onClick = { showReplyInput = !showReplyInput },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    modifier = Modifier.testTag("archive_comment_reply_${comment.id}")
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.22f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { showReplyInput = !showReplyInput }
+                        .testTag("archive_comment_reply_${comment.id}")
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    MokText("پاسخ", style = MaterialTheme.typography.labelSmall)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Reply,
+                            contentDescription = "پاسخ",
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        MokText("پاسخ", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
             if (showReplyInput) {
@@ -603,74 +701,135 @@ private fun ClubArchiveSingleCommentRow(
                         onValueChange = { replyDraft = it },
                         placeholder = { MokText("پاسخ به ${comment.userName}...") },
                         singleLine = true,
+                        shape = RoundedCornerShape(22.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = WarmWhite,
+                            unfocusedContainerColor = WarmWhite,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = accentColor.copy(alpha = 0.3f)
+                        ),
                         modifier = Modifier.weight(1f).testTag("archive_reply_input_${comment.id}")
                     )
-                    IconButton(
-                        onClick = {
-                            val clean = replyDraft.trim()
-                            if (clean.length >= 2) {
-                                onSubmitReply(clean)
-                                replyDraft = ""
-                                showReplyInput = false
+                    Surface(
+                        shape = CircleShape,
+                        color = replySendBg,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = replyCanSend) {
+                                val clean = replyDraft.trim()
+                                if (clean.length >= 2) {
+                                    onSubmitReply(clean)
+                                    replyDraft = ""
+                                    showReplyInput = false
+                                }
                             }
-                        },
-                        enabled = replyDraft.trim().length >= 2,
-                        modifier = Modifier.testTag("archive_reply_submit_${comment.id}")
+                            .testTag("archive_reply_submit_${comment.id}")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پاسخ", tint = accentColor)
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "ارسال پاسخ",
+                                tint = if (replyCanSend) WarmWhite else accentColor.copy(alpha = 0.55f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
             if (replies.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.padding(start = 12.dp, top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, top = 4.dp)
                 ) {
-                    replies.forEach { reply ->
-                        val replyLiked = currentUserId.isNotBlank() && currentUserId in reply.likedByUserIds
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = WarmWhite,
-                            border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.2f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("archive_reply_card_${reply.id}")
-                        ) {
-                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    MokText(
-                                        text = "پاسخ ${reply.userName} • ${reply.createdAtText}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ClassicalNavy,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = { onToggleLikeComment(reply.id) },
-                                            modifier = Modifier.size(30.dp).testTag("archive_comment_like_${reply.id}")
+                    Box(
+                        modifier = Modifier
+                            .width(2.5.dp)
+                            .heightIn(min = 32.dp)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.42f))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        replies.forEach { reply ->
+                            val replyLiked = currentUserId.isNotBlank() && currentUserId in reply.likedByUserIds
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = WarmWhite,
+                                border = BorderStroke(0.7.dp, accentColor.copy(alpha = 0.18f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("archive_reply_card_${reply.id}")
+                            ) {
+                                Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ClassicalNavy.copy(alpha = 0.12f))
+                                                    .border(0.8.dp, ClassicalNavy.copy(alpha = 0.35f), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                MokText(
+                                                    text = reply.userName.trim().take(1).ifBlank { "ک" },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ClassicalNavy,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            MokText(
+                                                text = "${reply.userName} • ${reply.createdAtText}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ClassicalNavy,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(if (replyLiked) activeHeart.copy(alpha = 0.12f) else Color.Transparent)
+                                                .clickable { onToggleLikeComment(reply.id) }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                .testTag("archive_comment_like_${reply.id}")
                                         ) {
                                             Icon(
                                                 imageVector = if (replyLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                                 contentDescription = "پسندیدن پاسخ",
-                                                tint = if (replyLiked) ErrorRed else DarkBrown.copy(alpha = 0.65f),
+                                                tint = if (replyLiked) activeHeart else DarkBrown.copy(alpha = 0.65f),
                                                 modifier = Modifier.size(14.dp)
                                             )
+                                            Spacer(Modifier.width(3.dp))
+                                            MokText(
+                                                text = JalaliCalendar.toPersianDigits("${reply.likedByUserIds.size}"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (replyLiked) activeHeart else TextSecondary
+                                            )
                                         }
-                                        MokText(
-                                            text = JalaliCalendar.toPersianDigits("${reply.likedByUserIds.size}"),
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
                                     }
+                                    MokText(
+                                        text = reply.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextPrimary
+                                    )
                                 }
-                                MokText(
-                                    text = reply.body,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextPrimary
-                                )
                             }
                         }
                     }
@@ -687,6 +846,12 @@ private fun ClubArchiveCommentComposerCard(
     onSubmit: (String) -> Unit
 ) {
     var commentDraft by remember(videoId) { mutableStateOf("") }
+    val canSend = commentDraft.trim().length >= 2
+    val sendBg by animateColorAsState(
+        targetValue = if (canSend) accentColor else accentColor.copy(alpha = 0.16f),
+        animationSpec = tween(180),
+        label = "archive_comment_send_bg"
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -697,22 +862,42 @@ private fun ClubArchiveCommentComposerCard(
             onValueChange = { commentDraft = it },
             placeholder = { MokText("نظر یا بازخورد خود درباره این اجرا را بنویسید...") },
             singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = WarmWhite,
+                unfocusedContainerColor = WarmWhite,
+                focusedBorderColor = accentColor,
+                unfocusedBorderColor = accentColor.copy(alpha = 0.30f)
+            ),
             modifier = Modifier
                 .weight(1f)
                 .testTag("archive_comment_input_$videoId")
         )
-        IconButton(
-            onClick = {
-                val clean = commentDraft.trim()
-                if (clean.length >= 2) {
-                    onSubmit(clean)
-                    commentDraft = ""
+        Surface(
+            shape = CircleShape,
+            color = sendBg,
+            shadowElevation = if (canSend) 3.dp else 0.dp,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(enabled = canSend) {
+                    val clean = commentDraft.trim()
+                    if (clean.length >= 2) {
+                        onSubmit(clean)
+                        commentDraft = ""
+                    }
                 }
-            },
-            enabled = commentDraft.trim().length >= 2,
-            modifier = Modifier.testTag("archive_comment_submit_$videoId")
+                .testTag("archive_comment_submit_$videoId")
         ) {
-            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال نظر", tint = accentColor)
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Send,
+                    contentDescription = "ارسال نظر",
+                    tint = if (canSend) WarmWhite else accentColor.copy(alpha = 0.55f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -927,28 +1112,60 @@ private fun ClubArchiveVideoCard(
                 val isLiked = currentUserId.isNotBlank() && currentUserId in comment.likedByUserIds
                 val replies = videoComments.filter { it.parentCommentId == comment.id }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = CreamBg,
+                    border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("archive_comment_card_${comment.id}")
                 ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val activeHeart = Color(0xFFFF304F)
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            MokText(
-                                text = "${comment.userName} • ${comment.createdAtText}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accentColor,
-                                fontWeight = FontWeight.Normal
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(accentColor.copy(alpha = 0.22f), WarmWhite)))
+                                        .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    MokText(
+                                        text = comment.userName.trim().take(1).ifBlank { "ک" },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Column {
+                                    MokText(
+                                        text = comment.userName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    MokText(
+                                        text = comment.createdAtText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
                             if (isAdmin) {
                                 TextButton(
                                     onClick = { onDeleteComment(comment.id) },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                 ) {
                                     MokText("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
                                 }
@@ -956,80 +1173,133 @@ private fun ClubArchiveVideoCard(
                         }
                         MokText(
                             text = comment.body,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(
-                                onClick = { onToggleLikeComment(comment.id) },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                modifier = Modifier.testTag("archive_comment_like_${comment.id}")
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isLiked) activeHeart.copy(alpha = 0.12f) else WarmWhite,
+                                border = BorderStroke(0.8.dp, if (isLiked) activeHeart.copy(alpha = 0.45f) else accentColor.copy(alpha = 0.2f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 38.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable { onToggleLikeComment(comment.id) }
+                                    .testTag("archive_comment_like_${comment.id}")
                             ) {
-                                Icon(
-                                    imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "پسندیدن نظر",
-                                    tint = if (isLiked) ErrorRed else DarkBrown.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                MokText(
-                                    text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = "پسندیدن نظر",
+                                        tint = if (isLiked) activeHeart else DarkBrown.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    MokText(
+                                        text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isLiked) activeHeart else TextPrimary,
+                                        fontWeight = if (isLiked) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
                             }
-                            TextButton(
-                                onClick = { replyingTo = comment },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                modifier = Modifier.testTag("archive_comment_reply_${comment.id}")
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = WarmWhite,
+                                border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.22f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 38.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable { replyingTo = comment }
+                                    .testTag("archive_comment_reply_${comment.id}")
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                MokText("پاسخ", style = MaterialTheme.typography.labelSmall)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", tint = accentColor, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    MokText("پاسخ", style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
 
                         if (replies.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier.padding(start = 14.dp, top = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, top = 4.dp)
                             ) {
-                                replies.forEach { reply ->
-                                    val replyLiked = currentUserId.isNotBlank() && currentUserId in reply.likedByUserIds
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = WarmWhite,
-                                        border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.18f)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("archive_reply_card_${reply.id}")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.5.dp)
+                                        .heightIn(min = 30.dp)
+                                        .clip(CircleShape)
+                                        .background(TraditionalJade.copy(alpha = 0.45f))
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    replies.forEach { reply ->
+                                        val replyLiked = currentUserId.isNotBlank() && currentUserId in reply.likedByUserIds
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = WarmWhite,
+                                            border = BorderStroke(0.8.dp, DeepGold.copy(alpha = 0.18f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("archive_reply_card_${reply.id}")
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                MokText(
-                                                    text = "پاسخ ${reply.userName}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = TraditionalJade,
-                                                    fontWeight = FontWeight.Normal
-                                                )
-                                                MokText(reply.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                                            }
-                                            IconButton(
-                                                onClick = { onToggleLikeComment(reply.id) },
-                                                modifier = Modifier.testTag("archive_comment_like_${reply.id}")
+                                            Row(
+                                                modifier = Modifier.padding(9.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Icon(
-                                                    imageVector = if (replyLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                    contentDescription = "پسندیدن پاسخ",
-                                                    tint = if (replyLiked) ErrorRed else DarkBrown.copy(alpha = 0.65f),
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(CircleShape)
+                                                        .background(TraditionalJade.copy(alpha = 0.14f))
+                                                        .border(0.9.dp, TraditionalJade.copy(alpha = 0.4f), CircleShape),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    MokText(
+                                                        text = reply.userName.trim().take(1).ifBlank { "ک" },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TraditionalJade,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    MokText(
+                                                        text = "پاسخ ${reply.userName}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TraditionalJade,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    MokText(reply.body, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                                }
+                                                IconButton(
+                                                    onClick = { onToggleLikeComment(reply.id) },
+                                                    modifier = Modifier.testTag("archive_comment_like_${reply.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (replyLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                        contentDescription = "پسندیدن پاسخ",
+                                                        tint = if (replyLiked) activeHeart else DarkBrown.copy(alpha = 0.65f),
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1043,15 +1313,22 @@ private fun ClubArchiveVideoCard(
             if (canComment) {
                 replyingTo?.let { target ->
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = ParchmentCream,
+                        border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Reply,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
                             MokText(
                                 text = "در حال پاسخ به ${target.userName}: ${target.body}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -1067,6 +1344,12 @@ private fun ClubArchiveVideoCard(
                     }
                 }
 
+                val canSend = commentDraft.trim().length >= 2
+                val sendBg by animateColorAsState(
+                    targetValue = if (canSend) accentColor else accentColor.copy(alpha = 0.16f),
+                    animationSpec = tween(180),
+                    label = "archive_inline_send_bg"
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1077,22 +1360,42 @@ private fun ClubArchiveVideoCard(
                         onValueChange = { commentDraft = it },
                         label = { MokText(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود درباره اجرا را بنویسید...") },
                         singleLine = true,
+                        shape = RoundedCornerShape(24.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = WarmWhite,
+                            unfocusedContainerColor = WarmWhite,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = accentColor.copy(alpha = 0.30f)
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("archive_comment_input_${video.id}")
                     )
-                    IconButton(
-                        onClick = {
-                            if (commentDraft.trim().length >= 2) {
-                                onAddComment(commentDraft, replyingTo?.id.orEmpty())
-                                commentDraft = ""
-                                replyingTo = null
-                            }
-                        },
+                    Surface(
+                        shape = CircleShape,
+                        color = sendBg,
+                        shadowElevation = if (canSend) 3.dp else 0.dp,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canSend) {
+                                if (commentDraft.trim().length >= 2) {
+                                    onAddComment(commentDraft, replyingTo?.id.orEmpty())
+                                    commentDraft = ""
+                                    replyingTo = null
+                                }
+                            }
                             .testTag("archive_comment_submit_${video.id}")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال نظر", tint = accentColor)
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "ارسال نظر",
+                                tint = if (canSend) WarmWhite else accentColor.copy(alpha = 0.55f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             } else {

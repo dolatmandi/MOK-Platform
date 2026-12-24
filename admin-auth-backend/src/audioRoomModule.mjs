@@ -4,6 +4,7 @@ import {
   canManageAudioRoom,
   mapPublishSourcesToLiveKitCodes,
   mintLiveKitAccessToken,
+  resolveIceConfigFromEnv,
   resolveIceServersFromEnv,
   resolvePublicLiveKitUrl,
   syncLiveKitParticipantPermissions,
@@ -14,6 +15,7 @@ export {
   canManageAudioRoom,
   mapPublishSourcesToLiveKitCodes,
   mintLiveKitAccessToken,
+  resolveIceConfigFromEnv,
   resolveIceServersFromEnv,
   resolvePublicLiveKitUrl,
   syncLiveKitParticipantPermissions,
@@ -154,15 +156,20 @@ export function formatAudioParticipant(p) {
 }
 
 export function buildSfuSessionCredentials({ room, participant, tokenSecret, nowMs = Date.now() }) {
-  const iceServers = resolveIceServersFromEnv(process.env);
   const sfuRoomName = room.sfuRoomName || room.sfu_room_name || room.id;
   const canPublish = Boolean(participant.canSpeak) && !Boolean(participant.isServerMuted);
 
   const livekitPublicUrl = resolvePublicLiveKitUrl(process.env);
   const livekitKey = String(process.env.LIVEKIT_API_KEY || "").trim();
   const livekitSecret = String(process.env.LIVEKIT_API_SECRET || "").trim();
+  const useLiveKit = Boolean(livekitPublicUrl && livekitKey && livekitSecret);
+  const iceConfig = resolveIceConfigFromEnv(process.env, {
+    userId: participant.userId,
+    nowMs,
+    forLiveKitSfu: useLiveKit,
+  });
 
-  if (livekitPublicUrl && livekitKey && livekitSecret) {
+  if (useLiveKit) {
     const sfuToken = mintLiveKitAccessToken({
       apiKey: livekitKey,
       apiSecret: livekitSecret,
@@ -182,7 +189,11 @@ export function buildSfuSessionCredentials({ room, participant, tokenSecret, now
       sfuToken,
       canPublish,
       canPublishSources: canPublish ? ["microphone"] : [],
-      iceServers,
+      iceServers: iceConfig.iceServers,
+      iceTransportPolicy: iceConfig.iceTransportPolicy,
+      iceConfigSource: iceConfig.iceConfigSource,
+      turnConfigured: iceConfig.turnConfigured,
+      turnExpiresAt: iceConfig.turnExpiresAt,
       signalingPath: "/ws/audio-rooms",
     };
   }
@@ -204,7 +215,11 @@ export function buildSfuSessionCredentials({ room, participant, tokenSecret, now
     sfuRoomName,
     sfuToken: `${sigPayload}.${sig}`,
     canPublish,
-    iceServers,
+    iceServers: iceConfig.iceServers,
+    iceTransportPolicy: iceConfig.iceTransportPolicy,
+    iceConfigSource: iceConfig.iceConfigSource,
+    turnConfigured: iceConfig.turnConfigured,
+    turnExpiresAt: iceConfig.turnExpiresAt,
     signalingPath: "/ws/audio-rooms",
   };
 }

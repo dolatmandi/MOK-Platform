@@ -39,6 +39,7 @@ import {
   trackHallMediaMetric,
   toggleHallLike,
   toggleHallFollow,
+  setHallFollowNotifications,
   listHallComments,
   postHallComment,
   deleteHallCommentSoft,
@@ -58,8 +59,10 @@ import {
 import {
   getContentEngagementSummary,
   listContentComments,
+  listContentLikers,
   postContentComment,
   deleteContentComment,
+  reportContentComment,
   toggleContentLike,
   toggleContentReaction,
   saveContentAlbum,
@@ -5148,13 +5151,13 @@ export function createBetmoHttpServer(
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
       if (req.method === "GET" && url.pathname === "/api/portal/halls/theme") {
-        const result = getLiveHallsTheme(authService);
+        const result = getLiveHallsTheme(authService, { hallId: url.searchParams.get("hall_id") || url.searchParams.get("hallId") || "" });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
       if (req.method === "GET" && url.pathname === "/api/admin/halls/theme") {
         const auth = authService.requireActiveAdmin(extractBearer(req), { allowWhenPasswordChangeRequired: false });
         if (!auth.ok) return sendJson(res, auth.status, { error: auth.code, message: auth.message }, nowMs());
-        const result = getLiveHallsTheme(authService);
+        const result = getLiveHallsTheme(authService, { hallId: url.searchParams.get("hall_id") || url.searchParams.get("hallId") || "" });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
       if (req.method === "POST" && url.pathname === "/api/admin/halls/theme") {
@@ -5291,6 +5294,19 @@ export function createBetmoHttpServer(
           });
           return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
         }
+        const mHallFollowNotify = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/follow\/notifications$/);
+        if (req.method === "POST" && mHallFollowNotify) {
+          const body = await readJsonBody(req);
+          const result = setHallFollowNotifications(authService, {
+            hallId: decodeURIComponent(mHallFollowNotify[1]),
+            enabled: body.enabled,
+            userAuth: tryUserAuth(),
+            guestToken: body.guestToken || extractHallGuestToken(),
+            guestPayload: body.guest || null,
+            nowMs: nowMs(),
+          });
+          return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+        }
         const mHallComments = url.pathname.match(/^\/api\/portal\/halls\/([^/]+)\/comments$/);
         if (req.method === "GET" && mHallComments) {
           const result = listHallComments(authService, {
@@ -5383,6 +5399,15 @@ export function createBetmoHttpServer(
             });
             return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
           }
+          if (req.method === "GET" && url.pathname === "/api/portal/social/likes") {
+            const result = listContentLikers(authService, {
+              contentType: url.searchParams.get("content_type") || url.searchParams.get("contentType") || "",
+              contentId: url.searchParams.get("content_id") || url.searchParams.get("contentId") || "",
+              limit: Number(url.searchParams.get("limit")) || 40,
+              offset: Number(url.searchParams.get("offset")) || 0,
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
           if (req.method === "POST" && url.pathname === "/api/portal/social/comments") {
             const userAuth = await resolveSocialAuth();
             const body = await readJsonBody(req);
@@ -5391,6 +5416,23 @@ export function createBetmoHttpServer(
               contentId: body.content_id || body.contentId || "",
               parentCommentId: body.parent_comment_id || body.parentCommentId || "",
               body: body.body || "",
+              authorActorKey: body.author_actor_key || body.authorActorKey || "",
+              authorUserId: body.author_user_id || body.authorUserId || "",
+              userAuth,
+              onSocialEvent: hallDiscoveryBroadcaster,
+              nowMs: nowMs(),
+            });
+            return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+          }
+          const mSocialCmtReport = url.pathname.match(/^\/api\/portal\/social\/comments\/([^/]+)\/report$/);
+          if (req.method === "POST" && mSocialCmtReport) {
+            const userAuth = await resolveSocialAuth();
+            const body = await readJsonBody(req);
+            const result = reportContentComment(authService, {
+              contentType: body.content_type || body.contentType || "",
+              contentId: body.content_id || body.contentId || "",
+              commentId: decodeURIComponent(mSocialCmtReport[1]),
+              reason: body.reason || "INAPPROPRIATE",
               userAuth,
               nowMs: nowMs(),
             });
@@ -5404,6 +5446,7 @@ export function createBetmoHttpServer(
               contentId: url.searchParams.get("content_id") || url.searchParams.get("contentId") || "",
               commentId: decodeURIComponent(mSocialCmtDel[1]),
               userAuth,
+              onSocialEvent: hallDiscoveryBroadcaster,
               nowMs: nowMs(),
             });
             return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
@@ -5416,6 +5459,7 @@ export function createBetmoHttpServer(
               contentId: body.content_id || body.contentId || "",
               action: body.action || "toggle",
               userAuth,
+              onSocialEvent: hallDiscoveryBroadcaster,
               nowMs: nowMs(),
             });
             return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
@@ -5428,6 +5472,7 @@ export function createBetmoHttpServer(
               contentId: body.content_id || body.contentId || "",
               emoji: body.emoji || "",
               userAuth,
+              onSocialEvent: hallDiscoveryBroadcaster,
               nowMs: nowMs(),
             });
             return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());

@@ -323,30 +323,35 @@ fun NewsScreen(
                                         NewsCategory.EDUCATION -> R.drawable.img_workshop_studio_1796895864516
                                         else -> R.drawable.img_rehearsal_ensemble_1796895866399
                                     }
-                                    Box(
+                                    com.example.ui.components.social.DoubleTapLikeSurface(
+                                        onDoubleTapLike = {
+                                            if (!isLiked) onToggleLike(post.id)
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(112.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                     ) {
-                                        Image(
-                                            painter = painterResource(id = fallbackCoverRes),
-                                            contentDescription = post.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        listOf(
-                                                            Color.Transparent,
-                                                            MokMidnight.copy(alpha = 0.68f)
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            Image(
+                                                painter = painterResource(id = fallbackCoverRes),
+                                                contentDescription = post.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(
+                                                                Color.Transparent,
+                                                                MokMidnight.copy(alpha = 0.68f)
+                                                            )
                                                         )
                                                     )
-                                                )
-                                        )
+                                            )
+                                        }
                                     }
                                 }
 

@@ -131,7 +131,11 @@ data class LiveRoomSfuCredentials(
     val canPublishSources: List<String> = emptyList(),
     val signalingPath: String = "/ws/live-rooms",
     val videoQualityPreset: LiveVideoQualityPreset = LiveVideoQualityPreset.HD_720,
-    val iceServers: List<LiveRoomIceServer> = emptyList()
+    val iceServers: List<LiveRoomIceServer> = emptyList(),
+    val iceTransportPolicy: String = "all",
+    val iceConfigSource: String = "",
+    val turnConfigured: Boolean = false,
+    val turnExpiresAt: Long = 0L
 )
 
 @Immutable

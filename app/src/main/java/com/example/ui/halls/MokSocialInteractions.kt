@@ -3,7 +3,9 @@ package com.example.ui.halls
 import com.example.ui.cms.MokText
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -15,6 +17,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -171,17 +176,27 @@ fun DoubleTapHeartBurstOverlay(
     var burstRotation by remember { mutableStateOf(-8f) }
     val scale = remember { Animatable(0f) }
     val alpha = remember { Animatable(0f) }
+    val ringScale = remember { Animatable(0.55f) }
+    val ringAlpha = remember { Animatable(0f) }
 
     LaunchedEffect(burstToken) {
         if (burstToken == 0) return@LaunchedEffect
-        scale.snapTo(0.25f)
+        scale.snapTo(0.24f)
         alpha.snapTo(1f)
+        ringScale.snapTo(0.55f)
+        ringAlpha.snapTo(0.8f)
+        launch {
+            ringScale.animateTo(1.7f, animationSpec = tween(480, easing = FastOutSlowInEasing))
+        }
+        launch {
+            ringAlpha.animateTo(0f, animationSpec = tween(480, easing = FastOutSlowInEasing))
+        }
         launch {
             scale.animateTo(
-                targetValue = 1.25f,
-                animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium)
+                targetValue = 1.26f,
+                animationSpec = spring(dampingRatio = 0.40f, stiffness = Spring.StiffnessMedium)
             )
-            scale.animateTo(1.05f, animationSpec = tween(140))
+            scale.animateTo(1.04f, animationSpec = tween(140))
         }
         delay(420)
         alpha.animateTo(0f, animationSpec = tween(280, easing = FastOutSlowInEasing))
@@ -199,26 +214,57 @@ fun DoubleTapHeartBurstOverlay(
         }
     ) {
         content()
-        if (alpha.value > 0.01f) {
+        if (alpha.value > 0.01f || ringAlpha.value > 0.01f) {
             Box(
-                modifier = Modifier
-                    .matchParentSize(),
+                modifier = Modifier.matchParentSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = null,
-                    tint = HeartCrimson,
+                if (ringAlpha.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .graphicsLayer {
+                                scaleX = ringScale.value
+                                scaleY = ringScale.value
+                                this.alpha = ringAlpha.value
+                            }
+                            .border(2.5.dp, WarmWhite.copy(alpha = 0.85f), CircleShape)
+                    )
+                }
+                Box(
                     modifier = Modifier
-                        .size(92.dp)
+                        .size(124.dp)
                         .graphicsLayer {
                             scaleX = scale.value
                             scaleY = scale.value
                             rotationZ = burstRotation
                             this.alpha = alpha.value
-                            shadowElevation = 24f
                         }
-                )
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    HeartCrimson.copy(alpha = 0.36f),
+                                    Color.Black.copy(alpha = 0.14f),
+                                    Color.Transparent
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = WarmWhite.copy(alpha = 0.88f),
+                        modifier = Modifier.size(92.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = HeartCrimson,
+                        modifier = Modifier.size(82.dp)
+                    )
+                }
             }
         }
     }
@@ -317,64 +363,161 @@ fun MokAnimatedHeartButton(
     vertical: Boolean = false,
     testTagName: String = "mok_like_btn"
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (isLiked) 1.16f else 1f,
-        animationSpec = spring(dampingRatio = 0.38f, stiffness = Spring.StiffnessMedium),
-        label = "heart_scale"
+    val heartScale = remember { Animatable(1f) }
+    val ringScale = remember { Animatable(0.65f) }
+    val ringAlpha = remember { Animatable(0f) }
+    var previousLiked by remember { mutableStateOf(isLiked) }
+
+    LaunchedEffect(isLiked) {
+        if (isLiked && !previousLiked) {
+            launch {
+                heartScale.snapTo(0.72f)
+                heartScale.animateTo(
+                    targetValue = 1.28f,
+                    animationSpec = spring(dampingRatio = 0.40f, stiffness = Spring.StiffnessMedium)
+                )
+                heartScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessLow)
+                )
+            }
+            launch {
+                ringScale.snapTo(0.65f)
+                ringAlpha.snapTo(0.7f)
+                launch {
+                    ringScale.animateTo(1.75f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+                }
+                ringAlpha.animateTo(0f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+            }
+        } else if (!isLiked && previousLiked) {
+            heartScale.animateTo(0.88f, animationSpec = tween(90))
+            heartScale.animateTo(1f, animationSpec = spring(dampingRatio = 0.6f))
+        }
+        previousLiked = isLiked
+    }
+
+    val tint by animateColorAsState(
+        targetValue = if (isLiked) HeartCrimson else tintDefault,
+        animationSpec = tween(180),
+        label = "mok_heart_tint"
     )
+    val countLabel = remember(count) {
+        com.example.ui.components.social.formatSocialCountFa(count.toLong())
+    }
+
     if (vertical) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .clickable(onClick = onClick)
                 .padding(horizontal = 6.dp, vertical = 4.dp)
                 .testTag(testTagName)
         ) {
             Box(
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(if (isLiked) HeartCrimson.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center
             ) {
+                if (ringAlpha.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .graphicsLayer {
+                                scaleX = ringScale.value
+                                scaleY = ringScale.value
+                                alpha = ringAlpha.value
+                            }
+                            .border(2.dp, HeartCrimson, CircleShape)
+                    )
+                }
                 Icon(
                     imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                     contentDescription = if (isLiked) "لغو پسندیدن" else "پسندیدن",
-                    tint = if (isLiked) HeartCrimson else tintDefault,
+                    tint = tint,
                     modifier = Modifier
                         .size(28.dp)
-                        .scale(if (isLiked) scale else 1f)
+                        .graphicsLayer {
+                            scaleX = heartScale.value
+                            scaleY = heartScale.value
+                        }
                 )
             }
+            Spacer(Modifier.height(2.dp))
             MokText(
-                text = formatCompactCount(count.toLong()),
+                text = countLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isLiked) HeartCrimson else tintDefault,
-                fontWeight = FontWeight.Medium
+                color = tint,
+                fontWeight = if (isLiked) FontWeight.Bold else FontWeight.Medium
             )
         }
     } else {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = if (isLiked) HeartCrimson.copy(alpha = 0.16f) else tintDefault.copy(alpha = 0.07f),
+            border = BorderStroke(
+                width = 0.9.dp,
+                color = if (isLiked) HeartCrimson.copy(alpha = 0.45f) else tintDefault.copy(alpha = 0.14f)
+            ),
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClick = onClick)
-                .padding(horizontal = 10.dp)
                 .testTag(testTagName)
         ) {
-            Icon(
-                imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                contentDescription = if (isLiked) "لغو پسندیدن" else "پسندیدن",
-                tint = if (isLiked) HeartCrimson else tintDefault,
-                modifier = Modifier
-                    .size(22.dp)
-                    .scale(if (isLiked) scale else 1f)
-            )
-            Spacer(Modifier.width(5.dp))
-            MokText(
-                text = formatCompactCount(count.toLong()),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isLiked) HeartCrimson else tintDefault
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(24.dp)) {
+                    if (ringAlpha.value > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = ringScale.value
+                                    scaleY = ringScale.value
+                                    alpha = ringAlpha.value
+                                }
+                                .border(1.8.dp, HeartCrimson, CircleShape)
+                        )
+                    }
+                    Icon(
+                        imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = if (isLiked) "لغو پسندیدن" else "پسندیدن",
+                        tint = tint,
+                        modifier = Modifier
+                            .size(21.dp)
+                            .graphicsLayer {
+                                scaleX = heartScale.value
+                                scaleY = heartScale.value
+                            }
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                AnimatedContent(
+                    targetState = count,
+                    transitionSpec = {
+                        if (targetState > initialState) {
+                            (slideInVertically { it / 2 } + fadeIn(tween(180))) togetherWith
+                                (slideOutVertically { -it / 2 } + fadeOut(tween(140)))
+                        } else {
+                            (slideInVertically { -it / 2 } + fadeIn(tween(180))) togetherWith
+                                (slideOutVertically { it / 2 } + fadeOut(tween(140)))
+                        }
+                    },
+                    label = "mok_heart_count"
+                ) { c ->
+                    MokText(
+                        text = com.example.ui.components.social.formatSocialCountFa(c.toLong()),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = tint,
+                        fontWeight = if (isLiked) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
         }
     }
 }
@@ -396,14 +539,20 @@ fun MokSocialActionBar(
     mediaIdTag: String = "video"
 ) {
     val contentTint = if (darkSurface) CreamBg else MokDeepNavy
+    val pillBg = contentTint.copy(alpha = 0.07f)
+    val pillBorder = contentTint.copy(alpha = 0.14f)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             MokAnimatedHeartButton(
                 isLiked = isLiked,
                 count = likesCount,
@@ -411,63 +560,82 @@ fun MokSocialActionBar(
                 tintDefault = contentTint,
                 testTagName = "hall_like_btn_$mediaIdTag"
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = pillBg,
+                border = BorderStroke(0.9.dp, pillBorder),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .clickable(onClick = onComment)
-                    .padding(horizontal = 10.dp)
                     .testTag("hall_comment_btn_$mediaIdTag")
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.ChatBubbleOutline,
-                    contentDescription = "دیدگاه‌ها",
-                    tint = contentTint,
-                    modifier = Modifier.size(21.dp)
-                )
-                Spacer(Modifier.width(5.dp))
-                MokText(
-                    text = formatCompactCount(commentsCount.toLong()),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentTint
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ChatBubbleOutline,
+                        contentDescription = "دیدگاه‌ها",
+                        tint = contentTint,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    MokText(
+                        text = com.example.ui.components.social.formatSocialCountFa(commentsCount.toLong()),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentTint,
+                        fontWeight = if (commentsCount > 0) FontWeight.Medium else FontWeight.Normal
+                    )
+                }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = pillBg,
+                border = BorderStroke(0.9.dp, pillBorder),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .clickable(onClick = onShare)
-                    .padding(horizontal = 10.dp)
                     .testTag("hall_share_btn_$mediaIdTag")
             ) {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = "اشتراک‌گذاری",
-                    tint = GoldLight,
-                    modifier = Modifier.size(20.dp)
-                )
-                if (sharesCount > 0L) {
-                    Spacer(Modifier.width(4.dp))
-                    MokText(
-                        text = formatCompactCount(sharesCount),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentTint.copy(alpha = 0.85f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "اشتراک‌گذاری",
+                        tint = if (darkSurface) GoldLight else DeepGold,
+                        modifier = Modifier.size(19.dp)
                     )
+                    if (sharesCount > 0L) {
+                        Spacer(Modifier.width(5.dp))
+                        MokText(
+                            text = com.example.ui.components.social.formatSocialCountFa(sharesCount),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = contentTint.copy(alpha = 0.88f)
+                        )
+                    }
                 }
             }
         }
-        IconButton(
-            onClick = onCopyLink,
-            modifier = Modifier.testTag("hall_copy_link_btn_$mediaIdTag")
+        Surface(
+            shape = CircleShape,
+            color = pillBg,
+            border = BorderStroke(0.8.dp, pillBorder)
         ) {
-            Icon(
-                imageVector = Icons.Default.ContentCopy,
-                contentDescription = "کپی لینک",
-                tint = contentTint.copy(alpha = 0.78f),
-                modifier = Modifier.size(19.dp)
-            )
+            IconButton(
+                onClick = onCopyLink,
+                modifier = Modifier.testTag("hall_copy_link_btn_$mediaIdTag")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = "کپی لینک",
+                    tint = contentTint.copy(alpha = 0.82f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import {
+  isTurnConfigured,
   mintLiveKitAccessToken,
-  resolveIceServersFromEnv,
+  resolveIceConfigFromEnv,
   resolvePublicLiveKitUrl,
   syncLiveKitParticipantPermissions,
 } from "./liveMediaCore.mjs";
@@ -28,69 +29,346 @@ export const LIVE_HALL_THEME_PRESETS = Object.freeze({
   MOK_BLACK_GOLD: Object.freeze({
     preset_key: "MOK_BLACK_GOLD",
     label_fa: "مشکی و طلایی موک (پیش‌فرض)",
+    mood_fa: "لوکس کلاسیک و هویت اصلی موک",
     background: "#0B0D10",
+    background_secondary: "#14110B",
     surface: "#171A1E",
     card_background: "#1B1E23",
     border: "#3A3323",
     primary_accent: "#D9B44A",
     secondary_accent: "#F3D98B",
+    glow_accent: "#D9B44A",
     text_primary: "#F8F7F2",
     text_secondary: "#C4BEB0",
     button_background: "#D9B44A",
     button_text: "#121316",
     inactive_ring: "#4D535E",
     scheduled_dot: "#D9B44A",
+    motif_style: "GOLD_ARCH",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  GOLDEN_ROYAL: Object.freeze({
+    preset_key: "GOLDEN_ROYAL",
+    label_fa: "طلایی سلطنتی",
+    mood_fa: "پرده مخملی و نورپردازی سلطنتی طلایی",
+    background: "#100B05",
+    background_secondary: "#241809",
+    surface: "#1B1308",
+    card_background: "#23190B",
+    border: "#6A4E1E",
+    primary_accent: "#F5C451",
+    secondary_accent: "#FFE29A",
+    glow_accent: "#EAB308",
+    text_primary: "#FFFBEB",
+    text_secondary: "#E2D1A7",
+    button_background: "#F5C451",
+    button_text: "#1A1205",
+    inactive_ring: "#63513A",
+    scheduled_dot: "#F5C451",
+    motif_style: "ROYAL_CROWN",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  ROSE_GARDEN: Object.freeze({
+    preset_key: "ROSE_GARDEN",
+    label_fa: "باغ رز",
+    mood_fa: "گلبرگ‌های رز و هاله لطیف شبانه",
+    background: "#14080E",
+    background_secondary: "#2B101E",
+    surface: "#1F0D16",
+    card_background: "#28111D",
+    border: "#6D2E4B",
+    primary_accent: "#FB7185",
+    secondary_accent: "#FDA4AF",
+    glow_accent: "#F43F5E",
+    text_primary: "#FFF1F2",
+    text_secondary: "#E9BCC7",
+    button_background: "#FB7185",
+    button_text: "#1E060F",
+    inactive_ring: "#6E4757",
+    scheduled_dot: "#FDA4AF",
+    motif_style: "ROSE_PETALS",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  MIDNIGHT_LUXURY: Object.freeze({
+    preset_key: "MIDNIGHT_LUXURY",
+    label_fa: "شب لوکس",
+    mood_fa: "آسمان مخملی نیمه‌شب با رگه‌های طلایی",
+    background: "#05070E",
+    background_secondary: "#0E1628",
+    surface: "#0C1220",
+    card_background: "#121B30",
+    border: "#2E3F63",
+    primary_accent: "#E8C56E",
+    secondary_accent: "#93B4FF",
+    glow_accent: "#6366F1",
+    text_primary: "#F8FAFC",
+    text_secondary: "#BCC8DF",
+    button_background: "#E8C56E",
+    button_text: "#070B14",
+    inactive_ring: "#475569",
+    scheduled_dot: "#93B4FF",
+    motif_style: "STARLIGHT",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  PERSIAN_HERITAGE: Object.freeze({
+    preset_key: "PERSIAN_HERITAGE",
+    label_fa: "میراث ایرانی",
+    mood_fa: "کاشی‌کاری فیروزه‌ای، لاجوردی و تذهیب",
+    background: "#061018",
+    background_secondary: "#0D2733",
+    surface: "#0B1D27",
+    card_background: "#102836",
+    border: "#1F5D6B",
+    primary_accent: "#2DD4BF",
+    secondary_accent: "#F3C969",
+    glow_accent: "#14B8A6",
+    text_primary: "#F0FDFA",
+    text_secondary: "#B3D6D9",
+    button_background: "#F3C969",
+    button_text: "#07171F",
+    inactive_ring: "#45636C",
+    scheduled_dot: "#F3C969",
+    motif_style: "PERSIAN_TILE",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  CRYSTAL_BLUE: Object.freeze({
+    preset_key: "CRYSTAL_BLUE",
+    label_fa: "آبی کریستالی",
+    mood_fa: "درخشش بلورین و نورپردازی سرد صحنه",
+    background: "#050D17",
+    background_secondary: "#0B2239",
+    surface: "#0A192B",
+    card_background: "#10253E",
+    border: "#255785",
+    primary_accent: "#38BDF8",
+    secondary_accent: "#BAE6FD",
+    glow_accent: "#0EA5E9",
+    text_primary: "#F0F9FF",
+    text_secondary: "#B8D6EC",
+    button_background: "#38BDF8",
+    button_text: "#051320",
+    inactive_ring: "#436078",
+    scheduled_dot: "#BAE6FD",
+    motif_style: "CRYSTAL_FACET",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  EMERALD_PALACE: Object.freeze({
+    preset_key: "EMERALD_PALACE",
+    label_fa: "کاخ زمردی",
+    mood_fa: "شکوه زمرد تیره با قاب‌های برنجی",
+    background: "#04110C",
+    background_secondary: "#0A2A1E",
+    surface: "#091D15",
+    card_background: "#0F291E",
+    border: "#215740",
+    primary_accent: "#34D399",
+    secondary_accent: "#E7CA7B",
+    glow_accent: "#10B981",
+    text_primary: "#ECFDF5",
+    text_secondary: "#B2D8C8",
+    button_background: "#E7CA7B",
+    button_text: "#061A12",
+    inactive_ring: "#3D5B4E",
+    scheduled_dot: "#E7CA7B",
+    motif_style: "EMERALD_ARCH",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  PURPLE_GALAXY: Object.freeze({
+    preset_key: "PURPLE_GALAXY",
+    label_fa: "کهکشان بنفش",
+    mood_fa: "سحابی کیهانی با درخشش ارغوانی",
+    background: "#0B0617",
+    background_secondary: "#20103D",
+    surface: "#150C2B",
+    card_background: "#1E123B",
+    border: "#52328A",
+    primary_accent: "#A78BFA",
+    secondary_accent: "#F0ABFC",
+    glow_accent: "#8B5CF6",
+    text_primary: "#F5F3FF",
+    text_secondary: "#CFC3EC",
+    button_background: "#A78BFA",
+    button_text: "#120826",
+    inactive_ring: "#554572",
+    scheduled_dot: "#F0ABFC",
+    motif_style: "GALAXY_NEBULA",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  ROMANTIC_NIGHT: Object.freeze({
+    preset_key: "ROMANTIC_NIGHT",
+    label_fa: "شب رمانتیک",
+    mood_fa: "نور شمع گرم، ارغوانی عمیق و آرامش",
+    background: "#12070F",
+    background_secondary: "#2C1222",
+    surface: "#1C0D17",
+    card_background: "#26121F",
+    border: "#68334C",
+    primary_accent: "#F472B6",
+    secondary_accent: "#FBCFE8",
+    glow_accent: "#EC4899",
+    text_primary: "#FDF2F8",
+    text_secondary: "#E2BFD2",
+    button_background: "#F472B6",
+    button_text: "#1D0714",
+    inactive_ring: "#674759",
+    scheduled_dot: "#FDE68A",
+    motif_style: "CANDLE_BOKEH",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  MINIMAL_GOLD: Object.freeze({
+    preset_key: "MINIMAL_GOLD",
+    label_fa: "طلایی مینیمال",
+    mood_fa: "طراحی آرام، خطوط ظریف و کنتراست تمیز",
+    background: "#111214",
+    background_secondary: "#1B1D21",
+    surface: "#181A1E",
+    card_background: "#1F2126",
+    border: "#3E382A",
+    primary_accent: "#C9A86A",
+    secondary_accent: "#EAE2CE",
+    glow_accent: "#C9A86A",
+    text_primary: "#FAFAF8",
+    text_secondary: "#BFC0C4",
+    button_background: "#EAE2CE",
+    button_text: "#141518",
+    inactive_ring: "#52555E",
+    scheduled_dot: "#C9A86A",
+    motif_style: "MINIMAL_LINES",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  FLORAL_FANTASY: Object.freeze({
+    preset_key: "FLORAL_FANTASY",
+    label_fa: "فانتزی گل‌دار",
+    mood_fa: "شکوفه‌های درخشان با ترکیب ارغوانی و نعنایی",
+    background: "#0F0816",
+    background_secondary: "#241330",
+    surface: "#180E22",
+    card_background: "#21142E",
+    border: "#593469",
+    primary_accent: "#E879F9",
+    secondary_accent: "#6EE7B7",
+    glow_accent: "#D946EF",
+    text_primary: "#FDF4FF",
+    text_secondary: "#DCC1E6",
+    button_background: "#E879F9",
+    button_text: "#1A0821",
+    inactive_ring: "#5F496B",
+    scheduled_dot: "#6EE7B7",
+    motif_style: "FLORAL_BLOOM",
+    is_html_theme: false,
+    asset_name: "",
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  }),
+  MOK_SIGNATURE: Object.freeze({
+    preset_key: "MOK_SIGNATURE",
+    label_fa: "امضای موک (ویژه)",
+    mood_fa: "تم اختصاصی شبانه با انیمیشن زنده شکوفه",
+    background: "#05070B",
+    background_secondary: "#131C18",
+    surface: "#0F141A",
+    card_background: "#151C24",
+    border: "#465848",
+    primary_accent: "#E6D096",
+    secondary_accent: "#9AE6C2",
+    glow_accent: "#E6D096",
+    text_primary: "#FAF8F2",
+    text_secondary: "#C4CCC4",
+    button_background: "#E6D096",
+    button_text: "#090D10",
+    inactive_ring: "#4B5952",
+    scheduled_dot: "#E6D096",
+    motif_style: "SIGNATURE_HTML",
+    is_html_theme: true,
+    asset_name: "queen_of_the_night.html",
     live_ring: LIVE_RING_SEMANTIC_GREEN,
   }),
   PURPLE_PINK: Object.freeze({
     preset_key: "PURPLE_PINK",
     label_fa: "بنفش و صورتی",
+    mood_fa: "انرژی کنسرت مدرن با نورهای نئون",
     background: "#100918",
+    background_secondary: "#241136",
     surface: "#1B1228",
     card_background: "#221633",
     border: "#4B2B63",
     primary_accent: "#C084FC",
     secondary_accent: "#F472B6",
+    glow_accent: "#C084FC",
     text_primary: "#FAF5FF",
     text_secondary: "#D8BFE8",
     button_background: "#C084FC",
     button_text: "#140A1E",
     inactive_ring: "#5E4C70",
     scheduled_dot: "#F472B6",
+    motif_style: "GALAXY_NEBULA",
+    is_html_theme: false,
+    asset_name: "",
     live_ring: LIVE_RING_SEMANTIC_GREEN,
   }),
   BLACK_NEON_GREEN: Object.freeze({
     preset_key: "BLACK_NEON_GREEN",
     label_fa: "مشکی و سبز نئونی",
+    mood_fa: "پالت مدرن الکترونیک و پرانرژی",
     background: "#070C09",
+    background_secondary: "#0F2217",
     surface: "#101913",
     card_background: "#142018",
     border: "#1E3F2C",
     primary_accent: "#22C55E",
     secondary_accent: "#86EFAC",
+    glow_accent: "#22C55E",
     text_primary: "#F0FDF4",
     text_secondary: "#B4D4BE",
     button_background: "#22C55E",
     button_text: "#05110A",
     inactive_ring: "#405246",
     scheduled_dot: "#86EFAC",
+    motif_style: "MINIMAL_LINES",
+    is_html_theme: false,
+    asset_name: "",
     live_ring: LIVE_RING_SEMANTIC_GREEN,
   }),
   MIDNIGHT_PREMIUM: Object.freeze({
     preset_key: "MIDNIGHT_PREMIUM",
     label_fa: "نیمه‌شب لوکس",
+    mood_fa: "سرمه‌ای عمیق با خطوط طلایی و آبی",
     background: "#090D16",
+    background_secondary: "#131F36",
     surface: "#121A2B",
     card_background: "#172136",
     border: "#2B3D5C",
     primary_accent: "#E2C275",
     secondary_accent: "#7AA2F7",
+    glow_accent: "#7AA2F7",
     text_primary: "#F1F5F9",
     text_secondary: "#B6C4D8",
     button_background: "#E2C275",
     button_text: "#0B1120",
     inactive_ring: "#475569",
     scheduled_dot: "#7AA2F7",
+    motif_style: "STARLIGHT",
+    is_html_theme: false,
+    asset_name: "",
     live_ring: LIVE_RING_SEMANTIC_GREEN,
   }),
 });
@@ -125,7 +403,6 @@ function parseOptionalCoord(raw, min, max) {
 }
 
 function buildHallLiveSfuCredentials({ live, participant, isBroadcaster = false, tokenSecret, nowMs = Date.now() }) {
-  const iceServers = resolveIceServersFromEnv(process.env);
   const sfuRoomName = live.sfu_room_name || `mok_hall_${live.hall_id}_${live.live_id}`;
   const canPublish = Boolean(isBroadcaster);
   const canPublishSources = canPublish ? ["camera", "microphone"] : [];
@@ -134,8 +411,14 @@ function buildHallLiveSfuCredentials({ live, participant, isBroadcaster = false,
   const livekitPublicUrl = resolvePublicLiveKitUrl(process.env);
   const livekitKey = String(process.env.LIVEKIT_API_KEY || "").trim();
   const livekitSecret = String(process.env.LIVEKIT_API_SECRET || "").trim();
+  const useLiveKit = Boolean(livekitPublicUrl && livekitKey && livekitSecret);
+  const iceConfig = resolveIceConfigFromEnv(process.env, {
+    userId: participant.userId,
+    nowMs,
+    forLiveKitSfu: useLiveKit,
+  });
 
-  if (livekitPublicUrl && livekitKey && livekitSecret) {
+  if (useLiveKit) {
     const sfuToken = mintLiveKitAccessToken({
       apiKey: livekitKey,
       apiSecret: livekitSecret,
@@ -159,7 +442,11 @@ function buildHallLiveSfuCredentials({ live, participant, isBroadcaster = false,
       canPublishData: true,
       canPublishSources,
       ttlSeconds,
-      iceServers,
+      iceServers: iceConfig.iceServers,
+      iceTransportPolicy: iceConfig.iceTransportPolicy,
+      iceConfigSource: iceConfig.iceConfigSource,
+      turnConfigured: iceConfig.turnConfigured,
+      turnExpiresAt: iceConfig.turnExpiresAt,
       signalingPath: "/ws/hall-live",
     };
   }
@@ -186,7 +473,11 @@ function buildHallLiveSfuCredentials({ live, participant, isBroadcaster = false,
     canPublishData: true,
     canPublishSources,
     ttlSeconds,
-    iceServers,
+    iceServers: iceConfig.iceServers,
+    iceTransportPolicy: iceConfig.iceTransportPolicy,
+    iceConfigSource: iceConfig.iceConfigSource,
+    turnConfigured: iceConfig.turnConfigured,
+    turnExpiresAt: iceConfig.turnExpiresAt,
     signalingPath: "/ws/hall-live",
   };
 }
@@ -292,6 +583,8 @@ function ensureStore(state) {
     state.musicHallThemeConfig = {
       preset_key: "MOK_BLACK_GOLD",
       custom_colors: {},
+      mok_signature_enabled: true,
+      previous_theme: null,
       updated_by: "system",
       updated_at: new Date().toISOString(),
     };
@@ -299,10 +592,18 @@ function ensureStore(state) {
   return state;
 }
 
-function resolveEffectiveThemeColors(config) {
-  const presetKey = ALLOWED_THEME_PRESETS.has(String(config?.preset_key || "").toUpperCase())
+function resolveEffectiveThemeColors(config, { mokSignatureEnabledOverride = undefined } = {}) {
+  const signatureEnabled =
+    mokSignatureEnabledOverride !== undefined
+      ? Boolean(mokSignatureEnabledOverride)
+      : config?.mok_signature_enabled !== false;
+  let presetKey = ALLOWED_THEME_PRESETS.has(String(config?.preset_key || "").toUpperCase())
     ? String(config.preset_key).toUpperCase()
     : "MOK_BLACK_GOLD";
+  // If MOK Signature is disabled for this scope, gracefully fall back to default Black & Gold
+  if (presetKey === "MOK_SIGNATURE" && !signatureEnabled) {
+    presetKey = "MOK_BLACK_GOLD";
+  }
   const base = presetKey === "CUSTOM"
     ? LIVE_HALL_THEME_PRESETS.MOK_BLACK_GOLD
     : (LIVE_HALL_THEME_PRESETS[presetKey] || LIVE_HALL_THEME_PRESETS.MOK_BLACK_GOLD);
@@ -310,17 +611,22 @@ function resolveEffectiveThemeColors(config) {
   const colors = presetKey === "CUSTOM"
     ? {
         background: sanitizeHex(custom.background, base.background),
+        background_secondary: sanitizeHex(custom.background_secondary, base.background_secondary),
         surface: sanitizeHex(custom.surface, base.surface),
         card_background: sanitizeHex(custom.card_background, base.card_background),
         border: sanitizeHex(custom.border, base.border),
         primary_accent: sanitizeHex(custom.primary_accent, base.primary_accent),
         secondary_accent: sanitizeHex(custom.secondary_accent, base.secondary_accent),
+        glow_accent: sanitizeHex(custom.glow_accent, base.glow_accent),
         text_primary: sanitizeHex(custom.text_primary, base.text_primary),
         text_secondary: sanitizeHex(custom.text_secondary, base.text_secondary),
         button_background: sanitizeHex(custom.button_background, base.button_background),
         button_text: sanitizeHex(custom.button_text, base.button_text),
         inactive_ring: sanitizeHex(custom.inactive_ring, base.inactive_ring),
         scheduled_dot: sanitizeHex(custom.scheduled_dot, base.scheduled_dot),
+        motif_style: "GOLD_ARCH",
+        is_html_theme: false,
+        asset_name: "",
         // Semantic LIVE ring invariant: ALWAYS green regardless of selected theme
         live_ring: LIVE_RING_SEMANTIC_GREEN,
       }
@@ -331,14 +637,76 @@ function resolveEffectiveThemeColors(config) {
   return {
     preset_key: presetKey,
     label_fa: presetKey === "CUSTOM" ? "سفارشی" : (LIVE_HALL_THEME_PRESETS[presetKey]?.label_fa || ""),
+    mood_fa: presetKey === "CUSTOM" ? "پالت رنگ سفارشی مدیر" : (LIVE_HALL_THEME_PRESETS[presetKey]?.mood_fa || ""),
+    motif_style: colors.motif_style || "GOLD_ARCH",
+    is_html_theme: Boolean(colors.is_html_theme),
+    asset_name: String(colors.asset_name || ""),
+    mok_signature_enabled: signatureEnabled,
+    has_previous_theme: Boolean(config?.previous_theme && config.previous_theme.preset_key),
+    previous_preset_key: String(config?.previous_theme?.preset_key || ""),
     colors,
     updated_by: String(config?.updated_by || ""),
     updated_at: String(config?.updated_at || ""),
   };
 }
 
-export function getLiveHallsTheme(authService) {
+function buildSanitizedCustomColors(rawCustom = {}) {
+  const base = LIVE_HALL_THEME_PRESETS.MOK_BLACK_GOLD;
+  return {
+    background: sanitizeHex(rawCustom.background, base.background),
+    background_secondary: sanitizeHex(rawCustom.background_secondary, base.background_secondary),
+    surface: sanitizeHex(rawCustom.surface, base.surface),
+    card_background: sanitizeHex(rawCustom.card_background, base.card_background),
+    border: sanitizeHex(rawCustom.border, base.border),
+    primary_accent: sanitizeHex(rawCustom.primary_accent, base.primary_accent),
+    secondary_accent: sanitizeHex(rawCustom.secondary_accent, base.secondary_accent),
+    glow_accent: sanitizeHex(rawCustom.glow_accent, base.glow_accent),
+    text_primary: sanitizeHex(rawCustom.text_primary, base.text_primary),
+    text_secondary: sanitizeHex(rawCustom.text_secondary, base.text_secondary),
+    button_background: sanitizeHex(rawCustom.button_background, base.button_background),
+    button_text: sanitizeHex(rawCustom.button_text, base.button_text),
+    inactive_ring: sanitizeHex(rawCustom.inactive_ring, base.inactive_ring),
+    scheduled_dot: sanitizeHex(rawCustom.scheduled_dot, base.scheduled_dot),
+    live_ring: LIVE_RING_SEMANTIC_GREEN,
+  };
+}
+
+export function getLiveHallsTheme(authService, { hallId = "" } = {}) {
   const s = ensureStore(authService.state);
+  const cleanHallId = cleanText(hallId, 80);
+  if (cleanHallId) {
+    const hall = s.musicHalls.find((h) => h.hall_id === cleanHallId && !h.deleted_at);
+    if (!hall) {
+      return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار مورد نظر یافت نشد." };
+    }
+    const effectiveCfg = hall.theme_config && typeof hall.theme_config === "object"
+      ? {
+          ...hall.theme_config,
+          mok_signature_enabled:
+            hall.mok_signature_enabled !== undefined
+              ? hall.mok_signature_enabled
+              : s.musicHallThemeConfig?.mok_signature_enabled !== false,
+          previous_theme: hall.previous_theme || null,
+        }
+      : {
+          ...s.musicHallThemeConfig,
+          mok_signature_enabled:
+            hall.mok_signature_enabled !== undefined
+              ? hall.mok_signature_enabled
+              : s.musicHallThemeConfig?.mok_signature_enabled !== false,
+          previous_theme: hall.previous_theme || null,
+        };
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        hall_id: hall.hall_id,
+        has_custom_theme: Boolean(hall.theme_config && hall.theme_config.preset_key),
+        theme: resolveEffectiveThemeColors(effectiveCfg),
+        presets: Object.values(LIVE_HALL_THEME_PRESETS),
+      },
+    };
+  }
   return {
     ok: true,
     status: 200,
@@ -353,56 +721,174 @@ export function saveLiveHallsTheme(authService, { auth, payload = {}, nowMs = Da
   if (!auth?.ok || !auth.admin) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت مدیر الزامی است." };
   }
-  if (!canAdminManageHall(auth.admin)) {
+  const s = ensureStore(authService.state);
+  const targetHallId = cleanText(payload.hall_id || payload.hallId || "", 80);
+  const targetHall = targetHallId
+    ? s.musicHalls.find((h) => h.hall_id === targetHallId && !h.deleted_at)
+    : null;
+  if (targetHallId && !targetHall) {
+    return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار مورد نظر یافت نشد." };
+  }
+  if (!canAdminManageHall(auth.admin, targetHall)) {
     return { ok: false, status: 403, code: "FORBIDDEN_HALL_SCOPE", message: "مجوز تغییر تم تالارهای زنده برای حساب شما فعال نیست." };
   }
-  const presetRaw = String(payload.preset_key || payload.presetKey || "MOK_BLACK_GOLD").trim().toUpperCase();
+
+  const nowIso = new Date(nowMs).toISOString();
+  const isRevert = payload.revert === true || String(payload.action || "").toUpperCase() === "REVERT";
+  const isResetToGlobal = Boolean(targetHall) && (payload.reset_to_global === true || String(payload.action || "").toUpperCase() === "RESET_GLOBAL");
+
+  if (isResetToGlobal && targetHall) {
+    targetHall.previous_theme = targetHall.theme_config ? { ...targetHall.theme_config } : null;
+    targetHall.theme_config = null;
+    targetHall.updated_at = nowIso;
+    const theme = resolveEffectiveThemeColors(s.musicHallThemeConfig, {
+      mokSignatureEnabledOverride:
+        targetHall.mok_signature_enabled !== undefined
+          ? targetHall.mok_signature_enabled
+          : s.musicHallThemeConfig?.mok_signature_enabled !== false,
+    });
+    appendHallAudit(authService, {
+      admin: auth.admin,
+      hallId: targetHall.hall_id,
+      action: "RESET_HALL_THEME",
+      targetType: "theme",
+      targetId: targetHall.hall_id,
+      summary: `بازگردانی تم تالار «${targetHall.name}» به تم عمومی`,
+      nowMs,
+    });
+    if (typeof authService._persist === "function") authService._persist();
+    if (typeof discoveryBroadcaster === "function") {
+      discoveryBroadcaster({ type: "HALL_THEME_UPDATED", hall_id: targetHall.hall_id, theme, server_now_epoch_ms: nowMs });
+    }
+    return { ok: true, status: 200, data: { hall_id: targetHall.hall_id, has_custom_theme: false, theme, presets: Object.values(LIVE_HALL_THEME_PRESETS) } };
+  }
+
+  if (isRevert) {
+    const holder = targetHall ? targetHall.theme_config : s.musicHallThemeConfig;
+    const prev = targetHall ? targetHall.previous_theme : s.musicHallThemeConfig?.previous_theme;
+    if (!prev || !prev.preset_key) {
+      return { ok: false, status: 400, code: "NO_PREVIOUS_THEME", message: "تم قبلی برای بازگشت ثبت نشده است." };
+    }
+    const restored = {
+      preset_key: prev.preset_key,
+      custom_colors: prev.custom_colors && typeof prev.custom_colors === "object" ? { ...prev.custom_colors } : {},
+      mok_signature_enabled:
+        prev.mok_signature_enabled !== undefined
+          ? Boolean(prev.mok_signature_enabled)
+          : (holder?.mok_signature_enabled !== false),
+      previous_theme: holder && holder.preset_key
+        ? { preset_key: holder.preset_key, custom_colors: holder.custom_colors || {}, mok_signature_enabled: holder.mok_signature_enabled !== false }
+        : null,
+      updated_by: String(auth.admin.username || ""),
+      updated_at: nowIso,
+    };
+    if (targetHall) {
+      targetHall.previous_theme = restored.previous_theme;
+      targetHall.theme_config = restored;
+      targetHall.mok_signature_enabled = restored.mok_signature_enabled;
+      targetHall.updated_at = nowIso;
+    } else {
+      s.musicHallThemeConfig = restored;
+    }
+    const theme = resolveEffectiveThemeColors(restored);
+    appendHallAudit(authService, {
+      admin: auth.admin,
+      hallId: targetHall ? targetHall.hall_id : "GLOBAL",
+      action: "REVERT_LIVE_HALLS_THEME",
+      targetType: "theme",
+      targetId: restored.preset_key,
+      summary: `بازگشت تم ${targetHall ? `تالار «${targetHall.name}»` : "تالارهای زنده"} به ${theme.label_fa || restored.preset_key}`,
+      nowMs,
+    });
+    if (typeof authService._persist === "function") authService._persist();
+    if (typeof discoveryBroadcaster === "function") {
+      discoveryBroadcaster({ type: "HALL_THEME_UPDATED", hall_id: targetHall?.hall_id || "", theme, server_now_epoch_ms: nowMs });
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        hall_id: targetHall?.hall_id || "",
+        has_custom_theme: Boolean(targetHall),
+        theme,
+        presets: Object.values(LIVE_HALL_THEME_PRESETS),
+      },
+    };
+  }
+
+  const currentScopeCfg = targetHall
+    ? (targetHall.theme_config && typeof targetHall.theme_config === "object" ? targetHall.theme_config : s.musicHallThemeConfig)
+    : s.musicHallThemeConfig;
+
+  const hasExplicitSignatureFlag =
+    payload.mok_signature_enabled !== undefined || payload.mokSignatureEnabled !== undefined;
+  const mokSignatureEnabled = hasExplicitSignatureFlag
+    ? Boolean(payload.mok_signature_enabled ?? payload.mokSignatureEnabled)
+    : (targetHall
+        ? (targetHall.mok_signature_enabled !== false)
+        : (currentScopeCfg?.mok_signature_enabled !== false));
+
+  const presetRaw = String(payload.preset_key || payload.presetKey || currentScopeCfg?.preset_key || "MOK_BLACK_GOLD").trim().toUpperCase();
   if (!ALLOWED_THEME_PRESETS.has(presetRaw)) {
     return { ok: false, status: 400, code: "INVALID_THEME_PRESET", message: "قالب تم انتخاب‌شده معتبر نیست." };
   }
-  const s = ensureStore(authService.state);
-  const rawCustom = payload.custom_colors || payload.customColors || {};
-  const base = LIVE_HALL_THEME_PRESETS.MOK_BLACK_GOLD;
-  const customColors = presetRaw === "CUSTOM"
-    ? {
-        background: sanitizeHex(rawCustom.background, base.background),
-        surface: sanitizeHex(rawCustom.surface, base.surface),
-        card_background: sanitizeHex(rawCustom.card_background, base.card_background),
-        border: sanitizeHex(rawCustom.border, base.border),
-        primary_accent: sanitizeHex(rawCustom.primary_accent, base.primary_accent),
-        secondary_accent: sanitizeHex(rawCustom.secondary_accent, base.secondary_accent),
-        text_primary: sanitizeHex(rawCustom.text_primary, base.text_primary),
-        text_secondary: sanitizeHex(rawCustom.text_secondary, base.text_secondary),
-        button_background: sanitizeHex(rawCustom.button_background, base.button_background),
-        button_text: sanitizeHex(rawCustom.button_text, base.button_text),
-        inactive_ring: sanitizeHex(rawCustom.inactive_ring, base.inactive_ring),
-        scheduled_dot: sanitizeHex(rawCustom.scheduled_dot, base.scheduled_dot),
-        live_ring: LIVE_RING_SEMANTIC_GREEN,
-      }
-    : {};
+  if (presetRaw === "MOK_SIGNATURE" && !mokSignatureEnabled) {
+    return { ok: false, status: 400, code: "MOK_SIGNATURE_DISABLED", message: "تم اختصاصی امضای موک غیرفعال است. ابتدا آن را فعال کنید." };
+  }
 
-  s.musicHallThemeConfig = {
+  const rawCustom = payload.custom_colors || payload.customColors || {};
+  const customColors = presetRaw === "CUSTOM" ? buildSanitizedCustomColors(rawCustom) : {};
+
+  const prevSnapshot = currentScopeCfg && currentScopeCfg.preset_key
+    ? {
+        preset_key: currentScopeCfg.preset_key,
+        custom_colors: currentScopeCfg.custom_colors && typeof currentScopeCfg.custom_colors === "object" ? { ...currentScopeCfg.custom_colors } : {},
+        mok_signature_enabled: currentScopeCfg.mok_signature_enabled !== false,
+      }
+    : null;
+
+  const nextCfg = {
     preset_key: presetRaw,
     custom_colors: customColors,
+    mok_signature_enabled: mokSignatureEnabled,
+    previous_theme: prevSnapshot && prevSnapshot.preset_key !== presetRaw ? prevSnapshot : (currentScopeCfg?.previous_theme || prevSnapshot),
     updated_by: String(auth.admin.username || ""),
-    updated_at: new Date(nowMs).toISOString(),
+    updated_at: nowIso,
   };
 
-  const theme = resolveEffectiveThemeColors(s.musicHallThemeConfig);
+  if (targetHall) {
+    targetHall.previous_theme = nextCfg.previous_theme;
+    targetHall.theme_config = nextCfg;
+    targetHall.mok_signature_enabled = mokSignatureEnabled;
+    targetHall.updated_at = nowIso;
+  } else {
+    s.musicHallThemeConfig = nextCfg;
+  }
+
+  const theme = resolveEffectiveThemeColors(nextCfg);
   appendHallAudit(authService, {
     admin: auth.admin,
-    hallId: "GLOBAL",
+    hallId: targetHall ? targetHall.hall_id : "GLOBAL",
     action: "UPDATE_LIVE_HALLS_THEME",
     targetType: "theme",
     targetId: presetRaw,
-    summary: `به‌روزرسانی تم تالارهای زنده به ${theme.label_fa || presetRaw}`,
+    summary: `به‌روزرسانی تم ${targetHall ? `تالار «${targetHall.name}»` : "تالارهای زنده"} به ${theme.label_fa || presetRaw}`,
     nowMs,
   });
   if (typeof authService._persist === "function") authService._persist();
   if (typeof discoveryBroadcaster === "function") {
-    discoveryBroadcaster({ type: "HALL_THEME_UPDATED", theme, server_now_epoch_ms: nowMs });
+    discoveryBroadcaster({ type: "HALL_THEME_UPDATED", hall_id: targetHall?.hall_id || "", theme, server_now_epoch_ms: nowMs });
   }
-  return { ok: true, status: 200, data: { theme, presets: Object.values(LIVE_HALL_THEME_PRESETS) } };
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      hall_id: targetHall?.hall_id || "",
+      has_custom_theme: Boolean(targetHall),
+      theme,
+      presets: Object.values(LIVE_HALL_THEME_PRESETS),
+    },
+  };
 }
 
 function hasEffectivePerm(perms, needed) {
@@ -585,7 +1071,31 @@ function formatHallPublic(state, hall, { viewerActorKey = "", nowMs = Date.now()
     .filter((sc) => !sc.deleted_at && sc.hall_id === hall.hall_id && sc.is_active !== false)
     .sort((a, b) => (b.opens_at_epoch_ms || 0) - (a.opens_at_epoch_ms || 0))[0] || null;
   const followersCount = state.musicHallFollowers.filter((f) => f.hall_id === hall.hall_id).length;
-  const isFollowing = Boolean(viewerActorKey && state.musicHallFollowers.some((f) => f.hall_id === hall.hall_id && f.actor_key === viewerActorKey));
+  const followerRecord = viewerActorKey
+    ? state.musicHallFollowers.find((f) => f.hall_id === hall.hall_id && f.actor_key === viewerActorKey) || null
+    : null;
+  const isFollowing = Boolean(followerRecord);
+  const notificationsEnabled = followerRecord ? followerRecord.notifications_enabled !== false : false;
+  const livesCount = state.musicHallLivestreams.filter((l) => !l.deleted_at && l.hall_id === hall.hall_id).length;
+  const hasCustomTheme = Boolean(hall.theme_config && typeof hall.theme_config === "object" && hall.theme_config.preset_key);
+  const effectiveHallThemeCfg = hasCustomTheme
+    ? {
+        ...hall.theme_config,
+        mok_signature_enabled:
+          hall.mok_signature_enabled !== undefined
+            ? hall.mok_signature_enabled
+            : state.musicHallThemeConfig?.mok_signature_enabled !== false,
+        previous_theme: hall.previous_theme || null,
+      }
+    : {
+        ...state.musicHallThemeConfig,
+        mok_signature_enabled:
+          hall.mok_signature_enabled !== undefined
+            ? hall.mok_signature_enabled
+            : state.musicHallThemeConfig?.mok_signature_enabled !== false,
+        previous_theme: hall.previous_theme || null,
+      };
+  const resolvedTheme = resolveEffectiveThemeColors(effectiveHallThemeCfg);
 
   const normalizedStatus = String(hall.status || "INACTIVE").toUpperCase();
   const isActuallyLive = normalizedStatus === "LIVE" && Boolean(activeLive) && String(activeLive.status || "").toUpperCase() === "LIVE";
@@ -607,10 +1117,15 @@ function formatHallPublic(state, hall, { viewerActorKey = "", nowMs = Date.now()
     scheduled_start_epoch_ms: scheduledStartMs,
     remaining_ms: remainingMs,
     streaming_config: hall.streaming_config && typeof hall.streaming_config === "object" ? hall.streaming_config : {},
+    theme: resolvedTheme,
+    has_custom_theme: hasCustomTheme,
+    mok_signature_enabled: resolvedTheme.mok_signature_enabled,
     is_following: isFollowing,
+    notifications_enabled: notificationsEnabled,
     followers_count: followersCount,
     events_count: activeEvents.length,
     videos_count: publishedMedia.length,
+    lives_count: livesCount,
     has_active_live: isActuallyLive,
     active_live: isActuallyLive ? {
       live_id: activeLive.live_id,
@@ -1450,15 +1965,133 @@ export function toggleHallFollow(authService, { hallId, userAuth = null, guestTo
 
   const idx = s.musicHallFollowers.findIndex((f) => f.hall_id === hallId && f.actor_key === actor.actorKey);
   let following = false;
+  let notificationsEnabled = false;
   if (idx >= 0) {
     s.musicHallFollowers.splice(idx, 1);
   } else {
-    s.musicHallFollowers.push({ id: genId("flw"), hall_id: hallId, actor_key: actor.actorKey, created_at: new Date(nowMs).toISOString() });
+    s.musicHallFollowers.push({
+      id: genId("flw"),
+      hall_id: hallId,
+      actor_key: actor.actorKey,
+      user_id: actor.userId || "",
+      notifications_enabled: true,
+      created_at: new Date(nowMs).toISOString(),
+    });
     following = true;
+    notificationsEnabled = true;
   }
   const followersCount = s.musicHallFollowers.filter((f) => f.hall_id === hallId).length;
   if (typeof authService._persist === "function") authService._persist();
-  return { ok: true, status: 200, data: { following, followers_count: followersCount, ...(actor.guestToken ? { guestToken: actor.guestToken } : {}) } };
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      following,
+      notifications_enabled: notificationsEnabled,
+      followers_count: followersCount,
+      ...(actor.guestToken ? { guestToken: actor.guestToken } : {}),
+    },
+  };
+}
+
+export function setHallFollowNotifications(authService, { hallId, enabled, userAuth = null, guestToken = "", guestPayload = null, nowMs = Date.now() }) {
+  const s = ensureStore(authService.state);
+  const hall = s.musicHalls.find((h) => h.hall_id === hallId && !h.deleted_at);
+  if (!hall) return { ok: false, status: 404, code: "HALL_NOT_FOUND", message: "تالار یافت نشد." };
+  const actor = resolveActorIdentity(authService, { userAuth, guestToken, guestFallback: guestPayload });
+  if (!actor.ok) return actor;
+
+  let record = s.musicHallFollowers.find((f) => f.hall_id === hallId && f.actor_key === actor.actorKey);
+  if (!record) {
+    // Auto-follow if user explicitly enables notifications
+    if (enabled === true) {
+      record = {
+        id: genId("flw"),
+        hall_id: hallId,
+        actor_key: actor.actorKey,
+        user_id: actor.userId || "",
+        notifications_enabled: true,
+        created_at: new Date(nowMs).toISOString(),
+      };
+      s.musicHallFollowers.push(record);
+    } else {
+      return { ok: true, status: 200, data: { following: false, notifications_enabled: false } };
+    }
+  } else {
+    record.notifications_enabled = enabled !== undefined ? Boolean(enabled) : !(record.notifications_enabled !== false);
+    if (!record.user_id && actor.userId) record.user_id = actor.userId;
+  }
+  if (typeof authService._persist === "function") authService._persist();
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      following: true,
+      notifications_enabled: record.notifications_enabled !== false,
+      followers_count: s.musicHallFollowers.filter((f) => f.hall_id === hallId).length,
+    },
+  };
+}
+
+/**
+ * Dispatches deduplicated live-start notifications strictly to followers of `hall`
+ * who have notifications enabled. Routes to the hall's PUBLIC page (`HALL_DETAIL:<id>`),
+ * never directly into the Live room.
+ */
+function notifyHallFollowersOnLiveStart(state, { hall, live, nowMs = Date.now() }) {
+  if (!hall || !live || !live.live_id) return 0;
+  if (live.live_start_notified_at) return 0; // Deduplication guard
+  if (!Array.isArray(state.notifications)) state.notifications = [];
+
+  const targetFollowers = state.musicHallFollowers.filter(
+    (f) => f.hall_id === hall.hall_id && f.notifications_enabled !== false
+  );
+  if (targetFollowers.length === 0) return 0;
+
+  const nowIso = new Date(nowMs).toISOString();
+  const routeKey = `HALL_DETAIL:${hall.hall_id}`;
+  let sentCount = 0;
+
+  for (const flw of targetFollowers) {
+    const uid = String(flw.user_id || "").trim() ||
+      (String(flw.actor_key || "").startsWith("user:") ? String(flw.actor_key).slice(5) : "");
+    if (!uid) continue;
+    const dedupKey = `hall_live_start:${hall.hall_id}:${live.live_id}:${uid}`;
+    if (state.notifications.some((n) => n && !n.isDeleted && n.dedupKey === dedupKey)) continue;
+    state.notifications.unshift({
+      id: genId("ntf"),
+      audienceMode: "USER",
+      targetUserId: uid,
+      targetUserIds: [uid],
+      targetRole: "",
+      targetSummary: `اعلان شروع پخش زنده تالار ${hall.name}`,
+      category: "HALL_LIVE_START",
+      type: "HALL_LIVE_START",
+      routeKey,
+      title: `پخش زنده ${hall.name}`,
+      body: `تالار ${hall.name} هم‌اکنون پخش زنده خود را آغاز کرد.`,
+      contentType: "HALL",
+      contentId: hall.hall_id,
+      liveId: live.live_id,
+      status: "PUBLISHED",
+      deliveryStatus: "PUBLISHED",
+      publishedAt: nowIso,
+      dedupKey,
+      readBy: [],
+      isRead: false,
+      isDeleted: false,
+      createdBy: "system_hall_live_notify",
+      createdAt: nowIso,
+      createdAtEpochMs: nowMs,
+    });
+    sentCount += 1;
+  }
+
+  if (state.notifications.length > 1000) state.notifications.length = 1000;
+  if (sentCount > 0) {
+    live.live_start_notified_at = nowIso;
+  }
+  return sentCount;
 }
 
 // --- THREADED COMMENTS, REPORTS & MODERATION ---
@@ -1796,7 +2429,17 @@ export function startHallLive(authService, { auth, hallId, payload = {}, nowMs =
     nowMs,
   });
 
-  appendHallAudit(authService, { admin: auth.admin, hallId, action: "START_LIVE", targetType: "livestream", targetId: liveId, summary: `شروع پخش زنده «${title}» (mode=${sfu.sfuMode})`, nowMs });
+  const notifiedFollowers = notifyHallFollowersOnLiveStart(s, { hall, live, nowMs });
+
+  appendHallAudit(authService, {
+    admin: auth.admin,
+    hallId,
+    action: "START_LIVE",
+    targetType: "livestream",
+    targetId: liveId,
+    summary: `شروع پخش زنده «${title}» (mode=${sfu.sfuMode}, notified=${notifiedFollowers})`,
+    nowMs,
+  });
   if (typeof authService._persist === "function") authService._persist();
   if (typeof liveBroadcaster === "function") {
     liveBroadcaster(liveId, { type: "LIVE_STATUS", live_id: liveId, status: "LIVE" });
@@ -1808,10 +2451,11 @@ export function startHallLive(authService, { auth, hallId, payload = {}, nowMs =
       live_id: liveId,
       status: "LIVE",
       title,
+      notified_followers_count: notifiedFollowers,
       server_now_epoch_ms: nowMs,
     });
   }
-  return { ok: true, status: 201, data: { live, sfu } };
+  return { ok: true, status: 201, data: { live, sfu, notified_followers_count: notifiedFollowers } };
 }
 
 export function controlHallLive(authService, { auth, hallId, liveId, action, payload = {}, nowMs = Date.now(), liveBroadcaster = null, discoveryBroadcaster = null }) {
@@ -1961,6 +2605,10 @@ export function getHallLiveMonitoring(authService, { auth, hallId, wsCoordinator
       viewer_count: diag.connectedViewers,
       active_sockets: diag.activeSockets,
       livekit_configured: Boolean(resolvePublicLiveKitUrl(process.env) && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET),
+      turn_configured: isTurnConfigured(process.env),
+      ice_config_source: resolveIceConfigFromEnv(process.env, {
+        forLiveKitSfu: Boolean(resolvePublicLiveKitUrl(process.env) && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET),
+      }).iceConfigSource,
       open_reports_count: s.musicHallReports.filter((r) => r.hall_id === hallId && r.status === "OPEN").length,
       blocked_users_count: s.musicHallBlocks.filter((b) => b.hall_id === hallId && b.active !== false).length,
       recent_moderation_events: recentModeration,

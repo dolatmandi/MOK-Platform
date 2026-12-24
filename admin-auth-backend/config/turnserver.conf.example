@@ -1,0 +1,56 @@
+# MOK Coturn (TURN/STUN) Configuration Template (5.160.203.192)
+# Deploy to /etc/turnserver.conf on the VPS (chmod 640 root:turnserver).
+# NEVER commit the real TURN_SHARED_SECRET into Git, APKs, or public files.
+#
+# Rotate any previously exposed secret immediately:
+#   openssl rand -hex 32
+# Set the generated secret BOTH here (`static-auth-secret=...`) AND in:
+#   - Backend env: TURN_SHARED_SECRET=<same-secret>
+#   - LiveKit file (if LIVEKIT_TURN_MANAGED_BY_SERVER=true): /etc/livekit/turn_shared_secret (chmod 600)
+
+# Listening port for STUN/TURN (UDP + TCP)
+listening-port=3478
+listening-ip=0.0.0.0
+
+# Public IP mapping (single-IP VPS)
+external-ip=5.160.203.192
+relay-ip=5.160.203.192
+
+# Realm matching server identity
+realm=5.160.203.192
+
+# TURN REST API ephemeral HMAC-SHA1 authentication
+# NOTE: Do NOT enable `lt-cred-mech` alongside `use-auth-secret`.
+use-auth-secret
+static-auth-secret=__SET_FROM_TURN_SHARED_SECRET__
+
+# Mandatory RFC 5389 fingerprint attribute for WebRTC compatibility
+fingerprint
+
+# Relay UDP port range (non-overlapping split inside UFW 50000-60000/udp alongside LiveKit 50000-54999/udp)
+min-port=55000
+max-port=60000
+
+# Security hardening: prevent SSRF/relaying to loopback or private RFC1918 networks
+no-loopback-peers
+no-multicast-peers
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+
+# Logging (do NOT log credentials)
+log-file=/var/log/turnserver/turnserver.log
+simple-log
+no-stdout-log
+
+# TLS / TURNS (port 5349) — DISABLED until a domain and valid TLS certificate are provisioned.
+# Do NOT enable without valid cert/pkey matching the domain.
+# tls-listening-port=5349
+# cert=/etc/letsencrypt/live/turn.yourdomain.com/fullchain.pem
+# pkey=/etc/letsencrypt/live/turn.yourdomain.com/privkey.pem
+# no-tlsv1
+# no-tlsv1_1
+no-tls
+no-dtls

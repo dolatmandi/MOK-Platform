@@ -29,26 +29,215 @@ export function mapPublishSourcesToLiveKitCodes(sources = []) {
   return codes;
 }
 
-export function resolveIceServersFromEnv(env = process.env) {
+export const MIN_TURN_TTL_SECONDS = 12 * 3600; // 12 hours
+export const MAX_TURN_TTL_SECONDS = 24 * 3600; // 24 hours
+export const DEFAULT_TURN_TTL_SECONDS = 12 * 3600;
+
+function isTruthyEnv(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return normalized === "true" || normalized === "1" || normalized === "yes";
+}
+
+function clampTurnTtlSeconds(raw) {
+  const parsed = Number.parseInt(String(raw ?? ""), 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_TURN_TTL_SECONDS;
+  return Math.max(MIN_TURN_TTL_SECONDS, Math.min(MAX_TURN_TTL_SECONDS, parsed));
+}
+
+function sanitizeTurnUserId(userId) {
+  const cleaned = String(userId || "mok_user")
+    .trim()
+    .replace(/[:\s\x00-\x1f\x7f]+/g, "_")
+    .slice(0, 64);
+  return cleaned || "mok_user";
+}
+
+/**
+ * Generates standard coturn TURN REST API ephemeral credentials (`use-auth-secret`).
+ * Formula:
+ *   username   = "<unix_expiry_timestamp>:<user_id>"
+ *   credential = Base64(HMAC-SHA1(TURN_SHARED_SECRET, username))
+ * Never logs secrets or generated credentials.
+ */
+export function generateTurnRestCredentials({
+  secret,
+  userId = "mok_user",
+  ttlSeconds = DEFAULT_TURN_TTL_SECONDS,
+  nowMs = Date.now(),
+}) {
+  const cleanSecret = String(secret || "").trim();
+  if (!cleanSecret) return null;
+  const effectiveTtl = clampTurnTtlSeconds(ttlSeconds);
+  const expiresAt = Math.floor(nowMs / 1000) + effectiveTtl;
+  const safeUser = sanitizeTurnUserId(userId);
+  const username = `${expiresAt}:${safeUser}`;
+  const credential = crypto
+    .createHmac("sha1", cleanSecret)
+    .update(username, "utf8")
+    .digest("base64");
+  return {
+    username,
+    credential,
+    ttlSeconds: effectiveTtl,
+    expiresAt,
+  };
+}
+
+function resolveTurnUrlsFromEnv(env = process.env) {
+  const listRaw = String(env.TURN_URLS || "").trim();
+  const singleRaw = String(env.TURN_URL || env.WEBRTC_TURN_URL || "").trim();
+  const rawEntries = [];
+  if (listRaw) {
+    rawEntries.push(...listRaw.split(","));
+  } else if (singleRaw) {
+    rawEntries.push(...singleRaw.split(","));
+  }
+  const seen = new Set();
+  const urls = [];
+  for (const item of rawEntries) {
+    const clean = String(item || "").trim();
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
+    if (!lower.startsWith("turn:") && !lower.startsWith("turns:")) continue;
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      urls.push(clean);
+    }
+  }
+  // When only a bare turn:host:port URL without ?transport= is provided, expose both UDP and TCP
+  // so mobile 4G/CGNAT networks blocking UDP can transparently fall back to TURN/TCP.
+  if (urls.length === 1 && urls[0].toLowerCase().startsWith("turn:") && !urls[0].includes("?transport=")) {
+    const base = urls[0];
+    return [`${base}?transport=udp`, `${base}?transport=tcp`];
+  }
+  return urls;
+}
+
+export function isTurnConfigured(env = process.env) {
+  if (isTruthyEnv(env.LIVEKIT_TURN_MANAGED_BY_SERVER)) return true;
+  const turnUrls = resolveTurnUrlsFromEnv(env);
+  if (turnUrls.length === 0) return false;
+  if (String(env.TURN_SHARED_SECRET || "").trim()) return true;
+  if (String(env.WEBRTC_TURN_USERNAME || "").trim() && String(env.WEBRTC_TURN_CREDENTIAL || "").trim()) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolves unified ICE configuration for LiveKit & WebRTC clients.
+ * Precedence:
+ * 1) `WEBRTC_ICE_SERVERS_JSON` explicit override (legacy/custom setups)
+ * 2) `TURN_SHARED_SECRET` + `TURN_URLS`/`TURN_URL`/`WEBRTC_TURN_URL` (TURN REST HMAC-SHA1)
+ * 3) Static `WEBRTC_TURN_URL` + `WEBRTC_TURN_USERNAME` + `WEBRTC_TURN_CREDENTIAL`
+ * 4) STUN-only fallback (`WEBRTC_STUN_URL`)
+ *
+ * When `forLiveKitSfu === true` and `LIVEKIT_TURN_MANAGED_BY_SERVER === "true"`, the backend
+ * returns an empty `iceServers` array with `iceConfigSource: "LIVEKIT_SERVER"` so LiveKit Server's
+ * own `JoinResponse.ice_servers` remains the single source of truth without duplicate conflicts.
+ */
+export function resolveIceConfigFromEnv(
+  env = process.env,
+  { userId = "mok_user", ttlSeconds = undefined, nowMs = Date.now(), forLiveKitSfu = false } = {}
+) {
+  const turnRealm = String(env.TURN_REALM || "").trim();
+  const managedByLiveKit = isTruthyEnv(env.LIVEKIT_TURN_MANAGED_BY_SERVER);
+
+  if (forLiveKitSfu && managedByLiveKit) {
+    return {
+      iceServers: [],
+      iceTransportPolicy: "all",
+      iceConfigSource: "LIVEKIT_SERVER",
+      turnConfigured: true,
+      turnExpiresAt: 0,
+      turnTtlSeconds: 0,
+      turnRealm,
+    };
+  }
+
   const rawJson = String(env.WEBRTC_ICE_SERVERS_JSON || "").trim();
   if (rawJson) {
     try {
       const parsed = JSON.parse(rawJson);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const hasTurn = parsed.some((entry) => {
+          const urls = Array.isArray(entry?.urls) ? entry.urls : [entry?.urls];
+          return urls.some((u) => /^turns?:/i.test(String(u || "").trim()));
+        });
+        return {
+          iceServers: parsed,
+          iceTransportPolicy: "all",
+          iceConfigSource: "STATIC_JSON",
+          turnConfigured: hasTurn,
+          turnExpiresAt: 0,
+          turnTtlSeconds: 0,
+          turnRealm,
+        };
+      }
     } catch {
       // ignore invalid override
     }
   }
+
   const stunUrl = String(env.WEBRTC_STUN_URL || "stun:stun.l.google.com:19302").trim();
-  const servers = [{ urls: [stunUrl] }];
-  const turnUrl = String(env.WEBRTC_TURN_URL || "").trim();
-  if (turnUrl) {
-    const entry = { urls: [turnUrl] };
+  const servers = stunUrl ? [{ urls: [stunUrl] }] : [];
+  const turnUrls = resolveTurnUrlsFromEnv(env);
+  const sharedSecret = String(env.TURN_SHARED_SECRET || "").trim();
+
+  if (turnUrls.length > 0 && sharedSecret) {
+    const creds = generateTurnRestCredentials({
+      secret: sharedSecret,
+      userId,
+      ttlSeconds: ttlSeconds ?? env.TURN_TTL_SECONDS,
+      nowMs,
+    });
+    if (creds) {
+      servers.push({
+        urls: turnUrls,
+        username: creds.username,
+        credential: creds.credential,
+      });
+      return {
+        iceServers: servers,
+        iceTransportPolicy: "all",
+        iceConfigSource: "BACKEND_TURN_REST",
+        turnConfigured: true,
+        turnExpiresAt: creds.expiresAt,
+        turnTtlSeconds: creds.ttlSeconds,
+        turnRealm,
+      };
+    }
+  }
+
+  if (turnUrls.length > 0) {
+    const entry = { urls: turnUrls };
     if (env.WEBRTC_TURN_USERNAME) entry.username = String(env.WEBRTC_TURN_USERNAME);
     if (env.WEBRTC_TURN_CREDENTIAL) entry.credential = String(env.WEBRTC_TURN_CREDENTIAL);
     servers.push(entry);
+    return {
+      iceServers: servers,
+      iceTransportPolicy: "all",
+      iceConfigSource: "STATIC_ENV",
+      turnConfigured: Boolean(env.WEBRTC_TURN_USERNAME && env.WEBRTC_TURN_CREDENTIAL),
+      turnExpiresAt: 0,
+      turnTtlSeconds: 0,
+      turnRealm,
+    };
   }
-  return servers;
+
+  return {
+    iceServers: servers,
+    iceTransportPolicy: "all",
+    iceConfigSource: "STUN_ONLY",
+    turnConfigured: false,
+    turnExpiresAt: 0,
+    turnTtlSeconds: 0,
+    turnRealm,
+  };
+}
+
+export function resolveIceServersFromEnv(env = process.env, options = {}) {
+  return resolveIceConfigFromEnv(env, options).iceServers;
 }
 
 function isDisallowedHostForPublicClient(hostname, isProd) {
@@ -78,8 +267,16 @@ function isDisallowedHostForPublicClient(hostname, isProd) {
   return false;
 }
 
+function isIpv4Literal(hostname) {
+  const host = String(hostname || "").trim();
+  const parts = host.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
+}
+
 export function resolvePublicLiveKitUrl(env = process.env) {
   const isProd = String(env.NODE_ENV || "").trim().toLowerCase() === "production";
+  const allowInsecureIpWs = isTruthyEnv(env.LIVEKIT_ALLOW_INSECURE_IP_WS);
   const candidates = [
     String(env.LIVEKIT_PUBLIC_WSS_URL || "").trim(),
     String(env.LIVEKIT_SFU_URL || "").trim(),
@@ -94,12 +291,19 @@ export function resolvePublicLiveKitUrl(env = process.env) {
       continue;
     }
     const protocol = parsed.protocol.toLowerCase();
-    if (isProd) {
-      if (protocol !== "wss:") continue;
-    } else {
-      if (protocol !== "wss:" && protocol !== "ws:") continue;
-    }
     if (isDisallowedHostForPublicClient(parsed.hostname, isProd)) continue;
+    if (isProd) {
+      if (protocol === "wss:") {
+        return raw.replace(/\/+$/, "");
+      }
+      // Explicit operator opt-in strictly for direct public-IP deployments without a TLS domain yet
+      // (intended for Native Android only; browsers require WSS/HTTPS).
+      if (protocol === "ws:" && allowInsecureIpWs && isIpv4Literal(parsed.hostname)) {
+        return raw.replace(/\/+$/, "");
+      }
+      continue;
+    }
+    if (protocol !== "wss:" && protocol !== "ws:") continue;
     return raw.replace(/\/+$/, "");
   }
   return "";

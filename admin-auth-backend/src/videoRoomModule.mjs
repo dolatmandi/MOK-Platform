@@ -3,7 +3,7 @@ import {
   buildActorInfo,
   canManageAudioRoom,
   mintLiveKitAccessToken,
-  resolveIceServersFromEnv,
+  resolveIceConfigFromEnv,
   resolvePublicLiveKitUrl,
   syncLiveKitParticipantPermissions,
 } from "./liveMediaCore.mjs";
@@ -85,15 +85,20 @@ function resolveAllowedSources({ room, participant }) {
 }
 
 function buildVideoSfuCredentials({ room, participant, tokenSecret, nowMs = Date.now() }) {
-  const iceServers = resolveIceServersFromEnv(process.env);
   const sfuRoomName = room.sfuRoomName || room.id;
   const canPublishSources = resolveAllowedSources({ room, participant });
   const canPublish = Boolean(participant.canPublish) && canPublishSources.length > 0;
   const livekitPublicUrl = resolvePublicLiveKitUrl(process.env);
   const livekitKey = String(process.env.LIVEKIT_API_KEY || "").trim();
   const livekitSecret = String(process.env.LIVEKIT_API_SECRET || "").trim();
+  const useLiveKit = Boolean(livekitPublicUrl && livekitKey && livekitSecret);
+  const iceConfig = resolveIceConfigFromEnv(process.env, {
+    userId: participant.userId,
+    nowMs,
+    forLiveKitSfu: useLiveKit,
+  });
 
-  if (livekitPublicUrl && livekitKey && livekitSecret) {
+  if (useLiveKit) {
     const sfuToken = mintLiveKitAccessToken({
       apiKey: livekitKey,
       apiSecret: livekitSecret,
@@ -115,7 +120,11 @@ function buildVideoSfuCredentials({ room, participant, tokenSecret, nowMs = Date
       canSubscribe: true,
       canPublishData: true,
       canPublishSources,
-      iceServers,
+      iceServers: iceConfig.iceServers,
+      iceTransportPolicy: iceConfig.iceTransportPolicy,
+      iceConfigSource: iceConfig.iceConfigSource,
+      turnConfigured: iceConfig.turnConfigured,
+      turnExpiresAt: iceConfig.turnExpiresAt,
       signalingPath: "/ws/live-rooms",
       videoQualityPreset: room.videoQualityPreset,
     };
@@ -142,7 +151,11 @@ function buildVideoSfuCredentials({ room, participant, tokenSecret, nowMs = Date
     canSubscribe: true,
     canPublishData: true,
     canPublishSources,
-    iceServers,
+    iceServers: iceConfig.iceServers,
+    iceTransportPolicy: iceConfig.iceTransportPolicy,
+    iceConfigSource: iceConfig.iceConfigSource,
+    turnConfigured: iceConfig.turnConfigured,
+    turnExpiresAt: iceConfig.turnExpiresAt,
     signalingPath: "/ws/live-rooms",
     videoQualityPreset: room.videoQualityPreset,
   };

@@ -14,7 +14,6 @@ import com.example.data.model.LiveRoomSfuCredentials
 import com.example.data.model.LiveRoomType
 import com.example.data.model.LiveVideoApiException
 import com.example.data.model.LiveVideoQualityPreset
-import io.livekit.android.ConnectOptions
 import io.livekit.android.LiveKit
 import io.livekit.android.RoomOptions
 import io.livekit.android.events.RoomEvent
@@ -44,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import livekit.org.webrtc.RendererCommon
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -248,20 +248,22 @@ class LiveVideoRoomManager(
 
     private fun connectLiveKitSfu(force: Boolean = false) {
         if (disposed.get() || roomEnded.get()) return
-        val creds = _sfu.value
-        val sfuUrl = creds.sfuUrl.trim()
-        val sfuToken = creds.sfuToken.trim()
+        val initialCreds = _sfu.value
+        val initialUrl = initialCreds.sfuUrl.trim()
+        val initialToken = initialCreds.sfuToken.trim()
 
-        if (sfuUrl.isBlank() || sfuToken.isBlank()) {
+        if (initialUrl.isBlank() || initialToken.isBlank()) {
             _connectionState.value = LiveConnectionState.ERROR
+            MokWebRtcDiagnostics.logFailure(tag, "precheck", null, "missing_sfu_url_or_token")
             onServerError("سرور رسانه زنده (LiveKit SFU) هنوز پیکربندی نشده است؛ نشانی یا توکن اتصال دریافت نشد.")
             return
         }
-        val validScheme = sfuUrl.startsWith("wss://", ignoreCase = true) ||
-            sfuUrl.startsWith("ws://", ignoreCase = true)
+        val validScheme = initialUrl.startsWith("wss://", ignoreCase = true) ||
+            initialUrl.startsWith("ws://", ignoreCase = true)
         if (!validScheme) {
             _connectionState.value = LiveConnectionState.ERROR
-            onServerError("نشانی سرور رسانه زنده نامعتبر است (باید با wss:// آغاز شود).")
+            MokWebRtcDiagnostics.logFailure(tag, "precheck", null, "invalid_sfu_scheme")
+            onServerError("نشانی سرور رسانه زنده نامعتبر است (باید با wss:// یا ws:// آغاز شود).")
             return
         }
         if (!force && !liveKitConnecting.compareAndSet(false, true)) {
@@ -276,19 +278,50 @@ class LiveVideoRoomManager(
 
         scope.launch {
             try {
+                var creds = _sfu.value
+                if (isRetry && MokLiveKitConfigHelper.isTurnCredentialExpired(creds.turnExpiresAt)) {
+                    MokWebRtcDiagnostics.logState(tag, "turnCredential", "expired_refreshing")
+                    LiveVideoApiClient.joinRoom(bearerToken, roomId).onSuccess { refreshed ->
+                        _room.value = refreshed.room
+                        _me.value = refreshed.participant
+                        _sfu.value = refreshed.sfu
+                        creds = refreshed.sfu
+                    }.onFailure { refreshErr ->
+                        MokWebRtcDiagnostics.logFailure(tag, "turnRefresh", refreshErr)
+                    }
+                }
+
+                val sfuUrl = creds.sfuUrl.trim()
+                val sfuToken = creds.sfuToken.trim()
                 val lkRoom = ensureLiveKitRoom()
                 if (disposed.get() || roomEnded.get()) return@launch
 
-                withContext(Dispatchers.Main) {
-                    lkRoom.connect(
-                        url = sfuUrl,
-                        token = sfuToken,
-                        options = ConnectOptions(
-                            autoSubscribe = creds.canSubscribe,
-                            audio = false,
-                            video = false
+                MokWebRtcDiagnostics.logConnectStart(
+                    component = tag,
+                    mode = "LIVEKIT_SFU",
+                    sfuUrl = sfuUrl,
+                    iceConfigSource = creds.iceConfigSource,
+                    iceTransportPolicy = creds.iceTransportPolicy,
+                    turnConfigured = creds.turnConfigured,
+                    turnExpiresAtSec = creds.turnExpiresAt,
+                    iceServers = creds.iceServers
+                )
+
+                val connectOptions = MokLiveKitConfigHelper.buildLiveKitConnectOptions(
+                    autoSubscribe = creds.canSubscribe,
+                    iceServers = creds.iceServers,
+                    iceConfigSource = creds.iceConfigSource,
+                    iceTransportPolicy = creds.iceTransportPolicy
+                )
+
+                withTimeout(MokLiveKitConfigHelper.DEFAULT_CONNECT_TIMEOUT_MS) {
+                    withContext(Dispatchers.Main) {
+                        lkRoom.connect(
+                            url = sfuUrl,
+                            token = sfuToken,
+                            options = connectOptions
                         )
-                    )
+                    }
                 }
 
                 if (disposed.get() || roomEnded.get()) {
@@ -299,24 +332,48 @@ class LiveVideoRoomManager(
                 liveKitReconnectAttempts = 0
                 _connectionState.value = LiveConnectionState.CONNECTED
                 _networkQuality.value = LiveNetworkQuality.GOOD
+                MokWebRtcDiagnostics.logState(tag, "livekit", "connected", "attempt=$liveKitReconnectAttempts")
                 syncInitialPublishedTracks(lkRoom)
                 rebindBestRemoteVideoTrack(lkRoom)
+                scheduleLiveKitIceStatsLog(lkRoom)
             } catch (err: Exception) {
                 if (disposed.get() || roomEnded.get()) return@launch
-                val msg = err.message.orEmpty()
-                val lower = msg.lowercase()
-                Log.w(tag, "LiveKit connect failed (attempt=$liveKitReconnectAttempts): ${err.javaClass.simpleName}")
-                val isAuthError = lower.contains("401") || lower.contains("403") ||
-                    lower.contains("unauthorized") || lower.contains("invalid token") ||
-                    lower.contains("forbidden")
-                if (isAuthError) {
+                val kind = MokWebRtcDiagnostics.classifyError(err)
+                MokWebRtcDiagnostics.logFailure(
+                    component = tag,
+                    stage = "connect",
+                    error = err,
+                    hint = "attempt=$liveKitReconnectAttempts"
+                )
+                if (kind == MokRtcErrorKind.AUTH_FORBIDDEN || kind == MokRtcErrorKind.TURN_AUTH_ERROR) {
                     _connectionState.value = LiveConnectionState.ERROR
-                    onServerError("احراز هویت اتاق زنده (LiveKit) ناموفق بود یا مجوز شما منقضی شده است.")
+                    onServerError(kind.userMessageFa)
                 } else {
-                    scheduleLiveKitReconnect()
+                    scheduleLiveKitReconnect(lastError = err)
                 }
             } finally {
                 liveKitConnecting.set(false)
+            }
+        }
+    }
+
+    private fun scheduleLiveKitIceStatsLog(lkRoom: Room) {
+        scope.launch {
+            delay(2_500L)
+            if (disposed.get() || roomEnded.get()) return@launch
+            runCatching {
+                lkRoom.getSubscriberRTCStats { report ->
+                    val summary = MokWebRtcDiagnostics.summarizeLiveKitStats(report)
+                    MokWebRtcDiagnostics.logCandidateSummary("$tag/sub", summary)
+                }
+            }
+            if (_me.value.canPublish) {
+                runCatching {
+                    lkRoom.getPublisherRTCStats { report ->
+                        val summary = MokWebRtcDiagnostics.summarizeLiveKitStats(report)
+                        MokWebRtcDiagnostics.logCandidateSummary("$tag/pub", summary)
+                    }
+                }
             }
         }
     }
@@ -433,28 +490,40 @@ class LiveVideoRoomManager(
                         liveKitReconnectAttempts = 0
                         _connectionState.value = LiveConnectionState.CONNECTED
                         _networkQuality.value = LiveNetworkQuality.GOOD
+                        MokWebRtcDiagnostics.logState(tag, "roomEvent", "CONNECTED")
+                        scheduleLiveKitIceStatsLog(lkRoom)
                     }
                     is RoomEvent.Reconnecting -> {
                         if (!roomEnded.get()) {
                             _connectionState.value = LiveConnectionState.RECONNECTING
+                            MokWebRtcDiagnostics.logState(tag, "roomEvent", "RECONNECTING")
                         }
                     }
                     is RoomEvent.Reconnected -> {
                         liveKitReconnectAttempts = 0
                         _connectionState.value = LiveConnectionState.CONNECTED
+                        MokWebRtcDiagnostics.logState(tag, "roomEvent", "RECONNECTED")
                         rebindBestRemoteVideoTrack(lkRoom)
+                        scheduleLiveKitIceStatsLog(lkRoom)
                     }
                     is RoomEvent.Disconnected -> {
+                        MokWebRtcDiagnostics.logState(
+                            tag,
+                            "roomEvent",
+                            "DISCONNECTED",
+                            "reason=${event.reason?.name ?: "unknown"}"
+                        )
                         if (roomEnded.get()) {
                             _connectionState.value = LiveConnectionState.ENDED
                         } else if (!disposed.get()) {
                             _networkQuality.value = LiveNetworkQuality.LOST
-                            scheduleLiveKitReconnect()
+                            scheduleLiveKitReconnect(lastError = event.error)
                         }
                     }
                     is RoomEvent.FailedToConnect -> {
+                        MokWebRtcDiagnostics.logFailure(tag, "roomEvent.FailedToConnect", event.error)
                         if (!roomEnded.get() && !disposed.get()) {
-                            scheduleLiveKitReconnect()
+                            scheduleLiveKitReconnect(lastError = event.error)
                         }
                     }
                     is RoomEvent.TrackSubscribed -> {
@@ -820,16 +889,23 @@ class LiveVideoRoomManager(
         }
     }
 
-    private fun scheduleLiveKitReconnect() {
+    private fun scheduleLiveKitReconnect(lastError: Throwable? = null) {
         if (disposed.get() || roomEnded.get() || liveKitReconnectJob?.isActive == true) return
         if (liveKitReconnectAttempts >= maxReconnectAttempts) {
             _connectionState.value = LiveConnectionState.ERROR
-            onServerError("اتصال به سرور رسانه زنده برقرار نشد. لطفاً اینترنت خود را بررسی کرده و دوباره تلاش کنید.")
+            val kind = MokWebRtcDiagnostics.classifyError(lastError)
+            onServerError(kind.userMessageFa)
             return
         }
         _connectionState.value = LiveConnectionState.RECONNECTING
         val delayMs = minOf(30_000L, 1_500L shl minOf(liveKitReconnectAttempts, 4))
         liveKitReconnectAttempts += 1
+        MokWebRtcDiagnostics.logState(
+            tag,
+            "reconnect",
+            "scheduled",
+            "attempt=$liveKitReconnectAttempts delayMs=$delayMs"
+        )
         liveKitReconnectJob = scope.launch {
             delay(delayMs)
             if (!disposed.get() && !roomEnded.get()) {

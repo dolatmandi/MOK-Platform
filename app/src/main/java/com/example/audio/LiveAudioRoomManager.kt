@@ -7,8 +7,11 @@ import com.example.auth.AdminAuthClient
 import com.example.data.model.AudioRoomConnectionState
 import com.example.data.model.AudioRoomItem
 import com.example.data.model.AudioRoomJoinBundle
+import com.example.data.model.LiveRoomIceServer
 import com.example.data.model.SfuIceServerConfig
 import com.example.data.model.SfuJoinCredentials
+import com.example.video.MokLiveKitConfigHelper
+import com.example.video.MokWebRtcDiagnostics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,7 +114,7 @@ class WebRtcSfuAudioTransport(
         this.reconnectAttempts = 0
 
         configureAndroidAudioCommunication(true)
-        initWebRtcAudioPipeline(joinBundle.sfu.iceServers)
+        initWebRtcAudioPipeline(joinBundle.sfu)
         setLocalMicrophoneEnabled(
             enabled = joinBundle.participant.isMicOn,
             canSpeak = joinBundle.participant.canSpeak,
@@ -145,7 +148,8 @@ class WebRtcSfuAudioTransport(
         }
     }
 
-    private fun initWebRtcAudioPipeline(iceServers: List<SfuIceServerConfig>) {
+    private fun initWebRtcAudioPipeline(sfu: SfuJoinCredentials) {
+        val iceServers: List<SfuIceServerConfig> = sfu.iceServers
         try {
             if (!webrtcInitialized) {
                 PeerConnectionFactory.initialize(
@@ -178,36 +182,64 @@ class WebRtcSfuAudioTransport(
             track.setEnabled(false)
             localAudioTrack = track
 
-            val rtcIceServers = iceServers.mapNotNull { cfg ->
-                if (cfg.urls.isEmpty()) null
-                else {
-                    val builder = PeerConnection.IceServer.builder(cfg.urls)
-                    if (cfg.username.isNotBlank()) builder.setUsername(cfg.username)
-                    if (cfg.credential.isNotBlank()) builder.setPassword(cfg.credential)
-                    builder.createIceServer()
-                }
+            val mappedIceServers = iceServers.map {
+                LiveRoomIceServer(urls = it.urls, username = it.username, credential = it.credential)
             }
-            val rtcConfig = PeerConnection.RTCConfiguration(rtcIceServers).apply {
-                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-                continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
-            }
+            MokWebRtcDiagnostics.logConnectStart(
+                component = tag,
+                mode = "AUDIO_SFU_WEBRTC",
+                sfuUrl = activeBaseUrl,
+                iceConfigSource = sfu.iceConfigSource,
+                iceTransportPolicy = sfu.iceTransportPolicy,
+                turnConfigured = sfu.turnConfigured,
+                turnExpiresAtSec = sfu.turnExpiresAt,
+                iceServers = mappedIceServers
+            )
+
+            val rtcConfig = MokLiveKitConfigHelper.buildNativeRtcConfig(
+                servers = mappedIceServers,
+                iceTransportPolicy = sfu.iceTransportPolicy
+            )
+            val candidateCounter = MokWebRtcDiagnostics.CandidateCounter()
+            var createdPc: PeerConnection? = null
 
             val pc = factory.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
-                override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+                override fun onSignalingChange(state: PeerConnection.SignalingState?) {
+                    MokWebRtcDiagnostics.logState(tag, "signaling", state?.name ?: "null")
+                }
                 override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+                    MokWebRtcDiagnostics.logState(tag, "iceConnection", state?.name ?: "null")
                     when (state) {
                         PeerConnection.IceConnectionState.CONNECTED,
-                        PeerConnection.IceConnectionState.COMPLETED ->
+                        PeerConnection.IceConnectionState.COMPLETED -> {
                             listener?.onConnectionStateChanged(AudioRoomConnectionState.CONNECTED)
+                            createdPc?.getStats { report ->
+                                val summary = MokWebRtcDiagnostics.summarizeNativeStats(report)
+                                MokWebRtcDiagnostics.logCandidateSummary(tag, summary)
+                            }
+                        }
                         PeerConnection.IceConnectionState.DISCONNECTED ->
                             listener?.onConnectionStateChanged(AudioRoomConnectionState.RECONNECTING)
+                        PeerConnection.IceConnectionState.FAILED ->
+                            MokWebRtcDiagnostics.logFailure(
+                                tag,
+                                "iceFailed",
+                                null,
+                                "candidates=(${candidateCounter.snapshot()})"
+                            )
                         else -> Unit
                     }
                 }
                 override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-                override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
+                override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
+                    val extra = if (state == PeerConnection.IceGatheringState.COMPLETE) {
+                        "candidates=(${candidateCounter.snapshot()})"
+                    } else ""
+                    MokWebRtcDiagnostics.logState(tag, "iceGathering", state?.name ?: "null", extra)
+                }
                 override fun onIceCandidate(candidate: IceCandidate?) {
                     if (candidate != null) {
+                        candidateCounter.record(candidate.sdp)
                         val payload = JSONObject().apply {
                             put("type", "SFU_ICE")
                             put(
@@ -229,6 +261,7 @@ class WebRtcSfuAudioTransport(
                 override fun onRenegotiationNeeded() {}
                 override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
             })
+            createdPc = pc
             pc?.addTrack(track, listOf("mok_audio_stream"))
             peerConnection = pc
         } catch (t: Throwable) {

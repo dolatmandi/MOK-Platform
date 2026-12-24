@@ -7,6 +7,7 @@ export const COMMENT_MAX_LENGTH = 1500;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_COMMENTS = 20;
 const RATE_LIMIT_MAX_TOGGLES = 60;
+const RATE_LIMIT_MAX_REPORTS = 15;
 
 const _rateBuckets = new Map();
 
@@ -51,9 +52,70 @@ export function ensureSocialStore(state) {
   if (!Array.isArray(state.contentComments)) state.contentComments = [];
   if (!Array.isArray(state.contentLikes)) state.contentLikes = [];
   if (!Array.isArray(state.contentReactions)) state.contentReactions = [];
+  if (!Array.isArray(state.contentCommentReports)) state.contentCommentReports = [];
   if (!Array.isArray(state.mediaAlbums)) state.mediaAlbums = [];
   if (!state.contentSettings || typeof state.contentSettings !== "object") state.contentSettings = {};
   return state;
+}
+
+function emitSocialEvent(onSocialEvent, event) {
+  if (typeof onSocialEvent !== "function") return;
+  try {
+    onSocialEvent(event);
+  } catch {
+    // WebSocket broadcast errors must never break REST persistence
+  }
+}
+
+function resolveActorProfileFallback(state, likeRow) {
+  const actorKey = String(likeRow?.actor_key || "");
+  if (likeRow?.display_name) {
+    return {
+      user_id: String(likeRow.user_id || ""),
+      display_name: String(likeRow.display_name),
+      avatar_url: String(likeRow.avatar_url || ""),
+      is_verified: Boolean(likeRow.is_verified),
+      is_admin: actorKey.startsWith("admin:"),
+    };
+  }
+  if (actorKey.startsWith("admin:")) {
+    const uname = actorKey.slice("admin:".length);
+    const admins = Array.isArray(state.admins) ? state.admins : [];
+    const found = admins.find((a) => String(a?.username || a?.id || "").trim() === uname);
+    if (found) {
+      return {
+        user_id: String(found.id || uname),
+        display_name: String(found.displayName || found.fullName || uname),
+        avatar_url: String(found.avatarUrl || found.profilePhotoUrl || ""),
+        is_verified: true,
+        is_admin: true,
+      };
+    }
+    return { user_id: uname, display_name: uname || "مدیریت MOK", avatar_url: "", is_verified: true, is_admin: true };
+  }
+  if (actorKey.startsWith("user:")) {
+    const uid = actorKey.slice("user:".length);
+    const users = Array.isArray(state.users) ? state.users : [];
+    const found = users.find((u) => String(u?.id || u?.userId || "").trim() === uid);
+    if (found) {
+      const fullName = String(
+        found.displayName ||
+        found.fullName ||
+        `${found.firstName || ""} ${found.lastName || ""}`.trim() ||
+        found.username ||
+        "کاربر MOK"
+      );
+      return {
+        user_id: uid,
+        display_name: fullName,
+        avatar_url: String(found.avatarUrl || found.profilePhotoUrl || ""),
+        is_verified: Boolean(found.isVerified || found.verified),
+        is_admin: false,
+      };
+    }
+    return { user_id: uid, display_name: "کاربر MOK", avatar_url: "", is_verified: false, is_admin: false };
+  }
+  return { user_id: "", display_name: "کاربر MOK", avatar_url: "", is_verified: false, is_admin: false };
 }
 
 export function resolveSocialActor(authResult) {
@@ -236,6 +298,8 @@ export function listContentComments(authService, {
   limit = 30,
   offset = 0,
   userAuth = null,
+  authorActorKey = "",
+  authorUserId = "",
 }) {
   const cType = normalizeContentType(contentType);
   const cId = normalizeContentId(contentId);
@@ -248,6 +312,8 @@ export function listContentComments(authService, {
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
   const safeOffset = Math.max(0, Number(offset) || 0);
   const parentFilter = String(parentCommentId || "").trim();
+  const postAuthorKey = String(authorActorKey || "").trim();
+  const postAuthorUid = String(authorUserId || "").trim();
 
   const allActive = s.contentComments.filter(
     (c) => !c.deleted_at && c.content_type === cType && c.content_id === cId
@@ -256,6 +322,11 @@ export function listContentComments(authService, {
   const enrich = (c) => {
     const commentLikes = s.contentLikes.filter((l) => l.content_type === "COMMENT" && l.content_id === c.comment_id);
     const replyCount = allActive.filter((x) => x.parent_comment_id === c.comment_id).length;
+    const isPostAuthor = Boolean(
+      c.is_post_author ||
+      (postAuthorKey && c.actor_key === postAuthorKey) ||
+      (postAuthorUid && c.user_id && c.user_id === postAuthorUid)
+    );
     return {
       comment_id: c.comment_id,
       content_type: c.content_type,
@@ -268,6 +339,7 @@ export function listContentComments(authService, {
       is_registered_user: Boolean(c.is_registered_user),
       is_verified: Boolean(c.is_verified),
       is_admin_reply: Boolean(c.is_admin_reply),
+      is_post_author: isPostAuthor,
       is_own_comment: Boolean(viewerKey && c.actor_key === viewerKey),
       body: c.body,
       likes_count: commentLikes.length,
@@ -325,6 +397,9 @@ export function postContentComment(authService, {
   parentCommentId = "",
   body,
   userAuth = null,
+  authorActorKey = "",
+  authorUserId = "",
+  onSocialEvent = null,
   nowMs = Date.now(),
 }) {
   const actor = resolveSocialActor(userAuth);
@@ -365,6 +440,10 @@ export function postContentComment(authService, {
     replyToName = parent.author_name || "";
   }
 
+  const isPostAuthor = Boolean(
+    (authorActorKey && String(authorActorKey).trim() === actor.actorKey) ||
+    (authorUserId && String(authorUserId).trim() === actor.userId)
+  );
   const nowIso = new Date(nowMs).toISOString();
   const comment = {
     comment_id: genId("cmt"),
@@ -380,6 +459,7 @@ export function postContentComment(authService, {
     is_registered_user: !actor.isAdmin,
     is_verified: actor.isVerified,
     is_admin_reply: actor.isAdmin,
+    is_post_author: isPostAuthor,
     body: cleanBody,
     likes_count: 0,
     deleted_at: null,
@@ -408,36 +488,47 @@ export function postContentComment(authService, {
     (c) => !c.deleted_at && c.content_type === cType && c.content_id === cId
   ).length;
 
+  const publicComment = {
+    comment_id: comment.comment_id,
+    content_type: comment.content_type,
+    content_id: comment.content_id,
+    parent_comment_id: comment.parent_comment_id,
+    reply_to_user_id: comment.reply_to_user_id,
+    reply_to_name: comment.reply_to_name,
+    author_name: comment.author_name,
+    author_avatar_url: comment.author_avatar_url,
+    is_registered_user: comment.is_registered_user,
+    is_verified: comment.is_verified,
+    is_admin_reply: comment.is_admin_reply,
+    is_post_author: Boolean(comment.is_post_author),
+    is_own_comment: true,
+    body: comment.body,
+    likes_count: 0,
+    is_liked: false,
+    reply_count: 0,
+    created_at: comment.created_at,
+    created_at_epoch_ms: comment.created_at_epoch_ms,
+  };
+
+  emitSocialEvent(onSocialEvent, {
+    type: "SOCIAL_COMMENT_CREATED",
+    content_type: cType,
+    content_id: cId,
+    comments_count: totalCount,
+    comment: { ...publicComment, is_own_comment: false },
+  });
+
   return {
     ok: true,
     status: 201,
     data: {
       comments_count: totalCount,
-      comment: {
-        comment_id: comment.comment_id,
-        content_type: comment.content_type,
-        content_id: comment.content_id,
-        parent_comment_id: comment.parent_comment_id,
-        reply_to_user_id: comment.reply_to_user_id,
-        reply_to_name: comment.reply_to_name,
-        author_name: comment.author_name,
-        author_avatar_url: comment.author_avatar_url,
-        is_registered_user: comment.is_registered_user,
-        is_verified: comment.is_verified,
-        is_admin_reply: comment.is_admin_reply,
-        is_own_comment: true,
-        body: comment.body,
-        likes_count: 0,
-        is_liked: false,
-        reply_count: 0,
-        created_at: comment.created_at,
-        created_at_epoch_ms: comment.created_at_epoch_ms,
-      },
+      comment: publicComment,
     },
   };
 }
 
-export function deleteContentComment(authService, { contentType = "", contentId = "", commentId, userAuth = null, nowMs = Date.now() }) {
+export function deleteContentComment(authService, { contentType = "", contentId = "", commentId, userAuth = null, onSocialEvent = null, nowMs = Date.now() }) {
   const actor = resolveSocialActor(userAuth);
   if (!actor.ok) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", message: "احراز هویت الزامی است." };
@@ -462,10 +553,126 @@ export function deleteContentComment(authService, { contentType = "", contentId 
   const totalCount = s.contentComments.filter(
     (x) => !x.deleted_at && x.content_type === c.content_type && x.content_id === c.content_id
   ).length;
+  emitSocialEvent(onSocialEvent, {
+    type: "SOCIAL_COMMENT_DELETED",
+    content_type: c.content_type,
+    content_id: c.content_id,
+    comment_id: c.comment_id,
+    comments_count: totalCount,
+  });
   return { ok: true, status: 200, data: { deleted: true, comment_id: c.comment_id, comments_count: totalCount } };
 }
 
-export function toggleContentLike(authService, { contentType, contentId, action = "toggle", userAuth = null, nowMs = Date.now() }) {
+export function reportContentComment(authService, {
+  contentType = "",
+  contentId = "",
+  commentId,
+  reason = "INAPPROPRIATE",
+  userAuth = null,
+  nowMs = Date.now(),
+}) {
+  const actor = resolveSocialActor(userAuth);
+  if (!actor.ok) {
+    return { ok: false, status: 401, code: "UNAUTHORIZED", message: "برای گزارش دیدگاه ابتدا وارد حساب کاربری خود شوید." };
+  }
+  if (!checkRateLimit(`rpt:${actor.actorKey}`, RATE_LIMIT_MAX_REPORTS, nowMs)) {
+    return { ok: false, status: 429, code: "RATE_LIMITED", message: "تعداد گزارش‌های شما زیاد است. کمی صبر کنید." };
+  }
+  const s = ensureSocialStore(authService.state);
+  const c = s.contentComments.find(
+    (x) => !x.deleted_at &&
+      x.comment_id === String(commentId || "").trim() &&
+      (!contentType || x.content_type === normalizeContentType(contentType)) &&
+      (!contentId || x.content_id === normalizeContentId(contentId))
+  );
+  if (!c) {
+    return { ok: false, status: 404, code: "COMMENT_NOT_FOUND", message: "دیدگاه یافت نشد." };
+  }
+  const cleanReason = cleanText(reason || "INAPPROPRIATE", 240) || "INAPPROPRIATE";
+  const nowIso = new Date(nowMs).toISOString();
+  const existing = s.contentCommentReports.find(
+    (r) => r.comment_id === c.comment_id && r.reporter_actor_key === actor.actorKey
+  );
+  if (existing) {
+    existing.reason = cleanReason;
+    existing.updated_at = nowIso;
+    if (typeof authService._persist === "function") authService._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: { reported: true, duplicate: true, report_id: existing.report_id, comment_id: c.comment_id },
+    };
+  }
+  const report = {
+    report_id: genId("rpt"),
+    content_type: c.content_type,
+    content_id: c.content_id,
+    comment_id: c.comment_id,
+    reporter_actor_key: actor.actorKey,
+    reporter_user_id: actor.userId,
+    reporter_name: actor.displayName,
+    reason: cleanReason,
+    status: "OPEN",
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  s.contentCommentReports.push(report);
+  if (typeof authService._persist === "function") authService._persist();
+  return {
+    ok: true,
+    status: 201,
+    data: { reported: true, duplicate: false, report_id: report.report_id, comment_id: c.comment_id },
+  };
+}
+
+export function listContentLikers(authService, {
+  contentType,
+  contentId,
+  limit = 40,
+  offset = 0,
+}) {
+  const cType = normalizeContentType(contentType);
+  const cId = normalizeContentId(contentId);
+  if (!cType || !cId) {
+    return { ok: false, status: 400, code: "INVALID_TARGET", message: "شناسه محتوا نامعتبر است." };
+  }
+  const s = ensureSocialStore(authService.state);
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 40));
+  const safeOffset = Math.max(0, Number(offset) || 0);
+
+  const matching = s.contentLikes
+    .filter((l) => l.content_type === cType && l.content_id === cId)
+    .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+
+  const page = matching.slice(safeOffset, safeOffset + safeLimit).map((l) => {
+    const profile = resolveActorProfileFallback(s, l);
+    return {
+      id: l.id,
+      actor_key: l.actor_key,
+      user_id: profile.user_id,
+      display_name: profile.display_name,
+      avatar_url: profile.avatar_url,
+      is_verified: profile.is_verified,
+      is_admin: profile.is_admin,
+      created_at: l.created_at || "",
+    };
+  });
+  const hasMore = safeOffset + safeLimit < matching.length;
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      content_type: cType,
+      content_id: cId,
+      total: matching.length,
+      has_more: hasMore,
+      next_offset: hasMore ? safeOffset + safeLimit : null,
+      likers: page,
+    },
+  };
+}
+
+export function toggleContentLike(authService, { contentType, contentId, action = "toggle", userAuth = null, onSocialEvent = null, nowMs = Date.now() }) {
   const actor = resolveSocialActor(userAuth);
   if (!actor.ok) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", message: "برای پسندیدن ابتدا وارد حساب کاربری خود شوید." };
@@ -482,11 +689,22 @@ export function toggleContentLike(authService, { contentType, contentId, action 
   const idx = s.contentLikes.findIndex(
     (l) => l.content_type === cType && l.content_id === cId && l.actor_key === actor.actorKey
   );
+  const makeLikeRow = () => ({
+    id: genId("lk"),
+    content_type: cType,
+    content_id: cId,
+    actor_key: actor.actorKey,
+    user_id: actor.userId,
+    display_name: actor.displayName,
+    avatar_url: actor.avatarUrl,
+    is_verified: Boolean(actor.isVerified),
+    created_at: new Date(nowMs).toISOString(),
+  });
   const mode = String(action || "toggle").toLowerCase();
   let liked;
   if (mode === "like") {
     if (idx < 0) {
-      s.contentLikes.push({ id: genId("lk"), content_type: cType, content_id: cId, actor_key: actor.actorKey, created_at: new Date(nowMs).toISOString() });
+      s.contentLikes.push(makeLikeRow());
     }
     liked = true;
   } else if (mode === "unlike") {
@@ -497,7 +715,7 @@ export function toggleContentLike(authService, { contentType, contentId, action 
       s.contentLikes.splice(idx, 1);
       liked = false;
     } else {
-      s.contentLikes.push({ id: genId("lk"), content_type: cType, content_id: cId, actor_key: actor.actorKey, created_at: new Date(nowMs).toISOString() });
+      s.contentLikes.push(makeLikeRow());
       liked = true;
     }
   }
@@ -508,10 +726,16 @@ export function toggleContentLike(authService, { contentType, contentId, action 
     if (cmt) cmt.likes_count = likesCount;
   }
   if (typeof authService._persist === "function") authService._persist();
+  emitSocialEvent(onSocialEvent, {
+    type: "SOCIAL_LIKE_UPDATED",
+    content_type: cType,
+    content_id: cId,
+    likes_count: likesCount,
+  });
   return { ok: true, status: 200, data: { content_type: cType, content_id: cId, liked, likes_count: likesCount } };
 }
 
-export function toggleContentReaction(authService, { contentType, contentId, emoji, userAuth = null, nowMs = Date.now() }) {
+export function toggleContentReaction(authService, { contentType, contentId, emoji, userAuth = null, onSocialEvent = null, nowMs = Date.now() }) {
   const actor = resolveSocialActor(userAuth);
   if (!actor.ok) {
     return { ok: false, status: 401, code: "UNAUTHORIZED", message: "برای ثبت واکنش ابتدا وارد حساب کاربری خود شوید." };
@@ -556,13 +780,21 @@ export function toggleContentReaction(authService, { contentType, contentId, emo
   }
 
   if (typeof authService._persist === "function") authService._persist();
+  const reactionSummary = buildReactionSummary(s, cType, cId, actor.actorKey);
+  emitSocialEvent(onSocialEvent, {
+    type: "SOCIAL_REACTION_UPDATED",
+    content_type: cType,
+    content_id: cId,
+    total_reactions: reactionSummary.total_reactions,
+    reactions: reactionSummary.reactions.map((r) => ({ emoji: r.emoji, count: r.count })),
+  });
   return {
     ok: true,
     status: 200,
     data: {
       content_type: cType,
       content_id: cId,
-      ...buildReactionSummary(s, cType, cId, actor.actorKey),
+      ...reactionSummary,
     },
   };
 }

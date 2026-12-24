@@ -569,6 +569,13 @@ object OunBaManApiClient {
             })
         }
         put("videoUrl", n.videoUrl)
+        put("videoTitle", n.videoTitle)
+        put("videoDescription", n.videoDescription)
+        put("videoCoverUrl", n.videoCoverUrl)
+        put("promoText", n.promoText)
+        put("invitationText", n.invitationText)
+        put("linkedNeedId", n.linkedNeedId)
+        put("linkedNeedTitle", n.linkedNeedTitle)
         put("isBandRequirement", n.isBandRequirement)
         put("totalCapacity", n.totalCapacity.coerceAtLeast(0))
         put("registeredCount", n.registeredCount.coerceAtLeast(0))
@@ -632,6 +639,13 @@ object OunBaManApiClient {
             mediaItems = mediaItems,
             imageUrls = imageUrls.ifEmpty { mediaItems.map { it.url } },
             videoUrl = o.optString("videoUrl", o.optString("video_url", "")),
+            videoTitle = o.optString("videoTitle", o.optString("video_title", "")),
+            videoDescription = o.optString("videoDescription", o.optString("video_description", "")),
+            videoCoverUrl = o.optString("videoCoverUrl", o.optString("video_cover_url", "")),
+            promoText = o.optString("promoText", o.optString("promo_text", "")),
+            invitationText = o.optString("invitationText", o.optString("invitation_text", "")),
+            linkedNeedId = o.optString("linkedNeedId", o.optString("linked_need_id", "")),
+            linkedNeedTitle = o.optString("linkedNeedTitle", o.optString("linked_need_title", "")),
             isBandRequirement = o.optBoolean("isBandRequirement", o.optBoolean("is_band_requirement", false)),
             totalCapacity = o.optInt("totalCapacity", o.optInt("total_capacity", 0)).coerceAtLeast(0),
             registeredCount = o.optInt("registeredCount", o.optInt("registered_count", 0)).coerceAtLeast(0),

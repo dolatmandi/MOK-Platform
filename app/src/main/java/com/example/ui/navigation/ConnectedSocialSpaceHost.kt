@@ -24,7 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.example.ui.cms.MokCmsTextRole
+import com.example.ui.cms.MokText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -415,7 +416,12 @@ internal fun ClubExecutiveRequestsExtraSection(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("درخواست اجرای کلوب", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                MokText(
+                    "درخواست اجرای کلوب",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    cmsRole = MokCmsTextRole.BUTTON_LABEL
+                )
             }
             OutlinedButton(
                 onClick = { dialogKind = "MUSIC_IDEA" },
@@ -424,7 +430,12 @@ internal fun ClubExecutiveRequestsExtraSection(
             ) {
                 Icon(Icons.Default.Lightbulb, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("ثبت ایده موسیقی", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                MokText(
+                    "ثبت ایده موسیقی",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    cmsRole = MokCmsTextRole.BUTTON_LABEL
+                )
             }
         }
         requests.forEach { req ->
@@ -459,8 +470,18 @@ internal fun SpaceLegacyInfoCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Normal)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MokText(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Normal,
+                cmsEditable = false
+            )
+            MokText(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                cmsEditable = false
+            )
         }
     }
 }
@@ -493,9 +514,20 @@ internal fun SpaceLegacyPagesAndLinksSection(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = ForumShieldBlue)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(link.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Normal)
+                        MokText(
+                            link.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Normal,
+                            cmsEditable = false
+                        )
                         if (link.description.isNotBlank()) {
-                            Text(link.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            MokText(
+                                link.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                cmsEditable = false
+                            )
                         }
                     }
                 }
@@ -516,7 +548,13 @@ internal fun SpaceLegacyPagesAndLinksSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = ForumShieldBlue)
-                    Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
+                    MokText(
+                        item.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Normal,
+                        cmsEditable = false,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

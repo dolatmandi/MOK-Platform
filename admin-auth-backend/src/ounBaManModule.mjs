@@ -282,6 +282,13 @@ function enrichNeedRecord(n, { isAdmin = false } = {}) {
     isFull: n.statusKey === "FULL" || (n.totalCapacity > 0 && (n.registeredCount || 0) >= n.totalCapacity),
     responsiblePhone: isAdmin ? (n.responsiblePhone || "") : "",
     contactPhone: n.contactPhone || "",
+    promoText: cleanText(n.promoText || "", 1200),
+    invitationText: cleanText(n.invitationText || "", 800),
+    videoTitle: cleanText(n.videoTitle || "", 200),
+    videoDescription: cleanText(n.videoDescription || "", 3000),
+    videoCoverUrl: sanitizeSafeHttpUrl(n.videoCoverUrl || ""),
+    linkedNeedId: cleanText(n.linkedNeedId || "", 120),
+    linkedNeedTitle: cleanText(n.linkedNeedTitle || "", 200),
     adminNotes: isAdmin ? (n.adminNotes || "") : "",
   };
 }
@@ -1254,13 +1261,14 @@ export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now(), { ad
   const description = cleanText(payload.description ?? existing?.description ?? "", 4000);
   const shortDescription = cleanText(payload.shortDescription ?? existing?.shortDescription ?? "", 300) || description.slice(0, 200);
   const videoUrl = sanitizeSafeHttpUrl(payload.videoUrl ?? existing?.videoUrl ?? "");
+  const videoCoverUrl = sanitizeSafeHttpUrl(payload.videoCoverUrl ?? existing?.videoCoverUrl ?? "");
   const incomingCover = sanitizeSafeHttpUrl(payload.coverImageUrl ?? existing?.coverImageUrl ?? "");
   const mediaItems = normalizeMediaItems(
     payload.mediaItems !== undefined ? payload.mediaItems : existing?.mediaItems,
     payload.imageUrls !== undefined ? payload.imageUrls : existing?.imageUrls,
     incomingCover
   );
-  const coverImageUrl = incomingCover || mediaItems.find((m) => m.isFeatured)?.url || mediaItems[0]?.url || "";
+  const coverImageUrl = incomingCover || videoCoverUrl || mediaItems.find((m) => m.isFeatured)?.url || mediaItems[0]?.url || "";
   const explicitContentType = payload.contentType !== undefined && String(payload.contentType || "").trim() !== "";
   const contentType = explicitContentType
     ? normalizeContentType(payload.contentType, "TEXT")
@@ -1278,6 +1286,20 @@ export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now(), { ad
     }
   }
 
+  const nextId = existing?.id || incomingId || `obmn_${nowMs}_${crypto.randomBytes(3).toString("hex")}`;
+  const rawLinkedNeedId = cleanText(payload.linkedNeedId ?? existing?.linkedNeedId ?? "", 120);
+  let linkedNeedId = "";
+  let linkedNeedTitle = "";
+  if (rawLinkedNeedId && rawLinkedNeedId !== nextId) {
+    const linked = store.needs.find((n) => n.id === rawLinkedNeedId);
+    if (linked) {
+      linkedNeedId = linked.id;
+      linkedNeedTitle = cleanText(linked.title, 200);
+    } else if (payload.linkedNeedId !== undefined && String(payload.linkedNeedId).trim() !== "") {
+      return { ok: false, status: 400, code: "LINKED_NEED_NOT_FOUND", message: "نیازمندی انتخاب‌شده برای اتصال یافت نشد." };
+    }
+  }
+
   const urgencyLevel = normalizeUrgencyLevel(payload.urgencyLevel ?? existing?.urgencyLevel ?? "NORMAL", "NORMAL");
   const adminId = cleanText(admin?.id || admin?.username || "", 120);
   const adminName = cleanText(admin?.displayTitle || admin?.displayName || admin?.username || "", 160);
@@ -1286,7 +1308,7 @@ export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now(), { ad
     : (existing?.publishedAtMs || 0);
 
   const need = {
-    id: existing?.id || incomingId || `obmn_${nowMs}_${crypto.randomBytes(3).toString("hex")}`,
+    id: nextId,
     title,
     shortDescription,
     city: cleanText(payload.city ?? existing?.city ?? "کرمانشاه", 120) || "کرمانشاه",
@@ -1299,12 +1321,19 @@ export function upsertOunBaManNeed(state, payload = {}, nowMs = Date.now(), { ad
     opportunities: cleanText(payload.opportunities ?? existing?.opportunities ?? "", 1200),
     additionalInfo: cleanText(payload.additionalInfo ?? existing?.additionalInfo ?? "", 1500),
     participationRequirements: cleanText(payload.participationRequirements ?? existing?.participationRequirements ?? "", 600),
+    promoText: cleanText(payload.promoText ?? existing?.promoText ?? "", 1200),
+    invitationText: cleanText(payload.invitationText ?? existing?.invitationText ?? "", 800),
     contactPhone: normalizePhone(payload.contactPhone ?? existing?.contactPhone ?? ""),
     externalLink: sanitizeSafeHttpUrl(payload.externalLink ?? existing?.externalLink ?? ""),
     coverImageUrl,
     mediaItems,
     imageUrls: mediaItems.map((m) => m.url).slice(0, 12),
     videoUrl,
+    videoTitle: cleanText(payload.videoTitle ?? existing?.videoTitle ?? "", 200),
+    videoDescription: cleanText(payload.videoDescription ?? existing?.videoDescription ?? "", 3000),
+    videoCoverUrl,
+    linkedNeedId,
+    linkedNeedTitle,
     isBandRequirement: Boolean(payload.isBandRequirement ?? existing?.isBandRequirement ?? false),
     totalCapacity,
     registeredCount: existing?.registeredCount || 0,
@@ -1363,7 +1392,26 @@ export function patchOunBaManNeed(state, needId, payload = {}, nowMs = Date.now(
   if (payload.participationRequirements !== undefined) existing.participationRequirements = cleanText(payload.participationRequirements, 600);
   if (payload.contactPhone !== undefined) existing.contactPhone = normalizePhone(payload.contactPhone);
   if (payload.externalLink !== undefined) existing.externalLink = sanitizeSafeHttpUrl(payload.externalLink);
+  if (payload.promoText !== undefined) existing.promoText = cleanText(payload.promoText, 1200);
+  if (payload.invitationText !== undefined) existing.invitationText = cleanText(payload.invitationText, 800);
   if (payload.videoUrl !== undefined) existing.videoUrl = sanitizeSafeHttpUrl(payload.videoUrl);
+  if (payload.videoTitle !== undefined) existing.videoTitle = cleanText(payload.videoTitle, 200);
+  if (payload.videoDescription !== undefined) existing.videoDescription = cleanText(payload.videoDescription, 3000);
+  if (payload.videoCoverUrl !== undefined) existing.videoCoverUrl = sanitizeSafeHttpUrl(payload.videoCoverUrl);
+  if (payload.linkedNeedId !== undefined) {
+    const rawLink = cleanText(payload.linkedNeedId, 120);
+    if (!rawLink) {
+      existing.linkedNeedId = "";
+      existing.linkedNeedTitle = "";
+    } else if (rawLink !== existing.id) {
+      const linked = store.needs.find((n) => n.id === rawLink);
+      if (!linked) {
+        return { ok: false, status: 400, code: "LINKED_NEED_NOT_FOUND", message: "نیازمندی انتخاب‌شده برای اتصال یافت نشد." };
+      }
+      existing.linkedNeedId = linked.id;
+      existing.linkedNeedTitle = cleanText(linked.title, 200);
+    }
+  }
   if (payload.coverImageUrl !== undefined) existing.coverImageUrl = sanitizeSafeHttpUrl(payload.coverImageUrl);
   if (payload.mediaItems !== undefined || Array.isArray(payload.imageUrls)) {
     existing.mediaItems = normalizeMediaItems(

@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.AdminPanelSettings
@@ -53,6 +54,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -823,12 +825,14 @@ fun OunBaManEventScreen(
 
     var showCityNeedDialog by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
+    var showQuickAdEditor by remember { mutableStateOf(false) }
     var participationTargetNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var participationTargetVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
     var detailTargetNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var v2SearchQuery by remember { mutableStateOf("") }
     var v2SelectedCategory by remember { mutableStateOf("ALL") }
     var v2SelectedUrgency by remember { mutableStateOf("ALL") }
+    var v2SelectedMediaType by remember { mutableStateOf("ALL") }
     var v2SelectedSort by remember { mutableStateOf("newest") }
 
     LaunchedEffect(session.token) {
@@ -851,21 +855,31 @@ fun OunBaManEventScreen(
     val v2Categories by remember(visibleNeeds) {
         derivedStateOf { visibleNeeds.mapNotNull { it.category.takeIf(String::isNotBlank) }.distinct() }
     }
-    val filteredV2Needs by remember(visibleNeeds, v2SearchQuery, v2SelectedCategory, v2SelectedUrgency, v2SelectedSort) {
+    val filteredV2Needs by remember(visibleNeeds, v2SearchQuery, v2SelectedCategory, v2SelectedUrgency, v2SelectedMediaType, v2SelectedSort) {
         derivedStateOf {
             val q = v2SearchQuery.trim().lowercase()
             visibleNeeds.filter { item ->
                 val matchesQ = q.isEmpty() ||
                     item.title.lowercase().contains(q) ||
                     item.description.lowercase().contains(q) ||
+                    item.promoText.lowercase().contains(q) ||
                     item.city.lowercase().contains(q) ||
                     item.category.lowercase().contains(q)
                 val matchesCat = v2SelectedCategory == "ALL" || item.category == v2SelectedCategory
                 val matchesUrg = v2SelectedUrgency == "ALL" || item.urgencyLevel.equals(v2SelectedUrgency, ignoreCase = true)
-                matchesQ && matchesCat && matchesUrg
+                val matchesMedia = when (v2SelectedMediaType) {
+                    "IMAGE" -> item.parsedContentType == com.example.data.model.OunBaManContentType.IMAGE ||
+                        item.parsedContentType == com.example.data.model.OunBaManContentType.GALLERY
+                    "VIDEO" -> item.parsedContentType == com.example.data.model.OunBaManContentType.VIDEO ||
+                        item.videoUrl.isNotBlank()
+                    "TEXT" -> item.parsedContentType == com.example.data.model.OunBaManContentType.TEXT &&
+                        item.videoUrl.isBlank()
+                    else -> true
+                }
+                matchesQ && matchesCat && matchesUrg && matchesMedia
             }.sortedWith(
                 when (v2SelectedSort) {
-                    "oldest" -> compareBy { it.createdAtMs }
+                    "oldest" -> compareBy { it.publishedAtMs.takeIf { ms -> ms > 0L } ?: it.createdAtMs }
                     "most_viewed" -> compareByDescending<OunBaManNeedItem> { it.viewCount }.thenByDescending { it.createdAtMs }
                     "urgent" -> compareByDescending<OunBaManNeedItem> {
                         when (it.parsedUrgencyLevel) {
@@ -969,13 +983,14 @@ fun OunBaManEventScreen(
             }
         }
 
-        // Admin-only comprehensive management entry
+        // Slim, compact admin bar (replaces bulky management card)
         if (isAdmin) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MokDeepNavy,
-                    border = BorderStroke(1.2.dp, GoldAccent),
+                    shape = RoundedCornerShape(14.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
+                    shadowElevation = 1.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("obm_admin_summary_card")
@@ -983,156 +998,97 @@ fun OunBaManEventScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
+                            Icon(
+                                imageVector = Icons.Default.AdminPanelSettings,
+                                contentDescription = null,
+                                tint = DeepGold,
+                                modifier = Modifier.size(19.dp)
+                            )
                             MokText(
-                                text = "پنل مدیریت پویش اون با من",
+                                text = "مدیریت جامع",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = GoldLight,
-                                fontWeight = FontWeight.Normal
-                            )
-                            MokText(
-                                text = com.example.util.JalaliCalendar.toPersianDigits(
-                                    "${visibleNeeds.size} نیاز • ${visibleVideos.size} ویدیو • ${snapshot.submittedNeeds.size} نیازمندی ثبت‌شده • ${snapshot.participations.size} مشارکت"
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WarmWhite.copy(alpha = 0.85f)
+                                color = MokDeepNavy,
+                                fontWeight = FontWeight.Bold,
+                                cmsRole = com.example.ui.cms.MokCmsTextRole.TITLE
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = { showAdminPanel = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("obm_open_admin_panel_btn")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            MokText("مدیریت جامع", fontWeight = FontWeight.Normal)
+                            TextButton(
+                                onClick = { showAdminPanel = true },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("obm_open_admin_panel_btn")
+                            ) {
+                                MokText(
+                                    "ورود به پنل",
+                                    color = MokDeepNavy,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                                )
+                            }
+                            IconButton(
+                                onClick = { showQuickAdEditor = true },
+                                modifier = Modifier.testTag("obm_admin_quick_add_btn")
+                            ) {
+                                Surface(
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = TraditionalJade,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "ثبت سریع آگهی جدید",
+                                            tint = WarmWhite,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 1. Campaign Videos Section
-        if (banner?.isSectionEnabled("videos") != false && (visibleVideos.isNotEmpty() || isAdmin)) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = accent)
-                        MokText(
-                            text = "ویدیوهای پویش اون با من",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                    if (isAdmin) {
-                        TextButton(
-                            onClick = { showAdminPanel = true },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            MokText("مدیریت ویدیوها", color = accent)
-                        }
-                    }
-                }
-            }
-
-            if (visibleVideos.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = WarmWhite,
-                        border = BorderStroke(1.dp, GoldHairline),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("obm_videos_empty")
-                    ) {
-                        MokText(
-                            text = "هنوز ویدیویی در پویش اون با من منتشر نشده است. از دکمه «مدیریت جامع» می‌توانید ویدیوی جدید منتشر کنید.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-            } else {
-                items(items = visibleVideos, key = { "video_${it.id}" }) { video ->
-                    OunBaManVideoCard(
-                        video = video,
-                        authToken = session.token,
-                        onParticipate = { participationTargetVideo = video }
-                    )
-                }
-            }
-        }
-
-        // 2. On Ba Man V2 Listing & Needs-Based Discovery (Strictly independent from Bargrizan)
+        // Unified On Ba Man V2 Ads & Opportunities Listing
         if (banner?.isSectionEnabled("needs") != false) {
             item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.VolunteerActivism, contentDescription = null, tint = TraditionalJade)
-                    MokText(
-                        text = "نیازمندی‌ها و فرصت‌های مشارکت",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-                if (isAdmin) {
-                    TextButton(
-                        onClick = { showAdminPanel = true },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        MokText("مدیریت نیازمندی‌ها", color = TraditionalJade)
-                    }
-                }
+                com.example.ui.components.OunBaManV2CompactToolbar(
+                    searchQuery = v2SearchQuery,
+                    onSearchChange = { v2SearchQuery = it },
+                    categories = v2Categories,
+                    selectedCategory = v2SelectedCategory,
+                    onSelectCategory = { v2SelectedCategory = it },
+                    selectedUrgency = v2SelectedUrgency,
+                    onSelectUrgency = { v2SelectedUrgency = it },
+                    selectedMediaType = v2SelectedMediaType,
+                    onSelectMediaType = { v2SelectedMediaType = it },
+                    selectedSort = v2SelectedSort,
+                    onSelectSort = { v2SelectedSort = it },
+                    isAdmin = isAdmin,
+                    onQuickAddAd = { showQuickAdEditor = true },
+                    accent = accent
+                )
             }
-        }
 
-        item {
-            com.example.ui.components.OunBaManV2FilterBar(
-                searchQuery = v2SearchQuery,
-                onSearchChange = { v2SearchQuery = it },
-                categories = v2Categories,
-                selectedCategory = v2SelectedCategory,
-                onSelectCategory = { v2SelectedCategory = it },
-                selectedUrgency = v2SelectedUrgency,
-                onSelectUrgency = { v2SelectedUrgency = it },
-                selectedSort = v2SelectedSort,
-                onSelectSort = { v2SelectedSort = it },
-                accent = accent
-            )
-        }
-
-        if (filteredV2Needs.isEmpty()) {
+        if (filteredV2Needs.isEmpty() && visibleVideos.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = WarmWhite,
                     border = BorderStroke(1.dp, GoldHairline),
                     modifier = Modifier
@@ -1152,12 +1108,26 @@ fun OunBaManEventScreen(
                 }
             }
         } else {
-            items(items = filteredV2Needs, key = { "need_v2_${it.id}" }) { need ->
+            items(
+                items = filteredV2Needs.mapIndexed { idx, item -> idx to item },
+                key = { (idx, it) -> "need_v2_${idx}_${it.id}" }
+            ) { (_, need) ->
                 com.example.ui.components.OunBaManV2NeedCard(
                     item = need,
                     accent = accent,
                     isAdmin = isAdmin,
                     onOpenDetail = { detailTargetNeed = it }
+                )
+            }
+        }
+
+        // Preserve legacy published videos inside the unified feed so zero old content is lost
+        if (banner?.isSectionEnabled("videos") != false && visibleVideos.isNotEmpty()) {
+            items(items = visibleVideos, key = { "video_${it.id}" }) { video ->
+                OunBaManVideoCard(
+                    video = video,
+                    authToken = session.token,
+                    onParticipate = { participationTargetVideo = video }
                 )
             }
         }
@@ -1267,18 +1237,19 @@ fun OunBaManEventScreen(
             eventApplicationsHistoryItems(eventApps)
         }
 
-        // 4. Moved to Bottom: Kermanshah Group Music Requirements & Band Connection
+        // 4. Moved to Bottom: Kermanshah Group Music Requirements & Band Connection (light harmonized card)
         item {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MokDeepNavy,
-                border = BorderStroke(1.4.dp, GoldAccent),
+                shape = RoundedCornerShape(16.dp),
+                color = WarmWhite,
+                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
+                shadowElevation = 1.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("oun_ba_man_band_connection_card")
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -1287,13 +1258,13 @@ fun OunBaManEventScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = GoldAccent.copy(alpha = 0.22f),
+                            color = GoldAccent.copy(alpha = 0.16f),
                             modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Groups,
                                 contentDescription = "اتصال به گروه‌نوازی",
-                                tint = GoldLight,
+                                tint = DeepGold,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -1301,27 +1272,28 @@ fun OunBaManEventScreen(
                             MokText(
                                 text = "نیازمندی‌های گروه‌نوازی شهر کرمانشاه",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = GoldLight,
-                                fontWeight = FontWeight.Normal
+                                color = MokDeepNavy,
+                                fontWeight = FontWeight.Bold
                             )
                             MokText(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("$bandNeedsCount نیاز فعال مرتبط با گروه‌نوازی در پویش اون با من"),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = WarmWhite.copy(alpha = 0.88f)
+                                color = TextSecondary,
+                                cmsEditable = false
                             )
                         }
                     }
 
                     Button(
                         onClick = onNavigateToBand,
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("oun_ba_man_connect_band_btn")
                     ) {
-                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(19.dp))
                         Spacer(Modifier.width(8.dp))
                         MokText("اتصال به گروه‌نوازی", fontWeight = FontWeight.Normal)
                         Spacer(Modifier.width(6.dp))
@@ -1398,6 +1370,21 @@ fun OunBaManEventScreen(
                     }
                 } else {
                     onResult(false, "سرویس مشارکت در حال دسترس نیست.")
+                }
+            }
+        )
+    }
+
+    if (showQuickAdEditor && isAdmin) {
+        com.example.ui.components.OunBaManAdEditorDialog(
+            initial = OunBaManNeedItem(),
+            availableNeeds = visibleNeeds,
+            onUploadMediaBytes = onUploadMediaBytes,
+            onDismiss = { showQuickAdEditor = false },
+            onSave = { item, cb ->
+                onSaveOpportunity(item) { ok, msg ->
+                    if (ok) showQuickAdEditor = false
+                    cb(ok, msg)
                 }
             }
         )

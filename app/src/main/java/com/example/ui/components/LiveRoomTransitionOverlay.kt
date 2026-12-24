@@ -35,8 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.ui.cms.MokCmsTextRole
+import com.example.ui.cms.MokText
+import com.example.ui.cms.ProvideMokScreenScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -364,105 +366,117 @@ fun LiveRoomTransitionOverlay(
 
             // Native Compose MOK brand & hall welcome overlay during ENTRY (does NOT affect WebView DOM `#sig` check)
             if (mode == LiveTransitionMode.ENTRY && showMokBrandOverlay) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.58f),
-                                    Color.Transparent
+                ProvideMokScreenScope("halls_live") {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.58f),
+                                        Color.Transparent
+                                    )
                                 )
                             )
-                        )
-                        .padding(horizontal = 36.dp, vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "MOK",
-                        color = GoldLight,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 48.sp,
-                        letterSpacing = 6.sp,
-                        modifier = Modifier.testTag("live_entry_mok_logo")
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 30.dp)
-                        .testTag("live_entry_welcome_block"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "به تالار خوش آمدید",
-                        color = WarmWhite,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    if (hallName.isNotBlank()) {
-                        Text(
-                            text = hallName,
-                            color = GoldAccent,
-                            style = MaterialTheme.typography.headlineSmall,
+                            .padding(horizontal = 36.dp, vertical = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MokText(
+                            text = "MOK",
+                            color = GoldLight,
+                            fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                            fontSize = 48.sp,
+                            letterSpacing = 6.sp,
+                            cmsEditable = false,
+                            modifier = Modifier.testTag("live_entry_mok_logo")
                         )
                     }
-                    Text(
-                        text = if (phase == TransitionPhase.WAITING_CONNECTION) {
-                            "در حال آماده‌سازی اتصال به پخش زنده..."
-                        } else {
-                            "در حال اتصال به پخش زنده"
-                        },
-                        color = GoldLight.copy(alpha = 0.9f),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center
-                    )
-                    CircularProgressIndicator(
-                        color = GoldAccent,
-                        trackColor = GoldLight.copy(alpha = 0.16f),
-                        strokeWidth = 2.5.dp,
+
+                    Column(
                         modifier = Modifier
-                            .padding(top = 6.dp)
-                            .size(34.dp)
-                    )
-                    if (phase == TransitionPhase.WAITING_CONNECTION) {
-                        TextButton(
-                            onClick = {
-                                releaseWebView()
-                                safeDispatchComplete { currentOnCancelled() }
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp, vertical = 30.dp)
+                            .testTag("live_entry_welcome_block"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MokText(
+                            text = "به تالار خوش آمدید",
+                            color = WarmWhite,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            cmsRole = MokCmsTextRole.TITLE
+                        )
+                        if (hallName.isNotBlank()) {
+                            MokText(
+                                text = hallName,
+                                color = GoldAccent,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                cmsEditable = false
+                            )
+                        }
+                        MokText(
+                            text = if (phase == TransitionPhase.WAITING_CONNECTION) {
+                                "در حال آماده‌سازی اتصال به پخش زنده..."
+                            } else {
+                                "در حال اتصال به پخش زنده"
                             },
+                            color = GoldLight.copy(alpha = 0.9f),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center
+                        )
+                        CircularProgressIndicator(
+                            color = GoldAccent,
+                            trackColor = GoldLight.copy(alpha = 0.16f),
+                            strokeWidth = 2.5.dp,
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("live_transition_cancel_btn")
-                        ) {
-                            Text("انصراف", color = GoldLight, style = MaterialTheme.typography.labelMedium)
+                                .padding(top = 6.dp)
+                                .size(34.dp)
+                        )
+                        if (phase == TransitionPhase.WAITING_CONNECTION) {
+                            TextButton(
+                                onClick = {
+                                    releaseWebView()
+                                    safeDispatchComplete { currentOnCancelled() }
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("live_transition_cancel_btn")
+                            ) {
+                                MokText(
+                                    "انصراف",
+                                    color = GoldLight,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    cmsRole = MokCmsTextRole.BUTTON_LABEL
+                                )
+                            }
                         }
                     }
                 }
             } else if (mode == LiveTransitionMode.EXIT && phase == TransitionPhase.PLAYING) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.Black.copy(alpha = 0.45f),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 24.dp)
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                        Text(
-                            text = "پخش زنده به پایان رسید • در حال بازگشت...",
-                            color = WarmWhite.copy(alpha = 0.88f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                ProvideMokScreenScope("halls_live") {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 24.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
+                            MokText(
+                                text = "پخش زنده به پایان رسید • در حال بازگشت...",
+                                color = WarmWhite.copy(alpha = 0.88f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }

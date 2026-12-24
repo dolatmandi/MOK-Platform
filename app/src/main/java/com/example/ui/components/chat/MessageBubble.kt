@@ -43,6 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.cms.MokCmsTextRole
+import com.example.ui.cms.MokText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -289,11 +291,12 @@ fun MessageBubbleItem(
                                     tint = announcementAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
-                                Text(
+                                MokText(
                                     text = "اطلاعیه رسمی",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = announcementAccent,
-                                    fontWeight = FontWeight.Normal
+                                    fontWeight = FontWeight.Normal,
+                                    cmsRole = MokCmsTextRole.NOTIFICATION_TEXT
                                 )
                             }
                         }
@@ -522,10 +525,11 @@ fun MessageBubbleItem(
                             Spacer(Modifier.width(4.dp))
                         }
                         if (message.isEdited) {
-                            Text(
+                            MokText(
                                 text = "ویرایش‌شده",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = secondaryTextColor
+                                color = secondaryTextColor,
+                                cmsRole = MokCmsTextRole.TEXT
                             )
                             Spacer(Modifier.width(5.dp))
                         }
@@ -565,11 +569,12 @@ fun MessageBubbleItem(
                                             tint = palette.errorTint,
                                             modifier = Modifier.size(14.dp)
                                         )
-                                        Text(
+                                        MokText(
                                             text = "تلاش مجدد",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.errorTint,
-                                            fontWeight = FontWeight.Normal
+                                            fontWeight = FontWeight.Normal,
+                                            cmsRole = MokCmsTextRole.BUTTON_LABEL
                                         )
                                         Icon(
                                             Icons.Default.Refresh,
@@ -731,14 +736,24 @@ private fun BubbleMediaContent(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = buildString {
-                                append("برای پخش لمس کنید")
-                                if (sizeBytes > 0L) append(" • ${formatBubbleFileSize(sizeBytes)}")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.78f)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            MokText(
+                                text = "برای پخش لمس کنید",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.78f)
+                            )
+                            if (sizeBytes > 0L) {
+                                MokText(
+                                    text = "• ${formatBubbleFileSize(sizeBytes)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    cmsEditable = false
+                                )
+                            }
+                        }
                     }
                 }
             }

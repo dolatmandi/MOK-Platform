@@ -173,6 +173,11 @@ export function resolveCmsElementScope({
     derivedSection = "auth";
     derivedSubsection = probe.includes("splash") ? "splash" : "welcome";
     derivedScreen = "welcome_auth";
+  } else if (probe.includes("user_data_hub") || probe.includes("user-data-hub")) {
+    derivedModule = "mok";
+    derivedSection = "profile";
+    derivedSubsection = "user-data-hub";
+    derivedScreen = "user_data_hub";
   } else if (probe.includes("profile") || probe.includes("smart_wizard") || probe.includes("membership")) {
     derivedModule = "mok";
     derivedSection = "profile";

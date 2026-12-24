@@ -96,6 +96,7 @@ fun AdminOunBaManCityNeedsSection(
     onUpdateStatus: (needId: String, statusKey: String, adminNotes: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _, cb -> cb(true, "") }
 ) {
     var statusFilter by remember { mutableStateOf("ALL") }
+    var showStatusFilters by remember { mutableStateOf(false) }
     var sortNewestFirst by remember { mutableStateOf(true) }
     var expandedId by remember { mutableStateOf<String?>(null) }
 
@@ -162,41 +163,91 @@ fun AdminOunBaManCityNeedsSection(
             }
         }
 
-        // Status filter chips
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        // Compact toggle control for status filters (hidden by default to reduce clutter)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
-                selected = statusFilter == "ALL",
-                onClick = { statusFilter = "ALL" },
-                label = {
-                    MokText(
-                        JalaliCalendar.toPersianDigits("همه (${submittedNeeds.size})"),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MokDeepNavy,
-                    selectedLabelColor = WarmWhite
+            val activeStatusLabel = remember(statusFilter) {
+                if (statusFilter == "ALL") "همه"
+                else OunBaManCityNeedStatus.fromKey(statusFilter).labelFa
+            }
+            OutlinedButton(
+                onClick = { showStatusFilters = !showStatusFilters },
+                border = BorderStroke(1.dp, if (statusFilter != "ALL") TraditionalJade else GoldHairline),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("admin_obm_city_needs_status_toggle_btn")
+            ) {
+                Icon(
+                    imageVector = if (showStatusFilters) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (statusFilter != "ALL") TraditionalJade else MokDeepNavy
                 )
-            )
-            OunBaManCityNeedStatus.entries.forEach { st ->
-                val count = submittedNeeds.count { it.parsedStatus == st }
+                Spacer(Modifier.width(4.dp))
+                MokText(
+                    text = if (showStatusFilters) "مخفی کردن فیلتر وضعیت" else "نمایش فیلتر وضعیت",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (statusFilter != "ALL") TraditionalJade else MokDeepNavy
+                )
+                if (statusFilter != "ALL") {
+                    Spacer(Modifier.width(4.dp))
+                    MokText(
+                        text = "($activeStatusLabel)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TraditionalJade,
+                        cmsEditable = false
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showStatusFilters,
+            enter = expandVertically(),
+            exit = shrinkVertically()
+        ) {
+            // All 7 statuses preserved: همه، جدید، در حال بررسی، بررسی‌شده، در حال پیگیری، تمام‌شده، بایگانی
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 FilterChip(
-                    selected = statusFilter == st.key,
-                    onClick = { statusFilter = st.key },
+                    selected = statusFilter == "ALL",
+                    onClick = { statusFilter = "ALL" },
                     label = {
                         MokText(
-                            JalaliCalendar.toPersianDigits("${st.labelFa} ($count)"),
+                            JalaliCalendar.toPersianDigits("همه (${submittedNeeds.size})"),
                             style = MaterialTheme.typography.labelSmall
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = cityNeedStatusColor(st),
+                        selectedContainerColor = MokDeepNavy,
                         selectedLabelColor = WarmWhite
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
+                OunBaManCityNeedStatus.entries.forEach { st ->
+                    val count = submittedNeeds.count { it.parsedStatus == st }
+                    FilterChip(
+                        selected = statusFilter == st.key,
+                        onClick = { statusFilter = st.key },
+                        label = {
+                            MokText(
+                                JalaliCalendar.toPersianDigits("${st.labelFa} ($count)"),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = cityNeedStatusColor(st),
+                            selectedLabelColor = WarmWhite
+                        ),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
             }
         }
 

@@ -1688,7 +1688,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("تشکل مناسب خود را انتخاب کنید") },
+                        label = { com.example.ui.cms.MokText("تشکل مناسب خود را انتخاب کنید", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.ORG_TRACKS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1702,7 +1702,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("۴ دسته‌بندی و بخش Angels") },
+                        label = { com.example.ui.cms.MokText("۴ دسته‌بندی و بخش Angels", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.POSITIONS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1719,7 +1719,7 @@ private fun BetmoMainPortal(
                     if (!btmoAboutHidden || canManageCmsMenus) {
                         val btmoAboutLabel = mokCmsText("chrome.drawer.item_btmo_about", "آشنایی با BTMO")
                         NavigationDrawerItem(
-                            label = { Text(if (btmoAboutHidden) "$btmoAboutLabel (مخفی)" else btmoAboutLabel) },
+                            label = { com.example.ui.cms.MokText(if (btmoAboutHidden) "$btmoAboutLabel (مخفی)" else btmoAboutLabel, cmsEditable = false) },
                             selected = currentRoute == BetmoRoutes.ABOUT_BTMO,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -1735,7 +1735,7 @@ private fun BetmoMainPortal(
                     }
 
                     NavigationDrawerItem(
-                        label = { Text("سرای نوازندگان (خانه‌های ساز)") },
+                        label = { com.example.ui.cms.MokText("سرای نوازندگان (خانه‌های ساز)", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.SARAYE_NAVAZANDEGAN,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1749,7 +1749,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("کلوب‌ها و باشگاه‌های موسیقی") },
+                        label = { com.example.ui.cms.MokText("کلوب‌ها و باشگاه‌های موسیقی", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.CLUBS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1763,7 +1763,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("صفحه اصلی (دسترسی‌ها)") },
+                        label = { com.example.ui.cms.MokText("صفحه اصلی (دسترسی‌ها)", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.ACCESS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1777,7 +1777,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("فضای گفتگو و تولید اثر") },
+                        label = { com.example.ui.cms.MokText("فضای گفتگو و تولید اثر", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.CHAT_HUB,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1791,7 +1791,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("پورتال سفیران MOK") },
+                        label = { com.example.ui.cms.MokText("پورتال سفیران MOK", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.AMBASSADOR_PORTAL,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1805,7 +1805,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("گروه‌نوازی") },
+                        label = { com.example.ui.cms.MokText("گروه‌نوازی", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.BAND,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1822,7 +1822,7 @@ private fun BetmoMainPortal(
                     if (!newsDrawerHidden || canManageCmsMenus) {
                         val newsDrawerLabel = mokCmsText("chrome.drawer.item_news", "اخبار و اطلاعیه‌های MOK")
                         NavigationDrawerItem(
-                            label = { Text(if (newsDrawerHidden) "$newsDrawerLabel (مخفی)" else newsDrawerLabel) },
+                            label = { com.example.ui.cms.MokText(if (newsDrawerHidden) "$newsDrawerLabel (مخفی)" else newsDrawerLabel, cmsEditable = false) },
                             selected = currentRoute == BetmoRoutes.NEWS,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -1838,7 +1838,7 @@ private fun BetmoMainPortal(
                     }
 
                     NavigationDrawerItem(
-                        label = { Text("پورتال پیشنهادات MOK") },
+                        label = { com.example.ui.cms.MokText("پورتال پیشنهادات MOK", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.SUGGESTIONS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1852,7 +1852,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("ارک موسیقی — ۴ مرحله استعدادیابی") },
+                        label = { com.example.ui.cms.MokText("ارک موسیقی — ۴ مرحله استعدادیابی", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.TALENT_PLAN,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1867,13 +1867,21 @@ private fun BetmoMainPortal(
 
                     NavigationDrawerItem(
                         label = {
-                            Text(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                com.example.ui.cms.MokText(
+                                    "اعلان‌ها و اطلاعیه‌ها",
+                                    cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                                )
                                 if (unreadNotificationCount > 0) {
-                                    "اعلان‌ها و اطلاعیه‌ها ($unreadNotificationCount جدید)"
-                                } else {
-                                    "اعلان‌ها و اطلاعیه‌ها"
+                                    com.example.ui.cms.MokText(
+                                        "($unreadNotificationCount جدید)",
+                                        cmsEditable = false
+                                    )
                                 }
-                            )
+                            }
                         },
                         selected = currentRoute == BetmoRoutes.NOTIFICATIONS,
                         onClick = {
@@ -1888,7 +1896,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("تیکت‌ها و پیگیری پشتیبانی") },
+                        label = { com.example.ui.cms.MokText("تیکت‌ها و پیگیری پشتیبانی", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.SUPPORT_TICKETS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1907,7 +1915,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("جستجوی سراسری") },
+                        label = { com.example.ui.cms.MokText("جستجوی سراسری", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.SEARCH,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1919,7 +1927,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("ارتباط با ما") },
+                        label = { com.example.ui.cms.MokText("ارتباط با ما", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.CONTACT,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1933,7 +1941,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("ثبت‌نام هوشمند دانش‌آموزی") },
+                        label = { com.example.ui.cms.MokText("ثبت‌نام هوشمند دانش‌آموزی", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.STUDENT_ONBOARDING,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1947,7 +1955,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("کرسی‌های آزاداندیشی") },
+                        label = { com.example.ui.cms.MokText("کرسی‌های آزاداندیشی", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                         selected = currentRoute == BetmoRoutes.CHAIRS,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1962,7 +1970,7 @@ private fun BetmoMainPortal(
 
                     if (!portalSession.authenticated || isEditor) {
                         NavigationDrawerItem(
-                            label = { Text("پنل مدیریت") },
+                            label = { com.example.ui.cms.MokText("پنل مدیریت", cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                             selected = currentRoute == BetmoRoutes.ADMIN,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -2007,7 +2015,7 @@ private fun BetmoMainPortal(
                                 contentDescription = null,
                                 tint = DeepGold
                             )
-                            Text(
+                            com.example.ui.cms.MokText(
                                 text = "کاهش انیمیشن‌ها (دسترسی‌پذیری)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextPrimary,
@@ -2032,12 +2040,13 @@ private fun BetmoMainPortal(
 
                     NavigationDrawerItem(
                         label = {
-                            Text(
+                            com.example.ui.cms.MokText(
                                 text = if (portalSession.authenticated) {
                                     mokCmsText("chrome.drawer.item_logout", "خروج از حساب")
                                 } else {
                                     mokCmsText("chrome.drawer.item_login", "ورود / ثبت‌نام یا ورود مدیریت")
-                                }
+                                },
+                                cmsEditable = false
                             )
                         },
                         selected = false,
@@ -2221,14 +2230,15 @@ private fun BetmoMainPortal(
                                                 )
                                             }
                                             Spacer(Modifier.height(2.dp))
-                                            Text(
+                                            com.example.ui.cms.MokText(
                                                 text = label,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 textAlign = TextAlign.Center,
                                                 fontWeight = if (selected) FontWeight.Normal else FontWeight.Normal,
                                                 color = if (selected) selectedLabelColor else unselectedLabelColor,
-                                                style = com.example.ui.theme.MokTypography.navLabel
+                                                style = com.example.ui.theme.MokTypography.navLabel,
+                                                cmsEditable = false
                                             )
                                         }
                                     }
@@ -2279,7 +2289,7 @@ private fun BetmoMainPortal(
                                     selected = isAccessSelected,
                                     onClick = navigateToAccess,
                                     icon = { Icon(Icons.Default.GridView, contentDescription = "دسترسی‌ها") },
-                                    label = { Text("دسترسی‌ها", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    label = { com.example.ui.cms.MokText("دسترسی‌ها", maxLines = 1, overflow = TextOverflow.Ellipsis, cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                                     colors = railItemColors,
                                     modifier = Modifier.testTag("rail_item_access")
                                 )
@@ -2290,7 +2300,7 @@ private fun BetmoMainPortal(
                                         selected = selected,
                                         onClick = { openMainSlug(menu.slug) },
                                         icon = { Icon(iconForMenuSlug(menu.slug), contentDescription = menu.title) },
-                                        label = { Text(menu.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        label = { com.example.ui.cms.MokText(menu.title, maxLines = 1, overflow = TextOverflow.Ellipsis, cmsEditable = false) },
                                         colors = railItemColors
                                     )
                                 }
@@ -2298,42 +2308,42 @@ private fun BetmoMainPortal(
                                     selected = currentRoute == BetmoRoutes.NEWS,
                                     onClick = { navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Newspaper, contentDescription = "اخبار") },
-                                    label = { Text("اخبار", maxLines = 1) },
+                                    label = { com.example.ui.cms.MokText("اخبار", maxLines = 1, cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                                     colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.BAND,
                                     onClick = { navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Layers, contentDescription = "گروه‌نوازی") },
-                                    label = { Text("گروه‌نوازی", maxLines = 1) },
+                                    label = { com.example.ui.cms.MokText("گروه‌نوازی", maxLines = 1, cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                                     colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.POSITIONS,
                                     onClick = { navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Explore, contentDescription = "۴ دسته‌بندی") },
-                                    label = { Text("دسته‌بندی‌ها", maxLines = 1) },
+                                    label = { com.example.ui.cms.MokText("دسته‌بندی‌ها", maxLines = 1, cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                                     colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.CLUBS,
                                     onClick = { navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "باشگاه‌ها") },
-                                    label = { Text("باشگاه‌ها", maxLines = 1) },
+                                    label = { com.example.ui.cms.MokText("باشگاه‌ها", maxLines = 1, cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                                     colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.CONTACT,
                                     onClick = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.ContactPhone, contentDescription = "ارتباط با ما") },
-                                    label = { Text("ارتباط با ما", maxLines = 1) },
+                                    label = { com.example.ui.cms.MokText("ارتباط با ما", maxLines = 1, cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                                     colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.PROFILE,
                                     onClick = { navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Person, contentDescription = "پروفایل کاربری") },
-                                    label = { Text("پروفایل کاربری", maxLines = 1) },
+                                    label = { com.example.ui.cms.MokText("پروفایل کاربری", maxLines = 1, cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL) },
                                     colors = railItemColors
                                 )
                             }
@@ -6618,7 +6628,7 @@ private fun BetmoMainPortal(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Text(
+                                            com.example.ui.cms.MokText(
                                                 text = if (portalSession.authenticated) {
                                                     "شما مجوز دسترسی به این بخش را ندارید."
                                                 } else {
@@ -6640,7 +6650,11 @@ private fun BetmoMainPortal(
                                                         .heightIn(min = 48.dp)
                                                         .testTag("admin_gate_login_btn")
                                                 ) {
-                                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal)
+                                                    com.example.ui.cms.MokText(
+                                                        "ورود به پنل مدیریت",
+                                                        fontWeight = FontWeight.Normal,
+                                                        cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                                                    )
                                                 }
                                             } else {
                                                 Button(
@@ -6651,7 +6665,11 @@ private fun BetmoMainPortal(
                                                     ),
                                                     modifier = Modifier.heightIn(min = 48.dp)
                                                 ) {
-                                                    Text("بازگشت", fontWeight = FontWeight.Normal)
+                                                    com.example.ui.cms.MokText(
+                                                        "بازگشت",
+                                                        fontWeight = FontWeight.Normal,
+                                                        cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                                                    )
                                                 }
                                             }
                                         }
@@ -6853,17 +6871,19 @@ private fun BetmoMainPortal(
             onDismissRequest = { clubChatBlockedNotice = null },
             containerColor = WarmWhite,
             title = {
-                Text(
+                com.example.ui.cms.MokText(
                     text = "دسترسی به گفتگوی کلوب",
                     color = TextPrimary,
-                    fontWeight = FontWeight.Normal
+                    fontWeight = FontWeight.Normal,
+                    cmsRole = com.example.ui.cms.MokCmsTextRole.TITLE
                 )
             },
             text = {
-                Text(
+                com.example.ui.cms.MokText(
                     text = msg,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary
+                    color = TextPrimary,
+                    cmsEditable = false
                 )
             },
             confirmButton = {
@@ -6874,12 +6894,19 @@ private fun BetmoMainPortal(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
                 ) {
-                    Text("مشاهده پورتال Golden Angels")
+                    com.example.ui.cms.MokText(
+                        "مشاهده پورتال Golden Angels",
+                        cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                    )
                 }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { clubChatBlockedNotice = null }) {
-                    Text("متوجه شدم", color = TextPrimary)
+                    com.example.ui.cms.MokText(
+                        "متوجه شدم",
+                        color = TextPrimary,
+                        cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                    )
                 }
             }
         )
@@ -6939,11 +6966,18 @@ private fun BetmoMainPortal(
         AlertDialog(
             onDismissRequest = { if (!isSavingGlobalCms) showUnsavedCmsExitDialog = false },
             containerColor = WarmWhite,
-            title = { Text("تغییرات ذخیره‌نشده", color = TextPrimary) },
+            title = {
+                com.example.ui.cms.MokText(
+                    "تغییرات ذخیره‌نشده",
+                    color = TextPrimary,
+                    cmsRole = com.example.ui.cms.MokCmsTextRole.TITLE
+                )
+            },
             text = {
-                Text(
+                com.example.ui.cms.MokText(
                     "شما ${pendingCmsEdits.size} تغییر ذخیره‌نشده در حالت ویرایش سراسری دارید. مایل به ذخیره آن‌ها روی سرور هستید؟",
-                    color = com.example.ui.theme.TextSecondary
+                    color = com.example.ui.theme.TextSecondary,
+                    cmsEditable = false
                 )
             },
             confirmButton = {
@@ -6956,7 +6990,10 @@ private fun BetmoMainPortal(
                     colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.TraditionalJade, contentColor = WarmWhite),
                     modifier = Modifier.testTag("cms_unsaved_save_exit_btn")
                 ) {
-                    Text("ذخیره و خروج")
+                    com.example.ui.cms.MokText(
+                        "ذخیره و خروج",
+                        cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                    )
                 }
             },
             dismissButton = {
@@ -6970,14 +7007,21 @@ private fun BetmoMainPortal(
                         enabled = !isSavingGlobalCms,
                         modifier = Modifier.testTag("cms_unsaved_discard_btn")
                     ) {
-                        Text("لغو تغییرات", color = com.example.ui.theme.ErrorRed)
+                        com.example.ui.cms.MokText(
+                            "لغو تغییرات",
+                            color = com.example.ui.theme.ErrorRed,
+                            cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                        )
                     }
                     androidx.compose.material3.TextButton(
                         onClick = { showUnsavedCmsExitDialog = false },
                         enabled = !isSavingGlobalCms,
                         modifier = Modifier.testTag("cms_unsaved_keep_editing_btn")
                     ) {
-                        Text("ادامه ویرایش")
+                        com.example.ui.cms.MokText(
+                            "ادامه ویرایش",
+                            cmsRole = com.example.ui.cms.MokCmsTextRole.BUTTON_LABEL
+                        )
                     }
                 }
             }

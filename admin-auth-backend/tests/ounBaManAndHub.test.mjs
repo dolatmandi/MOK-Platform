@@ -198,6 +198,65 @@ test("On Ba Man: validates all 4 content types and rejects missing required medi
   assert.equal(byViews.items[0].id, goodImg.data.need.id);
 });
 
+test("On Ba Man: persists promo, invitation, video metadata, and validates linkedNeedId", () => {
+  const state = makeState();
+  const baseNeed = upsertOunBaManNeed(state, {
+    title: "تأمین ساز تار برای هنرآموزان",
+    contentType: "TEXT",
+    description: "نیازمند دو عدد ساز تار آموزشی سالم برای کلاس رایگان هستیم.",
+    publicationStatus: "PUBLISHED",
+  }, 1000, { admin: OWNER_AUTH.admin });
+  assert.equal(baseNeed.ok, true);
+  const baseId = baseNeed.data.need.id;
+
+  // Reject nonexistent linkedNeedId
+  const invalidLink = upsertOunBaManNeed(state, {
+    title: "آگهی با لینک نامعتبر",
+    contentType: "TEXT",
+    description: "توضیح تست برای لینک نیازمندی نامعتبر",
+    linkedNeedId: "non_existent_need_id",
+  }, 1500, { admin: OWNER_AUTH.admin });
+  assert.equal(invalidLink.ok, false);
+  assert.equal(invalidLink.status, 400);
+  assert.equal(invalidLink.code, "LINKED_NEED_NOT_FOUND");
+
+  // Valid video ad with promoText, invitationText, video metadata, and linkedNeedId
+  const videoAd = upsertOunBaManNeed(state, {
+    title: "فراخوان ویدیویی تأمین ساز",
+    contentType: "VIDEO",
+    description: "توضیح کامل آگهی ویدیویی پویش اون با من.",
+    promoText: "با یک حرکت کوچک یک استعداد را روشن کنید",
+    invitationText: "دعوت از هنردوستان و آموزشگاه‌های کرمانشاه",
+    videoUrl: "https://example.com/call.mp4",
+    videoTitle: "گزارش نیاز فوری کلاس تار",
+    videoDescription: "توضیحات کامل ویدیوی فراخوان پویش اون با من",
+    videoCoverUrl: "https://example.com/call-cover.jpg",
+    linkedNeedId: baseId,
+    publicationStatus: "PUBLISHED",
+  }, 2000, { admin: OWNER_AUTH.admin });
+  assert.equal(videoAd.ok, true);
+  const saved = videoAd.data.need;
+  assert.equal(saved.promoText, "با یک حرکت کوچک یک استعداد را روشن کنید");
+  assert.equal(saved.invitationText, "دعوت از هنردوستان و آموزشگاه‌های کرمانشاه");
+  assert.equal(saved.videoTitle, "گزارش نیاز فوری کلاس تار");
+  assert.equal(saved.videoDescription, "توضیحات کامل ویدیوی فراخوان پویش اون با من");
+  assert.equal(saved.videoCoverUrl, "https://example.com/call-cover.jpg");
+  assert.equal(saved.linkedNeedId, baseId);
+  assert.equal(saved.linkedNeedTitle, "تأمین ساز تار برای هنرآموزان");
+
+  // Self-linking is cleared safely without crashing
+  const selfLink = upsertOunBaManNeed(state, {
+    id: saved.id,
+    title: saved.title,
+    contentType: "VIDEO",
+    videoUrl: saved.videoUrl,
+    linkedNeedId: saved.id,
+  }, 2500, { admin: OWNER_AUTH.admin });
+  assert.equal(selfLink.ok, true);
+  assert.equal(selfLink.data.need.linkedNeedId, "");
+  assert.equal(selfLink.data.need.linkedNeedTitle, "");
+});
+
 test("On Ba Man: short guest/user participation (NO OTP), safe linking, dedup, 7 specialist statuses, internalNotes isolation", () => {
   const state = makeState();
   const needRes = upsertOunBaManNeed(state, {

@@ -110,10 +110,12 @@ fun AdminOunBaManManagementDialog(
     var editingNeed by remember { mutableStateOf<OunBaManNeedItem?>(null) }
     var editingVideo by remember { mutableStateOf<OunBaManVideoItem?>(null) }
     var replyingComment by remember { mutableStateOf<OunBaManViewpoint?>(null) }
-    val tabTitles = listOf("نیازها", "ویدیوها", "نیازمندی‌های ثبت‌شده", "مشارکت‌ها")
+    var showCampaignStatusFilter by remember { mutableStateOf(false) }
+    var campaignStatusFilter by remember { mutableStateOf("ALL") }
+    val tabTitles = listOf("نیازها و فرصت‌ها", "نیازمندی‌های ثبت‌شده", "مشارکت‌ها")
 
     LaunchedEffect(selectedTab) {
-        if (selectedTab == 2) {
+        if (selectedTab == 1) {
             onRefreshCityNeeds()
         }
     }
@@ -174,16 +176,67 @@ fun AdminOunBaManManagementDialog(
                 ) {
                     when (selectedTab) {
                         0 -> {
-                            Button(
-                                onClick = { editingNeed = OunBaManNeedItem() },
-                                colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_obm_add_need_btn")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                MokText("ثبت فرصت / نیازمندی جدید", fontWeight = FontWeight.Normal)
+                                Button(
+                                    onClick = { editingNeed = OunBaManNeedItem() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_obm_add_need_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    MokText("ثبت آگهی / فرصت جدید", fontWeight = FontWeight.Normal)
+                                }
+                                OutlinedButton(
+                                    onClick = { showCampaignStatusFilter = !showCampaignStatusFilter },
+                                    border = BorderStroke(1.dp, if (campaignStatusFilter != "ALL") TraditionalJade else GoldHairline),
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("admin_obm_toggle_status_filter_btn")
+                                ) {
+                                    MokText(
+                                        if (showCampaignStatusFilter) "بستن فیلتر" else "فیلتر وضعیت",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (campaignStatusFilter != "ALL") TraditionalJade else TextPrimary
+                                    )
+                                }
                             }
-                            needs.forEach { need ->
+                            if (showCampaignStatusFilter) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = campaignStatusFilter == "ALL",
+                                        onClick = { campaignStatusFilter = "ALL" },
+                                        label = { MokText("همه", style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    )
+                                    OunBaManCampaignStatus.entries.forEach { st ->
+                                        FilterChip(
+                                            selected = campaignStatusFilter == st.key,
+                                            onClick = { campaignStatusFilter = st.key },
+                                            label = { MokText(st.labelFa, style = MaterialTheme.typography.labelSmall) },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            val displayedNeeds = remember(needs, campaignStatusFilter) {
+                                needs.filter { campaignStatusFilter == "ALL" || it.parsedCampaignStatus.key == campaignStatusFilter }
+                            }
+                            val displayedVideos = remember(videos, campaignStatusFilter) {
+                                videos.filter { campaignStatusFilter == "ALL" || it.parsedStatus.key == campaignStatusFilter }
+                            }
+                            if (displayedNeeds.isEmpty() && displayedVideos.isEmpty()) {
+                                MokText(
+                                    "موردی برای نمایش در بخش «نیازها و فرصت‌ها» یافت نشد.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            displayedNeeds.forEach { need ->
                                 AdminNeedRow(
                                     need = need,
                                     onEdit = { editingNeed = need },
@@ -191,18 +244,7 @@ fun AdminOunBaManManagementDialog(
                                     onDelete = { onDeleteNeed(need.id) }
                                 )
                             }
-                        }
-                        1 -> {
-                            Button(
-                                onClick = { editingVideo = OunBaManVideoItem() },
-                                colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_obm_add_video_btn")
-                            ) {
-                                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                MokText("انتشار ویدیوی جدید در پویش", fontWeight = FontWeight.Normal)
-                            }
-                            videos.forEach { video ->
+                            displayedVideos.forEach { video ->
                                 AdminVideoRow(
                                     video = video,
                                     onEdit = { editingVideo = video },
@@ -211,14 +253,14 @@ fun AdminOunBaManManagementDialog(
                                 )
                             }
                         }
-                        2 -> {
+                        1 -> {
                             AdminOunBaManCityNeedsSection(
                                 submittedNeeds = submittedNeeds,
                                 onRefresh = onRefreshCityNeeds,
                                 onUpdateStatus = onUpdateCityNeed
                             )
                         }
-                        3 -> {
+                        2 -> {
                             if (participations.isEmpty()) {
                                 MokText("هنوز درخواست مشارکتی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             }
@@ -238,8 +280,10 @@ fun AdminOunBaManManagementDialog(
     }
 
     editingNeed?.let { base ->
-        AdminNeedEditorDialog(
+        com.example.ui.components.OunBaManAdEditorDialog(
             initial = base,
+            availableNeeds = needs,
+            onUploadMediaBytes = onUploadMediaBytes,
             onDismiss = { editingNeed = null },
             onSave = { item, cb ->
                 onSaveNeed(item) { ok, msg ->
@@ -326,7 +370,30 @@ private fun AdminNeedRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MokText(need.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MokText(need.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, cmsEditable = false)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = TraditionalJade.copy(alpha = 0.14f)
+                        ) {
+                            MokText(
+                                need.parsedContentType.labelFa,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TraditionalJade,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (need.linkedNeedTitle.isNotBlank()) {
+                            MokText(
+                                "متصل به: ${need.linkedNeedTitle}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeepGold,
+                                cmsEditable = false
+                            )
+                        }
+                    }
+                }
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = MokDeepNavy) }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = ErrorRed) }
             }
@@ -374,7 +441,20 @@ private fun AdminVideoRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MokText(video.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    MokText(video.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, cmsEditable = false)
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MokDeepNavy.copy(alpha = 0.12f)
+                    ) {
+                        MokText(
+                            "ویدئویی",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MokDeepNavy,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش ویدیو", tint = MokDeepNavy) }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف ویدیو", tint = ErrorRed) }
             }

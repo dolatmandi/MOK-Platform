@@ -47,8 +47,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.ui.cms.MokCmsTextRole
+import com.example.ui.cms.MokText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -467,20 +468,22 @@ fun SocialSpaceConversationPane(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MokText(
                         text = if (isManagerChat) "گفتگوی مدیران" else "گفتگوی عمومی",
                         style = MaterialTheme.typography.titleSmall,
                         color = chatPalette.headerContent,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        cmsRole = MokCmsTextRole.TITLE
                     )
-                    Text(
+                    MokText(
                         text = subtitleText,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (typingNames.isNotEmpty()) palette.activeBlue else chatPalette.headerSubtext,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        cmsEditable = false
                     )
                 }
                 IconButton(
@@ -510,13 +513,25 @@ fun SocialSpaceConversationPane(
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${formatPersianNumber(selectedMessageIds.size)} پیام انتخاب‌شده",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = palette.activeBlue,
-                        fontWeight = FontWeight.Normal,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        MokText(
+                            text = formatPersianNumber(selectedMessageIds.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.activeBlue,
+                            fontWeight = FontWeight.Normal,
+                            cmsEditable = false
+                        )
+                        MokText(
+                            text = "پیام انتخاب‌شده",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.activeBlue,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
                     IconButton(onClick = {
                         val combined = roomMessages
                             .filter { it.id in selectedMessageIds }
@@ -549,7 +564,7 @@ fun SocialSpaceConversationPane(
                             searchQuery = it
                             activeMatchCursor = 0
                         },
-                        placeholder = { Text("جستجو در پیام‌ها...") },
+                        placeholder = { MokText("جستجو در پیام‌ها...", cmsRole = MokCmsTextRole.PLACEHOLDER) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -561,10 +576,11 @@ fun SocialSpaceConversationPane(
                             val clamped = activeMatchCursor.coerceIn(0, matchingMessageIds.lastIndex)
                             "${clamped + 1}/${matchingMessageIds.size}"
                         }
-                        Text(
+                        MokText(
                             text = formatPersianDigits(countLabel),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textSecondary,
+                            cmsEditable = false,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
                         IconButton(
@@ -611,20 +627,34 @@ fun SocialSpaceConversationPane(
                 ) {
                     Icon(Icons.Default.PushPin, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(17.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "پیام سنجاق‌شده • ${pinnedMessage.senderName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.activeBlue,
-                            fontWeight = FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            MokText(
+                                text = "پیام سنجاق‌شده",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.activeBlue,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1
+                            )
+                            MokText(
+                                text = "• ${pinnedMessage.senderName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.activeBlue,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                cmsEditable = false
+                            )
+                        }
+                        MokText(
                             text = pinnedMessage.text.ifBlank { pinnedMessage.attachmentName.ifBlank { "پیوست" } },
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            cmsEditable = false
                         )
                     }
                     if (permissions.canPinMessages) {
@@ -647,14 +677,19 @@ fun SocialSpaceConversationPane(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(18.dp))
-                    Text(
+                    MokText(
                         text = "برای ارسال پیام، قوانین احترام و گفتگوی سالم MOK را بپذیرید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = callbacks.onAcceptChatRules) {
-                        Text("پذیرش قوانین گفتگو", fontWeight = FontWeight.Normal, color = palette.activeBlue)
+                        MokText(
+                            "پذیرش قوانین گفتگو",
+                            fontWeight = FontWeight.Normal,
+                            color = palette.activeBlue,
+                            cmsRole = MokCmsTextRole.BUTTON_LABEL
+                        )
                     }
                 }
             }
@@ -735,7 +770,13 @@ fun SocialSpaceConversationPane(
                     FilterChip(
                         selected = postAsAnnouncement,
                         onClick = { postAsAnnouncement = !postAsAnnouncement },
-                        label = { Text("ارسال به‌عنوان اطلاعیه رسمی", style = MaterialTheme.typography.labelSmall) },
+                        label = {
+                            MokText(
+                                "ارسال به‌عنوان اطلاعیه رسمی",
+                                style = MaterialTheme.typography.labelSmall,
+                                cmsRole = MokCmsTextRole.BUTTON_LABEL
+                            )
+                        },
                         leadingIcon = { Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(15.dp)) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = palette.activeBlueContainer,
@@ -851,7 +892,7 @@ fun SocialSpaceConversationPane(
                     color = palette.subtleSurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    MokText(
                         text = if (!portalSession.authenticated) "برای ارسال پیام وارد حساب کاربری خود شوید." else "فقط اعضای مجاز می‌توانند در این گفتگو پیام ارسال کنند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textMuted,
@@ -1025,8 +1066,14 @@ private fun LockedConversationCard(
             ) {
                 Icon(icon, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(28.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Normal)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            MokText(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.Normal,
+                cmsRole = MokCmsTextRole.TITLE
+            )
+            MokText(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
             if (!ctaLabel.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Button(
@@ -1035,7 +1082,7 @@ private fun LockedConversationCard(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
                 ) {
-                    Text(ctaLabel, fontWeight = FontWeight.Normal)
+                    MokText(ctaLabel, fontWeight = FontWeight.Normal, cmsRole = MokCmsTextRole.BUTTON_LABEL)
                 }
             }
         }

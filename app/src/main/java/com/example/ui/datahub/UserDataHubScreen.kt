@@ -47,7 +47,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults.SecondaryIndicator
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -86,18 +85,24 @@ import com.example.data.model.UserDataHubUsersQuery
 import com.example.data.model.isStrictUserDataHubRole
 import com.example.data.model.userDataHubActionLabelFa
 import com.example.data.model.userDataHubStatusLabelFa
+import com.example.ui.cms.MokCmsTextRole
+import com.example.ui.cms.MokText
+import com.example.ui.cms.ProvideMokScreenScope
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
 import com.example.util.UserDataHubExporter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val HubScreenMutedText = Color(0xFF9FB0C7)
 
 /**
  * Unified "User Data at a Glance" (داده‌های کاربران در یک نگاه) hub.
  * Strictly gated to Owner & Admin sessions. Zero financial data anywhere.
+ * Every user-facing static text is routed through the global Live Text CMS (`MokText`).
  */
 @Composable
 fun UserDataHubScreen(
@@ -111,304 +116,325 @@ fun UserDataHubScreen(
     val scope = rememberCoroutineScope()
     val authorized = isStrictUserDataHubRole(role, isAdminSession) && !authToken.isNullOrBlank()
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        if (!authorized) {
-            Box(
+    ProvideMokScreenScope("user_data_hub") {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            if (!authorized) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF071120))
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFF101F36),
+                        border = BorderStroke(1.dp, Color(0xFFFF8A80).copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFFFF8A80), modifier = Modifier.size(40.dp))
+                            MokText("عدم دسترسی", color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp, cmsRole = MokCmsTextRole.TITLE)
+                            MokText(
+                                "این مرکز فقط برای مالک (Owner) و مدیر ارشد (Admin) قابل دسترس است.",
+                                color = HubScreenMutedText,
+                                fontSize = 13.sp,
+                                cmsRole = MokCmsTextRole.DESCRIPTION
+                            )
+                            Button(
+                                onClick = onBack,
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color(0xFF071120)),
+                                modifier = Modifier.height(48.dp)
+                            ) { MokText("بازگشت", cmsRole = MokCmsTextRole.BUTTON_LABEL) }
+                        }
+                    }
+                }
+                return@CompositionLocalProvider
+            }
+
+            val token = authToken!!
+            var activeTab by remember { mutableIntStateOf(0) }
+            var timeframe by remember { mutableStateOf(UserDataHubTimeframe.DAYS_30) }
+            var dashboard by remember { mutableStateOf<UserDataHubDashboard?>(null) }
+            var dashboardLoading by remember { mutableStateOf(false) }
+            var dashboardError by remember { mutableStateOf<String?>(null) }
+
+            var usersQuery by remember { mutableStateOf(UserDataHubUsersQuery()) }
+            var usersPage by remember { mutableStateOf<UserDataHubUsersPage?>(null) }
+            var usersLoading by remember { mutableStateOf(false) }
+            var usersError by remember { mutableStateOf<String?>(null) }
+
+            var selectedSectionKey by remember { mutableStateOf("ON_BA_MAN") }
+            var sectionSearch by remember { mutableStateOf("") }
+            var sectionPage by remember { mutableStateOf<UserDataHubSectionPage?>(null) }
+            var sectionLoading by remember { mutableStateOf(false) }
+
+            var auditItems by remember { mutableStateOf<List<UserDataHubAuditItem>>(emptyList()) }
+            var auditLoading by remember { mutableStateOf(false) }
+
+            var showDossier by remember { mutableStateOf(false) }
+            var dossierLoading by remember { mutableStateOf(false) }
+            var dossierError by remember { mutableStateOf<String?>(null) }
+            var activeDossier by remember { mutableStateOf<UserDataHubDossier?>(null) }
+            var isExporting by remember { mutableStateOf(false) }
+
+            fun loadDashboard() {
+                scope.launch {
+                    dashboardLoading = true
+                    dashboardError = null
+                    UserDataHubApiClient.fetchDashboard(token, timeframe.key)
+                        .onSuccess { dashboard = it }
+                        .onFailure { dashboardError = it.message ?: "خطا در بارگذاری داشبورد" }
+                    dashboardLoading = false
+                }
+            }
+
+            fun loadUsers(q: UserDataHubUsersQuery = usersQuery) {
+                scope.launch {
+                    usersLoading = true
+                    usersError = null
+                    UserDataHubApiClient.fetchUsers(token, q)
+                        .onSuccess { usersPage = it }
+                        .onFailure { usersError = it.message ?: "خطا در بارگذاری کاربران" }
+                    usersLoading = false
+                }
+            }
+
+            fun loadSection(key: String = selectedSectionKey, q: String = sectionSearch, p: Int = 1) {
+                scope.launch {
+                    sectionLoading = true
+                    UserDataHubApiClient.fetchSection(token, key, search = q, page = p)
+                        .onSuccess { sectionPage = it }
+                        .onFailure { Toast.makeText(context, it.message ?: "خطا در دریافت بخش", Toast.LENGTH_SHORT).show() }
+                    sectionLoading = false
+                }
+            }
+
+            fun loadAudit() {
+                scope.launch {
+                    auditLoading = true
+                    UserDataHubApiClient.fetchAuditLogs(token)
+                        .onSuccess { auditItems = it }
+                        .onFailure { Toast.makeText(context, it.message ?: "خطا در دریافت گزارش دسترسی", Toast.LENGTH_SHORT).show() }
+                    auditLoading = false
+                }
+            }
+
+            fun openDossier(userId: String) {
+                showDossier = true
+                dossierLoading = true
+                dossierError = null
+                activeDossier = null
+                scope.launch {
+                    UserDataHubApiClient.fetchDossier(token, userId)
+                        .onSuccess { activeDossier = it }
+                        .onFailure { dossierError = it.message ?: "خطا در دریافت پرونده کاربر" }
+                    dossierLoading = false
+                }
+            }
+
+            fun triggerXlsxExport(scopeKey: String, sectionKey: String = "", userId: String = "") {
+                scope.launch {
+                    isExporting = true
+                    UserDataHubApiClient.exportXlsx(
+                        token = token,
+                        scope = scopeKey,
+                        sectionKey = sectionKey,
+                        userId = userId,
+                        query = usersQuery,
+                        sectionSearch = sectionSearch
+                    ).onSuccess { binary ->
+                        val intentRes = withContext(Dispatchers.IO) {
+                            UserDataHubExporter.shareXlsxIntent(context, binary)
+                        }
+                        intentRes
+                            .onSuccess { context.startActivity(it) }
+                            .onFailure { Toast.makeText(context, "خطا در ایجاد فایل اکسل", Toast.LENGTH_SHORT).show() }
+                    }.onFailure {
+                        Toast.makeText(context, it.message ?: "خطا در خروجی اکسل", Toast.LENGTH_SHORT).show()
+                    }
+                    isExporting = false
+                }
+            }
+
+            fun triggerPdfExport(scopeKey: String, sectionKey: String = "", userId: String = "") {
+                scope.launch {
+                    isExporting = true
+                    UserDataHubApiClient.fetchPdfData(
+                        token = token,
+                        scope = scopeKey,
+                        sectionKey = sectionKey,
+                        userId = userId,
+                        query = usersQuery,
+                        sectionSearch = sectionSearch
+                    ).onSuccess { ds ->
+                        val intentRes = withContext(Dispatchers.IO) {
+                            UserDataHubExporter.sharePdfIntent(context, ds)
+                        }
+                        intentRes
+                            .onSuccess { context.startActivity(it) }
+                            .onFailure { Toast.makeText(context, "خطا در ساخت فایل PDF", Toast.LENGTH_SHORT).show() }
+                    }.onFailure {
+                        Toast.makeText(context, it.message ?: "خطا در دریافت داده‌های PDF", Toast.LENGTH_SHORT).show()
+                    }
+                    isExporting = false
+                }
+            }
+
+            LaunchedEffect(timeframe) { loadDashboard() }
+            LaunchedEffect(activeTab) {
+                when (activeTab) {
+                    0 -> if (dashboard == null) loadDashboard()
+                    1 -> if (usersPage == null) loadUsers()
+                    2 -> if (sectionPage == null || sectionPage?.sectionKey != selectedSectionKey) loadSection()
+                    3 -> loadAudit()
+                }
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xFF071120))
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
+                    .testTag("user_data_hub_screen")
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF101F36),
-                    border = BorderStroke(1.dp, Color(0xFFFF8A80).copy(alpha = 0.5f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MokDeepNavy)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFFFF8A80), modifier = Modifier.size(40.dp))
-                        Text("عدم دسترسی", color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(
-                            "این مرکز فقط برای مالک (Owner) و مدیر ارشد (Admin) قابل دسترس است.",
-                            color = HubScreenMutedText,
-                            fontSize = 13.sp
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("user_data_hub_back_btn")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = WarmWhite)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        MokText(
+                            "داده‌های کاربران در یک نگاه",
+                            color = GoldAccent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            cmsRole = MokCmsTextRole.TITLE
                         )
-                        Button(
-                            onClick = onBack,
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = Color(0xFF071120)),
-                            modifier = Modifier.height(48.dp)
-                        ) { Text("بازگشت") }
+                        MokText(
+                            "گزارش‌گیری و پایش یکپارچه (بدون اطلاعات مالی)",
+                            color = HubScreenMutedText,
+                            fontSize = 11.sp,
+                            cmsRole = MokCmsTextRole.SUBTITLE
+                        )
                     }
-                }
-            }
-            return@CompositionLocalProvider
-        }
-
-        val token = authToken!!
-        var activeTab by remember { mutableIntStateOf(0) }
-        var timeframe by remember { mutableStateOf(UserDataHubTimeframe.DAYS_30) }
-        var dashboard by remember { mutableStateOf<UserDataHubDashboard?>(null) }
-        var dashboardLoading by remember { mutableStateOf(false) }
-        var dashboardError by remember { mutableStateOf<String?>(null) }
-
-        var usersQuery by remember { mutableStateOf(UserDataHubUsersQuery()) }
-        var usersPage by remember { mutableStateOf<UserDataHubUsersPage?>(null) }
-        var usersLoading by remember { mutableStateOf(false) }
-        var usersError by remember { mutableStateOf<String?>(null) }
-
-        var selectedSectionKey by remember { mutableStateOf("ON_BA_MAN") }
-        var sectionSearch by remember { mutableStateOf("") }
-        var sectionPage by remember { mutableStateOf<UserDataHubSectionPage?>(null) }
-        var sectionLoading by remember { mutableStateOf(false) }
-
-        var auditItems by remember { mutableStateOf<List<UserDataHubAuditItem>>(emptyList()) }
-        var auditLoading by remember { mutableStateOf(false) }
-
-        var showDossier by remember { mutableStateOf(false) }
-        var dossierLoading by remember { mutableStateOf(false) }
-        var dossierError by remember { mutableStateOf<String?>(null) }
-        var activeDossier by remember { mutableStateOf<UserDataHubDossier?>(null) }
-        var isExporting by remember { mutableStateOf(false) }
-
-        fun loadDashboard() {
-            scope.launch {
-                dashboardLoading = true
-                dashboardError = null
-                UserDataHubApiClient.fetchDashboard(token, timeframe.key)
-                    .onSuccess { dashboard = it }
-                    .onFailure { dashboardError = it.message ?: "خطا در بارگذاری داشبورد" }
-                dashboardLoading = false
-            }
-        }
-
-        fun loadUsers(q: UserDataHubUsersQuery = usersQuery) {
-            scope.launch {
-                usersLoading = true
-                usersError = null
-                UserDataHubApiClient.fetchUsers(token, q)
-                    .onSuccess { usersPage = it }
-                    .onFailure { usersError = it.message ?: "خطا در بارگذاری کاربران" }
-                usersLoading = false
-            }
-        }
-
-        fun loadSection(key: String = selectedSectionKey, q: String = sectionSearch, p: Int = 1) {
-            scope.launch {
-                sectionLoading = true
-                UserDataHubApiClient.fetchSection(token, key, search = q, page = p)
-                    .onSuccess { sectionPage = it }
-                    .onFailure { Toast.makeText(context, it.message ?: "خطا در دریافت بخش", Toast.LENGTH_SHORT).show() }
-                sectionLoading = false
-            }
-        }
-
-        fun loadAudit() {
-            scope.launch {
-                auditLoading = true
-                UserDataHubApiClient.fetchAuditLogs(token)
-                    .onSuccess { auditItems = it }
-                    .onFailure { Toast.makeText(context, it.message ?: "خطا در دریافت گزارش دسترسی", Toast.LENGTH_SHORT).show() }
-                auditLoading = false
-            }
-        }
-
-        fun openDossier(userId: String) {
-            showDossier = true
-            dossierLoading = true
-            dossierError = null
-            activeDossier = null
-            scope.launch {
-                UserDataHubApiClient.fetchDossier(token, userId)
-                    .onSuccess { activeDossier = it }
-                    .onFailure { dossierError = it.message ?: "خطا در دریافت پرونده کاربر" }
-                dossierLoading = false
-            }
-        }
-
-        fun triggerXlsxExport(scopeKey: String, sectionKey: String = "", userId: String = "") {
-            scope.launch {
-                isExporting = true
-                UserDataHubApiClient.exportXlsx(
-                    token = token,
-                    scope = scopeKey,
-                    sectionKey = sectionKey,
-                    userId = userId,
-                    query = usersQuery,
-                    sectionSearch = sectionSearch
-                ).onSuccess { binary ->
-                    UserDataHubExporter.shareXlsxIntent(context, binary)
-                        .onSuccess { context.startActivity(it) }
-                        .onFailure { Toast.makeText(context, "خطا در ایجاد فایل اکسل", Toast.LENGTH_SHORT).show() }
-                }.onFailure {
-                    Toast.makeText(context, it.message ?: "خطا در خروجی اکسل", Toast.LENGTH_SHORT).show()
-                }
-                isExporting = false
-            }
-        }
-
-        fun triggerPdfExport(scopeKey: String, sectionKey: String = "", userId: String = "") {
-            scope.launch {
-                isExporting = true
-                UserDataHubApiClient.fetchPdfData(
-                    token = token,
-                    scope = scopeKey,
-                    sectionKey = sectionKey,
-                    userId = userId,
-                    query = usersQuery,
-                    sectionSearch = sectionSearch
-                ).onSuccess { ds ->
-                    UserDataHubExporter.sharePdfIntent(context, ds)
-                        .onSuccess { context.startActivity(it) }
-                        .onFailure { Toast.makeText(context, "خطا در ساخت فایل PDF", Toast.LENGTH_SHORT).show() }
-                }.onFailure {
-                    Toast.makeText(context, it.message ?: "خطا در دریافت داده‌های PDF", Toast.LENGTH_SHORT).show()
-                }
-                isExporting = false
-            }
-        }
-
-        LaunchedEffect(timeframe) { loadDashboard() }
-        LaunchedEffect(activeTab) {
-            when (activeTab) {
-                0 -> if (dashboard == null) loadDashboard()
-                1 -> if (usersPage == null) loadUsers()
-                2 -> if (sectionPage == null || sectionPage?.sectionKey != selectedSectionKey) loadSection()
-                3 -> loadAudit()
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF071120))
-                .testTag("user_data_hub_screen")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MokDeepNavy)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("user_data_hub_back_btn")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = WarmWhite)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("داده‌های کاربران در یک نگاه", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("گزارش‌گیری و پایش یکپارچه (بدون اطلاعات مالی)", color = HubScreenMutedText, fontSize = 11.sp)
-                }
-                IconButton(
-                    onClick = {
-                        when (activeTab) {
-                            0 -> loadDashboard()
-                            1 -> loadUsers()
-                            2 -> loadSection()
-                            3 -> loadAudit()
-                        }
-                    },
-                    modifier = Modifier.testTag("user_data_hub_refresh_btn")
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی", tint = GoldAccent)
-                }
-            }
-
-            val tabs = listOf("داشبورد", "کاربران", "بخش‌ها", "گزارش دسترسی")
-            TabRow(
-                selectedTabIndex = activeTab,
-                containerColor = MokDeepNavy,
-                contentColor = GoldAccent,
-                indicator = { positions ->
-                    SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(positions[activeTab]),
-                        color = GoldAccent
-                    )
-                }
-            ) {
-                tabs.forEachIndexed { idx, label ->
-                    Tab(
-                        selected = activeTab == idx,
-                        onClick = { activeTab = idx },
-                        text = {
-                            Text(
-                                label,
-                                color = if (activeTab == idx) GoldAccent else HubScreenMutedText,
-                                fontSize = 12.sp,
-                                fontWeight = if (activeTab == idx) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1
-                            )
+                    IconButton(
+                        onClick = {
+                            when (activeTab) {
+                                0 -> loadDashboard()
+                                1 -> loadUsers()
+                                2 -> loadSection()
+                                3 -> loadAudit()
+                            }
                         },
-                        modifier = Modifier.testTag("user_data_hub_tab_$idx")
+                        modifier = Modifier.testTag("user_data_hub_refresh_btn")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی", tint = GoldAccent)
+                    }
+                }
+
+                val tabs = listOf("داشبورد", "کاربران", "بخش‌ها", "گزارش دسترسی")
+                TabRow(
+                    selectedTabIndex = activeTab,
+                    containerColor = MokDeepNavy,
+                    contentColor = GoldAccent,
+                    indicator = { positions ->
+                        SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(positions[activeTab]),
+                            color = GoldAccent
+                        )
+                    }
+                ) {
+                    tabs.forEachIndexed { idx, label ->
+                        Tab(
+                            selected = activeTab == idx,
+                            onClick = { activeTab = idx },
+                            text = {
+                                MokText(
+                                    label,
+                                    color = if (activeTab == idx) GoldAccent else HubScreenMutedText,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (activeTab == idx) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    cmsRole = MokCmsTextRole.MENU_LABEL
+                                )
+                            },
+                            modifier = Modifier.testTag("user_data_hub_tab_$idx")
+                        )
+                    }
+                }
+
+                when (activeTab) {
+                    0 -> DashboardTabContent(
+                        timeframe = timeframe,
+                        onTimeframeChange = { timeframe = it },
+                        dashboard = dashboard,
+                        isLoading = dashboardLoading,
+                        error = dashboardError,
+                        onSelectSection = { key ->
+                            selectedSectionKey = key
+                            activeTab = 2
+                            loadSection(key, "", 1)
+                        },
+                        onOpenUsersWithSection = { key ->
+                            val next = usersQuery.copy(sectionKey = key, page = 1)
+                            usersQuery = next
+                            activeTab = 1
+                            loadUsers(next)
+                        }
                     )
+                    1 -> UsersTabContent(
+                        query = usersQuery,
+                        page = usersPage,
+                        isLoading = usersLoading,
+                        error = usersError,
+                        isExporting = isExporting,
+                        onQueryChange = { usersQuery = it },
+                        onApplyQuery = { loadUsers(it) },
+                        onOpenDossier = { openDossier(it) },
+                        onExportXlsx = { triggerXlsxExport("USERS") },
+                        onExportPdf = { triggerPdfExport("USERS") }
+                    )
+                    2 -> SectionsTabContent(
+                        modules = dashboard?.moduleBreakdown.orEmpty(),
+                        selectedKey = selectedSectionKey,
+                        search = sectionSearch,
+                        page = sectionPage,
+                        isLoading = sectionLoading,
+                        isExporting = isExporting,
+                        onSelectKey = {
+                            selectedSectionKey = it
+                            loadSection(it, sectionSearch, 1)
+                        },
+                        onSearchChange = { sectionSearch = it },
+                        onSearchSubmit = { loadSection(selectedSectionKey, sectionSearch, 1) },
+                        onPageChange = { loadSection(selectedSectionKey, sectionSearch, it) },
+                        onOpenDossier = { if (it.isNotBlank()) openDossier(it) },
+                        onExportXlsx = { triggerXlsxExport("SECTION", sectionKey = selectedSectionKey) },
+                        onExportPdf = { triggerPdfExport("SECTION", sectionKey = selectedSectionKey) }
+                    )
+                    3 -> AuditTabContent(items = auditItems, isLoading = auditLoading)
                 }
             }
 
-            when (activeTab) {
-                0 -> DashboardTabContent(
-                    timeframe = timeframe,
-                    onTimeframeChange = { timeframe = it },
-                    dashboard = dashboard,
-                    isLoading = dashboardLoading,
-                    error = dashboardError,
-                    onSelectSection = { key ->
-                        selectedSectionKey = key
-                        activeTab = 2
-                        loadSection(key, "", 1)
-                    },
-                    onOpenUsersWithSection = { key ->
-                        val next = usersQuery.copy(sectionKey = key, page = 1)
-                        usersQuery = next
-                        activeTab = 1
-                        loadUsers(next)
-                    }
-                )
-                1 -> UsersTabContent(
-                    query = usersQuery,
-                    page = usersPage,
-                    isLoading = usersLoading,
-                    error = usersError,
+            if (showDossier) {
+                UserDataHubDossierDialog(
+                    dossier = activeDossier,
+                    isLoading = dossierLoading,
+                    errorMessage = dossierError,
                     isExporting = isExporting,
-                    onQueryChange = { usersQuery = it },
-                    onApplyQuery = { loadUsers(it) },
-                    onOpenDossier = { openDossier(it) },
-                    onExportXlsx = { triggerXlsxExport("USERS") },
-                    onExportPdf = { triggerPdfExport("USERS") }
+                    onExportXlsx = { uid -> triggerXlsxExport("DOSSIER", userId = uid) },
+                    onExportPdf = { uid -> triggerPdfExport("DOSSIER", userId = uid) },
+                    onDismiss = { showDossier = false }
                 )
-                2 -> SectionsTabContent(
-                    modules = dashboard?.moduleBreakdown.orEmpty(),
-                    selectedKey = selectedSectionKey,
-                    search = sectionSearch,
-                    page = sectionPage,
-                    isLoading = sectionLoading,
-                    isExporting = isExporting,
-                    onSelectKey = {
-                        selectedSectionKey = it
-                        loadSection(it, sectionSearch, 1)
-                    },
-                    onSearchChange = { sectionSearch = it },
-                    onSearchSubmit = { loadSection(selectedSectionKey, sectionSearch, 1) },
-                    onPageChange = { loadSection(selectedSectionKey, sectionSearch, it) },
-                    onOpenDossier = { if (it.isNotBlank()) openDossier(it) },
-                    onExportXlsx = { triggerXlsxExport("SECTION", sectionKey = selectedSectionKey) },
-                    onExportPdf = { triggerPdfExport("SECTION", sectionKey = selectedSectionKey) }
-                )
-                3 -> AuditTabContent(items = auditItems, isLoading = auditLoading)
             }
-        }
-
-        if (showDossier) {
-            UserDataHubDossierDialog(
-                dossier = activeDossier,
-                isLoading = dossierLoading,
-                errorMessage = dossierError,
-                isExporting = isExporting,
-                onExportXlsx = { uid -> triggerXlsxExport("DOSSIER", userId = uid) },
-                onExportPdf = { uid -> triggerPdfExport("DOSSIER", userId = uid) },
-                onDismiss = { showDossier = false }
-            )
         }
     }
 }
@@ -434,7 +460,7 @@ private fun DashboardTabContent(
                     FilterChip(
                         selected = timeframe == tf,
                         onClick = { onTimeframeChange(tf) },
-                        label = { Text(tf.labelFa, fontSize = 12.sp) },
+                        label = { MokText(tf.labelFa, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = GoldAccent.copy(alpha = 0.2f),
                             selectedLabelColor = GoldAccent,
@@ -451,7 +477,7 @@ private fun DashboardTabContent(
             return@LazyColumn
         }
         if (!error.isNullOrBlank() && dashboard == null) {
-            item { Text(error, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+            item { MokText(error, color = Color(0xFFFF8A80), fontSize = 13.sp) }
             return@LazyColumn
         }
 
@@ -488,7 +514,7 @@ private fun DashboardTabContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Default.Analytics, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
-                    Text("دسته‌بندی مستقل ۱۲ بخش MOK", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    MokText("دسته‌بندی مستقل ۱۲ بخش MOK", color = GoldAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp, cmsRole = MokCmsTextRole.TITLE)
                 }
             }
 
@@ -520,8 +546,8 @@ private fun KpiTile(
             modifier = Modifier.padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(value.toString(), color = if (highlight) GoldAccent else WarmWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text(label, color = HubScreenMutedText, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MokText(value.toString(), color = if (highlight) GoldAccent else WarmWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp, cmsEditable = false)
+            MokText(label, color = HubScreenMutedText, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -536,7 +562,7 @@ private fun GrowthTrendChart(points: List<UserDataHubGrowthPoint>) {
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("روند رشد کاربران (طلایی) و درخواست‌ها (آبی)", color = WarmWhite, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+            MokText("روند رشد کاربران (طلایی) و درخواست‌ها (آبی)", color = WarmWhite, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, cmsRole = MokCmsTextRole.TITLE)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -564,7 +590,7 @@ private fun GrowthTrendChart(points: List<UserDataHubGrowthPoint>) {
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 points.forEach { pt ->
-                    Text(pt.label, color = HubScreenMutedText, fontSize = 9.5.sp)
+                    MokText(pt.label, color = HubScreenMutedText, fontSize = 9.5.sp, cmsEditable = false)
                 }
             }
         }
@@ -591,11 +617,16 @@ private fun ModuleCategoryCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(mod.titleFa, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                Text(mod.subtitleFa.ifBlank { "${mod.usersCount} کاربر" }, color = HubScreenMutedText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                MokText(mod.titleFa, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, cmsRole = MokCmsTextRole.TITLE)
+                if (mod.subtitleFa.isNotBlank()) {
+                    MokText(mod.subtitleFa, color = HubScreenMutedText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, cmsRole = MokCmsTextRole.SUBTITLE)
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${mod.usersCount} کاربر", color = HubScreenMutedText, fontSize = 11.5.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MokText(mod.usersCount.toString(), color = HubScreenMutedText, fontSize = 11.5.sp, cmsEditable = false)
+                    MokText("کاربر", color = HubScreenMutedText, fontSize = 11.sp)
+                }
                 if (mod.unreadCount > 0) {
                     Box(
                         modifier = Modifier
@@ -603,7 +634,7 @@ private fun ModuleCategoryCard(
                             .background(Color(0xFFD94A4A))
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
-                        Text(mod.unreadCount.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        MokText(mod.unreadCount.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
                     }
                 }
             }
@@ -629,7 +660,14 @@ private fun UsersTabContent(
             OutlinedTextField(
                 value = query.search,
                 onValueChange = { onQueryChange(query.copy(search = it)) },
-                placeholder = { Text("جستجو با نام، موبایل یا شناسه کاربر...", fontSize = 12.sp, color = HubScreenMutedText) },
+                placeholder = {
+                    MokText(
+                        "جستجو با نام، موبایل یا شناسه کاربر...",
+                        fontSize = 12.sp,
+                        color = HubScreenMutedText,
+                        cmsRole = MokCmsTextRole.PLACEHOLDER
+                    )
+                },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GoldAccent,
@@ -662,7 +700,7 @@ private fun UsersTabContent(
                         onQueryChange(next)
                         onApplyQuery(next)
                     },
-                    label = { Text(label, fontSize = 11.5.sp) },
+                    label = { MokText(label, fontSize = 11.5.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = GoldAccent.copy(alpha = 0.22f),
                         selectedLabelColor = GoldAccent,
@@ -681,7 +719,7 @@ private fun UsersTabContent(
                         onQueryChange(next)
                         onApplyQuery(next)
                     },
-                    label = { Text(label, fontSize = 11.5.sp) },
+                    label = { MokText(label, fontSize = 11.5.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = Color(0xFF2E7D32).copy(alpha = 0.35f),
                         selectedLabelColor = Color(0xFFA5D6A7),
@@ -705,9 +743,9 @@ private fun UsersTabContent(
 
         when {
             isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GoldAccent) }
-            !error.isNullOrBlank() -> Text(error, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+            !error.isNullOrBlank() -> MokText(error, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             page == null || page.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("کاربری با این فیلترها یافت نشد.", color = HubScreenMutedText, fontSize = 13.sp)
+                MokText("کاربری با این فیلترها یافت نشد.", color = HubScreenMutedText, fontSize = 13.sp)
             }
             else -> {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -746,13 +784,16 @@ private fun UserHubRowCard(row: UserDataHubUserRow, onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(row.displayName, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(userDataHubStatusLabelFa(row.accountStatus), color = if (row.accountStatus == "ACTIVE") Color(0xFF81C784) else HubScreenMutedText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                MokText(row.displayName, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, cmsEditable = false)
+                MokText(userDataHubStatusLabelFa(row.accountStatus), color = if (row.accountStatus == "ACTIVE") Color(0xFF81C784) else HubScreenMutedText, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
             }
-            Text("${row.phone.ifBlank { "بدون شماره" }} • ${row.city.ifBlank { "بدون شهر" }} • ${row.roleLabel}", color = HubScreenMutedText, fontSize = 11.5.sp)
+            MokText("${row.phone.ifBlank { "بدون شماره" }} • ${row.city.ifBlank { "بدون شهر" }} • ${row.roleLabel}", color = HubScreenMutedText, fontSize = 11.5.sp, cmsEditable = false)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("اشتراک: ${userDataHubStatusLabelFa(row.subscriptionStatus)}", color = GoldAccent, fontSize = 11.sp)
-                Text("اون‌بامن: ${row.onBaManRequestsCount} • رویداد: ${row.eventsCount} • تیکت باز: ${row.openTicketsCount}", color = HubScreenMutedText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MokText("اشتراک:", color = GoldAccent, fontSize = 11.sp)
+                    MokText(userDataHubStatusLabelFa(row.subscriptionStatus), color = GoldAccent, fontSize = 11.sp, cmsEditable = false)
+                }
+                MokText("اون‌بامن: ${row.onBaManRequestsCount} • رویداد: ${row.eventsCount} • تیکت باز: ${row.openTicketsCount}", color = HubScreenMutedText, fontSize = 11.sp, cmsEditable = false)
             }
         }
     }
@@ -782,8 +823,12 @@ private fun SectionsTabContent(
                         selected = selectedKey == mod.key,
                         onClick = { onSelectKey(mod.key) },
                         label = {
-                            val badge = if (mod.unreadCount > 0) " (${mod.unreadCount})" else ""
-                            Text("${mod.titleFa}$badge", fontSize = 11.5.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                MokText(mod.titleFa, fontSize = 11.5.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL)
+                                if (mod.unreadCount > 0) {
+                                    MokText("(${mod.unreadCount})", fontSize = 11.sp, cmsEditable = false)
+                                }
+                            }
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = GoldAccent.copy(alpha = 0.22f),
@@ -801,7 +846,9 @@ private fun SectionsTabContent(
             OutlinedTextField(
                 value = search,
                 onValueChange = onSearchChange,
-                placeholder = { Text("جستجو در این بخش...", fontSize = 12.sp, color = HubScreenMutedText) },
+                placeholder = {
+                    MokText("جستجو در این بخش...", fontSize = 12.sp, color = HubScreenMutedText, cmsRole = MokCmsTextRole.PLACEHOLDER)
+                },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GoldAccent,
@@ -825,7 +872,7 @@ private fun SectionsTabContent(
         when {
             isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GoldAccent) }
             page == null || page.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("رکوردی در این بخش ثبت نشده است.", color = HubScreenMutedText, fontSize = 13.sp)
+                MokText("رکوردی در این بخش ثبت نشده است.", color = HubScreenMutedText, fontSize = 13.sp)
             }
             else -> {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -840,12 +887,12 @@ private fun SectionsTabContent(
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(item.title, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(userDataHubStatusLabelFa(item.status), color = GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    MokText(item.title, color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, cmsEditable = false)
+                                    MokText(userDataHubStatusLabelFa(item.status), color = GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
                                 }
-                                Text("${item.userName.ifBlank { "—" }} • ${item.phone.ifBlank { "—" }} • ${item.city.ifBlank { "—" }}", color = HubScreenMutedText, fontSize = 11.sp)
+                                MokText("${item.userName.ifBlank { "—" }} • ${item.phone.ifBlank { "—" }} • ${item.city.ifBlank { "—" }}", color = HubScreenMutedText, fontSize = 11.sp, cmsEditable = false)
                                 if (item.subtitle.isNotBlank()) {
-                                    Text(item.subtitle, color = HubScreenMutedText, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    MokText(item.subtitle, color = HubScreenMutedText, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, cmsEditable = false)
                                 }
                             }
                         }
@@ -864,7 +911,7 @@ private fun AuditTabContent(items: List<UserDataHubAuditItem>, isLoading: Boolea
     when {
         isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GoldAccent) }
         items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("هنوز گزارشی ثبت نشده است.", color = HubScreenMutedText, fontSize = 13.sp)
+            MokText("هنوز گزارشی ثبت نشده است.", color = HubScreenMutedText, fontSize = 13.sp)
         }
         else -> {
             LazyColumn(
@@ -882,10 +929,10 @@ private fun AuditTabContent(items: List<UserDataHubAuditItem>, isLoading: Boolea
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Default.History, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(20.dp))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(userDataHubActionLabelFa(log.action), color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-                                if (log.summary.isNotBlank()) Text(log.summary, color = HubScreenMutedText, fontSize = 11.5.sp)
+                                MokText(userDataHubActionLabelFa(log.action), color = WarmWhite, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, cmsEditable = false)
+                                if (log.summary.isNotBlank()) MokText(log.summary, color = HubScreenMutedText, fontSize = 11.5.sp, cmsEditable = false)
                                 val dt = log.createdAtIso.takeIf { it.isNotBlank() }?.let { JalaliCalendar.formatIsoDateTimeJalali(it, it.take(16)) } ?: ""
-                                Text("${log.actorName.ifBlank { log.actorRole }} • $dt", color = HubScreenMutedText, fontSize = 10.5.sp)
+                                MokText("${log.actorName.ifBlank { log.actorRole }} • $dt", color = HubScreenMutedText, fontSize = 10.5.sp, cmsEditable = false)
                             }
                         }
                     }
@@ -907,7 +954,10 @@ private fun ExportBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("$totalCount رکورد", color = HubScreenMutedText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            MokText(totalCount.toString(), color = HubScreenMutedText, fontSize = 12.sp, cmsEditable = false)
+            MokText("رکورد", color = HubScreenMutedText, fontSize = 12.sp)
+        }
         Button(
             onClick = onExportXlsx,
             enabled = !isExporting,
@@ -917,7 +967,7 @@ private fun ExportBar(
         ) {
             Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("اکسل", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            MokText("اکسل", fontWeight = FontWeight.Bold, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL)
         }
         OutlinedButton(
             onClick = onExportPdf,
@@ -929,7 +979,7 @@ private fun ExportBar(
         ) {
             Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("PDF", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            MokText("PDF", fontWeight = FontWeight.Bold, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL)
         }
     }
 }
@@ -949,12 +999,17 @@ private fun PaginationRow(
             onClick = { onPage((currentPage - 1).coerceAtLeast(1)) },
             enabled = currentPage > 1,
             modifier = Modifier.height(48.dp)
-        ) { Text("صفحه قبل", color = WarmWhite, fontSize = 12.sp) }
-        Text("صفحه $currentPage از $totalPages", color = HubScreenMutedText, fontSize = 12.sp)
+        ) { MokText("صفحه قبل", color = WarmWhite, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            MokText("صفحه", color = HubScreenMutedText, fontSize = 12.sp)
+            MokText(currentPage.toString(), color = HubScreenMutedText, fontSize = 12.sp, cmsEditable = false)
+            MokText("از", color = HubScreenMutedText, fontSize = 12.sp)
+            MokText(totalPages.toString(), color = HubScreenMutedText, fontSize = 12.sp, cmsEditable = false)
+        }
         OutlinedButton(
             onClick = { onPage((currentPage + 1).coerceAtMost(totalPages)) },
             enabled = currentPage < totalPages,
             modifier = Modifier.height(48.dp)
-        ) { Text("صفحه بعد", color = WarmWhite, fontSize = 12.sp) }
+        ) { MokText("صفحه بعد", color = WarmWhite, fontSize = 12.sp, cmsRole = MokCmsTextRole.BUTTON_LABEL) }
     }
 }

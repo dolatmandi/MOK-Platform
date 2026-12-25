@@ -653,11 +653,29 @@ object MusicHallsApiClient {
             runCatching {
                 val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/join", "POST", token, guestToken, JSONObject())
                 val live = parseLive(optSafeObject(json, "live")) ?: error("لایو یافت نشد.")
-                val sfuObj = optSafeObject(json, "sfu")
+                val directSfuObj = optSafeObject(json, "sfu")
+                val dataObj = if (directSfuObj == null) optSafeObject(json, "data") else null
+                val sfuObj = directSfuObj ?: optSafeObject(dataObj, "sfu")
+                if (directSfuObj == null && sfuObj != null) {
+                    MokWebRtcDiagnostics.logLiveKitWarn(
+                        "join_response_used_nested_data_sfu hallId=$hallId liveId=$liveId"
+                    )
+                }
                 if (sfuObj == null) {
-                    MokWebRtcDiagnostics.logLiveKitWarn("join_response_missing_sfu_object hallId=$hallId liveId=$liveId")
+                    val topKeys = json.keys().asSequence().toList().sorted().joinToString(",")
+                    MokWebRtcDiagnostics.logLiveKitWarn(
+                        "join_response_missing_sfu_object hallId=$hallId liveId=$liveId topKeys=[$topKeys]"
+                    )
                 }
                 val sfu = parseSfu(sfuObj)
+                if (!sfu.sfuMode.equals("LIVEKIT_SFU", ignoreCase = true) && sfuObj != null) {
+                    val topKeys = json.keys().asSequence().toList().sorted().joinToString(",")
+                    val sfuKeys = sfuObj.keys().asSequence().toList().sorted().joinToString(",")
+                    MokWebRtcDiagnostics.logLiveKitWarn(
+                        "join_response_unexpected_sfu_mode hallId=$hallId liveId=$liveId " +
+                            "sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} topKeys=[$topKeys] sfuKeys=[$sfuKeys]"
+                    )
+                }
                 MokWebRtcDiagnostics.logLiveKit(
                     "join_response hallId=$hallId liveId=$liveId status=${live.status} " +
                         "sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} join_url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} " +

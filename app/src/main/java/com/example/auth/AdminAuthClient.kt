@@ -5557,7 +5557,11 @@ object AdminAuthClient {
             room = parseAudioRoom(roomObj),
             participant = parseAudioParticipant(participantObj),
             sfu = SfuJoinCredentials(
-                sfuMode = sfuObj.optString("sfuMode", "WEBRTC_SFU_SIGNALING"),
+                sfuMode = if (sfuObj.has("sfuMode") && !sfuObj.isNull("sfuMode")) {
+                    sfuObj.optString("sfuMode", "").trim()
+                } else {
+                    ""
+                },
                 sfuUrl = sfuObj.optString("sfuUrl", ""),
                 sfuRoomName = sfuObj.optString("sfuRoomName", roomObj.optString("id")),
                 sfuToken = sfuObj.optString("sfuToken", ""),

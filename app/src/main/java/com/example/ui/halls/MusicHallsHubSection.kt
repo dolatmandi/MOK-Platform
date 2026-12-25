@@ -356,6 +356,7 @@ fun MusicHallsHubBlock(
                 managingHall = null
                 managerFeedback = "پخش زنده «${hall.name}» با تأیید سرور آغاز شد."
                 reloadAll()
+                HallLiveJoinHandoff.put(hall.hallId, joinPayload.live.liveId, true, joinPayload)
                 onOpenLive(hall.hallId, joinPayload.live.liveId, true)
             }.onFailure { err ->
                 managerError = formatApiError(err, "شروع پخش زنده ناموفق بود.")

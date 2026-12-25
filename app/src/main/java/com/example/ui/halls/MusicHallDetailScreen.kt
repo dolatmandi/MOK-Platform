@@ -252,6 +252,8 @@ fun MusicHallDetailScreen(
                             if (joinCheck.live.status.equals("ENDED", ignoreCase = true)) {
                                 snackbarHostState.showSnackbar("این پخش زنده به پایان رسیده است.")
                             } else {
+                                // Hand off the validated payload once so MusicHallLiveScreen avoids a redundant POST /join.
+                                HallLiveJoinHandoff.put(freshHall.hallId, live.liveId, canManage, joinCheck)
                                 // Step 3: Trigger full custom entry animation before opening Live room
                                 pendingEntryTarget = Triple(freshHall.hallId, live.liveId, canManage)
                             }
@@ -1302,6 +1304,8 @@ fun MusicHallDetailScreen(
                         .onSuccess { payload ->
                             dialogSubmitting = false
                             showStartLive = false
+                            // Preserve the authoritative Host (canPublish=true) SFU credentials minted by startLive().
+                            HallLiveJoinHandoff.put(hallId, payload.live.liveId, true, payload)
                             onOpenLive(hallId, payload.live.liveId, true, false)
                         }
                         .onFailure { dialogSubmitting = false; snackbarHostState.showSnackbar(it.message ?: "شروع لایو ناموفق بود.") }

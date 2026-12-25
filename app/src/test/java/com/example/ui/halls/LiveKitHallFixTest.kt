@@ -252,21 +252,59 @@ class LiveKitHallFixTest {
 
         val missingMode = base.copy(sfuMode = "").validateForLiveKit() as HallSfuConfigValidation.Invalid
         assertEquals(HallSfuConfigErrorCode.MISSING_SFU_MODE, missingMode.code)
+        assertTrue(missingMode.userMessageFa.contains("sfuMode is missing"))
 
         val invalidMode = base.copy(sfuMode = "WEBRTC_P2P").validateForLiveKit() as HallSfuConfigValidation.Invalid
         assertEquals(HallSfuConfigErrorCode.INVALID_SFU_MODE, invalidMode.code)
+        assertTrue(invalidMode.userMessageFa.contains("sfuMode=WEBRTC_P2P"))
 
         val missingUrl = base.copy(sfuUrl = "  ").validateForLiveKit() as HallSfuConfigValidation.Invalid
         assertEquals(HallSfuConfigErrorCode.MISSING_SFU_URL, missingUrl.code)
+        assertTrue(missingUrl.userMessageFa.contains("sfuUrl is missing"))
 
         val invalidUrl = base.copy(sfuUrl = "http://5.160.203.192:7880").validateForLiveKit() as HallSfuConfigValidation.Invalid
         assertEquals(HallSfuConfigErrorCode.INVALID_SFU_URL, invalidUrl.code)
 
         val missingToken = base.copy(sfuToken = "").validateForLiveKit() as HallSfuConfigValidation.Invalid
         assertEquals(HallSfuConfigErrorCode.MISSING_SFU_TOKEN, missingToken.code)
+        assertTrue(missingToken.userMessageFa.contains("sfuToken is missing"))
 
         val missingRoom = base.copy(sfuRoomName = "").validateForLiveKit() as HallSfuConfigValidation.Invalid
         assertEquals(HallSfuConfigErrorCode.MISSING_SFU_ROOM_NAME, missingRoom.code)
+        assertTrue(missingRoom.userMessageFa.contains("sfuRoomName is missing"))
+    }
+
+    @Test
+    fun hallLiveJoinHandoff_isOneShotRoleScopedAndExpires() {
+        HallLiveJoinHandoff.clear()
+        val samplePayload = HallLiveJoinPayload(
+            live = MusicHallLiveSession(liveId = "live_1", hallId = "hall_1", status = "LIVE"),
+            sfu = MusicHallSfuInfo(
+                sfuMode = "LIVEKIT_SFU",
+                sfuUrl = "ws://5.160.203.192:7880",
+                sfuRoomName = "room_1",
+                sfuToken = "tok_1",
+                canPublish = true
+            ),
+            comments = emptyList(),
+            likesCount = 0,
+            isLiked = false,
+            serverNowEpochMs = 1_000L
+        )
+        // Host handoff cannot be consumed by Viewer
+        HallLiveJoinHandoff.put("hall_1", "live_1", isHost = true, payload = samplePayload, nowMs = 1_000L)
+        assertEquals(null, HallLiveJoinHandoff.consume("hall_1", "live_1", isHost = false, nowMs = 2_000L))
+
+        // Consumed once by matching Host, then empty
+        HallLiveJoinHandoff.put("hall_1", "live_1", isHost = true, payload = samplePayload, nowMs = 1_000L)
+        val first = HallLiveJoinHandoff.consume("hall_1", "live_1", isHost = true, nowMs = 2_000L)
+        assertNotNull(first)
+        assertTrue(first!!.sfu.canPublish)
+        assertEquals(null, HallLiveJoinHandoff.consume("hall_1", "live_1", isHost = true, nowMs = 2_500L))
+
+        // Expires after TTL (60s)
+        HallLiveJoinHandoff.put("hall_1", "live_1", isHost = false, payload = samplePayload, nowMs = 1_000L)
+        assertEquals(null, HallLiveJoinHandoff.consume("hall_1", "live_1", isHost = false, nowMs = 62_000L))
     }
 
     @Test

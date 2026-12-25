@@ -9,6 +9,7 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -185,8 +186,9 @@ fun MusicHallLiveScreen(
         }
     }
 
-    var joinPayload by remember { mutableStateOf<HallLiveJoinPayload?>(null) }
-    var loadError by remember { mutableStateOf<String?>(null) }
+    var joinPayload by remember(hallId, liveId, isHost) { mutableStateOf<HallLiveJoinPayload?>(null) }
+    var loadError by remember(hallId, liveId, isHost) { mutableStateOf<String?>(null) }
+    var joinPhase by remember(hallId, liveId, isHost) { mutableStateOf(HallLiveJoinPhase.IDLE) }
     var commentsEnabled by remember { mutableStateOf(true) }
     var isPaused by remember { mutableStateOf(false) }
     var isLiked by remember { mutableStateOf(false) }
@@ -205,7 +207,11 @@ fun MusicHallLiveScreen(
     var exitTransitionActive by remember(hallId, liveId) { mutableStateOf(false) }
     var exitTransitionTriggered by remember(hallId, liveId) { mutableStateOf(false) }
     var liveEndedByServer by remember(hallId, liveId) { mutableStateOf(false) }
-    var joinAttempt by remember { mutableIntStateOf(0) }
+    var joinAttempt by remember(hallId, liveId, isHost) { mutableIntStateOf(0) }
+    var connectAttempt by remember(hallId, liveId, isHost) { mutableIntStateOf(0) }
+    var lastStartedJoinKey by remember(hallId, liveId, isHost) { mutableStateOf<String?>(null) }
+    var lastRetryElapsedMs by remember { mutableStateOf(0L) }
+    val joinInFlight = remember(hallId, liveId, isHost) { AtomicBoolean(false) }
     var fullscreenMode by remember { mutableStateOf(LiveFullscreenMode.NORMAL) }
     var showLandscapeExitConfirm by remember { mutableStateOf(false) }
     var userForcedOrientation by remember { mutableStateOf(false) }
@@ -279,48 +285,108 @@ fun MusicHallLiveScreen(
         }
     }
 
-    LaunchedEffect(hallId, liveId, joinAttempt) {
-        loadError = null
-        MusicHallsApiClient.joinLive(hallId, liveId, bearerToken, activeGuestToken)
-            .onSuccess { p ->
-                if (leaveClaimed.get()) {
-                    MokWebRtcDiagnostics.logLiveKit(
-                        "joinLive_ignored_after_leave hallId=$hallId liveId=$liveId attempt=$joinAttempt"
-                    )
-                    return@onSuccess
-                }
-                if (p.live.status.equals("ENDED", ignoreCase = true)) {
-                    loadError = "این پخش زنده به پایان رسیده است."
-                    entryTransitionActive = false
-                    return@onSuccess
-                }
-                joinPayload = p
-                commentsEnabled = p.live.commentsEnabled
-                isLiked = p.isLiked
-                likesCount = p.likesCount
-                liveComments.clear()
-                liveComments.addAll(p.comments.takeLast(40))
+    // Idempotent JOIN state machine: IDLE -> JOINING -> JOINED -> CONNECTING -> CONNECTED.
+    // Never re-fires POST /join on recomposition or LiveKit failures; consumes one-shot handoff when available.
+    LaunchedEffect(hallId, liveId, isHost, joinAttempt) {
+        val joinKey = "$hallId|$liveId|$isHost|$joinAttempt"
+        if (leaveClaimed.get() || lastStartedJoinKey == joinKey) return@LaunchedEffect
+
+        fun applyJoinPayload(p: HallLiveJoinPayload, source: String) {
+            if (leaveClaimed.get()) {
+                MokWebRtcDiagnostics.logLiveKit(
+                    "joinLive_ignored_after_leave hallId=$hallId liveId=$liveId attempt=$joinAttempt source=$source"
+                )
+                return
             }
-            .onFailure {
-                if (leaveClaimed.get()) return@onFailure
-                loadError = it.message ?: "اتصال به پخش زنده ممکن نشد."
+            if (p.live.status.equals("ENDED", ignoreCase = true)) {
+                joinPhase = HallLiveJoinPhase.ENDED
+                loadError = "این پخش زنده به پایان رسیده است."
                 entryTransitionActive = false
+                MokWebRtcDiagnostics.logLiveKit(
+                    "join_phase=ENDED hallId=$hallId liveId=$liveId role=${if (isHost) "host" else "viewer"} source=$source"
+                )
+                return
             }
+            commentsEnabled = p.live.commentsEnabled
+            isLiked = p.isLiked
+            likesCount = p.likesCount
+            liveComments.clear()
+            liveComments.addAll(p.comments.takeLast(40))
+            joinPayload = p
+            val validation = p.sfu.validateForLiveKit()
+            if (validation is HallSfuConfigValidation.Invalid) {
+                joinPhase = HallLiveJoinPhase.CONFIG_ERROR
+                loadError = validation.userMessageFa
+                entryTransitionActive = false
+                MokWebRtcDiagnostics.logLiveKitError(
+                    "join_phase=CONFIG_ERROR hallId=$hallId liveId=$liveId " +
+                        "role=${if (isHost) "host" else "viewer"} attempt=$joinAttempt source=$source " +
+                        "code=${validation.code.name} reason=${validation.diagnosticReason}"
+                )
+            } else {
+                loadError = null
+                joinPhase = HallLiveJoinPhase.JOINED
+                MokWebRtcDiagnostics.logLiveKit(
+                    "join_phase=JOINED hallId=$hallId liveId=$liveId " +
+                        "role=${if (isHost) "host" else "viewer"} attempt=$joinAttempt source=$source " +
+                        "sfuMode=${p.sfu.sfuMode} canPublish=${p.sfu.canPublish}"
+                )
+            }
+        }
+
+        if (joinAttempt == 0) {
+            val handedOff = HallLiveJoinHandoff.consume(hallId, liveId, isHost)
+            if (handedOff != null) {
+                lastStartedJoinKey = joinKey
+                applyJoinPayload(handedOff, source = "handoff")
+                return@LaunchedEffect
+            }
+        }
+
+        if (!joinInFlight.compareAndSet(false, true)) {
+            MokWebRtcDiagnostics.logLiveKitWarn(
+                "joinLive_skipped_inflight hallId=$hallId liveId=$liveId attempt=$joinAttempt"
+            )
+            return@LaunchedEffect
+        }
+        lastStartedJoinKey = joinKey
+        loadError = null
+        joinPhase = HallLiveJoinPhase.JOINING
+        MokWebRtcDiagnostics.logLiveKit(
+            "join_phase=JOINING hallId=$hallId liveId=$liveId role=${if (isHost) "host" else "viewer"} attempt=$joinAttempt"
+        )
+        try {
+            MusicHallsApiClient.joinLive(hallId, liveId, bearerToken, activeGuestToken)
+                .onSuccess { p -> applyJoinPayload(p, source = "network") }
+                .onFailure { err ->
+                    if (leaveClaimed.get()) return@onFailure
+                    joinPhase = HallLiveJoinPhase.JOIN_FAILED
+                    loadError = err.message ?: "اتصال به پخش زنده ممکن نشد."
+                    entryTransitionActive = false
+                    MokWebRtcDiagnostics.logLiveKitError(
+                        "join_phase=JOIN_FAILED hallId=$hallId liveId=$liveId attempt=$joinAttempt",
+                        err
+                    )
+                }
+        } finally {
+            joinInFlight.set(false)
+        }
     }
 
-    val engineRef = remember(hallId, liveId, isHost, joinAttempt) {
+    val engineRef = remember(hallId, liveId, isHost, connectAttempt) {
         arrayOfNulls<HallLiveVideoEngine>(1)
     }
-    var sessionEngine by remember(hallId, liveId, isHost, joinAttempt) {
+    var sessionEngine by remember(hallId, liveId, isHost, connectAttempt) {
         mutableStateOf<HallLiveVideoEngine?>(null)
     }
     val engine = sessionEngine
 
-    // Create and start exactly ONE HallLiveVideoEngine per (hallId, liveId, isHost, joinAttempt) session.
-    // Permission grants and unrelated recompositions MUST NOT recreate the engine or duplicate the WS.
-    LaunchedEffect(joinPayload, hallId, liveId, isHost, joinAttempt) {
+    // Create and start exactly ONE HallLiveVideoEngine per (hallId, liveId, isHost, connectAttempt) session.
+    // Permission grants, recompositions, and failed joins MUST NOT recreate the engine or duplicate the WS.
+    LaunchedEffect(joinPayload, hallId, liveId, isHost, connectAttempt) {
         val p = joinPayload ?: return@LaunchedEffect
         if (leaveClaimed.get()) return@LaunchedEffect
+        if (joinPhase == HallLiveJoinPhase.CONFIG_ERROR || joinPhase == HallLiveJoinPhase.ENDED) return@LaunchedEffect
         if (engineRef[0] != null) return@LaunchedEffect
         val created = HallLiveVideoEngine(
             appContext = context.applicationContext,
@@ -359,15 +425,16 @@ fun MusicHallLiveScreen(
         engineRef[0] = created
         sessionEngine = created
         activeEngineCallbackRef = { camOk, micOk -> created.onMediaPermissionsUpdated(camOk, micOk) }
+        joinPhase = HallLiveJoinPhase.CONNECTING
         MokWebRtcDiagnostics.logLiveKit(
             "screen_engine_created engineId=${created.engineId} hallId=$hallId liveId=$liveId " +
-                "role=${if (isHost) "host" else "viewer"} attempt=$joinAttempt"
+                "role=${if (isHost) "host" else "viewer"} joinAttempt=$joinAttempt connectAttempt=$connectAttempt"
         )
         created.start()
     }
 
-    // Dispose the engine ONLY when the session key changes (retry) or the screen leaves composition.
-    DisposableEffect(hallId, liveId, isHost, joinAttempt) {
+    // Dispose the engine ONLY when the connect attempt key changes (retry) or the screen leaves composition.
+    DisposableEffect(hallId, liveId, isHost, connectAttempt) {
         onDispose {
             activeEngineCallbackRef = null
             val current = engineRef[0]
@@ -376,7 +443,7 @@ fun MusicHallLiveScreen(
             if (current != null) {
                 MokWebRtcDiagnostics.logLiveKit(
                     "screen_session_dispose engineId=${current.engineId} hallId=$hallId liveId=$liveId " +
-                        "role=${if (isHost) "host" else "viewer"} attempt=$joinAttempt"
+                        "role=${if (isHost) "host" else "viewer"} joinAttempt=$joinAttempt connectAttempt=$connectAttempt"
                 )
                 current.release("SESSION_DISPOSE")
             }
@@ -487,8 +554,20 @@ fun MusicHallLiveScreen(
         exitTransitionActive = true
     }
 
-    LaunchedEffect(connState, liveEndedByServer) {
+    LaunchedEffect(connState, liveEndedByServer, engine) {
+        if (engine != null && joinPhase != HallLiveJoinPhase.CONFIG_ERROR && joinPhase != HallLiveJoinPhase.JOIN_FAILED) {
+            joinPhase = when (connState) {
+                HallLiveConnState.IDLE -> HallLiveJoinPhase.JOINED
+                HallLiveConnState.CONNECTING -> HallLiveJoinPhase.CONNECTING
+                HallLiveConnState.LIVE, HallLiveConnState.PAUSED -> HallLiveJoinPhase.CONNECTED
+                HallLiveConnState.RECONNECTING -> HallLiveJoinPhase.RECONNECTING
+                HallLiveConnState.DISCONNECTED -> HallLiveJoinPhase.DISCONNECTED
+                HallLiveConnState.ERROR -> HallLiveJoinPhase.CONNECT_ERROR
+                HallLiveConnState.ENDED -> HallLiveJoinPhase.ENDED
+            }
+        }
         if (liveEndedByServer || connState == HallLiveConnState.ENDED) {
+            joinPhase = HallLiveJoinPhase.ENDED
             triggerServerEndExit()
         }
     }
@@ -503,10 +582,15 @@ fun MusicHallLiveScreen(
     }
 
     val isEntryReady = joinPayload != null && (
-        connState == HallLiveConnState.LIVE ||
+        joinPhase == HallLiveJoinPhase.CONNECTED ||
+            connState == HallLiveConnState.LIVE ||
             connState == HallLiveConnState.PAUSED
         )
     val hasEntryError = loadError != null ||
+        joinPhase == HallLiveJoinPhase.JOIN_FAILED ||
+        joinPhase == HallLiveJoinPhase.CONFIG_ERROR ||
+        joinPhase == HallLiveJoinPhase.CONNECT_ERROR ||
+        joinPhase == HallLiveJoinPhase.DISCONNECTED ||
         connState == HallLiveConnState.ERROR ||
         connState == HallLiveConnState.DISCONNECTED
 
@@ -655,10 +739,32 @@ fun MusicHallLiveScreen(
                         if (loadError == null || !loadError.orEmpty().contains("پایان")) {
                             Button(
                                 onClick = {
+                                    val nowElapsed = SystemClock.elapsedRealtime()
+                                    if (nowElapsed - lastRetryElapsedMs < 500L) return@Button
+                                    lastRetryElapsedMs = nowElapsed
                                     entryTransitionActive = false
-                                    loadError = null
-                                    joinPayload = null
-                                    joinAttempt += 1
+                                    val existing = joinPayload
+                                    val canReuseJoin = existing != null &&
+                                        existing.sfu.validateForLiveKit() is HallSfuConfigValidation.Valid &&
+                                        joinPhase != HallLiveJoinPhase.CONFIG_ERROR &&
+                                        joinPhase != HallLiveJoinPhase.JOIN_FAILED
+                                    if (canReuseJoin) {
+                                        MokWebRtcDiagnostics.logLiveKit(
+                                            "retry_reconnect_livekit_only hallId=$hallId liveId=$liveId connectAttempt=${connectAttempt + 1}"
+                                        )
+                                        loadError = null
+                                        joinPhase = HallLiveJoinPhase.JOINED
+                                        connectAttempt += 1
+                                    } else {
+                                        MokWebRtcDiagnostics.logLiveKit(
+                                            "retry_fresh_join hallId=$hallId liveId=$liveId joinAttempt=${joinAttempt + 1}"
+                                        )
+                                        loadError = null
+                                        joinPayload = null
+                                        joinPhase = HallLiveJoinPhase.IDLE
+                                        joinAttempt += 1
+                                        connectAttempt += 1
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = liveNavy, contentColor = Color.White),
                                 border = BorderStroke(1.dp, liveGold),
@@ -847,24 +953,34 @@ fun MusicHallLiveScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                val badgeBg = when (connState) {
+                                val effectiveBadgeState = when (joinPhase) {
+                                    HallLiveJoinPhase.JOIN_FAILED,
+                                    HallLiveJoinPhase.CONFIG_ERROR,
+                                    HallLiveJoinPhase.CONNECT_ERROR -> HallLiveConnState.ERROR
+                                    HallLiveJoinPhase.DISCONNECTED -> HallLiveConnState.DISCONNECTED
+                                    HallLiveJoinPhase.ENDED -> HallLiveConnState.ENDED
+                                    HallLiveJoinPhase.RECONNECTING -> HallLiveConnState.RECONNECTING
+                                    HallLiveJoinPhase.CONNECTED -> if (connState == HallLiveConnState.PAUSED) HallLiveConnState.PAUSED else HallLiveConnState.LIVE
+                                    else -> connState
+                                }
+                                val badgeBg = when (effectiveBadgeState) {
                                     HallLiveConnState.LIVE -> LiveBadgeDangerRed
                                     HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed.copy(alpha = 0.14f)
                                     else -> liveSoftBg
                                 }
-                                val badgeDot = when (connState) {
+                                val badgeDot = when (effectiveBadgeState) {
                                     HallLiveConnState.LIVE -> Color.White
                                     HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed
                                     else -> liveGold
                                 }
-                                val badgeTextColor = when (connState) {
+                                val badgeTextColor = when (effectiveBadgeState) {
                                     HallLiveConnState.LIVE -> Color.White
                                     HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed
                                     else -> liveNavy
                                 }
                                 Surface(
                                     color = badgeBg,
-                                    border = if (connState == HallLiveConnState.LIVE) null else BorderStroke(0.8.dp, badgeDot.copy(alpha = 0.55f)),
+                                    border = if (effectiveBadgeState == HallLiveConnState.LIVE) null else BorderStroke(0.8.dp, badgeDot.copy(alpha = 0.55f)),
                                     shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier.testTag("live_connection_badge")
                                 ) {
@@ -880,7 +996,7 @@ fun MusicHallLiveScreen(
                                                 .background(badgeDot)
                                         )
                                         MokText(
-                                            text = if (connState == HallLiveConnState.LIVE) "زنده" else connState.labelFa,
+                                            text = if (effectiveBadgeState == HallLiveConnState.LIVE) "زنده" else effectiveBadgeState.labelFa,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                             color = badgeTextColor,
                                             fontWeight = FontWeight.Bold

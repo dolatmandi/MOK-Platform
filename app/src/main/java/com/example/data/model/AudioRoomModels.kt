@@ -122,7 +122,7 @@ data class SfuIceServerConfig(
 
 @Immutable
 data class SfuJoinCredentials(
-    val sfuMode: String = "WEBRTC_SFU_SIGNALING",
+    val sfuMode: String = "",
     val sfuUrl: String = "",
     val sfuRoomName: String = "",
     val sfuToken: String = "",

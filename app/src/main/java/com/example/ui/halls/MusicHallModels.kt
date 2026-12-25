@@ -248,8 +248,8 @@ data class MusicHallSfuInfo(
         if (mode.isEmpty()) {
             return HallSfuConfigValidation.Invalid(
                 code = HallSfuConfigErrorCode.MISSING_SFU_MODE,
-                diagnosticReason = "missing_sfuMode",
-                userMessageFa = "تنظیمات پخش زنده ناقص است (فیلد sfuMode ارسال نشده است)."
+                diagnosticReason = "sfuMode is missing",
+                userMessageFa = "تنظیمات پخش زنده ناقص است (sfuMode is missing)."
             )
         }
         if (!mode.equals("LIVEKIT_SFU", ignoreCase = true)) {
@@ -263,8 +263,8 @@ data class MusicHallSfuInfo(
         if (url.isEmpty()) {
             return HallSfuConfigValidation.Invalid(
                 code = HallSfuConfigErrorCode.MISSING_SFU_URL,
-                diagnosticReason = "missing_sfuUrl",
-                userMessageFa = "نشانی سرور پخش زنده ارسال نشده است (sfuUrl خالی است)."
+                diagnosticReason = "sfuUrl is missing",
+                userMessageFa = "نشانی سرور پخش زنده ارسال نشده است (sfuUrl is missing)."
             )
         }
         val parsedUri = runCatching { java.net.URI(url) }.getOrNull()
@@ -280,15 +280,15 @@ data class MusicHallSfuInfo(
         if (sfuToken.trim().isEmpty()) {
             return HallSfuConfigValidation.Invalid(
                 code = HallSfuConfigErrorCode.MISSING_SFU_TOKEN,
-                diagnosticReason = "missing_sfuToken",
-                userMessageFa = "مجوز اتصال به سرور پخش زنده ارسال نشده است (sfuToken خالی است)."
+                diagnosticReason = "sfuToken is missing",
+                userMessageFa = "مجوز اتصال به سرور پخش زنده ارسال نشده است (sfuToken is missing)."
             )
         }
         if (sfuRoomName.trim().isEmpty()) {
             return HallSfuConfigValidation.Invalid(
                 code = HallSfuConfigErrorCode.MISSING_SFU_ROOM_NAME,
-                diagnosticReason = "missing_sfuRoomName",
-                userMessageFa = "نام اتاق پخش زنده ارسال نشده است (sfuRoomName خالی است)."
+                diagnosticReason = "sfuRoomName is missing",
+                userMessageFa = "نام اتاق پخش زنده ارسال نشده است (sfuRoomName is missing)."
             )
         }
         return HallSfuConfigValidation.Valid
@@ -396,6 +396,81 @@ data class HallLiveJoinPayload(
     val serverNowEpochMs: Long,
     val hall: MusicHall? = null
 )
+
+/**
+ * Explicit, idempotent connection phase for Music Hall Live rooms.
+ * Normal progression: IDLE -> JOINING -> JOINED -> CONNECTING -> CONNECTED.
+ * Failure states are strictly separated so a successful JOIN never loops back into another POST /join.
+ */
+enum class HallLiveJoinPhase {
+    IDLE,
+    JOINING,
+    JOINED,
+    CONNECTING,
+    CONNECTED,
+    RECONNECTING,
+    JOIN_FAILED,
+    CONFIG_ERROR,
+    CONNECT_ERROR,
+    DISCONNECTED,
+    ENDED
+}
+
+/**
+ * Ephemeral one-shot handoff so an already-fetched join/start payload (e.g., Host `canPublish=true`
+ * from `startLive()` or pre-verified Viewer payload from `MusicHallDetailScreen`) is consumed once
+ * by `MusicHallLiveScreen` without triggering a duplicate `POST /join` or overwriting Host permissions.
+ *
+ * Strictly in-memory with a short TTL — never persisted to SharedPreferences, DataStore, or DB.
+ */
+object HallLiveJoinHandoff {
+    private const val MAX_TTL_MS = 60_000L
+
+    private data class Entry(
+        val key: String,
+        val payload: HallLiveJoinPayload,
+        val storedAtMs: Long
+    )
+
+    private val lock = Any()
+    private var pending: Entry? = null
+
+    private fun buildKey(hallId: String, liveId: String, isHost: Boolean): String =
+        "${hallId.trim()}|${liveId.trim()}|$isHost"
+
+    fun put(
+        hallId: String,
+        liveId: String,
+        isHost: Boolean,
+        payload: HallLiveJoinPayload,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        synchronized(lock) {
+            pending = Entry(buildKey(hallId, liveId, isHost), payload, nowMs)
+        }
+    }
+
+    fun consume(
+        hallId: String,
+        liveId: String,
+        isHost: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ): HallLiveJoinPayload? {
+        synchronized(lock) {
+            val current = pending ?: return null
+            pending = null
+            if (current.key != buildKey(hallId, liveId, isHost)) return null
+            if (nowMs - current.storedAtMs > MAX_TTL_MS) return null
+            return current.payload
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            pending = null
+        }
+    }
+}
 
 @Immutable
 data class MusicHallsListPayload(

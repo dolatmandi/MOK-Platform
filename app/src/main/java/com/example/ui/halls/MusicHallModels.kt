@@ -188,9 +188,27 @@ data class MusicHallLiveSession(
     val endedAt: String = ""
 )
 
+enum class HallSfuConfigErrorCode {
+    MISSING_SFU_MODE,
+    INVALID_SFU_MODE,
+    MISSING_SFU_URL,
+    INVALID_SFU_URL,
+    MISSING_SFU_TOKEN,
+    MISSING_SFU_ROOM_NAME
+}
+
+sealed class HallSfuConfigValidation {
+    data object Valid : HallSfuConfigValidation()
+    data class Invalid(
+        val code: HallSfuConfigErrorCode,
+        val diagnosticReason: String,
+        val userMessageFa: String
+    ) : HallSfuConfigValidation()
+}
+
 @Immutable
 data class MusicHallSfuInfo(
-    val sfuMode: String = "WEBRTC_SFU_SIGNALING",
+    val sfuMode: String = "",
     val sfuUrl: String = "",
     val sfuRoomName: String = "",
     val sfuToken: String = "",
@@ -204,8 +222,78 @@ data class MusicHallSfuInfo(
     val iceTransportPolicy: String = "all",
     val iceConfigSource: String = "",
     val turnConfigured: Boolean = false,
-    val turnExpiresAt: Long = 0L
-)
+    val turnExpiresAt: Long = 0L,
+    val canPublishSourcesPresent: Boolean = false
+) {
+    val canPublishCamera: Boolean
+        get() = canPublish && (
+            if (canPublishSourcesPresent) {
+                canPublishSources.any { it.equals("camera", ignoreCase = true) }
+            } else {
+                true
+            }
+        )
+
+    val canPublishMicrophone: Boolean
+        get() = canPublish && (
+            if (canPublishSourcesPresent) {
+                canPublishSources.any { it.equals("microphone", ignoreCase = true) }
+            } else {
+                true
+            }
+        )
+
+    fun validateForLiveKit(): HallSfuConfigValidation {
+        val mode = sfuMode.trim()
+        if (mode.isEmpty()) {
+            return HallSfuConfigValidation.Invalid(
+                code = HallSfuConfigErrorCode.MISSING_SFU_MODE,
+                diagnosticReason = "missing_sfuMode",
+                userMessageFa = "تنظیمات پخش زنده ناقص است (فیلد sfuMode ارسال نشده است)."
+            )
+        }
+        if (!mode.equals("LIVEKIT_SFU", ignoreCase = true)) {
+            return HallSfuConfigValidation.Invalid(
+                code = HallSfuConfigErrorCode.INVALID_SFU_MODE,
+                diagnosticReason = "invalid_sfuMode=$mode",
+                userMessageFa = "حالت پخش زنده پشتیبانی نمی‌شود (sfuMode=$mode)."
+            )
+        }
+        val url = sfuUrl.trim()
+        if (url.isEmpty()) {
+            return HallSfuConfigValidation.Invalid(
+                code = HallSfuConfigErrorCode.MISSING_SFU_URL,
+                diagnosticReason = "missing_sfuUrl",
+                userMessageFa = "نشانی سرور پخش زنده ارسال نشده است (sfuUrl خالی است)."
+            )
+        }
+        val parsedUri = runCatching { java.net.URI(url) }.getOrNull()
+        val scheme = parsedUri?.scheme?.lowercase().orEmpty()
+        val host = parsedUri?.host.orEmpty()
+        if ((scheme != "ws" && scheme != "wss") || host.isBlank()) {
+            return HallSfuConfigValidation.Invalid(
+                code = HallSfuConfigErrorCode.INVALID_SFU_URL,
+                diagnosticReason = "invalid_sfuUrl_scheme_or_host",
+                userMessageFa = "نشانی سرور پخش زنده (sfuUrl) معتبر نیست."
+            )
+        }
+        if (sfuToken.trim().isEmpty()) {
+            return HallSfuConfigValidation.Invalid(
+                code = HallSfuConfigErrorCode.MISSING_SFU_TOKEN,
+                diagnosticReason = "missing_sfuToken",
+                userMessageFa = "مجوز اتصال به سرور پخش زنده ارسال نشده است (sfuToken خالی است)."
+            )
+        }
+        if (sfuRoomName.trim().isEmpty()) {
+            return HallSfuConfigValidation.Invalid(
+                code = HallSfuConfigErrorCode.MISSING_SFU_ROOM_NAME,
+                diagnosticReason = "missing_sfuRoomName",
+                userMessageFa = "نام اتاق پخش زنده ارسال نشده است (sfuRoomName خالی است)."
+            )
+        }
+        return HallSfuConfigValidation.Valid
+    }
+}
 
 @Immutable
 data class MusicHallComment(

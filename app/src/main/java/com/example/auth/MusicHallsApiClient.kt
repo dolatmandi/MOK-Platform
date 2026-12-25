@@ -612,8 +612,15 @@ object MusicHallsApiClient {
                     put("comments_enabled", commentsEnabled)
                 }
                 val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/start", "POST", token, body = body)
-                val live = parseLive(json.optJSONObject("live")) ?: error("شروع لایو ناموفق بود.")
-                val sfu = parseSfu(json.optJSONObject("sfu"))
+                val live = parseLive(optSafeObject(json, "live")) ?: error("شروع لایو ناموفق بود.")
+                val sfu = parseSfu(optSafeObject(json, "sfu"))
+                MokWebRtcDiagnostics.logLiveKit(
+                    "start_live_response hallId=$hallId liveId=${live.liveId} status=${live.status} " +
+                        "sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} " +
+                        "room=${sfu.sfuRoomName.ifBlank { "<missing>" }} canPublish=${sfu.canPublish} " +
+                        "canSubscribe=${sfu.canSubscribe} canPublishData=${sfu.canPublishData} " +
+                        "sources=${sfu.canPublishSources} hasToken=${sfu.sfuToken.isNotBlank()}"
+                )
                 HallLiveJoinPayload(live, sfu, emptyList(), 0, false, System.currentTimeMillis())
             }
         }
@@ -637,7 +644,7 @@ object MusicHallsApiClient {
                 }
             }
             val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/control", "POST", token, body = body)
-            parseLive(json.optJSONObject("live")) ?: error("به‌روزرسانی وضعیت لایو ناموفق بود.")
+            parseLive(optSafeObject(json, "live")) ?: error("به‌روزرسانی وضعیت لایو ناموفق بود.")
         }
     }
 
@@ -645,24 +652,35 @@ object MusicHallsApiClient {
         withContext(Dispatchers.IO) {
             runCatching {
                 val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/join", "POST", token, guestToken, JSONObject())
-                val live = parseLive(json.optJSONObject("live")) ?: error("لایو یافت نشد.")
-                val sfu = parseSfu(json.optJSONObject("sfu"))
+                val live = parseLive(optSafeObject(json, "live")) ?: error("لایو یافت نشد.")
+                val sfuObj = optSafeObject(json, "sfu")
+                if (sfuObj == null) {
+                    MokWebRtcDiagnostics.logLiveKitWarn("join_response_missing_sfu_object hallId=$hallId liveId=$liveId")
+                }
+                val sfu = parseSfu(sfuObj)
                 MokWebRtcDiagnostics.logLiveKit(
                     "join_response hallId=$hallId liveId=$liveId status=${live.status} " +
-                        "sfuMode=${sfu.sfuMode} join_url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} " +
-                        "room=${sfu.sfuRoomName} canPublish=${sfu.canPublish} canSubscribe=${sfu.canSubscribe} " +
+                        "sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} join_url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} " +
+                        "room=${sfu.sfuRoomName.ifBlank { "<missing>" }} canPublish=${sfu.canPublish} " +
+                        "canSubscribe=${sfu.canSubscribe} canPublishData=${sfu.canPublishData} " +
+                        "sources=${sfu.canPublishSources} signalingPath=${sfu.signalingPath} " +
                         "hasToken=${sfu.sfuToken.isNotBlank()} iceSource=${sfu.iceConfigSource} " +
-                        "turnConfigured=${sfu.turnConfigured} iceCount=${sfu.iceServers.size}"
+                        "icePolicy=${sfu.iceTransportPolicy} turnConfigured=${sfu.turnConfigured} iceCount=${sfu.iceServers.size}"
                 )
-                val comments = (json.optJSONArray("comments") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseComment(a.optJSONObject(it)) } }
+                val commentsArr = optSafeArray(json, "comments")
+                val comments = if (commentsArr != null) {
+                    (0 until commentsArr.length()).mapNotNull { parseComment(commentsArr.opt(it) as? JSONObject) }
+                } else {
+                    emptyList()
+                }
                 HallLiveJoinPayload(
                     live = live,
                     sfu = sfu,
                     comments = comments,
-                    likesCount = json.optInt("likes_count", live.likesCount),
-                    isLiked = json.optBoolean("is_liked", false),
-                    serverNowEpochMs = json.optLong("server_now_epoch_ms", System.currentTimeMillis()),
-                    hall = parseHall(json.optJSONObject("hall"))
+                    likesCount = optSafeInt(json, "likes_count", live.likesCount),
+                    isLiked = optSafeBoolean(json, "is_liked", false),
+                    serverNowEpochMs = optSafeLong(json, "server_now_epoch_ms", System.currentTimeMillis()),
+                    hall = parseHall(optSafeObject(json, "hall"))
                 )
             }
         }
@@ -869,45 +887,168 @@ object MusicHallsApiClient {
         )
     }
 
-    private fun parseLive(o: JSONObject?): MusicHallLiveSession? {
+    private fun optSafeObject(o: JSONObject?, key: String): JSONObject? {
+        if (o == null || !o.has(key) || o.isNull(key)) return null
+        return o.opt(key) as? JSONObject
+    }
+
+    private fun optSafeArray(o: JSONObject?, key: String): JSONArray? {
+        if (o == null || !o.has(key) || o.isNull(key)) return null
+        return o.opt(key) as? JSONArray
+    }
+
+    private fun optSafeString(o: JSONObject?, key: String, default: String = ""): String {
+        if (o == null || !o.has(key) || o.isNull(key)) return default
+        val raw = o.opt(key) ?: return default
+        if (raw === JSONObject.NULL) return default
+        val parsed = when (raw) {
+            is String -> raw.trim()
+            is JSONObject, is JSONArray -> {
+                MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_unexpected_type key=$key type=${raw.javaClass.simpleName} expected=String")
+                return default
+            }
+            else -> raw.toString().trim()
+        }
+        return if (parsed.equals("null", ignoreCase = true)) default else parsed
+    }
+
+    private fun optSafeBoolean(o: JSONObject?, key: String, default: Boolean): Boolean {
+        if (o == null || !o.has(key) || o.isNull(key)) return default
+        val raw = o.opt(key) ?: return default
+        if (raw === JSONObject.NULL) return default
+        return when (raw) {
+            is Boolean -> raw
+            is String -> when (raw.trim().lowercase()) {
+                "true", "1" -> true
+                "false", "0" -> false
+                else -> {
+                    MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_unexpected_bool key=$key value_type=String")
+                    default
+                }
+            }
+            is Number -> {
+                val n = raw.toInt()
+                when (n) {
+                    1 -> true
+                    0 -> false
+                    else -> {
+                        MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_unexpected_bool key=$key value_type=Number")
+                        default
+                    }
+                }
+            }
+            else -> {
+                MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_unexpected_type key=$key type=${raw.javaClass.simpleName} expected=Boolean")
+                default
+            }
+        }
+    }
+
+    private fun optSafeInt(o: JSONObject?, key: String, default: Int = 0): Int {
+        if (o == null || !o.has(key) || o.isNull(key)) return default
+        val raw = o.opt(key) ?: return default
+        return when (raw) {
+            is Number -> raw.toInt()
+            is String -> raw.trim().toIntOrNull() ?: default
+            else -> default
+        }
+    }
+
+    private fun optSafeLong(o: JSONObject?, key: String, default: Long = 0L): Long {
+        if (o == null || !o.has(key) || o.isNull(key)) return default
+        val raw = o.opt(key) ?: return default
+        return when (raw) {
+            is Number -> raw.toLong()
+            is String -> raw.trim().toLongOrNull() ?: default
+            else -> default
+        }
+    }
+
+    private fun optSafeStringList(o: JSONObject?, key: String): Pair<List<String>, Boolean> {
+        if (o == null || !o.has(key) || o.isNull(key)) return emptyList<String>() to false
+        val raw = o.opt(key) ?: return emptyList<String>() to false
+        if (raw !is JSONArray) {
+            MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_unexpected_type key=$key type=${raw.javaClass.simpleName} expected=JSONArray")
+            return emptyList<String>() to true
+        }
+        val list = buildList {
+            for (i in 0 until raw.length()) {
+                val item = raw.opt(i)
+                if (item is String) {
+                    val trimmed = item.trim()
+                    if (trimmed.isNotEmpty() && !trimmed.equals("null", ignoreCase = true)) {
+                        add(trimmed)
+                    }
+                }
+            }
+        }
+        return list to true
+    }
+
+    internal fun parseLive(o: JSONObject?): MusicHallLiveSession? {
         if (o == null) return null
-        val id = o.optString("live_id").ifBlank { return null }
+        val id = optSafeString(o, "live_id")
+        if (id.isBlank()) return null
         return MusicHallLiveSession(
             liveId = id,
-            hallId = o.optString("hall_id"),
-            sfuRoomName = o.optString("sfu_room_name"),
-            title = o.optString("title"),
-            status = o.optString("status", "LIVE"),
-            hostDisplayName = o.optString("host_display_name"),
-            commentsEnabled = o.optBoolean("comments_enabled", true),
-            qualityProfile = o.optString("quality_profile", "AUTO_720P"),
-            viewerCount = o.optInt("viewer_count", 0),
-            peakViewerCount = o.optInt("peak_viewer_count", 0),
-            likesCount = o.optInt("likes_count", 0),
-            archivedMediaId = o.optString("archived_media_id"),
-            startedAt = o.optString("started_at"),
-            endedAt = o.optString("ended_at")
+            hallId = optSafeString(o, "hall_id"),
+            sfuRoomName = optSafeString(o, "sfu_room_name"),
+            title = optSafeString(o, "title"),
+            status = optSafeString(o, "status", "LIVE").ifBlank { "LIVE" },
+            hostDisplayName = optSafeString(o, "host_display_name"),
+            commentsEnabled = optSafeBoolean(o, "comments_enabled", true),
+            qualityProfile = optSafeString(o, "quality_profile", "AUTO_720P").ifBlank { "AUTO_720P" },
+            viewerCount = optSafeInt(o, "viewer_count", 0).coerceAtLeast(0),
+            peakViewerCount = optSafeInt(o, "peak_viewer_count", 0).coerceAtLeast(0),
+            likesCount = optSafeInt(o, "likes_count", 0).coerceAtLeast(0),
+            archivedMediaId = optSafeString(o, "archived_media_id"),
+            startedAt = optSafeString(o, "started_at"),
+            endedAt = optSafeString(o, "ended_at")
         )
     }
 
-    private fun parseSfu(o: JSONObject?): MusicHallSfuInfo {
-        if (o == null) return MusicHallSfuInfo()
-        val iceArr = o.optJSONArray("iceServers")
+    internal fun parseSfu(o: JSONObject?): MusicHallSfuInfo {
+        if (o == null) {
+            MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_warning reason=null_sfu_object")
+            return MusicHallSfuInfo()
+        }
+        val iceArrRaw = if (o.has("iceServers") && !o.isNull("iceServers")) o.opt("iceServers") else null
+        if (iceArrRaw != null && iceArrRaw !is JSONArray) {
+            MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_unexpected_type key=iceServers type=${iceArrRaw.javaClass.simpleName} expected=JSONArray")
+        }
+        val iceArr = iceArrRaw as? JSONArray
         val iceServers = buildList {
             if (iceArr != null) {
                 for (i in 0 until iceArr.length()) {
-                    val srv = iceArr.optJSONObject(i) ?: continue
-                    val urls = when (val rawUrls = srv.opt("urls")) {
-                        is JSONArray -> List(rawUrls.length()) { idx -> rawUrls.optString(idx) }.filter { it.isNotBlank() }
-                        is String -> rawUrls.takeIf { it.isNotBlank() && !it.startsWith("[") }?.let { listOf(it) }.orEmpty()
-                        else -> srv.optString("url").takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
+                    val srv = iceArr.opt(i) as? JSONObject ?: continue
+                    val rawUrls = if (srv.has("urls") && !srv.isNull("urls")) srv.opt("urls") else null
+                    val urls = when (rawUrls) {
+                        is JSONArray -> buildList {
+                            for (idx in 0 until rawUrls.length()) {
+                                val u = rawUrls.opt(idx)
+                                if (u is String) {
+                                    val clean = u.trim()
+                                    if (clean.isNotEmpty() && !clean.equals("null", ignoreCase = true)) {
+                                        add(clean)
+                                    }
+                                }
+                            }
+                        }
+                        is String -> rawUrls.trim()
+                            .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) && !it.startsWith("[") }
+                            ?.let { listOf(it) }
+                            .orEmpty()
+                        else -> optSafeString(srv, "url")
+                            .takeIf { it.isNotBlank() }
+                            ?.let { listOf(it) }
+                            .orEmpty()
                     }
                     if (urls.isNotEmpty()) {
                         add(
                             com.example.data.model.LiveRoomIceServer(
                                 urls = urls,
-                                username = srv.optString("username"),
-                                credential = srv.optString("credential")
+                                username = optSafeString(srv, "username"),
+                                credential = optSafeString(srv, "credential")
                             )
                         )
                     }
@@ -917,22 +1058,60 @@ object MusicHallsApiClient {
         val iceUrls = iceServers.flatMap { it.urls }.ifEmpty {
             listOf("stun:stun.l.google.com:19302")
         }
+        val sfuMode = optSafeString(o, "sfuMode", "")
+        val sfuUrl = optSafeString(o, "sfuUrl", "")
+        val sfuRoomName = optSafeString(o, "sfuRoomName", "")
+        val sfuToken = optSafeString(o, "sfuToken", "")
+        val canPublish = optSafeBoolean(o, "canPublish", false)
+        val canSubscribe = optSafeBoolean(o, "canSubscribe", true)
+        val canPublishData = optSafeBoolean(o, "canPublishData", true)
+        val (canPublishSources, canPublishSourcesPresent) = optSafeStringList(o, "canPublishSources")
+        val rawSignalingPath = optSafeString(o, "signalingPath", "/ws/hall-live")
+            .ifBlank { "/ws/hall-live" }
+        val signalingPath = if (rawSignalingPath.startsWith("/")) rawSignalingPath else "/$rawSignalingPath"
+        val iceTransportPolicy = optSafeString(o, "iceTransportPolicy", "all")
+            .ifBlank { "all" }
+            .lowercase()
+        val iceConfigSource = optSafeString(o, "iceConfigSource", "")
+        val turnConfigured = optSafeBoolean(o, "turnConfigured", false)
+        val turnExpiresAt = optSafeLong(o, "turnExpiresAt", 0L).coerceAtLeast(0L)
+
+        if (!sfuMode.equals("LIVEKIT_SFU", ignoreCase = true)) {
+            MokWebRtcDiagnostics.logLiveKitWarn(
+                "sfu_parse_warning reason=non_livekit_mode sfuMode=${sfuMode.ifBlank { "<missing>" }}"
+            )
+        }
+        if (sfuUrl.isBlank()) {
+            MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_warning reason=missing_sfuUrl")
+        } else if (!sfuUrl.startsWith("ws://", ignoreCase = true) && !sfuUrl.startsWith("wss://", ignoreCase = true)) {
+            MokWebRtcDiagnostics.logLiveKitWarn(
+                "sfu_parse_warning reason=invalid_sfuUrl_scheme url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfuUrl)}"
+            )
+        }
+        if (sfuToken.isBlank()) {
+            MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_warning reason=missing_sfuToken")
+        }
+        if (sfuRoomName.isBlank()) {
+            MokWebRtcDiagnostics.logLiveKitWarn("sfu_parse_warning reason=missing_sfuRoomName")
+        }
+
         return MusicHallSfuInfo(
-            sfuMode = o.optString("sfuMode", "WEBRTC_SFU_SIGNALING").trim(),
-            sfuUrl = o.optString("sfuUrl").trim(),
-            sfuRoomName = o.optString("sfuRoomName").trim(),
-            sfuToken = o.optString("sfuToken").trim(),
-            canPublish = o.optBoolean("canPublish", false),
-            canSubscribe = o.optBoolean("canSubscribe", true),
-            canPublishData = o.optBoolean("canPublishData", true),
-            canPublishSources = parseStringList(o.optJSONArray("canPublishSources")),
-            signalingPath = o.optString("signalingPath", "/ws/hall-live"),
+            sfuMode = sfuMode,
+            sfuUrl = sfuUrl,
+            sfuRoomName = sfuRoomName,
+            sfuToken = sfuToken,
+            canPublish = canPublish,
+            canSubscribe = canSubscribe,
+            canPublishData = canPublishData,
+            canPublishSources = canPublishSources,
+            signalingPath = signalingPath,
             iceUrls = iceUrls,
             iceServers = iceServers,
-            iceTransportPolicy = o.optString("iceTransportPolicy", "all").ifBlank { "all" },
-            iceConfigSource = o.optString("iceConfigSource"),
-            turnConfigured = o.optBoolean("turnConfigured", false),
-            turnExpiresAt = o.optLong("turnExpiresAt", 0L)
+            iceTransportPolicy = iceTransportPolicy,
+            iceConfigSource = iceConfigSource,
+            turnConfigured = turnConfigured,
+            turnExpiresAt = turnExpiresAt,
+            canPublishSourcesPresent = canPublishSourcesPresent
         )
     }
 

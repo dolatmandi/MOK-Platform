@@ -150,23 +150,37 @@ fun MusicHallLiveScreen(
     var guestIdentity by remember { mutableStateOf(MusicHallsGuestStore.load(context)) }
     val activeGuestToken = guestIdentity?.guestToken.orEmpty()
 
-    var hasMediaPermissions by remember {
+    var hasCameraPermission by remember {
         mutableStateOf(
-            !isHost || (
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                )
+            !isHost || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
         )
     }
+    var hasMicPermission by remember {
+        mutableStateOf(
+            !isHost || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val hasMediaPermissions = hasCameraPermission && hasMicPermission
+    var activeEngineCallbackRef by remember { mutableStateOf<((Boolean, Boolean) -> Unit)?>(null) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        hasMediaPermissions = grants[Manifest.permission.CAMERA] == true &&
-            grants[Manifest.permission.RECORD_AUDIO] == true
+        val camOk = grants[Manifest.permission.CAMERA] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val micOk = grants[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        hasCameraPermission = !isHost || camOk
+        hasMicPermission = !isHost || micOk
+        if (isHost) {
+            activeEngineCallbackRef?.invoke(camOk, micOk)
+        }
     }
 
     LaunchedEffect(isHost) {
-        if (isHost && !hasMediaPermissions) {
+        if (isHost && (!hasCameraPermission || !hasMicPermission)) {
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
         }
     }
@@ -269,6 +283,12 @@ fun MusicHallLiveScreen(
         loadError = null
         MusicHallsApiClient.joinLive(hallId, liveId, bearerToken, activeGuestToken)
             .onSuccess { p ->
+                if (leaveClaimed.get()) {
+                    MokWebRtcDiagnostics.logLiveKit(
+                        "joinLive_ignored_after_leave hallId=$hallId liveId=$liveId attempt=$joinAttempt"
+                    )
+                    return@onSuccess
+                }
                 if (p.live.status.equals("ENDED", ignoreCase = true)) {
                     loadError = "این پخش زنده به پایان رسیده است."
                     entryTransitionActive = false
@@ -282,21 +302,27 @@ fun MusicHallLiveScreen(
                 liveComments.addAll(p.comments.takeLast(40))
             }
             .onFailure {
+                if (leaveClaimed.get()) return@onFailure
                 loadError = it.message ?: "اتصال به پخش زنده ممکن نشد."
                 entryTransitionActive = false
             }
     }
 
-    val engine = remember(
-        joinPayload?.sfu?.sfuRoomName,
-        joinPayload?.sfu?.sfuToken,
-        joinPayload?.sfu?.turnExpiresAt,
-        hasMediaPermissions,
-        isHost
-    ) {
-        val p = joinPayload ?: return@remember null
-        if (isHost && !hasMediaPermissions) return@remember null
-        HallLiveVideoEngine(
+    val engineRef = remember(hallId, liveId, isHost, joinAttempt) {
+        arrayOfNulls<HallLiveVideoEngine>(1)
+    }
+    var sessionEngine by remember(hallId, liveId, isHost, joinAttempt) {
+        mutableStateOf<HallLiveVideoEngine?>(null)
+    }
+    val engine = sessionEngine
+
+    // Create and start exactly ONE HallLiveVideoEngine per (hallId, liveId, isHost, joinAttempt) session.
+    // Permission grants and unrelated recompositions MUST NOT recreate the engine or duplicate the WS.
+    LaunchedEffect(joinPayload, hallId, liveId, isHost, joinAttempt) {
+        val p = joinPayload ?: return@LaunchedEffect
+        if (leaveClaimed.get()) return@LaunchedEffect
+        if (engineRef[0] != null) return@LaunchedEffect
+        val created = HallLiveVideoEngine(
             appContext = context.applicationContext,
             isHost = isHost,
             baseHttpUrl = MusicHallsApiClient.baseUrl(),
@@ -330,6 +356,31 @@ fun MusicHallLiveScreen(
                 }
             }
         )
+        engineRef[0] = created
+        sessionEngine = created
+        activeEngineCallbackRef = { camOk, micOk -> created.onMediaPermissionsUpdated(camOk, micOk) }
+        MokWebRtcDiagnostics.logLiveKit(
+            "screen_engine_created engineId=${created.engineId} hallId=$hallId liveId=$liveId " +
+                "role=${if (isHost) "host" else "viewer"} attempt=$joinAttempt"
+        )
+        created.start()
+    }
+
+    // Dispose the engine ONLY when the session key changes (retry) or the screen leaves composition.
+    DisposableEffect(hallId, liveId, isHost, joinAttempt) {
+        onDispose {
+            activeEngineCallbackRef = null
+            val current = engineRef[0]
+            engineRef[0] = null
+            sessionEngine = null
+            if (current != null) {
+                MokWebRtcDiagnostics.logLiveKit(
+                    "screen_session_dispose engineId=${current.engineId} hallId=$hallId liveId=$liveId " +
+                        "role=${if (isHost) "host" else "viewer"} attempt=$joinAttempt"
+                )
+                current.release("SESSION_DISPOSE")
+            }
+        }
     }
 
     fun restoreSystemChromeSafely() {
@@ -350,13 +401,15 @@ fun MusicHallLiveScreen(
      */
     fun safeLeaveLiveHall(reason: String, navigateBack: Boolean = true) {
         val claimed = leaveClaimed.compareAndSet(false, true)
+        val active = engineRef[0] ?: sessionEngine
         MokWebRtcDiagnostics.logLiveKit(
-            "safeLeaveLiveHall reason=$reason navigateBack=$navigateBack atomic_claimed=$claimed"
+            "safeLeaveLiveHall reason=$reason navigateBack=$navigateBack atomic_claimed=$claimed " +
+                "engineId=${active?.engineId ?: "none"}"
         )
         if (claimed) {
             // Step 1-4: Full engine teardown (cancels jobs/observers, detaches renderers,
             // disconnects & releases Room once each, cleans AudioManager focus/mode).
-            engine?.release(reason)
+            active?.release(reason)
             restoreSystemChromeSafely()
         }
         if (navigateBack) {
@@ -364,8 +417,9 @@ fun MusicHallLiveScreen(
         }
     }
 
+    // Lifecycle observer only forwards foreground/background transitions.
+    // It MUST NOT call start() or release("COMPOSE_DISPOSE").
     DisposableEffect(lifecycleOwner, engine, activity) {
-        engine?.start()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
@@ -388,7 +442,9 @@ fun MusicHallLiveScreen(
                     val micOk = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
                     if (isHost) {
-                        hasMediaPermissions = camOk && micOk
+                        hasCameraPermission = camOk
+                        hasMicPermission = micOk
+                        engine?.onMediaPermissionsUpdated(camOk, micOk)
                     }
                     engine?.resumeFromLifecycle(hasCamPerm = camOk, hasMicPerm = micOk)
                 }
@@ -401,9 +457,6 @@ fun MusicHallLiveScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            // Always release the current engine instance when replaced (e.g. permission grant or retry)
-            // or when leaving the screen. If safeLeaveLiveHall already ran, engine.release() is a no-op.
-            engine?.release("COMPOSE_DISPOSE")
         }
     }
 
@@ -451,10 +504,11 @@ fun MusicHallLiveScreen(
 
     val isEntryReady = joinPayload != null && (
         connState == HallLiveConnState.LIVE ||
-            connState == HallLiveConnState.PAUSED ||
-            (isHost && !hasMediaPermissions)
+            connState == HallLiveConnState.PAUSED
         )
-    val hasEntryError = loadError != null || connState == HallLiveConnState.ERROR
+    val hasEntryError = loadError != null ||
+        connState == HallLiveConnState.ERROR ||
+        connState == HallLiveConnState.DISCONNECTED
 
     fun sendCommentNow() {
         val text = commentDraft.trim()
@@ -480,7 +534,11 @@ fun MusicHallLiveScreen(
     val liveMuted = Color(0xFF454545)
     val liveGold = Color(0xFFD6A83D)
     val liveGoldText = Color(0xFF8C6209)
-    val showVideoActive = engine != null && connState != HallLiveConnState.ERROR && loadError == null && (isHost || remoteVideoAvailable)
+    val showVideoActive = engine != null &&
+        connState != HallLiveConnState.ERROR &&
+        connState != HallLiveConnState.DISCONNECTED &&
+        loadError == null &&
+        (isHost || remoteVideoAvailable)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
@@ -511,46 +569,29 @@ fun MusicHallLiveScreen(
                 return@Box
             }
 
-            // Real One-Way Video Surface (LiveKit SFU primary, WebRTC P2P fallback)
-            if (engine != null && connState != HallLiveConnState.ERROR && loadError == null) {
+            // Real One-Way LiveKit SFU Video Surface (stays mounted during RECONNECTING)
+            val showTerminalError = loadError != null ||
+                connState == HallLiveConnState.ERROR ||
+                connState == HallLiveConnState.DISCONNECTED
+            if (engine != null && engine.usesLiveKitSfu && !showTerminalError) {
                 key(engine) {
-                    if (engine.usesLiveKitSfu) {
-                        AndroidView(
-                            factory = { ctx ->
-                                LkSurfaceViewRenderer(ctx).also { renderer ->
-                                    if (isHost) engine.attachLiveKitLocalRenderer(renderer)
-                                    else engine.attachLiveKitRemoteRenderer(renderer)
-                                }
-                            },
-                            update = { renderer ->
-                                if (isHost) engine.ensureLiveKitLocalRendererBound(renderer)
-                                else engine.ensureLiveKitRemoteRendererBound(renderer)
-                            },
-                            onRelease = { renderer ->
-                                if (isHost) engine.detachLiveKitLocalRenderer(renderer)
-                                else engine.detachLiveKitRemoteRenderer(renderer)
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        AndroidView(
-                            factory = { ctx ->
-                                SurfaceViewRenderer(ctx).also { renderer ->
-                                    if (isHost) engine.attachLocalRenderer(renderer)
-                                    else engine.attachRemoteRenderer(renderer)
-                                }
-                            },
-                            update = { renderer ->
-                                if (isHost) engine.ensureNativeLocalRendererBound(renderer)
-                                else engine.ensureNativeRemoteRendererBound(renderer)
-                            },
-                            onRelease = { renderer ->
-                                if (isHost) engine.detachLocalRenderer(renderer)
-                                else engine.detachRemoteRenderer(renderer)
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    AndroidView(
+                        factory = { ctx ->
+                            LkSurfaceViewRenderer(ctx).also { renderer ->
+                                if (isHost) engine.attachLiveKitLocalRenderer(renderer)
+                                else engine.attachLiveKitRemoteRenderer(renderer)
+                            }
+                        },
+                        update = { renderer ->
+                            if (isHost) engine.ensureLiveKitLocalRendererBound(renderer)
+                            else engine.ensureLiveKitRemoteRendererBound(renderer)
+                        },
+                        onRelease = { renderer ->
+                            if (isHost) engine.detachLiveKitLocalRenderer(renderer)
+                            else engine.detachLiveKitRemoteRenderer(renderer)
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 if (!isHost && !remoteVideoAvailable) {
                     Box(
@@ -594,38 +635,36 @@ fun MusicHallLiveScreen(
                         }
                     }
                 }
-            } else if (isHost && !hasMediaPermissions && loadError == null) {
+            } else if (showTerminalError) {
                 Column(
                     modifier = Modifier.align(Alignment.Center).padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MokText("برای شروع پخش زنده، دسترسی دوربین و میکروفون لازم است.", color = liveDeepNavy)
-                    Button(
-                        onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
-                        colors = ButtonDefaults.buttonColors(containerColor = liveNavy, contentColor = Color.White),
-                        border = BorderStroke(1.dp, liveGold),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { MokText("دادن دسترسی دوربین و میکروفون") }
-                }
-            } else if (loadError != null || connState == HallLiveConnState.ERROR) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center).padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MokText(loadError ?: engineError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = liveDeepNavy)
+                    val fallbackMsg = if (connState == HallLiveConnState.DISCONNECTED) {
+                        "اتصال به سرور پخش زنده قطع شد."
+                    } else {
+                        "اتصال به سرور پخش زنده برقرار نشد."
+                    }
+                    MokText(
+                        text = loadError ?: engineError ?: fallbackMsg,
+                        color = liveDeepNavy,
+                        modifier = Modifier.testTag("live_error_message")
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (loadError == null || !loadError.orEmpty().contains("پایان")) {
                             Button(
                                 onClick = {
-                                    entryTransitionActive = true
+                                    entryTransitionActive = false
+                                    loadError = null
                                     joinPayload = null
                                     joinAttempt += 1
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = liveNavy, contentColor = Color.White),
                                 border = BorderStroke(1.dp, liveGold),
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("live_retry_btn")
                             ) { MokText("تلاش مجدد") }
                         }
                         TextButton(onClick = { leaveManually() }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -808,10 +847,26 @@ fun MusicHallLiveScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                                val badgeBg = when (connState) {
+                                    HallLiveConnState.LIVE -> LiveBadgeDangerRed
+                                    HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed.copy(alpha = 0.14f)
+                                    else -> liveSoftBg
+                                }
+                                val badgeDot = when (connState) {
+                                    HallLiveConnState.LIVE -> Color.White
+                                    HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed
+                                    else -> liveGold
+                                }
+                                val badgeTextColor = when (connState) {
+                                    HallLiveConnState.LIVE -> Color.White
+                                    HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed
+                                    else -> liveNavy
+                                }
                                 Surface(
-                                    color = if (connState == HallLiveConnState.LIVE) LiveBadgeDangerRed else liveSoftBg,
-                                    border = if (connState == HallLiveConnState.LIVE) null else BorderStroke(0.8.dp, liveNavy.copy(alpha = 0.25f)),
-                                    shape = RoundedCornerShape(999.dp)
+                                    color = badgeBg,
+                                    border = if (connState == HallLiveConnState.LIVE) null else BorderStroke(0.8.dp, badgeDot.copy(alpha = 0.55f)),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.testTag("live_connection_badge")
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -822,12 +877,12 @@ fun MusicHallLiveScreen(
                                             modifier = Modifier
                                                 .size(6.dp)
                                                 .clip(CircleShape)
-                                                .background(if (connState == HallLiveConnState.LIVE) Color.White else liveGold)
+                                                .background(badgeDot)
                                         )
                                         MokText(
                                             text = if (connState == HallLiveConnState.LIVE) "زنده" else connState.labelFa,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = if (connState == HallLiveConnState.LIVE) Color.White else liveNavy,
+                                            color = badgeTextColor,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -906,13 +961,65 @@ fun MusicHallLiveScreen(
             }
             }
 
+            // Non-blocking Host permission banner so SFU errors and connections are never stalled
+            if (isHost && !hasMediaPermissions && connState != HallLiveConnState.ERROR && loadError == null) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 84.dp, start = 16.dp, end = 16.dp)
+                        .testTag("live_permission_banner"),
+                    color = liveWhite.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, liveGold.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 3.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val missingLabel = when {
+                            !hasCameraPermission && !hasMicPermission -> "برای ارسال تصویر و صدا، دسترسی دوربین و میکروفون لازم است."
+                            !hasCameraPermission -> "برای ارسال تصویر، دسترسی دوربین لازم است."
+                            else -> "برای ارسال صدا، دسترسی میکروفون لازم است."
+                        }
+                        MokText(
+                            text = missingLabel,
+                            color = liveDeepNavy,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                permissionLauncher.launch(
+                                    arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = liveNavy, contentColor = Color.White),
+                            border = BorderStroke(1.dp, liveGold),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("live_grant_permissions_btn")
+                        ) {
+                            MokText("اعطای دسترسی", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+
+            val topBannerOffset = when {
+                isHost && !hasMediaPermissions && connState != HallLiveConnState.ERROR && loadError == null -> 150.dp
+                else -> 84.dp
+            }
+
             // Camera fallback notice banner (e.g., rear camera unavailable)
             cameraNotice?.let { notice ->
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 84.dp, start = 16.dp, end = 16.dp)
+                        .padding(top = topBannerOffset, start = 16.dp, end = 16.dp)
                         .testTag("live_camera_notice_banner"),
                     color = liveWhite.copy(alpha = 0.96f),
                     border = BorderStroke(1.dp, liveGold.copy(alpha = 0.6f)),
@@ -938,7 +1045,7 @@ fun MusicHallLiveScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = if (cameraNotice != null) 142.dp else 84.dp, start = 16.dp, end = 16.dp),
+                        .padding(top = if (cameraNotice != null) topBannerOffset + 58.dp else topBannerOffset, start = 16.dp, end = 16.dp),
                     color = ErrorRed.copy(alpha = 0.9f),
                     shape = RoundedCornerShape(14.dp)
                 ) {

@@ -1,33 +1,58 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# MOK Android ProGuard / R8 Rules
+# Compatible with AGP 9.1.1 (R8 full mode), Kotlin 2.4.21,
+# LiveKit Android 2.32.0, Stream WebRTC 1.3.8, Firebase BoM 35.1.0,
+# Media3 1.5.1, Coil 2.7.0, OkHttp 4.10.0, WorkManager 2.10.0, DataStore 1.1.7.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve attributes required for reflection, Kotlin, generics, and readable crash stacks
+-keepattributes SourceFile,LineNumberTable
+-keepattributes Signature
+-keepattributes *Annotation*
+-keepattributes InnerClasses
+-keepattributes EnclosingMethod
+-keepattributes Exceptions
+-keepattributes MethodParameters
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Kotlin metadata, coroutines & kotlinx.serialization
+-keep class kotlin.Metadata { *; }
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+-keepclassmembers class kotlinx.coroutines.** {
+    volatile <fields>;
+}
+-dontnote kotlinx.serialization.AnnotationsKt
+-keep,includedescriptorclasses class **$$serializer { *; }
+-keepclasseswithmembers class * {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
-# If you keep the line number information, uncomment the line below to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Android Entry Points, WorkManager workers, Notifications & DataStore
+-keep class com.example.MainActivity { *; }
+-keep class com.example.notifications.** { *; }
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class androidx.datastore.** { *; }
+-dontwarn androidx.datastore.**
 
-# WebRTC & Live Video Rooms (MOK v1.14)
+# Stream WebRTC (io.getstream:stream-webrtc-android:1.3.8)
+-keepclasseswithmembernames,includedescriptorclasses class org.webrtc.** {
+    native <methods>;
+}
+-keepclasseswithmembers,includedescriptorclasses class org.webrtc.** {
+    @org.webrtc.CalledByNative <methods>;
+}
+-keepclasseswithmembers,includedescriptorclasses class org.webrtc.** {
+    @org.webrtc.CalledByNativeUnchecked <methods>;
+}
 -keep class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
--keep class com.example.video.** { *; }
--keep class com.example.data.model.LiveRoom* { *; }
--keep class com.example.auth.LiveVideoApiClient { *; }
 
-# Official LiveKit Android SDK (io.livekit:livekit-android)
+# Official LiveKit Android SDK (io.livekit:livekit-android:2.32.0)
+-keep class io.livekit.android.** { *; }
+-dontwarn io.livekit.android.**
+-keep class livekit.** { *; }
+-dontwarn livekit.**
 -keepclasseswithmembernames,includedescriptorclasses class livekit.org.webrtc.** {
     native <methods>;
 }
@@ -39,18 +64,26 @@
 }
 -keep class livekit.org.webrtc.** { *; }
 -dontwarn livekit.org.webrtc.**
--keepattributes *Annotation*, InnerClasses
--dontnote kotlinx.serialization.AnnotationsKt
--keep,includedescriptorclasses class io.livekit.android.**$$serializer { *; }
--keepclasseswithmembers class io.livekit.android.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keepclassmembers class livekit.** extends com.google.protobuf.GeneratedMessageLite {
+-keep class dagger.** { *; }
+-keep class javax.inject.** { *; }
+-dontwarn dagger.**
+-dontwarn javax.inject.**
+
+# Protobuf Lite (used by LiveKit signaling models)
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {
     <fields>;
+    <init>(...);
+    *** parseFrom(...);
+    *** newBuilder(...);
+    *** getParserForType();
+    *** getDefaultInstance();
+    *** getDefaultInstanceForType();
+    *** dynamicMethod(...);
 }
--keepclassmembers class com.google.protobuf.** extends com.google.protobuf.GeneratedMessageLite {
-    <fields>;
-}
+-keep class com.google.protobuf.** { *; }
+-dontwarn com.google.protobuf.**
+
+# NIST SDP Parser (reflection inside LiveKit/WebRTC dependency)
 -keep class android.gov.nist.javax.sdp.parser.*Parser { *; }
 -keep class android.gov.nist.javax.sdp.parser.ParserFactory { *; }
 -keep class android.gov.nist.javax.sdp.parser.SDPParser { *; }
@@ -58,26 +91,41 @@
 -dontwarn com.sun.nio.sctp.*
 -dontwarn org.apache.log4j.**
 
-# Preserve stack trace line numbers safely
--keepattributes SourceFile,LineNumberTable
+# Gson (transitive runtime reflection support)
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keep class com.google.gson.annotations.** { *; }
+-dontwarn com.google.gson.**
 
-# MOK Models, Auth & Live Halls (JSON / reflection / state safety)
+# OkHttp / Okio
+-keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn org.bouncycastle.**
+
+# MOK Models, Auth, Live Halls, Video & Audio
 -keep class com.example.data.model.** { *; }
 -keep class com.example.auth.** { *; }
+-keep class com.example.video.** { *; }
+-keep class com.example.audio.** { *; }
 -keep class com.example.ui.halls.MusicHall* { *; }
 -keep class com.example.ui.halls.LiveHallsTheme* { *; }
+-keep class com.example.ui.halls.HallLive* { *; }
 
-# Firebase & Firestore
+# Firebase & Firestore (firebase-bom:35.1.0)
 -keep class com.google.firebase.** { *; }
+-keep class * implements com.google.firebase.components.ComponentRegistrar
 -dontwarn com.google.firebase.**
 
-# Media3 / ExoPlayer
+# Media3 / ExoPlayer (1.5.1)
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
-# Coil & OkHttp / Okio
--dontwarn okhttp3.**
--dontwarn okio.**
--keepattributes Signature
+# Coil (2.7.0)
 -keep class coil.** { *; }
 -dontwarn coil.**

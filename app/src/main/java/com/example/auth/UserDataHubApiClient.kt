@@ -8,6 +8,11 @@ import com.example.data.model.UserDataHubDossier
 import com.example.data.model.UserDataHubDossierRecord
 import com.example.data.model.UserDataHubDossierSubscription
 import com.example.data.model.UserDataHubDossierSummary
+import com.example.data.model.UserDataHubEnsembleAgeCounts
+import com.example.data.model.UserDataHubEnsembleCategorySummary
+import com.example.data.model.UserDataHubEnsemblePillarSummary
+import com.example.data.model.UserDataHubEnsembleStats
+import com.example.data.model.UserDataHubEnsembleSubCategorySummary
 import com.example.data.model.UserDataHubGrowthPoint
 import com.example.data.model.UserDataHubKpis
 import com.example.data.model.UserDataHubModuleBreakdown
@@ -73,18 +78,25 @@ object UserDataHubApiClient {
         status: String = "ALL",
         page: Int = 1,
         pageSize: Int = 30,
+        pillarId: String = "ALL",
+        categoryId: String = "ALL",
+        subCategoryId: String = "ALL",
+        ageGroupKey: String = "ALL",
         overrideBaseUrl: String? = null
     ): Result<UserDataHubSectionPage> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val qs = buildQueryString(
-            mapOf(
-                "q" to search.trim(),
-                "status" to status,
-                "page" to page.toString(),
-                "pageSize" to pageSize.toString()
-            )
-        )
+        val params = buildMap {
+            put("q", search.trim())
+            put("status", status)
+            put("page", page.toString())
+            put("pageSize", pageSize.toString())
+            if (pillarId.isNotBlank() && !pillarId.equals("ALL", ignoreCase = true)) put("pillarId", pillarId.trim())
+            if (categoryId.isNotBlank() && !categoryId.equals("ALL", ignoreCase = true)) put("categoryId", categoryId.trim())
+            if (subCategoryId.isNotBlank() && !subCategoryId.equals("ALL", ignoreCase = true)) put("subCategoryId", subCategoryId.trim())
+            if (ageGroupKey.isNotBlank() && !ageGroupKey.equals("ALL", ignoreCase = true)) put("ageGroupKey", ageGroupKey.trim())
+        }
+        val qs = buildQueryString(params)
         AdminAuthClient.requestJson(
             method = "GET",
             endpoint = "$baseUrl/api/admin/user-data-hub/sections/${Uri.encode(sectionKey)}?$qs",
@@ -116,6 +128,7 @@ object UserDataHubApiClient {
         query: UserDataHubUsersQuery = UserDataHubUsersQuery(),
         sectionSearch: String = "",
         sectionStatus: String = "ALL",
+        sectionPillarId: String = "ALL",
         overrideBaseUrl: String? = null
     ): Result<UserDataHubXlsxBinary> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
@@ -129,6 +142,7 @@ object UserDataHubApiClient {
                 "SECTION" -> {
                     if (sectionSearch.isNotBlank()) put("q", sectionSearch.trim())
                     if (sectionStatus.isNotBlank() && sectionStatus != "ALL") put("status", sectionStatus)
+                    if (sectionPillarId.isNotBlank() && !sectionPillarId.equals("ALL", ignoreCase = true)) put("pillarId", sectionPillarId.trim())
                 }
                 "USERS" -> putAll(queryToParams(query.copy(page = 1, pageSize = 2000)))
             }
@@ -162,6 +176,7 @@ object UserDataHubApiClient {
         query: UserDataHubUsersQuery = UserDataHubUsersQuery(),
         sectionSearch: String = "",
         sectionStatus: String = "ALL",
+        sectionPillarId: String = "ALL",
         overrideBaseUrl: String? = null
     ): Result<UserDataHubPdfDataset> = withContext(Dispatchers.IO) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
@@ -177,6 +192,7 @@ object UserDataHubApiClient {
                     "SECTION" -> {
                         if (sectionSearch.isNotBlank()) put("q", sectionSearch.trim())
                         if (sectionStatus.isNotBlank() && sectionStatus != "ALL") put("status", sectionStatus)
+                        if (sectionPillarId.isNotBlank() && !sectionPillarId.equals("ALL", ignoreCase = true)) put("pillarId", sectionPillarId.trim())
                     }
                     "USERS" -> putAll(queryToParams(query.copy(page = 1, pageSize = 2000)))
                 }
@@ -372,18 +388,108 @@ object UserDataHubApiClient {
                         city = it.optString("city"),
                         status = it.optString("status"),
                         createdAtMs = it.optLong("createdAtMs", 0L),
-                        subtitle = it.optString("subtitle")
+                        subtitle = it.optString("subtitle"),
+                        sourceType = it.optString("sourceType"),
+                        pillarId = it.optString("pillarId"),
+                        pillarTitle = it.optString("pillarTitle"),
+                        categoryId = it.optString("categoryId"),
+                        categoryTitle = it.optString("categoryTitle"),
+                        subCategoryId = it.optString("subCategoryId"),
+                        subCategoryTitle = it.optString("subCategoryTitle"),
+                        ageGroupKey = it.optString("ageGroupKey"),
+                        ageGroupTitleFa = it.optString("ageGroupTitleFa"),
+                        ensemblePathId = it.optString("ensemblePathId"),
+                        pathBreadcrumbFa = it.optString("pathBreadcrumbFa")
                     )
                 )
             }
         }
+        val hierarchyObj = obj.optJSONObject("ensembleHierarchy")
+        val ensembleHierarchy = hierarchyObj?.let { parseEnsembleHierarchy(it) }
         return UserDataHubSectionPage(
             sectionKey = obj.optString("sectionKey", fallbackKey),
             items = items,
             total = obj.optInt("total", items.size),
             page = obj.optInt("page", 1),
             pageSize = obj.optInt("pageSize", 25),
-            totalPages = obj.optInt("totalPages", 1)
+            totalPages = obj.optInt("totalPages", 1),
+            ensembleHierarchy = ensembleHierarchy
+        )
+    }
+
+    private fun parseAgeCounts(obj: JSONObject?): UserDataHubEnsembleAgeCounts {
+        if (obj == null) return UserDataHubEnsembleAgeCounts()
+        return UserDataHubEnsembleAgeCounts(
+            child = obj.optInt("CHILD", 0),
+            teen = obj.optInt("TEEN", 0),
+            adult = obj.optInt("ADULT", 0)
+        )
+    }
+
+    private fun parseEnsembleHierarchy(obj: JSONObject): UserDataHubEnsembleStats {
+        val pillarsArr = obj.optJSONArray("pillars") ?: JSONArray()
+        val pillars = buildList {
+            for (i in 0 until pillarsArr.length()) {
+                val p = pillarsArr.optJSONObject(i) ?: continue
+                val catsArr = p.optJSONArray("categories") ?: JSONArray()
+                val cats = buildList {
+                    for (cIdx in 0 until catsArr.length()) {
+                        val c = catsArr.optJSONObject(cIdx) ?: continue
+                        val subsArr = c.optJSONArray("subCategories") ?: JSONArray()
+                        val subs = buildList {
+                            for (sIdx in 0 until subsArr.length()) {
+                                val s = subsArr.optJSONObject(sIdx) ?: continue
+                                add(
+                                    UserDataHubEnsembleSubCategorySummary(
+                                        id = s.optString("id"),
+                                        titleFa = s.optString("titleFa"),
+                                        totalCount = s.optInt("totalCount", 0),
+                                        pendingCount = s.optInt("pendingCount", 0),
+                                        activeCount = s.optInt("activeCount", 0),
+                                        uniqueUsersCount = s.optInt("uniqueUsersCount", 0),
+                                        ageCounts = parseAgeCounts(s.optJSONObject("ageCounts"))
+                                    )
+                                )
+                            }
+                        }
+                        add(
+                            UserDataHubEnsembleCategorySummary(
+                                id = c.optString("id"),
+                                titleFa = c.optString("titleFa"),
+                                totalCount = c.optInt("totalCount", 0),
+                                pendingCount = c.optInt("pendingCount", 0),
+                                activeCount = c.optInt("activeCount", 0),
+                                uniqueUsersCount = c.optInt("uniqueUsersCount", 0),
+                                ageCounts = parseAgeCounts(c.optJSONObject("ageCounts")),
+                                subCategories = subs
+                            )
+                        )
+                    }
+                }
+                add(
+                    UserDataHubEnsemblePillarSummary(
+                        id = p.optString("id"),
+                        title = p.optString("title"),
+                        subtitleFa = p.optString("subtitleFa"),
+                        totalCount = p.optInt("totalCount", 0),
+                        pendingCount = p.optInt("pendingCount", 0),
+                        activeCount = p.optInt("activeCount", 0),
+                        uniqueUsersCount = p.optInt("uniqueUsersCount", 0),
+                        categories = cats
+                    )
+                )
+            }
+        }
+        return UserDataHubEnsembleStats(
+            totalCount = obj.optInt("totalCount", 0),
+            pendingCount = obj.optInt("pendingCount", 0),
+            activeCount = obj.optInt("activeCount", 0),
+            uniqueUsersCount = obj.optInt("uniqueUsersCount", 0),
+            unassignedCount = obj.optInt("unassignedCount", 0),
+            unassignedPendingCount = obj.optInt("unassignedPendingCount", 0),
+            unassignedActiveCount = obj.optInt("unassignedActiveCount", 0),
+            unassignedUniqueUsersCount = obj.optInt("unassignedUniqueUsersCount", 0),
+            pillars = pillars
         )
     }
 

@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.example.auth.LiveVideoApiClient
 import com.example.data.model.LiveConnectionState
@@ -45,6 +47,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import livekit.org.webrtc.RendererCommon
+import livekit.org.webrtc.VideoFrame
+import livekit.org.webrtc.VideoSink
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -82,12 +86,21 @@ class LiveVideoRoomManager(
     private val onServerError: (String) -> Unit = {}
 ) {
     private val tag = "LiveVideoRoomMgr"
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val disposed = AtomicBoolean(false)
     private val roomEnded = AtomicBoolean(false)
     private val liveKitConnecting = AtomicBoolean(false)
+    private val firstFrameLogged = AtomicBoolean(false)
     private val mediaMutex = Mutex()
+    private val rendererLock = Any()
+    private val releasedRenderers = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
     private val maxReconnectAttempts = 5
+
+    private fun claimRendererRelease(renderer: Any?): Boolean {
+        if (renderer == null) return false
+        return synchronized(rendererLock) { releasedRenderers.add(renderer) }
+    }
 
     private val okHttp = OkHttpClient.Builder()
         .pingInterval(15, TimeUnit.SECONDS)
@@ -148,6 +161,24 @@ class LiveVideoRoomManager(
     private var wsReconnectJob: Job? = null
     private var wsReconnectAttempts = 0
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
+    private val firstFrameSink = VideoSink { frame: VideoFrame ->
+        if (!disposed.get() && firstFrameLogged.compareAndSet(false, true)) {
+            MokWebRtcDiagnostics.logState(
+                tag,
+                "firstFrameRendered",
+                "OK",
+                "w=${frame.rotatedWidth} h=${frame.rotatedHeight}"
+            )
+        }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
 
     private fun ensureLiveKitRoom(): Room {
         liveKitRoom?.let { return it }
@@ -169,62 +200,164 @@ class LiveVideoRoomManager(
     }
 
     private fun initPendingRenderers(lkRoom: Room) {
-        scope.launch(Dispatchers.Main) {
+        if (disposed.get()) return
+        runOnMain {
+            if (disposed.get()) return@runOnMain
             localRenderer?.let { r ->
-                if (!localRendererInitialized) {
+                val stillLocal = synchronized(rendererLock) { localRenderer === r && !releasedRenderers.contains(r) && !localRendererInitialized }
+                if (stillLocal) {
                     runCatching {
                         lkRoom.initVideoRenderer(r)
                         r.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
                         r.setMirror(_usingFrontCamera.value)
                         r.setEnableHardwareScaler(true)
-                        localRendererInitialized = true
+                        synchronized(rendererLock) { if (localRenderer === r) localRendererInitialized = true }
                     }.onFailure { Log.w(tag, "initLocalRenderer: ${it.message}") }
                 }
-                currentLocalVideoTrack?.addRenderer(r)
+                if (synchronized(rendererLock) { localRenderer === r && !disposed.get() }) {
+                    currentLocalVideoTrack?.let { tr ->
+                        runCatching {
+                            tr.removeRenderer(r)
+                            tr.addRenderer(r)
+                        }
+                    }
+                }
             }
             remoteRenderer?.let { r ->
-                if (!remoteRendererInitialized) {
+                val stillRemote = synchronized(rendererLock) { remoteRenderer === r && !releasedRenderers.contains(r) && !remoteRendererInitialized }
+                if (stillRemote) {
                     runCatching {
                         lkRoom.initVideoRenderer(r)
                         r.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
                         r.setEnableHardwareScaler(true)
-                        remoteRendererInitialized = true
+                        synchronized(rendererLock) { if (remoteRenderer === r) remoteRendererInitialized = true }
                     }.onFailure { Log.w(tag, "initRemoteRenderer: ${it.message}") }
                 }
-                currentRemoteVideoTrack?.addRenderer(r)
+                if (synchronized(rendererLock) { remoteRenderer === r && !disposed.get() }) {
+                    currentRemoteVideoTrack?.let { tr ->
+                        runCatching {
+                            tr.removeRenderer(r)
+                            tr.addRenderer(r)
+                        }
+                    }
+                }
             }
         }
     }
 
     fun attachLocalRenderer(renderer: SurfaceViewRenderer) {
-        if (localRenderer === renderer) return
-        localRenderer?.let { old -> runCatching { currentLocalVideoTrack?.removeRenderer(old) } }
-        localRenderer = renderer
-        localRendererInitialized = false
+        if (disposed.get()) return
+        val oldToRelease: SurfaceViewRenderer?
+        synchronized(rendererLock) {
+            if (localRenderer !== renderer) {
+                val prev = localRenderer
+                val prevInit = localRendererInitialized
+                localRenderer = renderer
+                localRendererInitialized = false
+                oldToRelease = if (prev != null && prevInit) prev else null
+            } else {
+                oldToRelease = null
+            }
+        }
+        oldToRelease?.let { old ->
+            runCatching { currentLocalVideoTrack?.removeRenderer(old) }
+            if (claimRendererRelease(old)) runCatching { old.release() }
+        }
         val lkRoom = liveKitRoom ?: return
-        runCatching {
-            lkRoom.initVideoRenderer(renderer)
-            renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-            renderer.setMirror(_usingFrontCamera.value)
-            renderer.setEnableHardwareScaler(true)
-            localRendererInitialized = true
-            currentLocalVideoTrack?.addRenderer(renderer)
-        }.onFailure { Log.w(tag, "attachLocalRenderer: ${it.message}") }
+        runOnMain {
+            if (disposed.get()) return@runOnMain
+            val shouldInit = synchronized(rendererLock) {
+                if (localRenderer !== renderer || releasedRenderers.contains(renderer)) return@runOnMain
+                !localRendererInitialized
+            }
+            runCatching {
+                if (shouldInit) {
+                    lkRoom.initVideoRenderer(renderer)
+                    renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                    renderer.setMirror(_usingFrontCamera.value)
+                    renderer.setEnableHardwareScaler(true)
+                    synchronized(rendererLock) { if (localRenderer === renderer) localRendererInitialized = true }
+                }
+                if (synchronized(rendererLock) { localRenderer === renderer && !disposed.get() }) {
+                    currentLocalVideoTrack?.let { tr ->
+                        tr.removeRenderer(renderer)
+                        tr.addRenderer(renderer)
+                    }
+                }
+            }.onFailure { Log.w(tag, "attachLocalRenderer: ${it.message}") }
+        }
+    }
+
+    fun detachLocalRenderer(renderer: SurfaceViewRenderer) {
+        runCatching { currentLocalVideoTrack?.removeRenderer(renderer) }
+        val shouldRelease = synchronized(rendererLock) {
+            val init = localRenderer === renderer && localRendererInitialized
+            if (localRenderer === renderer) {
+                localRenderer = null
+                localRendererInitialized = false
+            }
+            init
+        }
+        if (shouldRelease && claimRendererRelease(renderer)) {
+            runCatching { renderer.release() }
+        }
     }
 
     fun attachRemoteRenderer(renderer: SurfaceViewRenderer) {
-        if (remoteRenderer === renderer) return
-        remoteRenderer?.let { old -> runCatching { currentRemoteVideoTrack?.removeRenderer(old) } }
-        remoteRenderer = renderer
-        remoteRendererInitialized = false
+        if (disposed.get()) return
+        val oldToRelease: SurfaceViewRenderer?
+        synchronized(rendererLock) {
+            if (remoteRenderer !== renderer) {
+                val prev = remoteRenderer
+                val prevInit = remoteRendererInitialized
+                remoteRenderer = renderer
+                remoteRendererInitialized = false
+                oldToRelease = if (prev != null && prevInit) prev else null
+            } else {
+                oldToRelease = null
+            }
+        }
+        oldToRelease?.let { old ->
+            runCatching { currentRemoteVideoTrack?.removeRenderer(old) }
+            if (claimRendererRelease(old)) runCatching { old.release() }
+        }
         val lkRoom = liveKitRoom ?: return
-        runCatching {
-            lkRoom.initVideoRenderer(renderer)
-            renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-            renderer.setEnableHardwareScaler(true)
-            remoteRendererInitialized = true
-            currentRemoteVideoTrack?.addRenderer(renderer)
-        }.onFailure { Log.w(tag, "attachRemoteRenderer: ${it.message}") }
+        runOnMain {
+            if (disposed.get()) return@runOnMain
+            val shouldInit = synchronized(rendererLock) {
+                if (remoteRenderer !== renderer || releasedRenderers.contains(renderer)) return@runOnMain
+                !remoteRendererInitialized
+            }
+            runCatching {
+                if (shouldInit) {
+                    lkRoom.initVideoRenderer(renderer)
+                    renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                    renderer.setEnableHardwareScaler(true)
+                    synchronized(rendererLock) { if (remoteRenderer === renderer) remoteRendererInitialized = true }
+                }
+                if (synchronized(rendererLock) { remoteRenderer === renderer && !disposed.get() }) {
+                    currentRemoteVideoTrack?.let { tr ->
+                        tr.removeRenderer(renderer)
+                        tr.addRenderer(renderer)
+                    }
+                }
+            }.onFailure { Log.w(tag, "attachRemoteRenderer: ${it.message}") }
+        }
+    }
+
+    fun detachRemoteRenderer(renderer: SurfaceViewRenderer) {
+        runCatching { currentRemoteVideoTrack?.removeRenderer(renderer) }
+        val shouldRelease = synchronized(rendererLock) {
+            val init = remoteRenderer === renderer && remoteRendererInitialized
+            if (remoteRenderer === renderer) {
+                remoteRenderer = null
+                remoteRendererInitialized = false
+            }
+            init
+        }
+        if (shouldRelease && claimRendererRelease(renderer)) {
+            runCatching { renderer.release() }
+        }
     }
 
     fun connect(hasCameraPermission: Boolean, hasAudioPermission: Boolean) {
@@ -316,6 +449,7 @@ class LiveVideoRoomManager(
 
                 withTimeout(MokLiveKitConfigHelper.DEFAULT_CONNECT_TIMEOUT_MS) {
                     withContext(Dispatchers.Main) {
+                        if (disposed.get() || roomEnded.get()) return@withContext
                         lkRoom.connect(
                             url = sfuUrl,
                             token = sfuToken,
@@ -325,7 +459,10 @@ class LiveVideoRoomManager(
                 }
 
                 if (disposed.get() || roomEnded.get()) {
-                    runCatching { lkRoom.disconnect() }
+                    runOnMain {
+                        runCatching { lkRoom.disconnect() }
+                        runCatching { lkRoom.release() }
+                    }
                     return@launch
                 }
 
@@ -526,12 +663,35 @@ class LiveVideoRoomManager(
                             scheduleLiveKitReconnect(lastError = event.error)
                         }
                     }
+                    is RoomEvent.TrackPublished -> {
+                        MokWebRtcDiagnostics.logState(
+                            tag,
+                            "trackPublished",
+                            event.publication.kind.name,
+                            "source=${event.publication.source.name}"
+                        )
+                    }
                     is RoomEvent.TrackSubscribed -> {
+                        MokWebRtcDiagnostics.logState(
+                            tag,
+                            "trackSubscribed",
+                            event.track.kind.name,
+                            "muted=${event.publication.muted}"
+                        )
                         if (event.track is VideoTrack) {
                             attachRemoteVideoTrack(event.track as VideoTrack, event.participant.name ?: event.participant.identity?.value.orEmpty())
                         }
                     }
+                    is RoomEvent.TrackSubscriptionFailed -> {
+                        MokWebRtcDiagnostics.logFailure(
+                            tag,
+                            "trackSubscriptionFailed",
+                            event.exception,
+                            "sid=${event.sid}"
+                        )
+                    }
                     is RoomEvent.TrackUnsubscribed -> {
+                        MokWebRtcDiagnostics.logState(tag, "trackUnsubscribed", event.track.kind.name)
                         if (event.track === currentRemoteVideoTrack) {
                             detachCurrentRemoteVideoTrack()
                             rebindBestRemoteVideoTrack(lkRoom)
@@ -587,19 +747,31 @@ class LiveVideoRoomManager(
     }
 
     private fun attachRemoteVideoTrack(track: VideoTrack, displayName: String) {
+        if (disposed.get()) return
         if (currentRemoteVideoTrack === track) {
             _remoteVideoAvailable.value = true
             _remoteVideoParticipantName.value = displayName
             return
         }
-        scope.launch(Dispatchers.Main) {
+        runOnMain {
+            if (disposed.get()) return@runOnMain
+            val old = currentRemoteVideoTrack
+            runCatching { old?.removeRenderer(firstFrameSink) }
             remoteRenderer?.let { r ->
-                currentRemoteVideoTrack?.let { old -> runCatching { old.removeRenderer(r) } }
-                runCatching { track.addRenderer(r) }
+                runCatching { old?.removeRenderer(r) }
+                runCatching {
+                    track.removeRenderer(r)
+                    track.addRenderer(r)
+                }
+            }
+            runCatching {
+                track.removeRenderer(firstFrameSink)
+                track.addRenderer(firstFrameSink)
             }
             currentRemoteVideoTrack = track
             _remoteVideoAvailable.value = true
             _remoteVideoParticipantName.value = displayName
+            MokWebRtcDiagnostics.logState(tag, "remoteRenderer", "BOUND")
         }
     }
 
@@ -612,19 +784,22 @@ class LiveVideoRoomManager(
         currentRemoteVideoTrack = null
         _remoteVideoAvailable.value = false
         _remoteVideoParticipantName.value = ""
-        scope.launch(Dispatchers.Main) {
+        firstFrameLogged.set(false)
+        runOnMain {
+            runCatching { old.removeRenderer(firstFrameSink) }
             remoteRenderer?.let { r -> runCatching { old.removeRenderer(r) } }
         }
     }
 
     fun switchCamera() {
+        if (disposed.get()) return
         val track = currentLocalVideoTrack ?: return
         val nextFront = !_usingFrontCamera.value
         runCatching {
             track.switchCamera(position = if (nextFront) CameraPosition.FRONT else CameraPosition.BACK)
             _usingFrontCamera.value = nextFront
-            scope.launch(Dispatchers.Main) {
-                localRenderer?.setMirror(nextFront)
+            runOnMain {
+                if (!disposed.get()) localRenderer?.setMirror(nextFront)
             }
         }.onFailure {
             onServerError("تغییر دوربین ناموفق بود.")
@@ -682,6 +857,7 @@ class LiveVideoRoomManager(
     }
 
     fun toggleMic(hasAudioPermission: Boolean) {
+        if (disposed.get() || roomEnded.get()) return
         lastAudioPermission = hasAudioPermission
         val current = _me.value
         val next = !current.isMicOn
@@ -696,6 +872,7 @@ class LiveVideoRoomManager(
         scope.launch {
             LiveVideoApiClient.updateMediaState(bearerToken, roomId, micOn = next)
                 .onSuccess { (updatedMe, updatedRoom) ->
+                    if (disposed.get()) return@onSuccess
                     _me.value = updatedMe
                     _room.value = updatedRoom
                     val lkRoom = liveKitRoom ?: return@onSuccess
@@ -710,6 +887,7 @@ class LiveVideoRoomManager(
     }
 
     fun toggleCamera(hasCameraPermission: Boolean) {
+        if (disposed.get() || roomEnded.get()) return
         lastCameraPermission = hasCameraPermission
         val current = _me.value
         val next = !current.isCameraOn
@@ -809,11 +987,13 @@ class LiveVideoRoomManager(
         webSocket?.cancel()
         webSocket = okHttp.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (disposed.get()) return
                 wsReconnectAttempts = 0
                 _wsConnected.value = true
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (disposed.get()) return
                 handleWsMessage(text)
             }
 
@@ -832,6 +1012,7 @@ class LiveVideoRoomManager(
     }
 
     private fun handleWsMessage(raw: String) {
+        if (disposed.get()) return
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
         when (json.optString("type")) {
             "ROOM_SNAPSHOT" -> {
@@ -963,44 +1144,75 @@ class LiveVideoRoomManager(
         runCatching { cm.registerDefaultNetworkCallback(cb) }
     }
 
+    /**
+     * Immediate, idempotent teardown that NEVER blocks camera/mic/Room release on HTTP leaveRoom.
+     * Order: block callbacks -> cancel jobs/WS/network monitor -> snapshot & clear refs
+     *        -> on main thread: detach tracks -> stop capture -> release renderers -> disconnect & release Room.
+     *        -> fire-and-forget leaveRoom HTTP notification on a detached IO coroutine.
+     */
     fun disconnect() {
         if (!disposed.compareAndSet(false, true)) return
+        MokWebRtcDiagnostics.logState(tag, "lifecycle", "DISCONNECTING")
         liveKitReconnectJob?.cancel()
+        liveKitReconnectJob = null
         wsReconnectJob?.cancel()
+        wsReconnectJob = null
         liveKitEventsJob?.cancel()
+        liveKitEventsJob = null
         connectivityCallback?.let { cb ->
             runCatching { appContext.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
         }
         connectivityCallback = null
         runCatching { webSocket?.close(1000, "leave") }
+        webSocket = null
         _wsConnected.value = false
 
+        val localR: SurfaceViewRenderer?
+        val remoteR: SurfaceViewRenderer?
+        val localRInit: Boolean
+        val remoteRInit: Boolean
+        synchronized(rendererLock) {
+            localR = localRenderer
+            remoteR = remoteRenderer
+            localRInit = localRendererInitialized
+            remoteRInit = remoteRendererInitialized
+            localRenderer = null
+            remoteRenderer = null
+            localRendererInitialized = false
+            remoteRendererInitialized = false
+        }
         val lkRoom = liveKitRoom
         val localTrack = currentLocalVideoTrack
         val remoteTrack = currentRemoteVideoTrack
-        val localR = localRenderer
-        val remoteR = remoteRenderer
         liveKitRoom = null
         currentLocalVideoTrack = null
         currentRemoteVideoTrack = null
-        localRenderer = null
-        remoteRenderer = null
+        _remoteVideoAvailable.value = false
+        _remoteVideoParticipantName.value = ""
 
-        scope.launch {
-            if (!roomEnded.get()) {
-                runCatching { LiveVideoApiClient.leaveRoom(bearerToken, roomId) }
+        val shouldNotifyServer = !roomEnded.get()
+        val tokenCopy = bearerToken
+        val roomIdCopy = roomId
+
+        runOnMain {
+            runCatching { remoteTrack?.removeRenderer(firstFrameSink) }
+            runCatching { localR?.let { localTrack?.removeRenderer(it) } }
+            runCatching { remoteR?.let { remoteTrack?.removeRenderer(it) } }
+            if (localRInit && claimRendererRelease(localR)) runCatching { localR?.release() }
+            if (remoteRInit && claimRendererRelease(remoteR)) runCatching { remoteR?.release() }
+            runCatching { localTrack?.stopCapture() }
+            runCatching { localTrack?.dispose() }
+            runCatching { lkRoom?.disconnect() }
+            runCatching { lkRoom?.release() }
+            MokWebRtcDiagnostics.logState(tag, "lifecycle", "DISCONNECTED_RELEASED")
+        }
+
+        scope.cancel()
+
+        if (shouldNotifyServer && tokenCopy.isNotBlank() && roomIdCopy.isNotBlank()) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { LiveVideoApiClient.leaveRoom(tokenCopy, roomIdCopy) }
             }
-            withContext(Dispatchers.Main) {
-                runCatching { localR?.let { localTrack?.removeRenderer(it) } }
-                runCatching { remoteR?.let { remoteTrack?.removeRenderer(it) } }
-                runCatching { localTrack?.stopCapture() }
-                runCatching { localTrack?.dispose() }
-                runCatching { lkRoom?.disconnect() }
-                runCatching { lkRoom?.release() }
-                runCatching { localR?.release() }
-                runCatching { remoteR?.release() }
-            }
-            scope.cancel()
         }
     }
 

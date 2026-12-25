@@ -125,7 +125,68 @@ data class UserDataHubSectionItem(
     val city: String = "",
     val status: String = "",
     val createdAtMs: Long = 0L,
-    val subtitle: String = ""
+    val subtitle: String = "",
+    val sourceType: String = "",
+    val pillarId: String = "",
+    val pillarTitle: String = "",
+    val categoryId: String = "",
+    val categoryTitle: String = "",
+    val subCategoryId: String = "",
+    val subCategoryTitle: String = "",
+    val ageGroupKey: String = "",
+    val ageGroupTitleFa: String = "",
+    val ensemblePathId: String = "",
+    val pathBreadcrumbFa: String = ""
+)
+
+data class UserDataHubEnsembleAgeCounts(
+    val child: Int = 0,
+    val teen: Int = 0,
+    val adult: Int = 0
+)
+
+data class UserDataHubEnsembleSubCategorySummary(
+    val id: String,
+    val titleFa: String,
+    val totalCount: Int = 0,
+    val pendingCount: Int = 0,
+    val activeCount: Int = 0,
+    val uniqueUsersCount: Int = 0,
+    val ageCounts: UserDataHubEnsembleAgeCounts = UserDataHubEnsembleAgeCounts()
+)
+
+data class UserDataHubEnsembleCategorySummary(
+    val id: String,
+    val titleFa: String,
+    val totalCount: Int = 0,
+    val pendingCount: Int = 0,
+    val activeCount: Int = 0,
+    val uniqueUsersCount: Int = 0,
+    val ageCounts: UserDataHubEnsembleAgeCounts = UserDataHubEnsembleAgeCounts(),
+    val subCategories: List<UserDataHubEnsembleSubCategorySummary> = emptyList()
+)
+
+data class UserDataHubEnsemblePillarSummary(
+    val id: String,
+    val title: String,
+    val subtitleFa: String = "",
+    val totalCount: Int = 0,
+    val pendingCount: Int = 0,
+    val activeCount: Int = 0,
+    val uniqueUsersCount: Int = 0,
+    val categories: List<UserDataHubEnsembleCategorySummary> = emptyList()
+)
+
+data class UserDataHubEnsembleStats(
+    val totalCount: Int = 0,
+    val pendingCount: Int = 0,
+    val activeCount: Int = 0,
+    val uniqueUsersCount: Int = 0,
+    val unassignedCount: Int = 0,
+    val unassignedPendingCount: Int = 0,
+    val unassignedActiveCount: Int = 0,
+    val unassignedUniqueUsersCount: Int = 0,
+    val pillars: List<UserDataHubEnsemblePillarSummary> = emptyList()
 )
 
 data class UserDataHubSectionPage(
@@ -134,7 +195,8 @@ data class UserDataHubSectionPage(
     val total: Int = 0,
     val page: Int = 1,
     val pageSize: Int = 25,
-    val totalPages: Int = 1
+    val totalPages: Int = 1,
+    val ensembleHierarchy: UserDataHubEnsembleStats? = null
 )
 
 data class UserDataHubDossierSummary(

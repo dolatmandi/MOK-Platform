@@ -517,10 +517,17 @@ fun LiveVideoRoomScreen(
             ?: remember { mutableStateOf(LiveConnectionState.CONNECTING) }
         )
     val lifecycleOwner = LocalLifecycleOwner.current
+    var backDispatched by remember(roomId) { mutableStateOf(false) }
+
+    fun safeBack() {
+        if (backDispatched) return
+        backDispatched = true
+        onBack()
+    }
 
     fun leaveManually() {
         manager?.disconnect()
-        onBack()
+        safeBack()
     }
 
     LaunchedEffect(manager) {
@@ -561,7 +568,7 @@ fun LiveVideoRoomScreen(
     if (exitTransitionActive) {
         LiveRoomTransitionOverlay(
             mode = LiveTransitionMode.EXIT,
-            onCompleted = { onBack() }
+            onCompleted = { safeBack() }
         )
         return
     }
@@ -583,7 +590,7 @@ fun LiveVideoRoomScreen(
     }
 
     if (payload == null || manager == null) {
-        BackHandler(onBack = onBack)
+        BackHandler(onBack = { safeBack() })
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Box(
                 modifier = Modifier
@@ -610,7 +617,7 @@ fun LiveVideoRoomScreen(
                                 ) { MokText("تلاش مجدد") }
                             }
                             OutlinedButton(
-                                onClick = onBack,
+                                onClick = { safeBack() },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) { MokText("بازگشت", color = GoldLight) }
                         }
@@ -655,7 +662,7 @@ fun LiveVideoRoomScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    IconButton(onClick = { manager.disconnect(); onBack() }, modifier = Modifier.testTag("live_room_back_btn")) {
+                    IconButton(onClick = { leaveManually() }, modifier = Modifier.testTag("live_room_back_btn")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "خروج", tint = GoldLight)
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -766,6 +773,9 @@ fun LiveVideoRoomScreen(
                                     factory = { ctx ->
                                         SurfaceViewRenderer(ctx).also { manager.attachRemoteRenderer(it) }
                                     },
+                                    onRelease = { renderer ->
+                                        manager.detachRemoteRenderer(renderer)
+                                    },
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 if (!remoteVideoAvailable) {
@@ -830,6 +840,9 @@ fun LiveVideoRoomScreen(
                                 AndroidView(
                                     factory = { ctx ->
                                         SurfaceViewRenderer(ctx).also { manager.attachLocalRenderer(it) }
+                                    },
+                                    onRelease = { renderer ->
+                                        manager.detachLocalRenderer(renderer)
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )

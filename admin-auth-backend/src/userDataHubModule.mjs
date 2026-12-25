@@ -1,6 +1,12 @@
 import { buildUnifiedCrmMembers, normalizeIranPhone } from "./adminCrmModule.mjs";
 import { ensureOunBaManStore } from "./ounBaManModule.mjs";
 import { buildXlsxWorkbookBuffer } from "./xlsxBuilder.mjs";
+import {
+  BAND_PILLARS,
+  BAND_CATEGORIES,
+  BAND_AGE_GROUPS,
+  resolveEnsembleHierarchy,
+} from "./bandHierarchy.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -756,18 +762,249 @@ export function queryUserDataHubSection(state, sectionKey, query = {}, { auth, n
       })
       .filter((r) => !subFilter || subFilter === "ALL" || r.subCategoryKey === subFilter);
   } else if (key === "ENSEMBLE") {
-    records = ds.groupProductions.map((g) => ({
-      id: g.id || "",
-      kind: "ENSEMBLE",
-      userId: g.ownerUserId || g.leaderUserId || g.userId || "",
-      title: g.title || g.name || "تولید گروهی",
-      userName: g.leaderName || g.ownerName || "",
-      phone: "",
-      city: g.city || "",
-      status: g.status || "ACTIVE",
-      createdAtMs: parseMs(g.createdAt || g.createdAtMs),
-      subtitle: Array.isArray(g.members) ? `${g.members.length} عضو` : "",
-    }));
+    const pillarDisplayTitles = {
+      WATER: "Water",
+      CRUST: "Crust",
+      MANTLE: "Mantle",
+      CORE: "Core",
+    };
+
+    const isActiveEnsembleStatus = (statusRaw) => {
+      const s = String(statusRaw || "").trim().toUpperCase();
+      return s === "ACTIVE" || s === "APPROVED";
+    };
+
+    const resolveRecordHierarchy = (raw = {}) => {
+      const hasStructured =
+        raw.ensemblePathId ||
+        raw.pillarId ||
+        (raw.ensemblePath && typeof raw.ensemblePath === "object") ||
+        (typeof raw.targetRef === "string" && raw.targetRef.toLowerCase().startsWith("band_"));
+      if (!hasStructured) return null;
+      return resolveEnsembleHierarchy({
+        targetRef: raw.targetRef || "",
+        ensemblePathId: raw.ensemblePathId || "",
+        ensemblePath:
+          raw.ensemblePath && typeof raw.ensemblePath === "object"
+            ? raw.ensemblePath
+            : raw.pillarId
+              ? {
+                  pillarId: raw.pillarId,
+                  categoryId: raw.categoryId || "",
+                  subCategoryId: raw.subCategoryId || "",
+                  ageGroupKey: raw.ageGroupKey || "",
+                }
+              : null,
+      });
+    };
+
+    const usersById = new Map(ds.users.map((u) => [String(u.userId || ""), u]));
+
+    const subscriptionRecords = ds.unifiedReqs
+      .filter((r) => String(r.entitlementKey || "").toUpperCase() === "ENSEMBLE_SUBSCRIPTION")
+      .map((r) => {
+        const h = resolveRecordHierarchy(r);
+        const u = usersById.get(String(r.userId || "")) || null;
+        const userName = safeStr(
+          r.userName || `${r.firstName || ""} ${r.lastName || ""}`.trim() || `${u?.firstName || ""} ${u?.lastName || ""}`.trim(),
+          160
+        );
+        const phone = safeStr(r.userPhone || u?.phone || "", 40);
+        const city = safeStr(r.city || u?.city || "", 80);
+        const title = h?.pathBreadcrumbFa
+          ? h.pathBreadcrumbFa
+          : safeStr(r.entitlementTitleFa || "عضویت در گروه‌نوازی", 180);
+        const subtitleParts = [];
+        if (r.requestKind === "RENEWAL") subtitleParts.push("تمدید عضویت");
+        if (h?.ageGroupTitleFa) subtitleParts.push(`رده سنی: ${h.ageGroupTitleFa}`);
+        if (r.requestNote) subtitleParts.push(safeStr(r.requestNote, 120));
+        return {
+          id: safeStr(r.id || "", 120),
+          kind: "ENSEMBLE_SUBSCRIPTION",
+          sourceType: "ENSEMBLE_SUBSCRIPTION",
+          userId: safeStr(r.userId || "", 120),
+          title,
+          userName,
+          phone,
+          city,
+          status: safeStr(r.status || "PENDING", 60),
+          createdAtMs: parseMs(r.createdAt || r.requestedAt || r.createdAtMs),
+          subtitle: subtitleParts.join(" • ") || "درخواست عضویت گروه‌نوازی",
+          pillarId: h?.pillarId || "",
+          pillarTitle: h ? pillarDisplayTitles[h.pillarId] || h.pillarTitle : "",
+          categoryId: h?.categoryId || "",
+          categoryTitle: h?.categoryTitle || "",
+          subCategoryId: h?.subCategoryId || "",
+          subCategoryTitle: h?.subCategoryTitle || "",
+          ageGroupKey: h?.ageGroupKey || "",
+          ageGroupTitleFa: h?.ageGroupTitleFa || "",
+          ensemblePathId: h?.ensemblePathId || "",
+          pathBreadcrumbFa: h?.pathBreadcrumbFa || "",
+        };
+      });
+
+    const groupProdRecords = ds.groupProductions.map((g) => {
+      const h = resolveRecordHierarchy(g);
+      const memberCount = Array.isArray(g.members)
+        ? g.members.length
+        : Array.isArray(g.memberNames)
+          ? g.memberNames.length
+          : 0;
+      const ownerId = safeStr(g.ownerUserId || g.leaderUserId || g.userId || g.creatorId || "", 120);
+      const ownerUser = ownerId ? usersById.get(ownerId) || null : null;
+      const subtitleParts = [];
+      if (memberCount > 0) subtitleParts.push(`${memberCount} عضو`);
+      if (g.activityType) subtitleParts.push(safeStr(g.activityType, 80));
+      if (g.genre) subtitleParts.push(`سبک: ${safeStr(g.genre, 80)}`);
+      if (!h) subtitleParts.push("سابقه قدیمی بدون شاخه ثبت‌شده");
+      return {
+        id: safeStr(g.id || "", 120),
+        kind: "GROUP_PRODUCTION",
+        sourceType: "GROUP_PRODUCTION",
+        userId: ownerId,
+        title: safeStr(g.title || g.name || g.orgTitle || "تولید گروهی", 180),
+        userName: safeStr(g.leaderName || g.ownerName || g.creatorName || `${ownerUser?.firstName || ""} ${ownerUser?.lastName || ""}`.trim(), 160),
+        phone: safeStr(g.phone || ownerUser?.phone || "", 40),
+        city: safeStr(g.city || ownerUser?.city || "", 80),
+        status: safeStr(g.status || "ACTIVE", 60),
+        createdAtMs: parseMs(g.createdAt || g.createdAtMs),
+        subtitle: subtitleParts.join(" • "),
+        pillarId: h?.pillarId || "",
+        pillarTitle: h ? pillarDisplayTitles[h.pillarId] || h.pillarTitle : "",
+        categoryId: h?.categoryId || "",
+        categoryTitle: h?.categoryTitle || "",
+        subCategoryId: h?.subCategoryId || "",
+        subCategoryTitle: h?.subCategoryTitle || "",
+        ageGroupKey: h?.ageGroupKey || "",
+        ageGroupTitleFa: h?.ageGroupTitleFa || "",
+        ensemblePathId: h?.ensemblePathId || "",
+        pathBreadcrumbFa: h?.pathBreadcrumbFa || "",
+      };
+    });
+
+    const baseEnsembleRecords = [...subscriptionRecords, ...groupProdRecords].filter((r) => {
+      if (statusFilter && statusFilter !== "ALL" && String(r.status || "").toUpperCase() !== statusFilter) return false;
+      if (q) {
+        const hay = normalizeFa(
+          [
+            r.title,
+            r.userName,
+            r.phone,
+            r.userId,
+            r.subtitle,
+            r.city,
+            r.pillarTitle,
+            r.pillarId,
+            r.categoryTitle,
+            r.subCategoryTitle,
+            r.ageGroupTitleFa,
+            r.pathBreadcrumbFa,
+          ].join(" ")
+        );
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const buildAgeCounts = (list) => {
+      const counts = { CHILD: 0, TEEN: 0, ADULT: 0 };
+      for (const item of list) {
+        const ak = String(item.ageGroupKey || "").toUpperCase();
+        if (ak === "CHILD" || ak === "TEEN" || ak === "ADULT") counts[ak] += 1;
+      }
+      return counts;
+    };
+
+    const countUniqueUsers = (list) => new Set(list.map((r) => r.userId).filter(Boolean)).size;
+
+    const pillarSummaries = BAND_PILLARS.map((pillar) => {
+      const pItems = baseEnsembleRecords.filter((r) => r.pillarId === pillar.id);
+      const categories = BAND_CATEGORIES.map((cat) => {
+        const cItems = pItems.filter((r) => r.categoryId === cat.id);
+        const subCategories = cat.subCategories.map((sub) => {
+          const sItems = cItems.filter((r) => r.subCategoryId === sub.id);
+          return {
+            id: sub.id,
+            titleFa: sub.titleFa,
+            totalCount: sItems.length,
+            pendingCount: sItems.filter((r) => isNewStatus(r.status)).length,
+            activeCount: sItems.filter((r) => isActiveEnsembleStatus(r.status)).length,
+            uniqueUsersCount: countUniqueUsers(sItems),
+            ageCounts: buildAgeCounts(sItems),
+          };
+        });
+        return {
+          id: cat.id,
+          titleFa: cat.titleFa,
+          totalCount: cItems.length,
+          pendingCount: cItems.filter((r) => isNewStatus(r.status)).length,
+          activeCount: cItems.filter((r) => isActiveEnsembleStatus(r.status)).length,
+          uniqueUsersCount: countUniqueUsers(cItems),
+          ageCounts: buildAgeCounts(cItems),
+          subCategories,
+        };
+      });
+      return {
+        id: pillar.id,
+        title: pillarDisplayTitles[pillar.id] || pillar.titleFa,
+        subtitleFa: pillar.shortTitleFa || "",
+        totalCount: pItems.length,
+        pendingCount: pItems.filter((r) => isNewStatus(r.status)).length,
+        activeCount: pItems.filter((r) => isActiveEnsembleStatus(r.status)).length,
+        uniqueUsersCount: countUniqueUsers(pItems),
+        categories,
+      };
+    });
+
+    const unassignedItems = baseEnsembleRecords.filter((r) => !r.pillarId);
+    const ensembleHierarchy = {
+      totalCount: baseEnsembleRecords.length,
+      pendingCount: baseEnsembleRecords.filter((r) => isNewStatus(r.status)).length,
+      activeCount: baseEnsembleRecords.filter((r) => isActiveEnsembleStatus(r.status)).length,
+      uniqueUsersCount: countUniqueUsers(baseEnsembleRecords),
+      unassignedCount: unassignedItems.length,
+      unassignedPendingCount: unassignedItems.filter((r) => isNewStatus(r.status)).length,
+      unassignedActiveCount: unassignedItems.filter((r) => isActiveEnsembleStatus(r.status)).length,
+      unassignedUniqueUsersCount: countUniqueUsers(unassignedItems),
+      pillars: pillarSummaries,
+      ageGroups: BAND_AGE_GROUPS.map((a) => ({ key: a.key, titleFa: a.titleFa })),
+    };
+
+    const pillarFilter = String(query.pillarId || "ALL").trim().toUpperCase();
+    const categoryFilter = String(query.categoryId || "ALL").trim().toLowerCase();
+    const subCategoryFilter = String(query.subCategoryId || "ALL").trim().toLowerCase();
+    const ageFilter = String(query.ageGroupKey || "ALL").trim().toUpperCase();
+
+    const filteredEnsemble = baseEnsembleRecords
+      .filter((r) => {
+        if (pillarFilter && pillarFilter !== "ALL") {
+          if (pillarFilter === "UNASSIGNED") {
+            if (r.pillarId) return false;
+          } else if (r.pillarId !== pillarFilter) {
+            return false;
+          }
+        }
+        if (categoryFilter && categoryFilter !== "all" && r.categoryId !== categoryFilter) return false;
+        if (subCategoryFilter && subCategoryFilter !== "all" && r.subCategoryId !== subCategoryFilter) return false;
+        if (ageFilter && ageFilter !== "ALL" && r.ageGroupKey !== ageFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+    const ensembleTotal = filteredEnsemble.length;
+    const ensembleTotalPages = Math.max(1, Math.ceil(ensembleTotal / pageSize));
+    const ensembleSafePage = Math.min(page, ensembleTotalPages);
+    const ensembleItems = filteredEnsemble.slice((ensembleSafePage - 1) * pageSize, ensembleSafePage * pageSize);
+
+    return stripFinancialFields({
+      sectionKey: key,
+      items: ensembleItems,
+      total: ensembleTotal,
+      page: ensembleSafePage,
+      pageSize,
+      totalPages: ensembleTotalPages,
+      ensembleHierarchy,
+    });
   } else if (key === "CLUBS") {
     records = ds.sectionMems
       .filter((m) => ["CLUB", "HOUSE"].includes(String(m.sectionType || "").toUpperCase()))
@@ -998,7 +1235,7 @@ export function buildUserDataHubExportDataset(state, { scope = "USERS", sectionK
       { value: it.title || "—", type: "text" },
       { value: it.city || "—", type: "text" },
       { value: it.status || "—", type: "text" },
-      { value: it.subtitle || "—", type: "text" },
+      { value: it.pathBreadcrumbFa ? [it.pathBreadcrumbFa, it.subtitle].filter(Boolean).join(" | ") : (it.subtitle || "—"), type: "text" },
     ]);
     return {
       ok: true,

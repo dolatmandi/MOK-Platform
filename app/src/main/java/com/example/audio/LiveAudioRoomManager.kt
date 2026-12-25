@@ -208,12 +208,14 @@ class WebRtcSfuAudioTransport(
                     MokWebRtcDiagnostics.logState(tag, "signaling", state?.name ?: "null")
                 }
                 override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+                    if (disposed.get()) return
                     MokWebRtcDiagnostics.logState(tag, "iceConnection", state?.name ?: "null")
                     when (state) {
                         PeerConnection.IceConnectionState.CONNECTED,
                         PeerConnection.IceConnectionState.COMPLETED -> {
                             listener?.onConnectionStateChanged(AudioRoomConnectionState.CONNECTED)
                             createdPc?.getStats { report ->
+                                if (disposed.get()) return@getStats
                                 val summary = MokWebRtcDiagnostics.summarizeNativeStats(report)
                                 MokWebRtcDiagnostics.logCandidateSummary(tag, summary)
                             }
@@ -232,13 +234,14 @@ class WebRtcSfuAudioTransport(
                 }
                 override fun onIceConnectionReceivingChange(receiving: Boolean) {}
                 override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
+                    if (disposed.get()) return
                     val extra = if (state == PeerConnection.IceGatheringState.COMPLETE) {
                         "candidates=(${candidateCounter.snapshot()})"
                     } else ""
                     MokWebRtcDiagnostics.logState(tag, "iceGathering", state?.name ?: "null", extra)
                 }
                 override fun onIceCandidate(candidate: IceCandidate?) {
-                    if (candidate != null) {
+                    if (!disposed.get() && candidate != null) {
                         candidateCounter.record(candidate.sdp)
                         val payload = JSONObject().apply {
                             put("type", "SFU_ICE")
@@ -251,7 +254,7 @@ class WebRtcSfuAudioTransport(
                                 }
                             )
                         }
-                        webSocket?.send(payload.toString())
+                        runCatching { webSocket?.send(payload.toString()) }
                     }
                 }
                 override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
@@ -284,11 +287,13 @@ class WebRtcSfuAudioTransport(
         val req = Request.Builder().url(url).build()
         webSocket = okHttp.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (disposed.get()) return
                 reconnectAttempts = 0
                 listener?.onConnectionStateChanged(AudioRoomConnectionState.CONNECTED)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (disposed.get()) return
                 handleSignalingMessage(text)
             }
 
@@ -403,6 +408,7 @@ class WebRtcSfuAudioTransport(
     }
 
     private fun createAndSendAudioOffer() {
+        if (disposed.get()) return
         val pc = peerConnection ?: return
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
@@ -410,14 +416,16 @@ class WebRtcSfuAudioTransport(
         runCatching {
             pc.createOffer(object : SdpObserver {
                 override fun onCreateSuccess(desc: SessionDescription?) {
-                    if (desc == null) return
+                    if (disposed.get() || desc == null) return
                     pc.setLocalDescription(noopSdpObserver, desc)
-                    webSocket?.send(
-                        JSONObject()
-                            .put("type", "SFU_OFFER")
-                            .put("sdp", desc.description)
-                            .toString()
-                    )
+                    runCatching {
+                        webSocket?.send(
+                            JSONObject()
+                                .put("type", "SFU_OFFER")
+                                .put("sdp", desc.description)
+                                .toString()
+                        )
+                    }
                 }
                 override fun onSetSuccess() {}
                 override fun onCreateFailure(err: String?) {}
@@ -430,24 +438,32 @@ class WebRtcSfuAudioTransport(
         disconnectInternal(keepAudioMode = false)
     }
 
+    @Synchronized
     private fun disconnectInternal(keepAudioMode: Boolean) {
         disposed.set(true)
+        listener = null
         reconnectJob?.cancel()
         reconnectJob = null
-        runCatching { webSocket?.close(1000, "client_leave") }
+        val wsSnap = webSocket
         webSocket = null
-        runCatching { localAudioTrack?.setEnabled(false) }
-        runCatching { localAudioTrack?.dispose() }
+        runCatching { wsSnap?.close(1000, "client_leave") }
+        val trackSnap = localAudioTrack
         localAudioTrack = null
-        runCatching { audioSource?.dispose() }
+        runCatching { trackSnap?.setEnabled(false) }
+        runCatching { trackSnap?.dispose() }
+        val srcSnap = audioSource
         audioSource = null
-        runCatching { peerConnection?.close() }
-        runCatching { peerConnection?.dispose() }
+        runCatching { srcSnap?.dispose() }
+        val pcSnap = peerConnection
         peerConnection = null
-        runCatching { audioDeviceModule?.release() }
+        runCatching { pcSnap?.close() }
+        runCatching { pcSnap?.dispose() }
+        val admSnap = audioDeviceModule
         audioDeviceModule = null
-        runCatching { peerFactory?.dispose() }
+        runCatching { admSnap?.release() }
+        val factorySnap = peerFactory
         peerFactory = null
+        runCatching { factorySnap?.dispose() }
         if (!keepAudioMode) configureAndroidAudioCommunication(false)
     }
 

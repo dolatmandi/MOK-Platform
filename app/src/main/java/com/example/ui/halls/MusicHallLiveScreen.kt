@@ -93,6 +93,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.auth.MusicHallsApiClient
 import com.example.auth.MusicHallsGuestStore
 import com.example.data.model.PortalAuthSession
@@ -189,6 +192,14 @@ fun MusicHallLiveScreen(
     var fullscreenMode by remember { mutableStateOf(LiveFullscreenMode.NORMAL) }
     var showLandscapeExitConfirm by remember { mutableStateOf(false) }
     var userForcedOrientation by remember { mutableStateOf(false) }
+    var backDispatched by remember(hallId, liveId) { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun safeBack() {
+        if (backDispatched) return
+        backDispatched = true
+        onBack()
+    }
 
     val view = LocalView.current
     val configuration = LocalConfiguration.current
@@ -317,9 +328,18 @@ fun MusicHallLiveScreen(
         )
     }
 
-    DisposableEffect(engine) {
+    DisposableEffect(lifecycleOwner, engine, activity) {
         engine?.start()
-        onDispose { engine?.release() }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY && activity?.isFinishing == true) {
+                engine?.release()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            engine?.release()
+        }
     }
 
     LaunchedEffect(fullscreenMode, engine) {
@@ -330,11 +350,13 @@ fun MusicHallLiveScreen(
     val engineError by (engine?.connectionError?.collectAsState() ?: remember { mutableStateOf<String?>(null) })
     val viewerCount by (engine?.viewerCount?.collectAsState() ?: remember { mutableStateOf(joinPayload?.live?.viewerCount ?: 0) })
     val cameraNotice by (engine?.cameraNotice?.collectAsState() ?: remember { mutableStateOf<String?>(null) })
+    val remoteVideoAvailable by (engine?.remoteVideoAvailable?.collectAsState() ?: remember { mutableStateOf(false) })
+    val hasRemoteAudioTrack by (engine?.hasRemoteAudioTrack?.collectAsState() ?: remember { mutableStateOf(false) })
 
     fun leaveManually() {
         applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
         engine?.release()
-        onBack()
+        safeBack()
     }
 
     fun triggerServerEndExit() {
@@ -395,7 +417,7 @@ fun MusicHallLiveScreen(
             if (exitTransitionActive) {
                 LiveRoomTransitionOverlay(
                     mode = LiveTransitionMode.EXIT,
-                    onCompleted = { onBack() }
+                    onCompleted = { safeBack() }
                 )
                 return@Box
             }
@@ -424,6 +446,10 @@ fun MusicHallLiveScreen(
                                 else engine.attachLiveKitRemoteRenderer(renderer)
                             }
                         },
+                        onRelease = { renderer ->
+                            if (isHost) engine.detachLiveKitLocalRenderer(renderer)
+                            else engine.detachLiveKitRemoteRenderer(renderer)
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -434,8 +460,36 @@ fun MusicHallLiveScreen(
                                 else engine.attachRemoteRenderer(renderer)
                             }
                         },
+                        onRelease = { renderer ->
+                            if (isHost) engine.detachLocalRenderer(renderer)
+                            else engine.detachRemoteRenderer(renderer)
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
+                }
+                if (!isHost && !remoteVideoAvailable) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (connState == HallLiveConnState.CONNECTING || connState == HallLiveConnState.RECONNECTING) {
+                            CircularProgressIndicator(color = liveTheme.primaryAccent)
+                        }
+                        val statusMsg = when {
+                            connState == HallLiveConnState.RECONNECTING -> "در حال بازیابی اتصال تصویر..."
+                            connState == HallLiveConnState.CONNECTING -> "در حال اتصال به پخش زنده..."
+                            hasRemoteAudioTrack -> "پخش صوتی فعال است؛ تصویر میزبان در حال حاضر خاموش است."
+                            else -> "در انتظار دریافت تصویر از میزبان..."
+                        }
+                        MokText(
+                            text = statusMsg,
+                            color = liveTheme.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             } else if (isHost && !hasMediaPermissions && loadError == null) {
                 Column(

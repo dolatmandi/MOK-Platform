@@ -178,6 +178,7 @@ fun UserDataHubScreen(
             var usersError by remember { mutableStateOf<String?>(null) }
 
             var selectedSectionKey by remember { mutableStateOf("ON_BA_MAN") }
+            var selectedEnsemblePillar by remember { mutableStateOf("ALL") }
             var sectionSearch by remember { mutableStateOf("") }
             var sectionPage by remember { mutableStateOf<UserDataHubSectionPage?>(null) }
             var sectionLoading by remember { mutableStateOf(false) }
@@ -213,10 +214,23 @@ fun UserDataHubScreen(
                 }
             }
 
-            fun loadSection(key: String = selectedSectionKey, q: String = sectionSearch, p: Int = 1) {
+            fun loadSection(
+                key: String = selectedSectionKey,
+                q: String = sectionSearch,
+                p: Int = 1,
+                pillarId: String = if (key == "ENSEMBLE") selectedEnsemblePillar else "ALL"
+            ) {
                 scope.launch {
                     sectionLoading = true
-                    UserDataHubApiClient.fetchSection(token, key, search = q, page = p)
+                    val effectivePageSize = if (key == "ENSEMBLE") 200 else 30
+                    UserDataHubApiClient.fetchSection(
+                        token = token,
+                        sectionKey = key,
+                        search = q,
+                        page = p,
+                        pageSize = effectivePageSize,
+                        pillarId = pillarId
+                    )
                         .onSuccess { sectionPage = it }
                         .onFailure { Toast.makeText(context, it.message ?: "خطا در دریافت بخش", Toast.LENGTH_SHORT).show() }
                     sectionLoading = false
@@ -255,7 +269,8 @@ fun UserDataHubScreen(
                         sectionKey = sectionKey,
                         userId = userId,
                         query = usersQuery,
-                        sectionSearch = sectionSearch
+                        sectionSearch = sectionSearch,
+                        sectionPillarId = if (sectionKey == "ENSEMBLE") selectedEnsemblePillar else "ALL"
                     ).onSuccess { binary ->
                         val intentRes = withContext(Dispatchers.IO) {
                             UserDataHubExporter.shareXlsxIntent(context, binary)
@@ -279,7 +294,8 @@ fun UserDataHubScreen(
                         sectionKey = sectionKey,
                         userId = userId,
                         query = usersQuery,
-                        sectionSearch = sectionSearch
+                        sectionSearch = sectionSearch,
+                        sectionPillarId = if (sectionKey == "ENSEMBLE") selectedEnsemblePillar else "ALL"
                     ).onSuccess { ds ->
                         val intentRes = withContext(Dispatchers.IO) {
                             UserDataHubExporter.sharePdfIntent(context, ds)
@@ -420,13 +436,19 @@ fun UserDataHubScreen(
                     2 -> SectionsTabContent(
                         modules = dashboard?.moduleBreakdown.orEmpty(),
                         selectedKey = selectedSectionKey,
+                        selectedEnsemblePillar = selectedEnsemblePillar,
                         search = sectionSearch,
                         page = sectionPage,
                         isLoading = sectionLoading,
                         isExporting = isExporting,
                         onSelectKey = {
                             selectedSectionKey = it
-                            loadSection(it, sectionSearch, 1)
+                            if (it != "ENSEMBLE") selectedEnsemblePillar = "ALL"
+                            loadSection(it, sectionSearch, 1, if (it == "ENSEMBLE") selectedEnsemblePillar else "ALL")
+                        },
+                        onSelectEnsemblePillar = { pillarId ->
+                            selectedEnsemblePillar = pillarId
+                            loadSection("ENSEMBLE", sectionSearch, 1, pillarId)
                         },
                         onSearchChange = { sectionSearch = it },
                         onSearchSubmit = { loadSection(selectedSectionKey, sectionSearch, 1) },
@@ -846,11 +868,13 @@ private fun UserHubRowCard(row: UserDataHubUserRow, onClick: () -> Unit) {
 private fun SectionsTabContent(
     modules: List<UserDataHubModuleBreakdown>,
     selectedKey: String,
+    selectedEnsemblePillar: String,
     search: String,
     page: UserDataHubSectionPage?,
     isLoading: Boolean,
     isExporting: Boolean,
     onSelectKey: (String) -> Unit,
+    onSelectEnsemblePillar: (String) -> Unit,
     onSearchChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
     onPageChange: (Int) -> Unit,
@@ -923,6 +947,15 @@ private fun SectionsTabContent(
         Spacer(Modifier.height(6.dp))
 
         when {
+            selectedKey == "ENSEMBLE" -> UserDataHubEnsembleContent(
+                page = page?.takeIf { it.sectionKey == "ENSEMBLE" },
+                selectedPillarFilter = selectedEnsemblePillar,
+                isLoading = isLoading,
+                onSelectPillarFilter = onSelectEnsemblePillar,
+                onOpenDossier = onOpenDossier,
+                onPageChange = onPageChange,
+                modifier = Modifier.weight(1f)
+            )
             isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HubWhite) }
             page == null || page.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 MokText("رکوردی در این بخش ثبت نشده است.", color = HubMutedText, fontSize = 13.sp)
@@ -1040,7 +1073,7 @@ private fun ExportBar(
 }
 
 @Composable
-private fun PaginationRow(
+internal fun PaginationRow(
     currentPage: Int,
     totalPages: Int,
     onPage: (Int) -> Unit

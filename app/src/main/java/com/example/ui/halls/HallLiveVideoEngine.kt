@@ -1,9 +1,13 @@
 package com.example.ui.halls
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.example.video.MokLiveKitConfigHelper
 import com.example.video.MokWebRtcDiagnostics
 import io.livekit.android.LiveKit
@@ -14,9 +18,11 @@ import io.livekit.android.renderer.SurfaceViewRenderer as LkSurfaceViewRenderer
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.RemoteParticipant
 import io.livekit.android.room.track.CameraPosition
+import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.LocalVideoTrackOptions
 import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoTrack as LkVideoTrack
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -102,8 +108,14 @@ class HallLiveVideoEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val disposed = AtomicBoolean(false)
+    private val roomDisconnected = AtomicBoolean(false)
+    private val roomReleased = AtomicBoolean(false)
+    private val audioFocusCleaned = AtomicBoolean(false)
     private val firstFrameLogged = AtomicBoolean(false)
+    private val lifecyclePaused = AtomicBoolean(false)
     private var connectJob: Job? = null
+    private var statsJob: Job? = null
+    private val stateLock = Any()
 
     val usesLiveKitSfu: Boolean =
         sfuInfo.sfuMode.equals("LIVEKIT_SFU", ignoreCase = true) &&
@@ -160,6 +172,10 @@ class HallLiveVideoEngine(
     @Volatile private var lkRemoteRendererInitialized = false
     @Volatile private var lkLocalVideoTrack: LkVideoTrack? = null
     @Volatile private var lkRemoteVideoTrack: LkVideoTrack? = null
+    @Volatile private var lkBoundLocalRenderer: LkSurfaceViewRenderer? = null
+    @Volatile private var lkBoundLocalTrack: LkVideoTrack? = null
+    @Volatile private var lkBoundRemoteRenderer: LkSurfaceViewRenderer? = null
+    @Volatile private var lkBoundRemoteTrack: LkVideoTrack? = null
 
     private fun claimRendererRelease(renderer: Any?): Boolean {
         if (renderer == null) return false
@@ -216,6 +232,7 @@ class HallLiveVideoEngine(
         }
         runCatching {
             if (shouldInit) {
+                MokWebRtcDiagnostics.logLiveKit("renderer_local_init_start")
                 room.initVideoRenderer(renderer)
                 renderer.setScalingType(LkRendererCommon.ScalingType.SCALE_ASPECT_FILL)
                 renderer.setMirror(_usingFrontCamera.value)
@@ -223,17 +240,32 @@ class HallLiveVideoEngine(
                 synchronized(rendererLock) {
                     if (lkLocalRenderer === renderer) lkLocalRendererInitialized = true
                 }
+                MokWebRtcDiagnostics.logLiveKit("renderer_local_init_done")
             }
-            val stillCurrent = synchronized(rendererLock) { lkLocalRenderer === renderer && !disposed.get() }
+            val stillCurrent = synchronized(rendererLock) { lkLocalRenderer === renderer && !disposed.get() && !releasedRenderers.contains(renderer) }
             if (!stillCurrent) return
             val track = lkLocalVideoTrack
                 ?: (room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LkVideoTrack)
             if (track != null) {
+                val alreadyBound = synchronized(rendererLock) {
+                    lkBoundLocalRenderer === renderer && lkBoundLocalTrack === track
+                }
                 lkLocalVideoTrack = track
-                track.removeRenderer(renderer)
-                track.addRenderer(renderer)
+                if (!alreadyBound) {
+                    val prevTrack = synchronized(rendererLock) { lkBoundLocalTrack }
+                    if (prevTrack != null && prevTrack !== track) {
+                        runCatching { prevTrack.removeRenderer(renderer) }
+                    }
+                    track.removeRenderer(renderer)
+                    track.addRenderer(renderer)
+                    synchronized(rendererLock) {
+                        lkBoundLocalRenderer = renderer
+                        lkBoundLocalTrack = track
+                    }
+                    MokWebRtcDiagnostics.logLiveKit("renderer_local_attached")
+                }
             }
-        }.onFailure { Log.w(tag, "initAndBindLiveKitLocalRenderer: ${it.message}") }
+        }.onFailure { MokWebRtcDiagnostics.logLiveKitError("renderer_local_attach_error", it) }
     }
 
     private fun initAndBindLiveKitRemoteRenderer(room: Room, renderer: LkSurfaceViewRenderer) {
@@ -244,21 +276,110 @@ class HallLiveVideoEngine(
         }
         runCatching {
             if (shouldInit) {
+                MokWebRtcDiagnostics.logLiveKit("renderer_remote_init_start")
                 room.initVideoRenderer(renderer)
                 renderer.setScalingType(LkRendererCommon.ScalingType.SCALE_ASPECT_FILL)
                 renderer.setEnableHardwareScaler(true)
                 synchronized(rendererLock) {
                     if (lkRemoteRenderer === renderer) lkRemoteRendererInitialized = true
                 }
+                MokWebRtcDiagnostics.logLiveKit("renderer_remote_init_done")
             }
-            val stillCurrent = synchronized(rendererLock) { lkRemoteRenderer === renderer && !disposed.get() }
+            val stillCurrent = synchronized(rendererLock) { lkRemoteRenderer === renderer && !disposed.get() && !releasedRenderers.contains(renderer) }
             if (!stillCurrent) return
-            lkRemoteVideoTrack?.let { tr ->
-                tr.removeRenderer(renderer)
-                tr.addRenderer(renderer)
-                MokWebRtcDiagnostics.logState(tag, "remoteRenderer", "BOUND")
+            // Always scan active remote participants if no track is cached yet (covers recompose/re-enter).
+            val activeTrack = lkRemoteVideoTrack ?: findFirstRemoteVideoTrack(room)?.also { found ->
+                lkRemoteVideoTrack = found
+                runCatching {
+                    found.removeRenderer(lkFirstFrameSink)
+                    found.addRenderer(lkFirstFrameSink)
+                }
+                _remoteVideoAvailable.value = true
+                MokWebRtcDiagnostics.logLiveKit("remote_video_recovered_from_room")
             }
-        }.onFailure { Log.w(tag, "initAndBindLiveKitRemoteRenderer: ${it.message}") }
+            if (activeTrack != null) {
+                val alreadyBound = synchronized(rendererLock) {
+                    lkBoundRemoteRenderer === renderer && lkBoundRemoteTrack === activeTrack
+                }
+                if (!alreadyBound) {
+                    val prevTrack = synchronized(rendererLock) { lkBoundRemoteTrack }
+                    if (prevTrack != null && prevTrack !== activeTrack) {
+                        runCatching { prevTrack.removeRenderer(renderer) }
+                    }
+                    activeTrack.removeRenderer(renderer)
+                    activeTrack.addRenderer(renderer)
+                    synchronized(rendererLock) {
+                        lkBoundRemoteRenderer = renderer
+                        lkBoundRemoteTrack = activeTrack
+                    }
+                    MokWebRtcDiagnostics.logState(tag, "remoteRenderer", "BOUND")
+                    MokWebRtcDiagnostics.logLiveKit("renderer_remote_attached")
+                }
+            }
+        }.onFailure { MokWebRtcDiagnostics.logLiveKitError("renderer_remote_attach_error", it) }
+    }
+
+    private fun findFirstRemoteVideoTrack(room: Room): LkVideoTrack? {
+        return room.remoteParticipants.values
+            .asSequence()
+            .filterIsInstance<RemoteParticipant>()
+            .flatMap { it.videoTrackPublications.asSequence() }
+            .firstOrNull { (pub, tr) -> !pub.muted && tr is LkVideoTrack }
+            ?.second as? LkVideoTrack
+    }
+
+    fun ensureLiveKitLocalRendererBound(renderer: LkSurfaceViewRenderer) {
+        if (disposed.get()) return
+        if (synchronized(rendererLock) { lkLocalRenderer !== renderer }) {
+            attachLiveKitLocalRenderer(renderer)
+            return
+        }
+        val room = liveKitRoom ?: return
+        runOnMain { initAndBindLiveKitLocalRenderer(room, renderer) }
+    }
+
+    fun ensureLiveKitRemoteRendererBound(renderer: LkSurfaceViewRenderer) {
+        if (disposed.get()) return
+        if (synchronized(rendererLock) { lkRemoteRenderer !== renderer }) {
+            attachLiveKitRemoteRenderer(renderer)
+            return
+        }
+        val room = liveKitRoom ?: return
+        runOnMain { initAndBindLiveKitRemoteRenderer(room, renderer) }
+    }
+
+    fun ensureNativeLocalRendererBound(renderer: SurfaceViewRenderer) {
+        if (disposed.get()) return
+        if (synchronized(rendererLock) { localRenderer !== renderer }) {
+            attachLocalRenderer(renderer)
+            return
+        }
+        runOnMain {
+            if (disposed.get()) return@runOnMain
+            runCatching {
+                localVideoTrack?.let { tr ->
+                    tr.removeSink(renderer)
+                    tr.addSink(renderer)
+                }
+            }
+        }
+    }
+
+    fun ensureNativeRemoteRendererBound(renderer: SurfaceViewRenderer) {
+        if (disposed.get()) return
+        if (synchronized(rendererLock) { remoteRenderer !== renderer }) {
+            attachRemoteRenderer(renderer)
+            return
+        }
+        runOnMain {
+            if (disposed.get()) return@runOnMain
+            runCatching {
+                remoteVideoTrack?.let { tr ->
+                    tr.removeSink(renderer)
+                    tr.addSink(renderer)
+                }
+            }
+        }
     }
 
     fun attachLiveKitLocalRenderer(renderer: LkSurfaceViewRenderer) {
@@ -270,6 +391,10 @@ class HallLiveVideoEngine(
                 val prevInit = lkLocalRendererInitialized
                 lkLocalRenderer = renderer
                 lkLocalRendererInitialized = false
+                if (lkBoundLocalRenderer === prev) {
+                    lkBoundLocalRenderer = null
+                    lkBoundLocalTrack = null
+                }
                 oldToRelease = if (prev != null && prevInit) prev else null
             } else {
                 oldToRelease = null
@@ -287,6 +412,10 @@ class HallLiveVideoEngine(
         runCatching { lkLocalVideoTrack?.removeRenderer(renderer) }
         val shouldRelease = synchronized(rendererLock) {
             val init = lkLocalRenderer === renderer && lkLocalRendererInitialized
+            if (lkBoundLocalRenderer === renderer) {
+                lkBoundLocalRenderer = null
+                lkBoundLocalTrack = null
+            }
             if (lkLocalRenderer === renderer) {
                 lkLocalRenderer = null
                 lkLocalRendererInitialized = false
@@ -294,7 +423,11 @@ class HallLiveVideoEngine(
             init
         }
         if (shouldRelease && claimRendererRelease(renderer)) {
-            runCatching { renderer.release() }
+            runOnMain {
+                runCatching { renderer.release() }
+                    .onFailure { MokWebRtcDiagnostics.logLiveKitWarn("renderer_local_release_err=${it.message}") }
+                MokWebRtcDiagnostics.logLiveKit("renderer_local_released")
+            }
         }
     }
 
@@ -307,6 +440,10 @@ class HallLiveVideoEngine(
                 val prevInit = lkRemoteRendererInitialized
                 lkRemoteRenderer = renderer
                 lkRemoteRendererInitialized = false
+                if (lkBoundRemoteRenderer === prev) {
+                    lkBoundRemoteRenderer = null
+                    lkBoundRemoteTrack = null
+                }
                 oldToRelease = if (prev != null && prevInit) prev else null
             } else {
                 oldToRelease = null
@@ -324,6 +461,10 @@ class HallLiveVideoEngine(
         runCatching { lkRemoteVideoTrack?.removeRenderer(renderer) }
         val shouldRelease = synchronized(rendererLock) {
             val init = lkRemoteRenderer === renderer && lkRemoteRendererInitialized
+            if (lkBoundRemoteRenderer === renderer) {
+                lkBoundRemoteRenderer = null
+                lkBoundRemoteTrack = null
+            }
             if (lkRemoteRenderer === renderer) {
                 lkRemoteRenderer = null
                 lkRemoteRendererInitialized = false
@@ -331,7 +472,11 @@ class HallLiveVideoEngine(
             init
         }
         if (shouldRelease && claimRendererRelease(renderer)) {
-            runCatching { renderer.release() }
+            runOnMain {
+                runCatching { renderer.release() }
+                    .onFailure { MokWebRtcDiagnostics.logLiveKitWarn("renderer_remote_release_err=${it.message}") }
+                MokWebRtcDiagnostics.logLiveKit("renderer_remote_released")
+            }
         }
     }
 
@@ -355,20 +500,27 @@ class HallLiveVideoEngine(
         }
         val egl = eglBase ?: return
         runOnMain {
-            if (disposed.get()) return@runOnMain
+            val shouldInit = synchronized(rendererLock) {
+                if (disposed.get() || localRenderer !== renderer || releasedRenderers.contains(renderer)) return@runOnMain
+                !localRendererInitialized
+            }
             runCatching {
-                if (!localRendererInitialized) {
+                if (shouldInit) {
                     renderer.init(egl.eglBaseContext, null)
                     renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
                     renderer.setMirror(_usingFrontCamera.value)
                     renderer.setEnableHardwareScaler(true)
-                    localRendererInitialized = true
+                    synchronized(rendererLock) {
+                        if (localRenderer === renderer) localRendererInitialized = true
+                    }
                 }
-                localVideoTrack?.let { tr ->
-                    tr.removeSink(renderer)
-                    tr.addSink(renderer)
+                if (synchronized(rendererLock) { localRenderer === renderer && !disposed.get() }) {
+                    localVideoTrack?.let { tr ->
+                        tr.removeSink(renderer)
+                        tr.addSink(renderer)
+                    }
                 }
-            }
+            }.onFailure { MokWebRtcDiagnostics.logLiveKitError("p2p_local_renderer_error", it) }
         }
     }
 
@@ -383,7 +535,7 @@ class HallLiveVideoEngine(
             init
         }
         if (shouldRelease && claimRendererRelease(renderer)) {
-            runCatching { renderer.release() }
+            runOnMain { runCatching { renderer.release() } }
         }
     }
 
@@ -407,14 +559,18 @@ class HallLiveVideoEngine(
         }
         val egl = eglBase ?: return
         runOnMain {
-            if (disposed.get()) return@runOnMain
+            val shouldInit = synchronized(rendererLock) {
+                if (disposed.get() || remoteRenderer !== renderer || releasedRenderers.contains(renderer)) return@runOnMain
+                !remoteRendererInitialized
+            }
             runCatching {
-                if (!remoteRendererInitialized) {
+                if (shouldInit) {
                     renderer.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
                         override fun onFirstFrameRendered() {
                             if (!disposed.get() && firstFrameLogged.compareAndSet(false, true)) {
                                 _firstFrameRendered.value = true
                                 MokWebRtcDiagnostics.logState(tag, "p2p.firstFrameRendered", "OK")
+                                MokWebRtcDiagnostics.logLiveKit("remote_first_frame mode=P2P")
                             }
                         }
                         override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {}
@@ -422,13 +578,17 @@ class HallLiveVideoEngine(
                     renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
                     renderer.setMirror(false)
                     renderer.setEnableHardwareScaler(true)
-                    remoteRendererInitialized = true
+                    synchronized(rendererLock) {
+                        if (remoteRenderer === renderer) remoteRendererInitialized = true
+                    }
                 }
-                remoteVideoTrack?.let { tr ->
-                    tr.removeSink(renderer)
-                    tr.addSink(renderer)
+                if (synchronized(rendererLock) { remoteRenderer === renderer && !disposed.get() }) {
+                    remoteVideoTrack?.let { tr ->
+                        tr.removeSink(renderer)
+                        tr.addSink(renderer)
+                    }
                 }
-            }
+            }.onFailure { MokWebRtcDiagnostics.logLiveKitError("p2p_remote_renderer_error", it) }
         }
     }
 
@@ -490,6 +650,12 @@ class HallLiveVideoEngine(
             try {
                 val sfuUrl = sfuInfo.sfuUrl.trim()
                 val sfuToken = sfuInfo.sfuToken.trim()
+                MokWebRtcDiagnostics.logLiveKit(
+                    "prepare_connect role=${if (isHost) "HOST" else "VIEWER"} " +
+                        "sfuMode=${sfuInfo.sfuMode} canPublish=${sfuInfo.canPublish} " +
+                        "allowPublish=$allowPublish canSubscribe=${sfuInfo.canSubscribe} " +
+                        "hasToken=${sfuToken.isNotBlank()} url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfuUrl)}"
+                )
                 if (!sfuUrl.startsWith("ws://", ignoreCase = true) && !sfuUrl.startsWith("wss://", ignoreCase = true)) {
                     MokWebRtcDiagnostics.logFailure(tag, "livekit.precheck", null, "invalid_sfu_scheme")
                     if (!disposed.get()) {
@@ -501,21 +667,38 @@ class HallLiveVideoEngine(
 
                 val resolvedStartPosition = resolveInitialCameraPosition()
                 if (disposed.get()) return@launch
-                val room = LiveKit.create(
-                    appContext = appContext,
-                    options = RoomOptions(
-                        adaptiveStream = true,
-                        dynacast = true,
-                        videoTrackCaptureDefaults = LocalVideoTrackOptions(
-                            position = resolvedStartPosition
+
+                // Create Room on Main Thread so internal AudioSwitchHandler, BroadcastReceivers, and EGL bind cleanly.
+                val room = withContext(Dispatchers.Main) {
+                    if (disposed.get()) return@withContext null
+                    LiveKit.create(
+                        appContext = appContext,
+                        options = RoomOptions(
+                            adaptiveStream = true,
+                            dynacast = true,
+                            videoTrackCaptureDefaults = LocalVideoTrackOptions(
+                                position = resolvedStartPosition
+                            )
                         )
                     )
-                )
-                if (disposed.get()) {
-                    runOnMain { runCatching { room.release() } }
+                } ?: return@launch
+
+                val assigned = synchronized(stateLock) {
+                    if (disposed.get()) {
+                        false
+                    } else {
+                        liveKitRoom = room
+                        true
+                    }
+                }
+                if (!assigned) {
+                    runOnMain {
+                        if (roomReleased.compareAndSet(false, true)) {
+                            runCatching { room.release() }
+                        }
+                    }
                     return@launch
                 }
-                liveKitRoom = room
                 observeLiveKitEvents(room)
 
                 MokWebRtcDiagnostics.logConnectStart(
@@ -536,6 +719,7 @@ class HallLiveVideoEngine(
                     iceTransportPolicy = sfuInfo.iceTransportPolicy
                 )
 
+                MokWebRtcDiagnostics.logLiveKit("connecting")
                 withTimeout(MokLiveKitConfigHelper.DEFAULT_CONNECT_TIMEOUT_MS) {
                     withContext(Dispatchers.Main) {
                         if (disposed.get()) return@withContext
@@ -551,24 +735,20 @@ class HallLiveVideoEngine(
 
                 if (disposed.get()) {
                     runOnMain {
-                        runCatching { room.disconnect() }
-                        runCatching { room.release() }
+                        if (roomDisconnected.compareAndSet(false, true)) {
+                            runCatching { room.disconnect() }
+                        }
+                        if (roomReleased.compareAndSet(false, true)) {
+                            runCatching { room.release() }
+                        }
                     }
                     return@launch
                 }
 
+                MokWebRtcDiagnostics.logLiveKit("connected roomState=${room.state.name}")
+
                 if (allowPublish) {
-                    runCatching { room.localParticipant.setMicrophoneEnabled(true) }
-                    runCatching { room.localParticipant.setCameraEnabled(true) }
-                    withContext(Dispatchers.Main) {
-                        if (disposed.get()) return@withContext
-                        val tr = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LkVideoTrack
-                        lkLocalVideoTrack = tr
-                        lkLocalRenderer?.let { r -> initAndBindLiveKitLocalRenderer(room, r) }
-                        if (tr != null) {
-                            MokWebRtcDiagnostics.logState(tag, "trackPublished", "LOCAL_CAMERA")
-                        }
-                    }
+                    publishHostMedia(room)
                 } else {
                     // Strictly one-way: viewers NEVER publish camera or microphone
                     runCatching { room.localParticipant.setCameraEnabled(false) }
@@ -581,6 +761,9 @@ class HallLiveVideoEngine(
                 _connState.value = HallLiveConnState.LIVE
                 MokWebRtcDiagnostics.logState(tag, "livekit", "LIVE")
                 scheduleLiveKitIceStatsLog(room)
+            } catch (ce: CancellationException) {
+                MokWebRtcDiagnostics.logLiveKit("connect_cancelled disposed=${disposed.get()}")
+                throw ce
             } catch (err: Exception) {
                 if (disposed.get()) return@launch
                 val kind = MokWebRtcDiagnostics.classifyError(err)
@@ -593,21 +776,102 @@ class HallLiveVideoEngine(
         }
     }
 
+    private suspend fun publishHostMedia(room: Room) {
+        if (disposed.get() || lifecyclePaused.get()) return
+        if (room.state != Room.State.CONNECTED) {
+            MokWebRtcDiagnostics.logLiveKitWarn("publish_skipped roomState=${room.state.name}")
+            return
+        }
+        val hasCamPerm = ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        val hasMicPerm = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+        if (hasMicPerm) {
+            runCatching {
+                val micOk = room.localParticipant.setMicrophoneEnabled(true)
+                MokWebRtcDiagnostics.logLiveKit("local_mic_enabled=$micOk")
+            }.onFailure { err ->
+                MokWebRtcDiagnostics.logLiveKitError("local_mic_enable_failed", err)
+            }
+        } else {
+            MokWebRtcDiagnostics.logLiveKitWarn("local_mic_permission_missing")
+        }
+
+        if (!hasCamPerm) {
+            MokWebRtcDiagnostics.logLiveKitError("local_video_permission_missing")
+            _cameraNotice.value = "دسترسی دوربین فعال نیست؛ امکان پخش تصویر وجود ندارد."
+            return
+        }
+
+        var publishedTrack: LkVideoTrack? = null
+        for (attempt in 1..2) {
+            if (disposed.get() || lifecyclePaused.get()) return
+            runCatching {
+                val camOk = room.localParticipant.setCameraEnabled(true)
+                MokWebRtcDiagnostics.logLiveKit("local_camera_enable_attempt=$attempt result=$camOk")
+            }.onFailure { err ->
+                MokWebRtcDiagnostics.logLiveKitError("local_camera_enable_failed attempt=$attempt", err)
+                if (attempt == 2) {
+                    _cameraNotice.value = "راه‌اندازی دوربین با خطا مواجه شد: ${err.message ?: "خطای ناشناخته"}"
+                }
+            }
+            val pub = room.localParticipant.getTrackPublication(Track.Source.CAMERA)
+            val tr = pub?.track as? LkVideoTrack
+            if (tr != null) {
+                publishedTrack = tr
+                MokWebRtcDiagnostics.logLiveKit(
+                    "local_video_published sid=${pub.sid} enabled=${tr.enabled} muted=${pub.muted}"
+                )
+                break
+            }
+            if (attempt == 1) {
+                MokWebRtcDiagnostics.logLiveKitWarn("local_video_track_missing_retrying")
+                delay(350L)
+            }
+        }
+
+        if (publishedTrack == null) {
+            MokWebRtcDiagnostics.logLiveKitError("local_video_publish_unverified")
+            return
+        }
+
+        withContext(Dispatchers.Main) {
+            if (disposed.get()) return@withContext
+            lkLocalVideoTrack = publishedTrack
+            lkLocalRenderer?.let { r -> initAndBindLiveKitLocalRenderer(room, r) }
+            MokWebRtcDiagnostics.logState(tag, "trackPublished", "LOCAL_CAMERA")
+        }
+    }
+
     private fun scheduleLiveKitIceStatsLog(room: Room) {
-        scope.launch {
+        statsJob?.cancel()
+        statsJob = scope.launch {
             delay(2_500L)
             if (disposed.get()) return@launch
             runCatching {
                 room.getSubscriberRTCStats { report ->
+                    if (disposed.get()) return@getSubscriberRTCStats
                     val summary = MokWebRtcDiagnostics.summarizeLiveKitStats(report)
                     MokWebRtcDiagnostics.logCandidateSummary("$tag/sub", summary)
+                    MokWebRtcDiagnostics.logLiveKit(
+                        "ice_state=sub_stats path=${summary.pathKind} local=${summary.selectedLocalType} " +
+                            "remote=${summary.selectedRemoteType} proto=${summary.selectedProtocol} " +
+                            "relay=${summary.relayCandidatesCount} srflx=${summary.srflxCandidatesCount}"
+                    )
                 }
             }
             if (allowPublish) {
                 runCatching {
                     room.getPublisherRTCStats { report ->
+                        if (disposed.get()) return@getPublisherRTCStats
                         val summary = MokWebRtcDiagnostics.summarizeLiveKitStats(report)
                         MokWebRtcDiagnostics.logCandidateSummary("$tag/pub", summary)
+                        MokWebRtcDiagnostics.logLiveKit(
+                            "ice_state=pub_stats path=${summary.pathKind} local=${summary.selectedLocalType} " +
+                                "remote=${summary.selectedRemoteType} proto=${summary.selectedProtocol} " +
+                                "relay=${summary.relayCandidatesCount} srflx=${summary.srflxCandidatesCount}"
+                        )
                     }
                 }
             }
@@ -622,11 +886,21 @@ class HallLiveVideoEngine(
                 when (event) {
                     is RoomEvent.Connected -> {
                         MokWebRtcDiagnostics.logState(tag, "roomEvent", "CONNECTED")
+                        MokWebRtcDiagnostics.logLiveKit("ice_state=CONNECTED room_event=Connected")
                         if (!allowPublish) {
                             refreshRemoteTrackState(room)
                             bindFirstRemoteVideoTrack(room)
                         }
                         scheduleLiveKitIceStatsLog(room)
+                    }
+                    is RoomEvent.ParticipantConnected -> {
+                        MokWebRtcDiagnostics.logLiveKit(
+                            "participant_connected id=${event.participant.identity?.value ?: "unknown"}"
+                        )
+                        if (!allowPublish) {
+                            refreshRemoteTrackState(room)
+                            bindFirstRemoteVideoTrack(room)
+                        }
                     }
                     is RoomEvent.TrackPublished -> {
                         MokWebRtcDiagnostics.logState(
@@ -635,7 +909,24 @@ class HallLiveVideoEngine(
                             event.publication.kind.name,
                             "source=${event.publication.source.name}"
                         )
-                        if (!allowPublish) refreshRemoteTrackState(room)
+                        MokWebRtcDiagnostics.logLiveKit(
+                            "remote_track_published kind=${event.publication.kind.name} " +
+                                "source=${event.publication.source.name} subscribed=${event.publication.subscribed} muted=${event.publication.muted}"
+                        )
+                        if (!allowPublish) {
+                            refreshRemoteTrackState(room)
+                            bindFirstRemoteVideoTrack(room)
+                        }
+                    }
+                    is RoomEvent.TrackPublicationFailed -> {
+                        MokWebRtcDiagnostics.logLiveKitError(
+                            "local_track_publish_failed kind=${event.track.kind.name} participant=${event.participant.identity?.value ?: "local"}"
+                        )
+                    }
+                    is RoomEvent.LocalTrackSubscribed -> {
+                        MokWebRtcDiagnostics.logLiveKit(
+                            "local_track_subscribed sid=${event.publication.sid} kind=${event.publication.kind.name}"
+                        )
                     }
                     is RoomEvent.TrackSubscribed -> {
                         MokWebRtcDiagnostics.logState(
@@ -644,11 +935,17 @@ class HallLiveVideoEngine(
                             event.track.kind.name,
                             "muted=${event.publication.muted}"
                         )
-                        if (!allowPublish) {
-                            refreshRemoteTrackState(room)
-                            if (event.track is LkVideoTrack) {
+                        if (event.track is LkVideoTrack) {
+                            MokWebRtcDiagnostics.logLiveKit(
+                                "remote_video_subscribed sid=${event.publication.sid} " +
+                                    "participant=${event.participant.identity?.value ?: "unknown"} muted=${event.publication.muted}"
+                            )
+                            if (!allowPublish) {
+                                refreshRemoteTrackState(room)
                                 bindRemoteLkTrack(room, event.track as LkVideoTrack)
                             }
+                        } else if (!allowPublish) {
+                            refreshRemoteTrackState(room)
                         }
                     }
                     is RoomEvent.TrackSubscriptionFailed -> {
@@ -661,9 +958,14 @@ class HallLiveVideoEngine(
                     }
                     is RoomEvent.TrackUnsubscribed -> {
                         MokWebRtcDiagnostics.logState(tag, "trackUnsubscribed", event.track.kind.name)
+                        MokWebRtcDiagnostics.logLiveKit("remote_track_unsubscribed kind=${event.track.kind.name}")
                         if (event.track === lkRemoteVideoTrack) {
                             val oldTrack = lkRemoteVideoTrack
                             lkRemoteVideoTrack = null
+                            synchronized(rendererLock) {
+                                lkBoundRemoteTrack = null
+                                lkBoundRemoteRenderer = null
+                            }
                             withContext(Dispatchers.Main) {
                                 runCatching { oldTrack?.removeRenderer(lkFirstFrameSink) }
                                 lkRemoteRenderer?.let { runCatching { oldTrack?.removeRenderer(it) } }
@@ -685,25 +987,29 @@ class HallLiveVideoEngine(
                             bindFirstRemoteVideoTrack(room)
                         }
                     }
+                    is RoomEvent.ConnectionQualityChanged -> {
+                        if (event.participant == room.localParticipant) {
+                            MokWebRtcDiagnostics.logLiveKit("ice_state=QUALITY_${event.quality.name}")
+                        }
+                    }
                     is RoomEvent.Reconnecting -> {
                         MokWebRtcDiagnostics.logState(tag, "roomEvent", "RECONNECTING")
+                        MokWebRtcDiagnostics.logLiveKit("ice_state=RECONNECTING")
                         if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
                             _connState.value = HallLiveConnState.RECONNECTING
                         }
                     }
                     is RoomEvent.Disconnected -> {
-                        MokWebRtcDiagnostics.logState(
-                            tag,
-                            "roomEvent",
-                            "DISCONNECTED",
-                            "reason=${event.reason?.name ?: "unknown"}"
-                        )
+                        val reasonName = event.reason?.name ?: "unknown"
+                        MokWebRtcDiagnostics.logState(tag, "roomEvent", "DISCONNECTED", "reason=$reasonName")
+                        MokWebRtcDiagnostics.logLiveKit("ice_state=DISCONNECTED reason=$reasonName")
                         if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
                             _connState.value = HallLiveConnState.RECONNECTING
                         }
                     }
                     is RoomEvent.Reconnected -> {
                         MokWebRtcDiagnostics.logState(tag, "roomEvent", "RECONNECTED")
+                        MokWebRtcDiagnostics.logLiveKit("ice_state=RECONNECTED")
                         if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
                             _connectionError.value = null
                             _connState.value = HallLiveConnState.LIVE
@@ -717,6 +1023,7 @@ class HallLiveVideoEngine(
                     is RoomEvent.FailedToConnect -> {
                         val kind = MokWebRtcDiagnostics.classifyError(event.error)
                         MokWebRtcDiagnostics.logFailure(tag, "roomEvent.FailedToConnect", event.error)
+                        MokWebRtcDiagnostics.logLiveKit("ice_state=FAILED")
                         if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
                             _connectionError.value = kind.userMessageFa
                             _connState.value = HallLiveConnState.ERROR
@@ -775,6 +1082,10 @@ class HallLiveVideoEngine(
             if (old !== track) {
                 runCatching { old?.removeRenderer(lkFirstFrameSink) }
                 lkRemoteRenderer?.let { r -> runCatching { old?.removeRenderer(r) } }
+                synchronized(rendererLock) {
+                    lkBoundRemoteTrack = null
+                    lkBoundRemoteRenderer = null
+                }
                 lkRemoteVideoTrack = track
                 runCatching {
                     track.removeRenderer(lkFirstFrameSink)
@@ -1224,22 +1535,102 @@ class HallLiveVideoEngine(
 
     fun stopForEnd() {
         _connState.value = HallLiveConnState.ENDED
-        release()
+        release("SERVER_END")
     }
 
     /**
-     * Strict, idempotent teardown order:
-     * 1. Block new callbacks (`disposed.compareAndSet`)
-     * 2. Cancel coroutines/jobs & close signaling socket
-     * 3. Snapshot and clear references
-     * 4. On main thread: detach tracks from renderers -> release renderers -> disconnect & release Room
-     *    -> dispose P2P fallback resources in safe order -> cancel coroutine scope
+     * Pauses local capture and releases audio focus when the Activity enters background (ON_PAUSE/ON_STOP)
+     * without permanently tearing down the LiveKit room (so system permission dialogs do not kick users out).
      */
-    fun release() {
-        if (!disposed.compareAndSet(false, true)) return
+    fun pauseForLifecycle(reason: String) {
+        if (disposed.get()) return
+        if (!lifecyclePaused.compareAndSet(false, true)) return
+        MokWebRtcDiagnostics.logLiveKit("lifecycle_pause reason=$reason isHost=$isHost")
+        if (usesLiveKitSfu && allowPublish) {
+            val room = liveKitRoom
+            if (room != null) {
+                scope.launch {
+                    runCatching { (room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack)?.stopCapture() }
+                        .onFailure { MokWebRtcDiagnostics.logLiveKitWarn("pause_stop_capture_err=${it.message}") }
+                    runCatching { room.localParticipant.setMicrophoneEnabled(false) }
+                }
+            }
+        } else {
+            runCatching { localVideoTrack?.setEnabled(false) }
+            runCatching { localAudioTrack?.setEnabled(false) }
+        }
+        resetSystemAudioMode("PAUSE_$reason")
+    }
+
+    fun resumeFromLifecycle(hasCamPerm: Boolean, hasMicPerm: Boolean) {
+        if (disposed.get()) return
+        if (!lifecyclePaused.compareAndSet(true, false)) return
+        MokWebRtcDiagnostics.logLiveKit("lifecycle_resume hasCam=$hasCamPerm hasMic=$hasMicPerm")
+        if (usesLiveKitSfu) {
+            val room = liveKitRoom ?: return
+            if (allowPublish && room.state == Room.State.CONNECTED) {
+                scope.launch {
+                    if (hasCamPerm) {
+                        runCatching {
+                            val localTr = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                            if (localTr != null) {
+                                localTr.startCapture()
+                                withContext(Dispatchers.Main) {
+                                    lkLocalVideoTrack = localTr
+                                    lkLocalRenderer?.let { initAndBindLiveKitLocalRenderer(room, it) }
+                                }
+                            } else {
+                                publishHostMedia(room)
+                            }
+                        }.onFailure { MokWebRtcDiagnostics.logLiveKitError("resume_camera_err", it) }
+                    }
+                    if (hasMicPerm) {
+                        runCatching { room.localParticipant.setMicrophoneEnabled(true) }
+                    }
+                }
+            } else if (!allowPublish) {
+                scope.launch {
+                    refreshRemoteTrackState(room)
+                    bindFirstRemoteVideoTrack(room)
+                }
+            }
+        } else {
+            runCatching { localVideoTrack?.setEnabled(hasCamPerm) }
+            runCatching { localAudioTrack?.setEnabled(hasMicPerm) }
+        }
+    }
+
+    private fun resetSystemAudioMode(reason: String) {
+        runCatching {
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            if (am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_IN_CALL) {
+                am.mode = AudioManager.MODE_NORMAL
+            }
+            @Suppress("DEPRECATION")
+            am.abandonAudioFocus(null)
+            MokWebRtcDiagnostics.logLiveKit("audio_focus_released reason=$reason")
+        }.onFailure { MokWebRtcDiagnostics.logLiveKitWarn("audio_focus_release_err=${it.message}") }
+    }
+
+    /**
+     * Strict 5-step idempotent teardown:
+     * 1. Stop active processes (block callbacks via AtomicBoolean, cancel all jobs/timers/listeners, close WS)
+     * 2. Detach VideoTracks & release SurfaceViewRenderers safely on Main Thread (prevent double dispose)
+     * 3. Disconnect & release LiveKit Room once each inside separate try/catch guards
+     * 4. Release system audio focus / hardware resources (no leaked mic/camera/audio mode)
+     * 5. Cancel coroutine scope & log completion
+     */
+    fun release(reason: String = "LEAVE") {
+        val claimed = disposed.compareAndSet(false, true)
+        MokWebRtcDiagnostics.logLiveKit("safe_leave reason=$reason atomic_claimed=$claimed")
+        if (!claimed) return
+
+        // Step 1: Stop active coroutines, timers, observers, and signaling socket
         MokWebRtcDiagnostics.logState(tag, "lifecycle", "RELEASING")
         connectJob?.cancel()
         connectJob = null
+        statsJob?.cancel()
+        statsJob = null
         reconnectJob?.cancel()
         reconnectJob = null
         liveKitEventsJob?.cancel()
@@ -1264,6 +1655,10 @@ class HallLiveVideoEngine(
             lkRemoteRenderer = null
             lkLocalRendererInitialized = false
             lkRemoteRendererInitialized = false
+            lkBoundLocalRenderer = null
+            lkBoundLocalTrack = null
+            lkBoundRemoteRenderer = null
+            lkBoundRemoteTrack = null
 
             nativeLocalRSnap = localRenderer
             nativeRemoteRSnap = remoteRenderer
@@ -1274,10 +1669,13 @@ class HallLiveVideoEngine(
             localRendererInitialized = false
             remoteRendererInitialized = false
         }
-        val roomSnapshot = liveKitRoom
+        val roomSnapshot = synchronized(stateLock) {
+            val r = liveKitRoom
+            liveKitRoom = null
+            r
+        }
         val lkLocalTrackSnap = lkLocalVideoTrack
         val lkRemoteTrackSnap = lkRemoteVideoTrack
-        liveKitRoom = null
         lkLocalVideoTrack = null
         lkRemoteVideoTrack = null
 
@@ -1309,15 +1707,33 @@ class HallLiveVideoEngine(
         _firstFrameRendered.value = false
 
         runOnMain {
-            // Detach tracks from renderers BEFORE releasing renderers or disconnecting
+            // Step 2: Detach VideoTracks & release renderers safely on Main Thread
             runCatching { lkRemoteTrackSnap?.removeRenderer(lkFirstFrameSink) }
             runCatching { lkRemoteRSnap?.let { lkRemoteTrackSnap?.removeRenderer(it) } }
             runCatching { lkLocalRSnap?.let { lkLocalTrackSnap?.removeRenderer(it) } }
-            if (lkLocalRInit && claimRendererRelease(lkLocalRSnap)) runCatching { lkLocalRSnap?.release() }
-            if (lkRemoteRInit && claimRendererRelease(lkRemoteRSnap)) runCatching { lkRemoteRSnap?.release() }
-            runCatching { roomSnapshot?.disconnect() }
-            runCatching { roomSnapshot?.release() }
+            if (lkLocalRInit && claimRendererRelease(lkLocalRSnap)) {
+                runCatching { lkLocalRSnap?.release() }
+                    .onFailure { MokWebRtcDiagnostics.logLiveKitWarn("release_local_renderer_err=${it.message}") }
+            }
+            if (lkRemoteRInit && claimRendererRelease(lkRemoteRSnap)) {
+                runCatching { lkRemoteRSnap?.release() }
+                    .onFailure { MokWebRtcDiagnostics.logLiveKitWarn("release_remote_renderer_err=${it.message}") }
+            }
+            runCatching { (lkLocalTrackSnap as? LocalVideoTrack)?.stopCapture() }
 
+            // Step 3: Disconnect & release LiveKit Room once each in protected try/catch blocks
+            if (roomSnapshot != null) {
+                if (roomDisconnected.compareAndSet(false, true)) {
+                    runCatching { roomSnapshot.disconnect() }
+                        .onFailure { MokWebRtcDiagnostics.logLiveKitError("room_disconnect_err", it) }
+                }
+                if (roomReleased.compareAndSet(false, true)) {
+                    runCatching { roomSnapshot.release() }
+                        .onFailure { MokWebRtcDiagnostics.logLiveKitError("room_release_err", it) }
+                }
+            }
+
+            // P2P fallback cleanup in strict order
             runCatching { nativeLocalRSnap?.let { nativeLocalTrackSnap?.removeSink(it) } }
             runCatching { nativeRemoteRSnap?.let { nativeRemoteTrackSnap?.removeSink(it) } }
             if (nativeLocalRInit && claimRendererRelease(nativeLocalRSnap)) runCatching { nativeLocalRSnap?.release() }
@@ -1333,7 +1749,14 @@ class HallLiveVideoEngine(
             runCatching { factorySnap?.dispose() }
             runCatching { admSnap?.release() }
             runCatching { eglSnap?.release() }
+
+            // Step 4: Clean system AudioManager focus / mode once
+            if (audioFocusCleaned.compareAndSet(false, true)) {
+                resetSystemAudioMode("TEARDOWN_$reason")
+            }
+
             MokWebRtcDiagnostics.logState(tag, "lifecycle", "RELEASED")
+            MokWebRtcDiagnostics.logLiveKit("teardown_complete reason=$reason")
         }
         scope.cancel()
     }

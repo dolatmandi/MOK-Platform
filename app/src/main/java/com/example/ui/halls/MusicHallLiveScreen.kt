@@ -68,6 +68,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -108,6 +109,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.WarmWhite
+import com.example.video.MokWebRtcDiagnostics
 import kotlinx.coroutines.launch
 import org.webrtc.SurfaceViewRenderer
 import androidx.compose.foundation.rememberScrollState
@@ -117,6 +119,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
 import io.livekit.android.renderer.SurfaceViewRenderer as LkSurfaceViewRenderer
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class LiveFullscreenMode {
     NORMAL,
@@ -192,13 +195,14 @@ fun MusicHallLiveScreen(
     var fullscreenMode by remember { mutableStateOf(LiveFullscreenMode.NORMAL) }
     var showLandscapeExitConfirm by remember { mutableStateOf(false) }
     var userForcedOrientation by remember { mutableStateOf(false) }
-    var backDispatched by remember(hallId, liveId) { mutableStateOf(false) }
+    val leaveClaimed = remember(hallId, liveId) { AtomicBoolean(false) }
+    val backDispatched = remember(hallId, liveId) { AtomicBoolean(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     fun safeBack() {
-        if (backDispatched) return
-        backDispatched = true
-        onBack()
+        if (backDispatched.compareAndSet(false, true)) {
+            onBack()
+        }
     }
 
     val view = LocalView.current
@@ -328,17 +332,78 @@ fun MusicHallLiveScreen(
         )
     }
 
+    fun restoreSystemChromeSafely() {
+        runCatching {
+            onFullscreenChanged(false)
+            activity?.let { act ->
+                val controller = WindowCompat.getInsetsController(act.window, view)
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                act.requestedOrientation = initialOrientation
+            }
+        }
+    }
+
+    /**
+     * Central, idempotent exit path for Live Hall (Host & Viewer).
+     * Wired to Leave, Close, Back, Hardware Back, Gesture Back, Transition Cancel, Server END,
+     * ON_PAUSE/ON_STOP (when finishing), ON_DESTROY, and Compose disposal.
+     */
+    fun safeLeaveLiveHall(reason: String, navigateBack: Boolean = true) {
+        val claimed = leaveClaimed.compareAndSet(false, true)
+        MokWebRtcDiagnostics.logLiveKit(
+            "safeLeaveLiveHall reason=$reason navigateBack=$navigateBack atomic_claimed=$claimed"
+        )
+        if (claimed) {
+            // Step 1-4: Full engine teardown (cancels jobs/observers, detaches renderers,
+            // disconnects & releases Room once each, cleans AudioManager focus/mode).
+            engine?.release(reason)
+            restoreSystemChromeSafely()
+        }
+        if (navigateBack) {
+            safeBack()
+        }
+    }
+
     DisposableEffect(lifecycleOwner, engine, activity) {
         engine?.start()
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_DESTROY && activity?.isFinishing == true) {
-                engine?.release()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (activity?.isFinishing == true) {
+                        safeLeaveLiveHall("ON_PAUSE_FINISHING", navigateBack = false)
+                    } else {
+                        engine?.pauseForLifecycle("ON_PAUSE")
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if (activity?.isFinishing == true || activity?.isDestroyed == true) {
+                        safeLeaveLiveHall("ON_STOP_FINISHING", navigateBack = false)
+                    } else {
+                        engine?.pauseForLifecycle("ON_STOP")
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    val camOk = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                        PackageManager.PERMISSION_GRANTED
+                    val micOk = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (isHost) {
+                        hasMediaPermissions = camOk && micOk
+                    }
+                    engine?.resumeFromLifecycle(hasCamPerm = camOk, hasMicPerm = micOk)
+                }
+                Lifecycle.Event.ON_DESTROY -> {
+                    safeLeaveLiveHall("ON_DESTROY", navigateBack = false)
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            engine?.release()
+            // Always release the current engine instance when replaced (e.g. permission grant or retry)
+            // or when leaving the screen. If safeLeaveLiveHall already ran, engine.release() is a no-op.
+            engine?.release("COMPOSE_DISPOSE")
         }
     }
 
@@ -353,10 +418,8 @@ fun MusicHallLiveScreen(
     val remoteVideoAvailable by (engine?.remoteVideoAvailable?.collectAsState() ?: remember { mutableStateOf(false) })
     val hasRemoteAudioTrack by (engine?.hasRemoteAudioTrack?.collectAsState() ?: remember { mutableStateOf(false) })
 
-    fun leaveManually() {
-        applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
-        engine?.release()
-        safeBack()
+    fun leaveManually(reason: String = "LEAVE_BUTTON") {
+        safeLeaveLiveHall(reason = reason, navigateBack = true)
     }
 
     fun triggerServerEndExit() {
@@ -365,8 +428,9 @@ fun MusicHallLiveScreen(
         entryTransitionActive = false
         showEndDialog = false
         showLandscapeExitConfirm = false
-        applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
+        restoreSystemChromeSafely()
         engine?.stopForEnd()
+        leaveClaimed.set(true)
         exitTransitionActive = true
     }
 
@@ -376,11 +440,12 @@ fun MusicHallLiveScreen(
         }
     }
 
+    // Intercepts both Android Hardware Back and Gesture Navigation Back cleanly.
     BackHandler(enabled = !entryTransitionActive && !exitTransitionActive) {
         if (fullscreenMode != LiveFullscreenMode.NORMAL) {
             applyFullscreenMode(LiveFullscreenMode.NORMAL, forceOrientation = false)
         } else {
-            leaveManually()
+            safeLeaveLiveHall(reason = "HARDWARE_OR_GESTURE_BACK", navigateBack = true)
         }
     }
 
@@ -407,17 +472,27 @@ fun MusicHallLiveScreen(
         }
     }
 
+    val liveWhite = Color(0xFFFFFFFF)
+    val liveSoftBg = Color(0xFFF7F8FA)
+    val liveDeepNavy = Color(0xFF09182B)
+    val liveNavy = Color(0xFF102542)
+    val liveInk = Color(0xFF171717)
+    val liveMuted = Color(0xFF454545)
+    val liveGold = Color(0xFFD6A83D)
+    val liveGoldText = Color(0xFF8C6209)
+    val showVideoActive = engine != null && connState != HallLiveConnState.ERROR && loadError == null && (isHost || remoteVideoAvailable)
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(if (showVideoActive) Color.Black else liveWhite)
                 .testTag("music_hall_live_screen")
         ) {
             if (exitTransitionActive) {
                 LiveRoomTransitionOverlay(
                     mode = LiveTransitionMode.EXIT,
-                    onCompleted = { safeBack() }
+                    onCompleted = { safeLeaveLiveHall(reason = "EXIT_TRANSITION", navigateBack = true) }
                 )
                 return@Box
             }
@@ -430,7 +505,7 @@ fun MusicHallLiveScreen(
                     isConnectionReady = isEntryReady,
                     hasConnectionError = hasEntryError,
                     onCompleted = { entryTransitionActive = false },
-                    onCancelled = { leaveManually() },
+                    onCancelled = { safeLeaveLiveHall(reason = "ENTRY_CANCEL", navigateBack = true) },
                     onErrorExit = { entryTransitionActive = false }
                 )
                 return@Box
@@ -438,57 +513,85 @@ fun MusicHallLiveScreen(
 
             // Real One-Way Video Surface (LiveKit SFU primary, WebRTC P2P fallback)
             if (engine != null && connState != HallLiveConnState.ERROR && loadError == null) {
-                if (engine.usesLiveKitSfu) {
-                    AndroidView(
-                        factory = { ctx ->
-                            LkSurfaceViewRenderer(ctx).also { renderer ->
-                                if (isHost) engine.attachLiveKitLocalRenderer(renderer)
-                                else engine.attachLiveKitRemoteRenderer(renderer)
-                            }
-                        },
-                        onRelease = { renderer ->
-                            if (isHost) engine.detachLiveKitLocalRenderer(renderer)
-                            else engine.detachLiveKitRemoteRenderer(renderer)
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    AndroidView(
-                        factory = { ctx ->
-                            SurfaceViewRenderer(ctx).also { renderer ->
-                                if (isHost) engine.attachLocalRenderer(renderer)
-                                else engine.attachRemoteRenderer(renderer)
-                            }
-                        },
-                        onRelease = { renderer ->
-                            if (isHost) engine.detachLocalRenderer(renderer)
-                            else engine.detachRemoteRenderer(renderer)
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                key(engine) {
+                    if (engine.usesLiveKitSfu) {
+                        AndroidView(
+                            factory = { ctx ->
+                                LkSurfaceViewRenderer(ctx).also { renderer ->
+                                    if (isHost) engine.attachLiveKitLocalRenderer(renderer)
+                                    else engine.attachLiveKitRemoteRenderer(renderer)
+                                }
+                            },
+                            update = { renderer ->
+                                if (isHost) engine.ensureLiveKitLocalRendererBound(renderer)
+                                else engine.ensureLiveKitRemoteRendererBound(renderer)
+                            },
+                            onRelease = { renderer ->
+                                if (isHost) engine.detachLiveKitLocalRenderer(renderer)
+                                else engine.detachLiveKitRemoteRenderer(renderer)
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        AndroidView(
+                            factory = { ctx ->
+                                SurfaceViewRenderer(ctx).also { renderer ->
+                                    if (isHost) engine.attachLocalRenderer(renderer)
+                                    else engine.attachRemoteRenderer(renderer)
+                                }
+                            },
+                            update = { renderer ->
+                                if (isHost) engine.ensureNativeLocalRendererBound(renderer)
+                                else engine.ensureNativeRemoteRendererBound(renderer)
+                            },
+                            onRelease = { renderer ->
+                                if (isHost) engine.detachLocalRenderer(renderer)
+                                else engine.detachRemoteRenderer(renderer)
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
                 if (!isHost && !remoteVideoAvailable) {
-                    Column(
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .fillMaxSize()
+                            .background(liveWhite),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (connState == HallLiveConnState.CONNECTING || connState == HallLiveConnState.RECONNECTING) {
-                            CircularProgressIndicator(color = liveTheme.primaryAccent)
+                        Surface(
+                            color = liveWhite,
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, liveGold.copy(alpha = 0.55f)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.padding(28.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (connState == HallLiveConnState.CONNECTING || connState == HallLiveConnState.RECONNECTING) {
+                                    CircularProgressIndicator(
+                                        color = liveNavy,
+                                        trackColor = liveSoftBg,
+                                        strokeWidth = 3.dp
+                                    )
+                                }
+                                val statusMsg = when {
+                                    connState == HallLiveConnState.RECONNECTING -> "در حال بازیابی اتصال تصویر..."
+                                    connState == HallLiveConnState.CONNECTING -> "در حال اتصال به پخش زنده..."
+                                    hasRemoteAudioTrack -> "پخش صوتی فعال است؛ تصویر میزبان در حال حاضر خاموش است."
+                                    else -> "در انتظار دریافت تصویر از میزبان..."
+                                }
+                                MokText(
+                                    text = statusMsg,
+                                    color = liveDeepNavy,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
-                        val statusMsg = when {
-                            connState == HallLiveConnState.RECONNECTING -> "در حال بازیابی اتصال تصویر..."
-                            connState == HallLiveConnState.CONNECTING -> "در حال اتصال به پخش زنده..."
-                            hasRemoteAudioTrack -> "پخش صوتی فعال است؛ تصویر میزبان در حال حاضر خاموش است."
-                            else -> "در انتظار دریافت تصویر از میزبان..."
-                        }
-                        MokText(
-                            text = statusMsg,
-                            color = liveTheme.textPrimary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
                     }
                 }
             } else if (isHost && !hasMediaPermissions && loadError == null) {
@@ -497,10 +600,11 @@ fun MusicHallLiveScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MokText("برای شروع پخش زنده، دسترسی دوربین و میکروفون لازم است.", color = liveTheme.textPrimary)
+                    MokText("برای شروع پخش زنده، دسترسی دوربین و میکروفون لازم است.", color = liveDeepNavy)
                     Button(
                         onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
-                        colors = ButtonDefaults.buttonColors(containerColor = liveTheme.buttonBackground, contentColor = liveTheme.buttonText),
+                        colors = ButtonDefaults.buttonColors(containerColor = liveNavy, contentColor = Color.White),
+                        border = BorderStroke(1.dp, liveGold),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) { MokText("دادن دسترسی دوربین و میکروفون") }
                 }
@@ -510,7 +614,7 @@ fun MusicHallLiveScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MokText(loadError ?: engineError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = liveTheme.textPrimary)
+                    MokText(loadError ?: engineError ?: "اتصال به سرور پخش زنده برقرار نشد.", color = liveDeepNavy)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (loadError == null || !loadError.orEmpty().contains("پایان")) {
                             Button(
@@ -519,34 +623,37 @@ fun MusicHallLiveScreen(
                                     joinPayload = null
                                     joinAttempt += 1
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = liveTheme.buttonBackground, contentColor = liveTheme.buttonText),
+                                colors = ButtonDefaults.buttonColors(containerColor = liveNavy, contentColor = Color.White),
+                                border = BorderStroke(1.dp, liveGold),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) { MokText("تلاش مجدد") }
                         }
                         TextButton(onClick = { leaveManually() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            MokText("بازگشت", color = liveTheme.secondaryAccent)
+                            MokText("بازگشت", color = liveNavy)
                         }
                     }
                 }
             } else {
-                CircularProgressIndicator(color = liveTheme.primaryAccent, modifier = Modifier.align(Alignment.Center))
+                CircularProgressIndicator(color = liveNavy, modifier = Modifier.align(Alignment.Center))
             }
 
-            // Atmospheric top/bottom scrims
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .align(Alignment.TopCenter)
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)))
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(300.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-            )
+            // Atmospheric top/bottom scrims only when live video is active so connecting state stays crisp white
+            if (showVideoActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .align(Alignment.TopCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)))
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
+                )
+            }
 
             // Floating live hearts canvas (hidden in landscape fullscreen for unobstructed view)
             if (fullscreenMode != LiveFullscreenMode.LANDSCAPE_FULLSCREEN) {
@@ -557,7 +664,6 @@ fun MusicHallLiveScreen(
                 )
             }
 
-            val liveColors = LiveHallsThemeHolder.current.colors
             val displayHallName = joinPayload?.hall?.name?.ifBlank { joinPayload?.live?.title.orEmpty() }
                 ?: joinPayload?.live?.title.orEmpty().ifBlank { "تالار زنده موک" }
 
@@ -566,10 +672,10 @@ fun MusicHallLiveScreen(
                 Button(
                     onClick = { showLandscapeExitConfirm = true },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Black.copy(alpha = 0.72f),
-                        contentColor = WarmWhite
+                        containerColor = liveNavy.copy(alpha = 0.92f),
+                        contentColor = Color.White
                     ),
-                    border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.75f)),
+                    border = BorderStroke(1.dp, liveGold),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -580,11 +686,11 @@ fun MusicHallLiveScreen(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "خروج از لایو",
-                        tint = GoldLight,
+                        tint = liveGold,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    MokText("خروج از لایو", color = WarmWhite, fontWeight = FontWeight.Bold)
+                    MokText("خروج از لایو", color = Color.White, fontWeight = FontWeight.Bold)
                 }
                 return@Box
             }
@@ -604,20 +710,22 @@ fun MusicHallLiveScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.58f))
+                            .background(liveWhite.copy(alpha = 0.92f))
+                            .border(1.dp, liveGold.copy(alpha = 0.65f), CircleShape)
                             .testTag("live_exit_fullscreen_btn")
                     ) {
-                        Icon(Icons.Default.FullscreenExit, contentDescription = "خروج از تمام‌صفحه", tint = liveColors.primaryAccent)
+                        Icon(Icons.Default.FullscreenExit, contentDescription = "خروج از تمام‌صفحه", tint = liveNavy)
                     }
                     IconButton(
                         onClick = { applyFullscreenMode(LiveFullscreenMode.LANDSCAPE_FULLSCREEN, forceOrientation = true) },
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.58f))
+                            .background(liveWhite.copy(alpha = 0.92f))
+                            .border(1.dp, liveGold.copy(alpha = 0.65f), CircleShape)
                             .testTag("live_rotate_landscape_btn")
                     ) {
-                        Icon(Icons.Default.ScreenRotation, contentDescription = "نمای افقی تمام‌صفحه", tint = WarmWhite)
+                        Icon(Icons.Default.ScreenRotation, contentDescription = "نمای افقی تمام‌صفحه", tint = liveNavy)
                     }
                     if (isHost) {
                         IconButton(
@@ -625,10 +733,11 @@ fun MusicHallLiveScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.58f))
+                                .background(liveWhite.copy(alpha = 0.92f))
+                                .border(1.dp, liveGold.copy(alpha = 0.65f), CircleShape)
                                 .testTag("live_fullscreen_switch_camera_btn")
                         ) {
-                            Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = WarmWhite)
+                            Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = liveNavy)
                         }
                     }
                     IconButton(
@@ -636,14 +745,15 @@ fun MusicHallLiveScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.58f))
+                            .background(liveWhite.copy(alpha = 0.92f))
+                            .border(1.dp, liveGold.copy(alpha = 0.65f), CircleShape)
                             .testTag("live_fullscreen_close_btn")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "خروج", tint = WarmWhite)
+                        Icon(Icons.Default.Close, contentDescription = "خروج", tint = liveNavy)
                     }
                 }
             } else {
-            // Top Floating Rounded Info Card matching Live Halls 2.0 design
+            // Top Floating Rounded Info Card — crisp white, deep navy, subtle gold border
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -651,8 +761,9 @@ fun MusicHallLiveScreen(
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .align(Alignment.TopCenter),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.Black.copy(alpha = 0.56f),
-                border = BorderStroke(0.8.dp, liveColors.primaryAccent.copy(alpha = 0.35f))
+                color = liveWhite.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, liveGold.copy(alpha = 0.65f)),
+                shadowElevation = 4.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -666,17 +777,17 @@ fun MusicHallLiveScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        // Gold "موک" brand badge
+                        // Brand badge
                         Surface(
-                            color = liveColors.surface.copy(alpha = 0.92f),
+                            color = liveSoftBg,
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, liveColors.primaryAccent.copy(alpha = 0.5f)),
+                            border = BorderStroke(1.dp, liveGold),
                             modifier = Modifier.size(40.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 MokText(
                                     text = "موک",
-                                    color = liveColors.primaryAccent,
+                                    color = liveGoldText,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -690,7 +801,7 @@ fun MusicHallLiveScreen(
                             ) {
                                 MokText(
                                     text = displayHallName,
-                                    color = WarmWhite,
+                                    color = liveDeepNavy,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -698,7 +809,8 @@ fun MusicHallLiveScreen(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Surface(
-                                    color = if (connState == HallLiveConnState.LIVE) LiveBadgeDangerRed else liveColors.surface,
+                                    color = if (connState == HallLiveConnState.LIVE) LiveBadgeDangerRed else liveSoftBg,
+                                    border = if (connState == HallLiveConnState.LIVE) null else BorderStroke(0.8.dp, liveNavy.copy(alpha = 0.25f)),
                                     shape = RoundedCornerShape(999.dp)
                                 ) {
                                     Row(
@@ -710,12 +822,12 @@ fun MusicHallLiveScreen(
                                             modifier = Modifier
                                                 .size(6.dp)
                                                 .clip(CircleShape)
-                                                .background(Color.White)
+                                                .background(if (connState == HallLiveConnState.LIVE) Color.White else liveGold)
                                         )
                                         MokText(
                                             text = if (connState == HallLiveConnState.LIVE) "زنده" else connState.labelFa,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = Color.White,
+                                            color = if (connState == HallLiveConnState.LIVE) Color.White else liveNavy,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -728,12 +840,12 @@ fun MusicHallLiveScreen(
                                 Icon(
                                     imageVector = Icons.Default.RemoveRedEye,
                                     contentDescription = "تعداد بینندگان",
-                                    tint = WarmWhite.copy(alpha = 0.85f),
+                                    tint = liveNavy,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 MokText(
                                     text = "${formatPersianCount(viewerCount)} بیننده",
-                                    color = WarmWhite.copy(alpha = 0.9f),
+                                    color = liveMuted,
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -743,7 +855,7 @@ fun MusicHallLiveScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (isHost) {
                             IconButton(onClick = { engine?.switchCamera() }) {
-                                Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = WarmWhite)
+                                Icon(Icons.Default.Cameraswitch, contentDescription = "تعویض دوربین", tint = liveNavy)
                             }
                         }
                         IconButton(
@@ -770,7 +882,7 @@ fun MusicHallLiveScreen(
                                 } else {
                                     "خروج از تمام‌صفحه"
                                 },
-                                tint = liveColors.primaryAccent
+                                tint = liveNavy
                             )
                         }
                         IconButton(
@@ -782,10 +894,11 @@ fun MusicHallLiveScreen(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.14f)),
+                                    .background(liveSoftBg)
+                                    .border(0.8.dp, liveGold.copy(alpha = 0.6f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "خروج", tint = WarmWhite, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, contentDescription = "خروج", tint = liveNavy, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -801,18 +914,19 @@ fun MusicHallLiveScreen(
                         .statusBarsPadding()
                         .padding(top = 84.dp, start = 16.dp, end = 16.dp)
                         .testTag("live_camera_notice_banner"),
-                    color = liveTheme.surface.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = 0.45f)),
-                    shape = RoundedCornerShape(14.dp)
+                    color = liveWhite.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, liveGold.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 3.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MokText(notice, color = liveTheme.textPrimary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        MokText(notice, color = liveDeepNavy, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = { engine?.dismissCameraNotice() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            MokText("متوجه شدم", color = liveTheme.secondaryAccent)
+                            MokText("متوجه شدم", color = liveNavy)
                         }
                     }
                 }
@@ -858,9 +972,10 @@ fun MusicHallLiveScreen(
                 ) {
                     items(liveComments.takeLast(12), key = { it.commentId }) { c ->
                         Surface(
-                            color = Color.Black.copy(alpha = 0.50f),
+                            color = liveWhite.copy(alpha = 0.94f),
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f))
+                            border = BorderStroke(0.8.dp, liveGold.copy(alpha = 0.5f)),
+                            shadowElevation = 2.dp
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -872,8 +987,8 @@ fun MusicHallLiveScreen(
                                     modifier = Modifier
                                         .size(28.dp)
                                         .clip(CircleShape)
-                                        .background(liveColors.primaryAccent.copy(alpha = 0.25f))
-                                        .border(1.dp, liveColors.primaryAccent.copy(alpha = 0.45f), CircleShape),
+                                        .background(liveSoftBg)
+                                        .border(1.dp, liveGold, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (c.authorAvatarUrl.isNotBlank()) {
@@ -886,7 +1001,7 @@ fun MusicHallLiveScreen(
                                     } else {
                                         MokText(
                                             text = c.authorName.trim().take(1).ifBlank { "ک" },
-                                            color = liveColors.secondaryAccent,
+                                            color = liveDeepNavy,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -896,7 +1011,7 @@ fun MusicHallLiveScreen(
                                 MokText(
                                     text = "${c.authorName}: ${c.body}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = WarmWhite,
+                                    color = liveInk,
                                     lineHeight = 18.sp,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
@@ -914,7 +1029,7 @@ fun MusicHallLiveScreen(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "حذف دیدگاه",
-                                            tint = Color.White.copy(alpha = 0.7f),
+                                            tint = liveMuted,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -938,9 +1053,12 @@ fun MusicHallLiveScreen(
                                 engine?.setLocalMediaPaused(next)
                                 scope.launch { MusicHallsApiClient.controlLive(bearerToken, hallId, liveId, if (next) "PAUSE" else "RESUME") }
                             },
-                            modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(liveWhite.copy(alpha = 0.94f))
+                                .border(1.dp, liveGold, CircleShape)
                         ) {
-                            Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = "توقف/ادامه", tint = GoldLight)
+                            Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = "توقف/ادامه", tint = liveNavy)
                         }
                         IconButton(
                             onClick = {
@@ -948,9 +1066,12 @@ fun MusicHallLiveScreen(
                                 commentsEnabled = next
                                 scope.launch { MusicHallsApiClient.controlLive(bearerToken, hallId, liveId, "TOGGLE_COMMENTS", commentsEnabled = next) }
                             },
-                            modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(liveWhite.copy(alpha = 0.94f))
+                                .border(1.dp, liveGold, CircleShape)
                         ) {
-                            Icon(if (commentsEnabled) Icons.Default.ChatBubble else Icons.Default.CommentsDisabled, contentDescription = "دیدگاه‌ها", tint = GoldLight)
+                            Icon(if (commentsEnabled) Icons.Default.ChatBubble else Icons.Default.CommentsDisabled, contentDescription = "دیدگاه‌ها", tint = liveNavy)
                         }
                         Spacer(Modifier.weight(1f))
                         Button(
@@ -966,7 +1087,7 @@ fun MusicHallLiveScreen(
                     }
                 }
 
-                // Bottom Composer: pill input with inline golden send icon + golden circular heart button
+                // Bottom Composer: crisp white pill input with navy send icon + navy/gold circular heart button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -979,7 +1100,7 @@ fun MusicHallLiveScreen(
                             placeholder = {
                                 MokText(
                                     "نظر خود را بنویسید...",
-                                    color = Color.White.copy(alpha = 0.62f),
+                                    color = liveMuted,
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             },
@@ -993,30 +1114,31 @@ fun MusicHallLiveScreen(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
                                         contentDescription = "ارسال دیدگاه",
-                                        tint = liveColors.primaryAccent
+                                        tint = liveNavy
                                     )
                                 }
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.Black.copy(alpha = 0.55f),
-                                unfocusedContainerColor = Color.Black.copy(alpha = 0.45f),
-                                focusedBorderColor = liveColors.primaryAccent.copy(alpha = 0.8f),
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                                focusedTextColor = WarmWhite,
-                                unfocusedTextColor = WarmWhite,
-                                cursorColor = liveColors.primaryAccent
+                                focusedContainerColor = liveWhite,
+                                unfocusedContainerColor = liveSoftBg,
+                                focusedBorderColor = liveNavy,
+                                unfocusedBorderColor = liveGold.copy(alpha = 0.7f),
+                                focusedTextColor = liveInk,
+                                unfocusedTextColor = liveInk,
+                                cursorColor = liveNavy
                             ),
                             modifier = Modifier.weight(1f).testTag("live_comment_input")
                         )
                     } else {
                         Surface(
-                            color = Color.Black.copy(alpha = 0.52f),
+                            color = liveSoftBg,
+                            border = BorderStroke(1.dp, liveGold.copy(alpha = 0.45f)),
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             MokText(
                                 "دیدگاه‌ها توسط میزبان غیرفعال شده‌اند.",
-                                color = CreamBg.copy(alpha = 0.78f),
+                                color = liveMuted,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                             )
@@ -1038,13 +1160,14 @@ fun MusicHallLiveScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(liveColors.buttonBackground)
+                            .background(liveNavy)
+                            .border(1.2.dp, liveGold, CircleShape)
                             .testTag("live_heart_btn")
                     ) {
                         Icon(
                             imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = "ارسال قلب",
-                            tint = liveColors.buttonText
+                            tint = if (isLiked) Color(0xFFEF4444) else liveGold
                         )
                     }
                 }
@@ -1066,9 +1189,9 @@ fun MusicHallLiveScreen(
     if (showEndDialog) {
         AlertDialog(
             onDismissRequest = { showEndDialog = false },
-            containerColor = liveTheme.surface,
-            titleContentColor = liveTheme.secondaryAccent,
-            textContentColor = liveTheme.textPrimary,
+            containerColor = Color.White,
+            titleContentColor = Color(0xFF09182B),
+            textContentColor = Color(0xFF171717),
             title = { MokText("پایان پخش زنده") },
             text = {
                 androidx.compose.foundation.layout.Column(
@@ -1081,6 +1204,17 @@ fun MusicHallLiveScreen(
                         onValueChange = { archiveUrlInput = it },
                         label = { MokText("نشانی ویدیو ضبط‌شده (اختیاری)") },
                         singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color(0xFFF7F8FA),
+                            focusedBorderColor = Color(0xFF102542),
+                            unfocusedBorderColor = Color(0xFFD6A83D).copy(alpha = 0.65f),
+                            focusedTextColor = Color(0xFF171717),
+                            unfocusedTextColor = Color(0xFF171717),
+                            focusedLabelColor = Color(0xFF102542),
+                            unfocusedLabelColor = Color(0xFF454545),
+                            cursorColor = Color(0xFF102542)
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1111,7 +1245,7 @@ fun MusicHallLiveScreen(
                 ) { MokText("پایان پخش") }
             },
             dismissButton = {
-                TextButton(onClick = { showEndDialog = false }) { MokText("ادامه پخش", color = liveTheme.secondaryAccent) }
+                TextButton(onClick = { showEndDialog = false }) { MokText("ادامه پخش", color = Color(0xFF102542)) }
             }
         )
     }
@@ -1119,9 +1253,9 @@ fun MusicHallLiveScreen(
     if (showLandscapeExitConfirm) {
         AlertDialog(
             onDismissRequest = { showLandscapeExitConfirm = false },
-            containerColor = liveTheme.surface,
-            titleContentColor = liveTheme.secondaryAccent,
-            textContentColor = liveTheme.textPrimary,
+            containerColor = Color.White,
+            titleContentColor = Color(0xFF09182B),
+            textContentColor = Color(0xFF171717),
             title = { MokText("خروج از پخش زنده") },
             text = { MokText("آیا مطمئن هستید که می‌خواهید از پخش زنده خارج شوید؟") },
             confirmButton = {
@@ -1145,13 +1279,13 @@ fun MusicHallLiveScreen(
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        MokText("بازگشت به عادی", color = liveTheme.secondaryAccent)
+                        MokText("بازگشت به عادی", color = Color(0xFF102542))
                     }
                     TextButton(
                         onClick = { showLandscapeExitConfirm = false },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        MokText("ادامه تماشا", color = CreamBg)
+                        MokText("ادامه تماشا", color = Color(0xFF454545))
                     }
                 }
             }

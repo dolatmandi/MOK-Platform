@@ -408,6 +408,28 @@ fun Color.toHexRgb(): String {
 }
 
 /**
+ * Scoped light-luxury palette (White + Deep Navy + Black + Subtle Gold) used strictly inside
+ * public user-facing Halls screens without altering admin presets or backend theme payloads.
+ */
+val MokHallsLightColors = LiveHallsThemeColors(
+    background = Color(0xFFFFFFFF),
+    backgroundSecondary = Color(0xFFF7F8FA),
+    surface = Color(0xFFFFFFFF),
+    cardBackground = Color(0xFFFFFFFF),
+    border = Color(0xFFD6A83D).copy(alpha = 0.45f),
+    primaryAccent = Color(0xFFD6A83D),
+    secondaryAccent = Color(0xFF102542),
+    glowAccent = Color(0xFF102542),
+    textPrimary = Color(0xFF09182B),
+    textSecondary = Color(0xFF454545),
+    buttonBackground = Color(0xFF102542),
+    buttonText = Color(0xFFFFFFFF),
+    inactiveRing = Color(0xFFCBD5E1),
+    scheduledDot = Color(0xFFD6A83D),
+    liveRing = LiveRingEmerald
+)
+
+/**
  * In-memory reactive cache so discovery, detail, live room, and admin panel
  * immediately share theme updates without restarting or affecting global MOK theme.
  */

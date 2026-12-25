@@ -1,8 +1,14 @@
 package com.example.ui.datahub
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,13 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -24,19 +28,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -58,7 +61,6 @@ import com.example.data.model.UserDataHubEnsembleSubCategorySummary
 import com.example.data.model.UserDataHubSectionItem
 import com.example.data.model.UserDataHubSectionPage
 import com.example.data.model.userDataHubStatusLabelFa
-import com.example.ui.cms.MokCmsTextRole
 import com.example.ui.cms.MokText
 
 private val CanonicalPillarOrder = listOf(
@@ -69,11 +71,11 @@ private val CanonicalPillarOrder = listOf(
 )
 
 private fun pillarIcon(pillarId: String): ImageVector = when (pillarId.uppercase()) {
-    "WATER" -> Icons.Default.WaterDrop
-    "CRUST" -> Icons.Default.Layers
-    "MANTLE" -> Icons.Default.Whatshot
-    "CORE" -> Icons.Default.Public
-    else -> Icons.Default.MusicNote
+    "WATER" -> Icons.Outlined.WaterDrop
+    "CRUST" -> Icons.Outlined.Layers
+    "MANTLE" -> Icons.Outlined.Whatshot
+    "CORE" -> Icons.Outlined.Public
+    else -> Icons.Outlined.MusicNote
 }
 
 private fun isPendingEnsembleStatus(statusRaw: String): Boolean {
@@ -87,77 +89,10 @@ private fun isActiveEnsembleStatus(statusRaw: String): Boolean {
 }
 
 /**
- * Computes hierarchy statistics from the current items using BandCatalog as a fallback
- * when connected to an older backend that does not yet return `ensembleHierarchy`.
- * Records without a deterministic `pillarId` stay strictly inside `unassigned*`.
+ * Compact hierarchical Group Playing (Water / Crust / Mantle / Core) view rendered
+ * inside the expanded ENSEMBLE category card. Uses a non-nested Column so the parent
+ * LazyColumn scrolls smoothly on mobile screens without nested-scroll crashes.
  */
-private fun resolveEnsembleStats(page: UserDataHubSectionPage?): UserDataHubEnsembleStats {
-    page?.ensembleHierarchy?.let { serverStats ->
-        if (serverStats.pillars.isNotEmpty()) return serverStats
-    }
-    val allItems = page?.items.orEmpty()
-    fun ageCounts(list: List<UserDataHubSectionItem>) = UserDataHubEnsembleAgeCounts(
-        child = list.count { it.ageGroupKey.equals("CHILD", true) },
-        teen = list.count { it.ageGroupKey.equals("TEEN", true) },
-        adult = list.count { it.ageGroupKey.equals("ADULT", true) }
-    )
-    fun uniqueUsers(list: List<UserDataHubSectionItem>) =
-        list.map { it.userId }.filter { it.isNotBlank() }.toSet().size
-
-    val pillars = BandCatalog.pillars.map { pNode ->
-        val pKey = pNode.id.name
-        val pItems = allItems.filter { it.pillarId.equals(pKey, true) }
-        val cats = pNode.categories.map { cNode ->
-            val cItems = pItems.filter { it.categoryId.equals(cNode.id, true) }
-            val subs = cNode.subCategories.map { sNode ->
-                val sItems = cItems.filter { it.subCategoryId.equals(sNode.id, true) }
-                UserDataHubEnsembleSubCategorySummary(
-                    id = sNode.id,
-                    titleFa = sNode.title,
-                    totalCount = sItems.size,
-                    pendingCount = sItems.count { isPendingEnsembleStatus(it.status) },
-                    activeCount = sItems.count { isActiveEnsembleStatus(it.status) },
-                    uniqueUsersCount = uniqueUsers(sItems),
-                    ageCounts = ageCounts(sItems)
-                )
-            }
-            UserDataHubEnsembleCategorySummary(
-                id = cNode.id,
-                titleFa = cNode.title,
-                totalCount = cItems.size,
-                pendingCount = cItems.count { isPendingEnsembleStatus(it.status) },
-                activeCount = cItems.count { isActiveEnsembleStatus(it.status) },
-                uniqueUsersCount = uniqueUsers(cItems),
-                ageCounts = ageCounts(cItems),
-                subCategories = subs
-            )
-        }
-        UserDataHubEnsemblePillarSummary(
-            id = pKey,
-            title = pNode.title,
-            subtitleFa = pNode.subtitleFa,
-            totalCount = pItems.size,
-            pendingCount = pItems.count { isPendingEnsembleStatus(it.status) },
-            activeCount = pItems.count { isActiveEnsembleStatus(it.status) },
-            uniqueUsersCount = uniqueUsers(pItems),
-            categories = cats
-        )
-    }
-
-    val unassigned = allItems.filter { it.pillarId.isBlank() }
-    return UserDataHubEnsembleStats(
-        totalCount = allItems.size,
-        pendingCount = allItems.count { isPendingEnsembleStatus(it.status) },
-        activeCount = allItems.count { isActiveEnsembleStatus(it.status) },
-        uniqueUsersCount = uniqueUsers(allItems),
-        unassignedCount = unassigned.size,
-        unassignedPendingCount = unassigned.count { isPendingEnsembleStatus(it.status) },
-        unassignedActiveCount = unassigned.count { isActiveEnsembleStatus(it.status) },
-        unassignedUniqueUsersCount = uniqueUsers(unassigned),
-        pillars = pillars
-    )
-}
-
 @Composable
 internal fun UserDataHubEnsembleContent(
     page: UserDataHubSectionPage?,
@@ -166,10 +101,13 @@ internal fun UserDataHubEnsembleContent(
     onSelectPillarFilter: (String) -> Unit,
     onOpenDossier: (String) -> Unit,
     onPageChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    precomputed: UserDataHubEnsemblePrecomputed? = null
 ) {
-    val stats = remember(page) { resolveEnsembleStats(page) }
-    val items = page?.items.orEmpty()
+    val resolved = remember(page, precomputed) {
+        precomputed ?: computeEnsemblePrecomputed(page)
+    }
+    val stats = resolved.stats
     val expandedPillars = remember { mutableStateMapOf<String, Boolean>() }
     val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
     val expandedSubCategories = remember { mutableStateMapOf<String, Boolean>() }
@@ -191,19 +129,24 @@ internal fun UserDataHubEnsembleContent(
         }
     }
 
-    val unassignedItems = remember(items) { items.filter { it.pillarId.isBlank() } }
+    val unassignedItems = resolved.unassignedItems
     val showUnassignedCard = (selectedPillarFilter == "ALL" || selectedPillarFilter == "UNASSIGNED") &&
         (stats.unassignedCount > 0 || unassignedItems.isNotEmpty())
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // Filter chips: ALL, Water, Crust, Mantle, Core, and UNASSIGNED (only if present)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("hub_ensemble_hierarchy_list"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Compact pillar filter chips
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = PaddingValues(vertical = 2.dp)
         ) {
             item {
                 EnsembleFilterChip(
-                    label = "همه شاخه‌ها (${stats.totalCount})",
+                    label = "همه (${stats.totalCount})",
                     selected = selectedPillarFilter == "ALL",
                     tag = "hub_ensemble_filter_ALL",
                     onClick = { onSelectPillarFilter("ALL") }
@@ -230,75 +173,70 @@ internal fun UserDataHubEnsembleContent(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-
-        // Summary KPI Row
+        // Compact 4-stat summary strip
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EnsembleStatBadge("کل رکوردها", stats.totalCount, Modifier.weight(1f))
-            EnsembleStatBadge("در حال بررسی", stats.pendingCount, Modifier.weight(1f), highlight = stats.pendingCount > 0)
+            EnsembleStatBadge("کل", stats.totalCount, Modifier.weight(1f))
+            EnsembleStatBadge("بررسی", stats.pendingCount, Modifier.weight(1f), highlight = stats.pendingCount > 0)
             EnsembleStatBadge("فعال", stats.activeCount, Modifier.weight(1f))
-            EnsembleStatBadge("کاربران یکتا", stats.uniqueUsersCount, Modifier.weight(1f))
+            EnsembleStatBadge("کاربر یکتا", stats.uniqueUsersCount, Modifier.weight(1f))
         }
-
-        Spacer(Modifier.height(8.dp))
 
         if (isLoading && page == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = HubWhite)
-            }
-            return
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .testTag("hub_ensemble_hierarchy_list"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 16.dp)
-        ) {
-            items(visiblePillars, key = { it.id }) { pillar ->
-                val pillarItems = items.filter { it.pillarId.equals(pillar.id, ignoreCase = true) }
-                val isExpanded = expandedPillars[pillar.id] ?: (selectedPillarFilter.equals(pillar.id, true))
-                val catalogSubtitle = BandPillarId.entries
-                    .firstOrNull { it.name.equals(pillar.id, true) }
-                    ?.subtitleFa.orEmpty()
-                EnsemblePillarCard(
-                    pillar = pillar,
-                    subtitleFa = catalogSubtitle.ifBlank { pillar.subtitleFa },
-                    items = pillarItems,
-                    isExpanded = isExpanded,
-                    onToggle = { expandedPillars[pillar.id] = !isExpanded },
-                    expandedCategories = expandedCategories,
-                    expandedSubCategories = expandedSubCategories,
-                    onOpenDossier = onOpenDossier
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(96.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    color = HubGoldAccent,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(24.dp)
                 )
             }
+            return@Column
+        }
 
-            if (showUnassignedCard) {
-                item(key = "UNASSIGNED") {
-                    val isExpanded = unassignedExpanded["UNASSIGNED"] ?: (selectedPillarFilter == "UNASSIGNED")
-                    UnassignedEnsembleCard(
-                        totalCount = maxOf(stats.unassignedCount, unassignedItems.size),
-                        pendingCount = stats.unassignedPendingCount,
-                        activeCount = stats.unassignedActiveCount,
-                        uniqueUsersCount = stats.unassignedUniqueUsersCount,
-                        items = unassignedItems,
-                        isExpanded = isExpanded,
-                        onToggle = { unassignedExpanded["UNASSIGNED"] = !isExpanded },
-                        onOpenDossier = onOpenDossier
-                    )
-                }
-            }
+        visiblePillars.forEach { pillar ->
+            val pKey = pillar.id.trim().uppercase()
+            val pillarItems = resolved.itemsByPillar[pKey].orEmpty()
+            val isExpanded = expandedPillars[pillar.id] ?: selectedPillarFilter.equals(pillar.id, true)
+            val catalogSubtitle = BandPillarId.entries
+                .firstOrNull { it.name.equals(pillar.id, true) }
+                ?.subtitleFa.orEmpty()
+            EnsemblePillarCard(
+                pillar = pillar,
+                subtitleFa = catalogSubtitle.ifBlank { pillar.subtitleFa },
+                items = pillarItems,
+                precomputed = resolved,
+                isExpanded = isExpanded,
+                onToggle = { expandedPillars[pillar.id] = !isExpanded },
+                expandedCategories = expandedCategories,
+                expandedSubCategories = expandedSubCategories,
+                onOpenDossier = onOpenDossier
+            )
+        }
 
-            if (page != null && page.totalPages > 1) {
-                item {
-                    PaginationRow(
-                        currentPage = page.page,
-                        totalPages = page.totalPages,
-                        onPage = onPageChange
-                    )
-                }
-            }
+        if (showUnassignedCard) {
+            val isExpanded = unassignedExpanded["UNASSIGNED"] ?: (selectedPillarFilter == "UNASSIGNED")
+            UnassignedEnsembleCard(
+                totalCount = maxOf(stats.unassignedCount, unassignedItems.size),
+                pendingCount = stats.unassignedPendingCount,
+                activeCount = stats.unassignedActiveCount,
+                uniqueUsersCount = stats.unassignedUniqueUsersCount,
+                items = unassignedItems,
+                isExpanded = isExpanded,
+                onToggle = { unassignedExpanded["UNASSIGNED"] = !isExpanded },
+                onOpenDossier = onOpenDossier
+            )
+        }
+
+        if (page != null && page.totalPages > 1) {
+            PaginationRow(
+                currentPage = page.page,
+                totalPages = page.totalPages,
+                onPage = onPageChange
+            )
         }
     }
 }
@@ -316,25 +254,29 @@ private fun EnsembleFilterChip(
         label = {
             MokText(
                 label,
-                fontSize = 11.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 11.sp,
+                color = if (selected) HubOnNavyWhite else HubSoftWhite,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
                 cmsEditable = false
             )
         },
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = HubDeepNavy,
+            containerColor = HubNavySurface,
             selectedContainerColor = HubNavyElevated,
-            selectedLabelColor = HubWhite,
-            labelColor = HubMutedText
+            selectedLabelColor = HubOnNavyWhite,
+            labelColor = HubSoftWhite
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
-            borderColor = HubBorderNavy,
-            selectedBorderColor = HubWhite.copy(alpha = 0.6f)
+            borderColor = HubBorderNavyStrong.copy(alpha = 0.5f),
+            selectedBorderColor = HubGoldAccent,
+            borderWidth = 0.8.dp,
+            selectedBorderWidth = 1.dp
         ),
         modifier = Modifier
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .testTag(tag)
     )
 }
@@ -348,26 +290,31 @@ private fun EnsembleStatBadge(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = if (highlight) HubNavyElevated else HubNavySurface,
-        border = BorderStroke(1.dp, if (highlight) HubWhite.copy(alpha = 0.55f) else HubBorderNavy)
+        shape = RoundedCornerShape(9.dp),
+        color = HubNavySurface,
+        shadowElevation = 0.5.dp,
+        border = BorderStroke(
+            width = if (highlight) 1.dp else 0.8.dp,
+            color = if (highlight) HubGoldAccent else HubBorderNavyStrong.copy(alpha = 0.22f)
+        )
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             MokText(
                 value.toString(),
-                color = HubWhite,
+                color = if (highlight) HubGoldText else HubTitleNavy,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
+                fontSize = 13.5.sp,
                 cmsEditable = false
             )
             MokText(
                 label,
-                color = if (highlight) HubSoftWhite else HubMutedText,
-                fontSize = 10.sp,
+                color = HubMutedText,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -380,6 +327,7 @@ private fun EnsemblePillarCard(
     pillar: UserDataHubEnsemblePillarSummary,
     subtitleFa: String,
     items: List<UserDataHubSectionItem>,
+    precomputed: UserDataHubEnsemblePrecomputed,
     isExpanded: Boolean,
     onToggle: () -> Unit,
     expandedCategories: MutableMap<String, Boolean>,
@@ -390,45 +338,49 @@ private fun EnsemblePillarCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hub_ensemble_pillar_${pillar.id}"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(11.dp),
         color = HubNavySurface,
-        shadowElevation = if (isExpanded) 4.dp else 2.dp,
-        border = BorderStroke(1.dp, if (isExpanded || pillar.pendingCount > 0) HubWhite.copy(alpha = 0.55f) else HubBorderNavy)
+        shadowElevation = 1.dp,
+        border = BorderStroke(
+            width = if (isExpanded) 1.dp else 0.8.dp,
+            color = if (isExpanded) HubGoldAccent else HubBorderNavyStrong.copy(alpha = 0.24f)
+        )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 60.dp)
+                    .heightIn(min = 50.dp)
                     .clickable(onClick = onToggle)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(HubNavyElevated),
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HubDeepNavy)
+                        .border(0.6.dp, HubGoldAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = pillarIcon(pillar.id),
                         contentDescription = pillar.title,
-                        tint = HubWhite,
-                        modifier = Modifier.size(20.dp)
+                        tint = HubGoldText,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         MokText(
                             pillar.title,
-                            color = HubWhite,
+                            color = HubTitleNavy,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = 13.5.sp,
                             cmsEditable = false
                         )
                         if (pillar.pendingCount > 0) {
@@ -436,66 +388,77 @@ private fun EnsemblePillarCard(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(HubBadgeRed)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
                             ) {
                                 MokText(
                                     "${pillar.pendingCount} جدید",
-                                    color = HubWhite,
-                                    fontSize = 10.sp,
+                                    color = HubOnNavyWhite,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     cmsEditable = false
                                 )
                             }
                         }
                     }
-                    if (subtitleFa.isNotBlank()) {
-                        MokText(
-                            subtitleFa,
-                            color = HubMutedText,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            cmsEditable = false
-                        )
-                    }
                     MokText(
-                        "${pillar.totalCount} رکورد • ${pillar.activeCount} فعال • ${pillar.uniqueUsersCount} کاربر یکتا",
-                        color = HubSoftWhite,
-                        fontSize = 10.5.sp,
+                        "${pillar.totalCount} رکورد • ${pillar.activeCount} فعال • ${pillar.uniqueUsersCount} کاربر",
+                        color = HubMutedText,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         cmsEditable = false
                     )
                 }
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (isExpanded) "بستن" else "باز کردن",
-                    tint = HubWhite
+                    tint = if (isExpanded) HubGoldText else HubSoftWhite,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            AnimatedVisibility(visible = isExpanded) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(HubDeepNavy.copy(alpha = 0.72f))
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .background(HubDeepNavy)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (subtitleFa.isNotBlank()) {
+                        MokText(
+                            subtitleFa,
+                            color = HubMutedText,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            cmsEditable = false
+                        )
+                    }
                     if (pillar.categories.isEmpty()) {
                         MokText(
                             "دسته‌بندی ثبت‌شده‌ای وجود ندارد.",
                             color = HubMutedText,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(8.dp)
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(6.dp)
                         )
                     } else {
                         pillar.categories.forEach { cat ->
                             val catKey = "${pillar.id}_${cat.id}"
-                            val catItems = items.filter { it.categoryId.equals(cat.id, true) }
+                            val pcLookup = "${pillar.id.trim().uppercase()}_${cat.id.trim().uppercase()}"
+                            val catItems = precomputed.itemsByPillarCategory[pcLookup].orEmpty()
                             val catExpanded = expandedCategories[catKey] ?: false
                             EnsembleCategoryCard(
                                 catKey = catKey,
+                                pcLookup = pcLookup,
                                 category = cat,
                                 items = catItems,
+                                precomputed = precomputed,
                                 isExpanded = catExpanded,
                                 onToggle = { expandedCategories[catKey] = !catExpanded },
                                 expandedSubCategories = expandedSubCategories,
@@ -512,8 +475,10 @@ private fun EnsemblePillarCard(
 @Composable
 private fun EnsembleCategoryCard(
     catKey: String,
+    pcLookup: String,
     category: UserDataHubEnsembleCategorySummary,
     items: List<UserDataHubSectionItem>,
+    precomputed: UserDataHubEnsemblePrecomputed,
     isExpanded: Boolean,
     onToggle: () -> Unit,
     expandedSubCategories: MutableMap<String, Boolean>,
@@ -523,9 +488,12 @@ private fun EnsembleCategoryCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hub_ensemble_cat_$catKey"),
-        shape = RoundedCornerShape(12.dp),
-        color = HubNavyElevated.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, if (isExpanded) HubWhite.copy(alpha = 0.35f) else HubBorderNavy)
+        shape = RoundedCornerShape(10.dp),
+        color = HubNavySurface,
+        border = BorderStroke(
+            width = if (isExpanded) 0.9.dp else 0.7.dp,
+            color = if (isExpanded) HubGoldAccent else HubBorderNavy
+        )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -533,25 +501,25 @@ private fun EnsembleCategoryCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clickable(onClick = onToggle)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         MokText(
                             category.titleFa,
-                            color = HubWhite,
+                            color = HubTitleNavy,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             cmsEditable = false
                         )
                         if (category.subCategories.isNotEmpty()) {
                             MokText(
-                                "(${category.subCategories.size} زیرشاخه)",
+                                "(${category.subCategories.size})",
                                 color = HubMutedText,
                                 fontSize = 10.sp,
                                 cmsEditable = false
@@ -561,7 +529,7 @@ private fun EnsembleCategoryCard(
                     MokText(
                         "${category.totalCount} رکورد • ${category.activeCount} فعال • ${category.uniqueUsersCount} کاربر",
                         color = HubMutedText,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         cmsEditable = false
                     )
                 }
@@ -574,12 +542,12 @@ private fun EnsembleCategoryCard(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(HubBadgeRed)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
                             MokText(
                                 category.pendingCount.toString(),
-                                color = HubWhite,
-                                fontSize = 10.sp,
+                                color = HubOnNavyWhite,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 cmsEditable = false
                             )
@@ -588,34 +556,38 @@ private fun EnsembleCategoryCard(
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = if (isExpanded) "بستن" else "باز کردن",
-                        tint = HubSoftWhite,
-                        modifier = Modifier.size(20.dp)
+                        tint = if (isExpanded) HubGoldText else HubSoftWhite,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            AnimatedVisibility(visible = isExpanded) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(HubObsidianBlack.copy(alpha = 0.45f))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .background(HubDeepNavy)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     AgeBreakdownRow(category.ageCounts)
 
                     if (category.subCategories.isNotEmpty()) {
                         category.subCategories.forEach { sub ->
                             val subKey = "${catKey}_${sub.id}"
-                            val subItems = items.filter { it.subCategoryId.equals(sub.id, true) }
+                            val subItems = precomputed.itemsByPillarCategorySub["${pcLookup}_${sub.id.trim().uppercase()}"].orEmpty()
                             val subExpanded = expandedSubCategories[subKey] ?: false
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("hub_ensemble_sub_$subKey"),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 color = HubNavySurface,
-                                border = BorderStroke(1.dp, HubBorderNavy)
+                                border = BorderStroke(0.7.dp, if (subExpanded) HubGoldAccent else HubBorderNavy)
                             ) {
                                 Column {
                                     Row(
@@ -623,45 +595,49 @@ private fun EnsembleCategoryCard(
                                             .fillMaxWidth()
                                             .heightIn(min = 48.dp)
                                             .clickable { expandedSubCategories[subKey] = !subExpanded }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             MokText(
                                                 sub.titleFa,
-                                                color = HubSoftWhite,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 12.sp,
+                                                color = HubTitleNavy,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.5.sp,
                                                 cmsEditable = false
                                             )
                                             MokText(
                                                 "${sub.totalCount} رکورد • ${sub.pendingCount} بررسی • ${sub.uniqueUsersCount} کاربر",
                                                 color = HubMutedText,
-                                                fontSize = 10.sp,
+                                                fontSize = 9.5.sp,
                                                 cmsEditable = false
                                             )
                                         }
                                         Icon(
                                             imageVector = if (subExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                             contentDescription = if (subExpanded) "بستن" else "باز کردن",
-                                            tint = HubMutedText,
-                                            modifier = Modifier.size(18.dp)
+                                            tint = if (subExpanded) HubGoldText else HubSoftWhite,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                    AnimatedVisibility(visible = subExpanded) {
+                                    AnimatedVisibility(
+                                        visible = subExpanded,
+                                        enter = expandVertically(tween(160)) + fadeIn(tween(140)),
+                                        exit = shrinkVertically(tween(140)) + fadeOut(tween(100))
+                                    ) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
                                             AgeBreakdownRow(sub.ageCounts)
                                             if (subItems.isEmpty()) {
                                                 MokText(
                                                     "هنوز رکوردی در این زیرشاخه ثبت نشده است.",
                                                     color = HubMutedText,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 10.5.sp,
                                                     modifier = Modifier.padding(4.dp)
                                                 )
                                             } else {
@@ -675,13 +651,13 @@ private fun EnsembleCategoryCard(
                             }
                         }
 
-                        val directCatItems = items.filter { it.subCategoryId.isBlank() }
+                        val directCatItems = precomputed.directItemsByPillarCategory[pcLookup].orEmpty()
                         if (directCatItems.isNotEmpty()) {
                             MokText(
                                 "سایر رکوردهای مستقیم این سبک (${directCatItems.size})",
                                 color = HubMutedText,
-                                fontSize = 10.5.sp,
-                                modifier = Modifier.padding(top = 4.dp)
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(top = 3.dp)
                             )
                             directCatItems.forEach { rec -> EnsembleRecordRow(rec, onOpenDossier) }
                         }
@@ -690,7 +666,7 @@ private fun EnsembleCategoryCard(
                             MokText(
                                 "هنوز رکوردی در این سبک ثبت نشده است.",
                                 color = HubMutedText,
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 modifier = Modifier.padding(4.dp)
                             )
                         } else {
@@ -707,7 +683,7 @@ private fun EnsembleCategoryCard(
 private fun AgeBreakdownRow(ageCounts: UserDataHubEnsembleAgeCounts) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         AgeCountTag("کودک", ageCounts.child, Modifier.weight(1f))
         AgeCountTag("نوجوان", ageCounts.teen, Modifier.weight(1f))
@@ -719,17 +695,17 @@ private fun AgeBreakdownRow(ageCounts: UserDataHubEnsembleAgeCounts) {
 private fun AgeCountTag(label: String, count: Int, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = HubDeepNavy,
-        border = BorderStroke(1.dp, HubBorderNavy)
+        shape = RoundedCornerShape(7.dp),
+        color = HubNavySurface,
+        border = BorderStroke(0.6.dp, HubBorderNavy)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MokText(label, color = HubMutedText, fontSize = 10.sp, cmsEditable = false)
-            MokText(count.toString(), color = HubWhite, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
+            MokText(label, color = HubMutedText, fontSize = 9.5.sp, cmsEditable = false)
+            MokText(count.toString(), color = HubTitleNavy, fontSize = 10.sp, fontWeight = FontWeight.Bold, cmsEditable = false)
         }
     }
 }
@@ -749,67 +725,75 @@ private fun UnassignedEnsembleCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hub_ensemble_unassigned_card"),
-        shape = RoundedCornerShape(14.dp),
-        color = HubDeepNavy,
-        border = BorderStroke(1.dp, HubBorderNavy)
+        shape = RoundedCornerShape(11.dp),
+        color = HubNavySurface,
+        border = BorderStroke(0.8.dp, if (isExpanded) HubGoldAccent else HubBorderNavy)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 50.dp)
                     .clickable(onClick = onToggle)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(HubNavyElevated),
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HubDeepNavy)
+                        .border(0.6.dp, HubBorderNavy, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.History,
                         contentDescription = "سوابق قدیمی",
-                        tint = HubMutedText,
-                        modifier = Modifier.size(20.dp)
+                        tint = HubSoftWhite,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     MokText(
                         "بدون شاخه مشخص (سوابق قدیمی / عمومی)",
-                        color = HubSoftWhite,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        color = HubTitleNavy,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         cmsEditable = false
                     )
                     MokText(
-                        "$totalCount رکورد • $pendingCount در حال بررسی • $activeCount فعال • $uniqueUsersCount کاربر",
+                        "$totalCount رکورد • $pendingCount بررسی • $activeCount فعال • $uniqueUsersCount کاربر",
                         color = HubMutedText,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         cmsEditable = false
                     )
                 }
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (isExpanded) "بستن" else "باز کردن",
-                    tint = HubMutedText
+                    tint = HubSoftWhite,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            AnimatedVisibility(visible = isExpanded) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     MokText(
                         "این رکوردها بدون فیلد شاخه (Water / Crust / Mantle / Core) ثبت شده‌اند و برای جلوگیری از طبقه‌بندی نادرست، جداگانه نگهداری می‌شوند.",
                         color = HubMutedText,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         cmsEditable = false
                     )
                     items.forEach { rec ->
@@ -832,12 +816,12 @@ private fun EnsembleRecordRow(
             .heightIn(min = 48.dp)
             .clickable(enabled = item.userId.isNotBlank()) { onOpenDossier(item.userId) }
             .testTag("hub_ensemble_item_${item.id}"),
-        shape = RoundedCornerShape(10.dp),
-        color = HubDeepNavy,
-        border = BorderStroke(1.dp, HubBorderNavy)
+        shape = RoundedCornerShape(9.dp),
+        color = HubNavySurface,
+        border = BorderStroke(0.6.dp, HubBorderNavy)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(
@@ -848,25 +832,28 @@ private fun EnsembleRecordRow(
                 MokText(
                     item.title,
                     color = HubWhite,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.5.sp,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     cmsEditable = false
                 )
+                Spacer(Modifier.size(6.dp))
                 MokText(
                     userDataHubStatusLabelFa(item.status),
-                    color = if (isActiveEnsembleStatus(item.status)) HubStatusGreen else HubSoftWhite,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    color = if (isActiveEnsembleStatus(item.status)) HubStatusGreen else HubGoldText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
                     cmsEditable = false
                 )
             }
             MokText(
                 "${item.userName.ifBlank { "—" }} • ${item.phone.ifBlank { "—" }} • ${item.city.ifBlank { "—" }}",
                 color = HubMutedText,
-                fontSize = 10.5.sp,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 cmsEditable = false
             )
             val meta = buildList {
@@ -877,7 +864,7 @@ private fun EnsembleRecordRow(
                 MokText(
                     meta,
                     color = HubMutedText,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     cmsEditable = false

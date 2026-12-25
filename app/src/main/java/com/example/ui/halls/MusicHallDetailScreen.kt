@@ -273,7 +273,7 @@ fun MusicHallDetailScreen(
         detail?.hall?.theme ?: LiveHallsThemeHolder.current
     }
 
-    ProvideLiveHallsTheme(effectiveTheme) {
+    CompositionLocalProvider(LocalLiveHallsTheme provides MokHallsLightColors) {
         val hallTheme = LocalLiveHallsTheme.current
         val currentHall = detail?.hall
         val canManageCurrent = detail?.canManage == true ||
@@ -285,9 +285,9 @@ fun MusicHallDetailScreen(
                 bottomBar = {
                     if (currentHall != null && pendingEntryTarget == null) {
                         Surface(
-                            color = hallTheme.surface.copy(alpha = 0.96f),
-                            border = BorderStroke(1.dp, hallTheme.border.copy(alpha = 0.55f)),
-                            shadowElevation = 10.dp,
+                            color = hallTheme.surface,
+                            border = BorderStroke(1.dp, hallTheme.primaryAccent.copy(alpha = 0.55f)),
+                            shadowElevation = 6.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -301,11 +301,11 @@ fun MusicHallDetailScreen(
                                     onClick = { attemptEnterHall(currentHall, canManageCurrent) },
                                     enabled = !checkingEntryStatus,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isLiveNow) hallTheme.buttonBackground else hallTheme.cardBackground,
-                                        contentColor = if (isLiveNow) hallTheme.buttonText else hallTheme.textSecondary
+                                        containerColor = if (isLiveNow) hallTheme.buttonBackground else hallTheme.backgroundSecondary,
+                                        contentColor = if (isLiveNow) hallTheme.buttonText else hallTheme.secondaryAccent
                                     ),
                                     border = if (isLiveNow) {
-                                        BorderStroke(1.dp, hallTheme.semanticLiveRing.copy(alpha = 0.7f))
+                                        BorderStroke(1.dp, hallTheme.primaryAccent.copy(alpha = 0.85f))
                                     } else {
                                         BorderStroke(1.dp, hallTheme.border)
                                     },
@@ -317,7 +317,7 @@ fun MusicHallDetailScreen(
                                 ) {
                                     if (checkingEntryStatus) {
                                         CircularProgressIndicator(
-                                            color = if (isLiveNow) hallTheme.buttonText else hallTheme.primaryAccent,
+                                            color = if (isLiveNow) hallTheme.buttonText else hallTheme.secondaryAccent,
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -350,7 +350,7 @@ fun MusicHallDetailScreen(
                 when {
                     isLoading && detail == null -> {
                         CircularProgressIndicator(
-                            color = GoldLight,
+                            color = hallTheme.secondaryAccent,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     }
@@ -360,8 +360,15 @@ fun MusicHallDetailScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            MokText(errorMsg.orEmpty(), color = WarmWhite)
-                            Button(onClick = { reload(false) }) { MokText("تلاش مجدد") }
+                            MokText(errorMsg.orEmpty(), color = hallTheme.textPrimary)
+                            Button(
+                                onClick = { reload(false) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = hallTheme.buttonBackground,
+                                    contentColor = hallTheme.buttonText
+                                ),
+                                border = BorderStroke(1.dp, hallTheme.primaryAccent)
+                            ) { MokText("تلاش مجدد") }
                         }
                     }
                     detail != null -> {
@@ -426,8 +433,8 @@ fun MusicHallDetailScreen(
                                                 Brush.verticalGradient(
                                                     listOf(
                                                         Color.Black.copy(alpha = 0.56f),
-                                                        Color.Black.copy(alpha = 0.14f),
-                                                        hallTheme.background
+                                                        Color.Black.copy(alpha = 0.18f),
+                                                        Color(0xFF09182B).copy(alpha = 0.90f)
                                                     )
                                                 )
                                             )
@@ -535,18 +542,18 @@ fun MusicHallDetailScreen(
                                                         val badgeBg = when (hall.lifecycleState) {
                                                             HallLifecycleState.CANCELLED -> Color(0xFF7F1D1D)
                                                             HallLifecycleState.FINISHED -> Color(0xFF334155)
-                                                            HallLifecycleState.COUNTDOWN, HallLifecycleState.SCHEDULED -> hallTheme.surface
+                                                            HallLifecycleState.COUNTDOWN, HallLifecycleState.SCHEDULED -> Color(0xFF102542).copy(alpha = 0.92f)
                                                             else -> Color(0xFF1F2937)
                                                         }
                                                         Surface(
                                                             color = badgeBg,
                                                             shape = RoundedCornerShape(50),
-                                                            border = BorderStroke(1.dp, hallTheme.border)
+                                                            border = BorderStroke(1.dp, hallTheme.primaryAccent.copy(alpha = 0.65f))
                                                         ) {
                                                             MokText(
                                                                 badgeLabel,
                                                                 style = MaterialTheme.typography.labelSmall,
-                                                                color = if (hall.lifecycleState.isScheduledOrCountdown) hallTheme.primaryAccent else CreamBg,
+                                                                color = if (hall.lifecycleState.isScheduledOrCountdown) GoldLight else CreamBg,
                                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                                             )
                                                         }
@@ -556,12 +563,12 @@ fun MusicHallDetailScreen(
                                                     MokText(
                                                         hall.introTitle,
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        color = hallTheme.secondaryAccent,
+                                                        color = GoldLight,
                                                         maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                 } else if (hall.displayEventType.isNotBlank()) {
-                                                    MokText(hall.displayEventType, style = MaterialTheme.typography.bodySmall, color = hallTheme.secondaryAccent)
+                                                    MokText(hall.displayEventType, style = MaterialTheme.typography.bodySmall, color = GoldLight)
                                                 }
                                                 if (hall.isActuallyLive && hall.activeLive != null) {
                                                     MokText(
@@ -623,12 +630,12 @@ fun MusicHallDetailScreen(
                                                             .size(48.dp)
                                                             .clip(CircleShape)
                                                             .background(
-                                                                if (hall.notificationsEnabled) hallTheme.primaryAccent.copy(alpha = 0.22f)
-                                                                else hallTheme.surface.copy(alpha = 0.85f)
+                                                                if (hall.notificationsEnabled) hallTheme.primaryAccent.copy(alpha = 0.25f)
+                                                                else Color(0xFF09182B).copy(alpha = 0.72f)
                                                             )
                                                             .border(
                                                                 1.dp,
-                                                                if (hall.notificationsEnabled) hallTheme.primaryAccent else hallTheme.border,
+                                                                if (hall.notificationsEnabled) hallTheme.primaryAccent else Color.White.copy(alpha = 0.35f),
                                                                 CircleShape
                                                             )
                                                             .testTag("hall_notification_bell_btn")
@@ -644,7 +651,7 @@ fun MusicHallDetailScreen(
                                                             } else {
                                                                 "فعال‌سازی اعلان لایو"
                                                             },
-                                                            tint = if (hall.notificationsEnabled) hallTheme.primaryAccent else hallTheme.textSecondary
+                                                            tint = if (hall.notificationsEnabled) GoldLight else CreamBg
                                                         )
                                                     }
                                                 }
@@ -671,10 +678,10 @@ fun MusicHallDetailScreen(
                                                         }
                                                     },
                                                     colors = ButtonDefaults.buttonColors(
-                                                        containerColor = if (hall.isFollowing) hallTheme.surface else hallTheme.buttonBackground,
-                                                        contentColor = if (hall.isFollowing) hallTheme.secondaryAccent else hallTheme.buttonText
+                                                        containerColor = if (hall.isFollowing) Color(0xFF09182B).copy(alpha = 0.88f) else hallTheme.buttonBackground,
+                                                        contentColor = WarmWhite
                                                     ),
-                                                    border = if (hall.isFollowing) BorderStroke(1.dp, hallTheme.primaryAccent) else null,
+                                                    border = BorderStroke(1.dp, hallTheme.primaryAccent.copy(alpha = if (hall.isFollowing) 0.9f else 0.7f)),
                                                     shape = RoundedCornerShape(50),
                                                     modifier = Modifier
                                                         .heightIn(min = 48.dp)
@@ -702,7 +709,8 @@ fun MusicHallDetailScreen(
                                             .testTag("hall_active_live_banner"),
                                         shape = RoundedCornerShape(18.dp),
                                         color = hallTheme.cardBackground,
-                                        border = BorderStroke(1.5.dp, hallTheme.semanticLiveRing)
+                                        border = BorderStroke(1.2.dp, Color(0xFF047857)),
+                                        shadowElevation = 2.dp
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(14.dp),
@@ -719,13 +727,14 @@ fun MusicHallDetailScreen(
                                                 Icon(Icons.Default.Videocam, null, tint = WarmWhite)
                                             }
                                             Column(Modifier.weight(1f)) {
-                                                MokText("هم‌اکنون در حال پخش زنده", style = MaterialTheme.typography.labelMedium, color = hallTheme.semanticLiveRing)
+                                                MokText("هم‌اکنون در حال پخش زنده", style = MaterialTheme.typography.labelMedium, color = Color(0xFF047857))
                                                 MokText(activeLive.title, style = MaterialTheme.typography.titleSmall, color = hallTheme.textPrimary)
                                                 MokText("${formatPersianCount(activeLive.viewerCount)} بیننده آنلاین", style = MaterialTheme.typography.labelSmall, color = hallTheme.textSecondary)
                                             }
                                             Surface(
                                                 color = hallTheme.buttonBackground,
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = RoundedCornerShape(12.dp),
+                                                border = BorderStroke(1.dp, hallTheme.primaryAccent.copy(alpha = 0.7f))
                                             ) {
                                                 MokText(
                                                     "ورود",
@@ -849,7 +858,8 @@ fun MusicHallDetailScreen(
                                     MokText(
                                         text = "گالری تصاویر",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = GoldLight,
+                                        color = hallTheme.textPrimary,
+                                        fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 16.dp)
                                     )
                                 }
@@ -894,9 +904,15 @@ fun MusicHallDetailScreen(
                                                         selected = true,
                                                         onClick = {},
                                                         label = { MokText(g) },
+                                                        border = FilterChipDefaults.filterChipBorder(
+                                                            enabled = true,
+                                                            selected = true,
+                                                            selectedBorderColor = hallTheme.primaryAccent,
+                                                            selectedBorderWidth = 0.8.dp
+                                                        ),
                                                         colors = FilterChipDefaults.filterChipColors(
-                                                            selectedContainerColor = MokRoyalNavy,
-                                                            selectedLabelColor = GoldLight
+                                                            selectedContainerColor = hallTheme.buttonBackground,
+                                                            selectedLabelColor = hallTheme.buttonText
                                                         )
                                                     )
                                                 }
@@ -1033,7 +1049,8 @@ fun MusicHallDetailScreen(
                                 MokText(
                                     text = "ویدیوهای منتشرشده (${d.videos.size})",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = GoldLight,
+                                    color = hallTheme.textPrimary,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
@@ -1042,7 +1059,7 @@ fun MusicHallDetailScreen(
                                     MokText(
                                         text = "هنوز ویدیویی برای این تالار منتشر نشده است.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = CreamBg.copy(alpha = 0.65f),
+                                        color = hallTheme.textSecondary,
                                         modifier = Modifier.padding(horizontal = 16.dp)
                                     )
                                 }
@@ -1182,6 +1199,7 @@ fun MusicHallDetailScreen(
                 }
             },
             currentAvatarUrl = if (portalSession.authenticated) portalSession.avatarUrl else "",
+            darkSurface = false,
             onReportComment = { c ->
                 scope.launch {
                     MusicHallsApiClient.reportComment(hallId, c.commentId, "محتوای نامناسب", bearerToken, activeGuestToken)
@@ -1414,14 +1432,18 @@ private fun AdminPillButton(
     onClick: () -> Unit
 ) {
     val liveTheme = LocalLiveHallsTheme.current
+    val isAccentFill = accent != liveTheme.cardBackground
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = liveTheme.textPrimary),
-        border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = 0.45f)),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = accent,
+            contentColor = if (isAccentFill) WarmWhite else liveTheme.textPrimary
+        ),
+        border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = 0.5f)),
         shape = RoundedCornerShape(50),
         modifier = Modifier.heightIn(min = 48.dp)
     ) {
-        Icon(icon, null, modifier = Modifier.size(17.dp), tint = liveTheme.secondaryAccent)
+        Icon(icon, null, modifier = Modifier.size(17.dp), tint = if (isAccentFill) WarmWhite else liveTheme.secondaryAccent)
         Spacer(Modifier.width(5.dp))
         MokText(label, style = MaterialTheme.typography.labelLarge)
     }
@@ -1448,7 +1470,7 @@ private fun HallVideoSocialCard(
         shape = RoundedCornerShape(20.dp),
         color = liveTheme.cardBackground,
         border = BorderStroke(1.dp, liveTheme.border),
-        shadowElevation = 6.dp
+        shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             DoubleTapHeartBurstOverlay(
@@ -1490,11 +1512,11 @@ private fun HallVideoSocialCard(
                                 modifier = Modifier
                                     .size(62.dp)
                                     .clip(CircleShape)
-                                    .background(liveTheme.background.copy(alpha = 0.82f))
+                                    .background(Color(0xFF09182B).copy(alpha = 0.80f))
                                     .border(1.5.dp, liveTheme.primaryAccent, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.PlayCircleOutline, contentDescription = "پخش ویدیو", tint = liveTheme.secondaryAccent, modifier = Modifier.size(34.dp))
+                                Icon(Icons.Default.PlayCircleOutline, contentDescription = "پخش ویدیو", tint = WarmWhite, modifier = Modifier.size(34.dp))
                             }
                         }
                     }
@@ -1506,7 +1528,7 @@ private fun HallVideoSocialCard(
                     MokText(video.description, style = MaterialTheme.typography.bodySmall, color = liveTheme.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (video.publishedAt.isNotBlank()) {
-                    MokText("تاریخ انتشار: ${toPersianDigits(video.publishedAt.take(10))}", style = MaterialTheme.typography.labelSmall, color = liveTheme.secondaryAccent.copy(alpha = 0.85f))
+                    MokText("تاریخ انتشار: ${toPersianDigits(video.publishedAt.take(10))}", style = MaterialTheme.typography.labelSmall, color = liveTheme.textSecondary)
                 }
             }
             MokSocialActionBar(
@@ -1518,7 +1540,7 @@ private fun HallVideoSocialCard(
                 onComment = onComment,
                 onShare = onShare,
                 onCopyLink = onCopyLink,
-                darkSurface = true,
+                darkSurface = false,
                 mediaIdTag = video.mediaId
             )
         }
@@ -1538,7 +1560,7 @@ private fun HallStatTile(
         MokText(
             text = value,
             style = MaterialTheme.typography.titleMedium,
-            color = colors.primaryAccent,
+            color = colors.textPrimary,
             fontWeight = FontWeight.Bold
         )
         MokText(

@@ -1395,15 +1395,26 @@ class BetmoViewModel(
     val audioServerWarning: StateFlow<String?> = _audioServerWarning.asStateFlow()
 
     init {
-        // 1. Hydrate local offline cache first so UI shows latest cached state immediately (or SeedData if empty)
-        val (hasInitialCache, cachedEpochMs) = repository.hydrateFromOfflineCache()
+        // 1. Hydrate local offline cache asynchronously off the Main thread so startup never stalls UI rendering
         _syncState.value = BackendSyncState(
             status = if (isDeviceNetworkConnected()) SyncConnectionStatus.SYNCING else SyncConnectionStatus.OFFLINE,
-            lastSyncedEpochMs = cachedEpochMs,
-            usingCachedData = hasInitialCache,
-            usingDefaultSeedData = !hasInitialCache,
+            lastSyncedEpochMs = 0L,
+            usingCachedData = false,
+            usingDefaultSeedData = true,
             isNetworkAvailable = isDeviceNetworkConnected()
         )
+        val offlineHydrationJob = viewModelScope.launch(Dispatchers.IO) {
+            val (hasInitialCache, cachedEpochMs) = repository.hydrateFromOfflineCache()
+            if (hasInitialCache) {
+                val netNow = isDeviceNetworkConnected()
+                _syncState.value = _syncState.value.copy(
+                    lastSyncedEpochMs = cachedEpochMs,
+                    usingCachedData = true,
+                    usingDefaultSeedData = false,
+                    isNetworkAvailable = netNow
+                )
+            }
+        }
 
         if (initialSession.authenticated) {
             repository.community.seedUserSnapshotForOfflineManagement(initialSession)
@@ -1446,35 +1457,37 @@ class BetmoViewModel(
             viewModelScope.launch {
                 try {
                     val savedThemeRaw = prefs.savedCardThemeConfigJson.firstOrNull().orEmpty()
-                    com.example.ui.theme.MokCardThemeConfig.fromRawJson(savedThemeRaw)?.let { savedTheme ->
-                        repository.community.applyLocalCardThemeConfig(savedTheme)
-                    }
                     val cmsLocaleInitial = com.example.ui.cms.MokCmsKeyNormalizer.DEFAULT_LOCALE
                     val cmsHydrationGen = repository.community.cmsStore.currentGeneration(cmsLocaleInitial)
                     val savedCmsRaw = prefs.observeCmsConfigJson(cmsLocaleInitial).firstOrNull().orEmpty()
-                    com.example.ui.cms.MokCmsConfig.fromRawJson(savedCmsRaw)?.let { savedCms ->
-                        repository.community.cmsStore.applySeededCacheIfFresh(
-                            cached = savedCms,
-                            locale = cmsLocaleInitial,
-                            expectedGeneration = cmsHydrationGen
-                        )
-                    }
                     val savedClefRaw = prefs.savedSmartTrebleClefConfigJson.firstOrNull().orEmpty()
-                    SmartTrebleClefConfig.fromRawJson(savedClefRaw)?.let { savedClef ->
-                        repository.community.applyLocalSmartTrebleClefConfig(savedClef)
-                    }
                     val savedAppUpdateRaw = prefs.savedAppUpdateConfigJson.firstOrNull().orEmpty()
-                    AppUpdateConfig.fromRawJson(savedAppUpdateRaw)?.let { savedUpdate ->
-                        repository.community.applyLocalAppUpdateConfig(savedUpdate)
-                    }
                     val savedEnsemblesRaw = prefs.savedActiveEnsemblesConfigJson.firstOrNull().orEmpty()
-                    ActiveEnsemblesConfig.fromRawJson(savedEnsemblesRaw)?.let { savedEnsembles ->
-                        repository.community.applyLocalActiveEnsemblesConfig(savedEnsembles)
-                    }
                     val savedBtmoRaw = prefs.savedBtmoPublicOverviewJson.firstOrNull().orEmpty()
-                    if (savedBtmoRaw.isNotBlank()) {
-                        runCatching { JSONObject(savedBtmoRaw) }.getOrNull()?.let { obj ->
-                            _btmoPublicOverview.value = BtmoNetworkJsonMapper.parsePublicOverview(obj)
+                    withContext(Dispatchers.Default) {
+                        com.example.ui.theme.MokCardThemeConfig.fromRawJson(savedThemeRaw)?.let { savedTheme ->
+                            repository.community.applyLocalCardThemeConfig(savedTheme)
+                        }
+                        com.example.ui.cms.MokCmsConfig.fromRawJson(savedCmsRaw)?.let { savedCms ->
+                            repository.community.cmsStore.applySeededCacheIfFresh(
+                                cached = savedCms,
+                                locale = cmsLocaleInitial,
+                                expectedGeneration = cmsHydrationGen
+                            )
+                        }
+                        SmartTrebleClefConfig.fromRawJson(savedClefRaw)?.let { savedClef ->
+                            repository.community.applyLocalSmartTrebleClefConfig(savedClef)
+                        }
+                        AppUpdateConfig.fromRawJson(savedAppUpdateRaw)?.let { savedUpdate ->
+                            repository.community.applyLocalAppUpdateConfig(savedUpdate)
+                        }
+                        ActiveEnsemblesConfig.fromRawJson(savedEnsemblesRaw)?.let { savedEnsembles ->
+                            repository.community.applyLocalActiveEnsemblesConfig(savedEnsembles)
+                        }
+                        if (savedBtmoRaw.isNotBlank()) {
+                            runCatching { JSONObject(savedBtmoRaw) }.getOrNull()?.let { obj ->
+                                _btmoPublicOverview.value = BtmoNetworkJsonMapper.parsePublicOverview(obj)
+                            }
                         }
                     }
                     val lastInstalledCode = prefs.lastInstalledVersionCode.firstOrNull() ?: 0
@@ -1522,6 +1535,7 @@ class BetmoViewModel(
                 } finally {
                     sessionRestoreDeferred.complete(Unit)
                 }
+                offlineHydrationJob.join()
                 performSyncWithBackend(force = true, overrideBaseUrl = null, silent = false)
             }
             viewModelScope.launch {
@@ -1735,7 +1749,9 @@ class BetmoViewModel(
             lastSyncAttemptEpochMs = System.currentTimeMillis()
             val netAvailable = isDeviceNetworkConnected()
             if (!netAvailable) {
-                val (hasCache, cachedAt) = repository.hydrateFromOfflineCache()
+                val (hasCache, cachedAt) = withContext(Dispatchers.IO) {
+                    repository.hydrateFromOfflineCache()
+                }
                 _syncState.value = BackendSyncState(
                     status = SyncConnectionStatus.OFFLINE,
                     lastSyncedEpochMs = cachedAt.takeIf { it > 0L } ?: _syncState.value.lastSyncedEpochMs,
@@ -1757,7 +1773,9 @@ class BetmoViewModel(
 
             val sessionEpochAtStart = sessionMutationEpoch
             val currentSession = _portalSession.value
-            val result = repository.synchronizeWithBackend(currentSession, overrideBaseUrl)
+            val result = withContext(Dispatchers.IO) {
+                repository.synchronizeWithBackend(currentSession, overrideBaseUrl)
+            }
 
             // Guard against race conditions: if the user logged in/out while sync was in flight,
             // never overwrite or invalidate the newer session with a stale sync response.

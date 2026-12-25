@@ -413,8 +413,9 @@ fun MusicHallsHubBlock(
         }
     }
 
-    ProvideLiveHallsTheme(themeConfig) {
+    CompositionLocalProvider(LocalLiveHallsTheme provides MokHallsLightColors) {
         val colors = LocalLiveHallsTheme.current
+        val adminColors = themeConfig.colors
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             LazyColumn(
                 modifier = modifier
@@ -424,11 +425,11 @@ fun MusicHallsHubBlock(
                 contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // ── SERVER-VERIFIED MANAGER BAR (Hidden from ordinary users) ──
+                // ── SERVER-VERIFIED MANAGER BAR (Hidden from ordinary users; keeps admin preset colors) ──
                 if (isVerifiedManager) {
                     item(key = "live_halls_manager_toolbar") {
                         LiveHallsManagerToolbar(
-                            colors = colors,
+                            colors = adminColors,
                             managerModeEnabled = managerModeEnabled,
                             feedback = managerFeedback,
                             onToggleMode = { managerModeEnabled = !managerModeEnabled },
@@ -497,7 +498,7 @@ fun MusicHallsHubBlock(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     CircularProgressIndicator(
-                                        color = colors.primaryAccent,
+                                        color = colors.secondaryAccent,
                                         strokeWidth = 2.5.dp,
                                         modifier = Modifier.size(26.dp)
                                     )
@@ -580,13 +581,13 @@ fun MusicHallsHubBlock(
 
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = colors.surface,
-                            border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f))
+                            color = colors.backgroundSecondary,
+                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.5f))
                         ) {
                             MokText(
                                 text = "${toPersianDigits(liveHalls.size.toString())} تالار فعال",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary,
+                                color = colors.textPrimary,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                             )
                         }
@@ -628,7 +629,7 @@ fun MusicHallsHubBlock(
             managingHall?.let { selected ->
                 HallCircleManagerSheet(
                     hall = selected,
-                    colors = colors,
+                    colors = adminColors,
                     isBusy = isSubmittingMutation,
                     errorMessage = managerError,
                     onDismiss = { managingHall = null; managerError = null },
@@ -684,7 +685,7 @@ fun MusicHallsHubBlock(
             if (showKermanshahSheet) {
                 KermanshahVenueRegisterSheet(
                     existingHalls = catalogHalls,
-                    colors = colors,
+                    colors = adminColors,
                     isSubmitting = isSubmittingMutation,
                     errorMessage = managerError,
                     onDismiss = { showKermanshahSheet = false; managerError = null },
@@ -1040,7 +1041,7 @@ private fun HallDiscoveryCircleItem(
             if (isLive) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = colors.semanticLiveRing,
+                    color = Color(0xFF047857),
                     border = BorderStroke(1.5.dp, colors.background),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1048,7 +1049,7 @@ private fun HallDiscoveryCircleItem(
                 ) {
                     MokText(
                         text = "زنده",
-                        color = Color(0xFF042218),
+                        color = Color.White,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
@@ -1101,7 +1102,8 @@ private fun LiveHallActiveCard(
             .testTag("live_hall_card_${hall.hallId}"),
         shape = RoundedCornerShape(18.dp),
         color = colors.cardBackground,
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.78f))
+        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.5f)),
+        shadowElevation = 2.dp
     ) {
         Row(
             modifier = Modifier
@@ -1110,7 +1112,7 @@ private fun LiveHallActiveCard(
         ) {
             Box(
                 modifier = Modifier
-                    .width(3.5.dp)
+                    .width(3.dp)
                     .fillMaxHeight()
                     .background(colors.primaryAccent)
             )
@@ -1159,7 +1161,7 @@ private fun LiveHallActiveCard(
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = colors.semanticLiveRing,
+                        color = Color(0xFF047857),
                         border = BorderStroke(1.5.dp, colors.cardBackground),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -1178,7 +1180,7 @@ private fun LiveHallActiveCard(
                             )
                             MokText(
                                 text = "زنده",
-                                color = Color(0xFF042218),
+                                color = Color.White,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 fontWeight = FontWeight.Bold
                             )
@@ -1275,8 +1277,8 @@ private fun LiveHallActiveCard(
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = colors.semanticLiveRing.copy(alpha = 0.14f),
-                        border = BorderStroke(0.8.dp, colors.semanticLiveRing.copy(alpha = 0.35f))
+                        color = Color(0xFFECFDF5),
+                        border = BorderStroke(0.8.dp, Color(0xFF047857).copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1286,13 +1288,13 @@ private fun LiveHallActiveCard(
                             Icon(
                                 imageVector = Icons.Default.Visibility,
                                 contentDescription = "تعداد بینندگان",
-                                tint = colors.semanticLiveRing,
+                                tint = Color(0xFF047857),
                                 modifier = Modifier.size(13.dp)
                             )
                             MokText(
                                 text = "${formatPersianCount(viewerCount)} بیننده",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.semanticLiveRing,
+                                color = Color(0xFF047857),
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -1307,6 +1309,7 @@ private fun LiveHallActiveCard(
                         containerColor = colors.buttonBackground,
                         contentColor = colors.buttonText
                     ),
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.7f)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -1351,8 +1354,8 @@ private fun CompactLiveEmptyState(colors: LiveHallsThemeColors) {
             .fillMaxWidth()
             .testTag("live_halls_empty_state"),
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.5f))
+        color = colors.backgroundSecondary,
+        border = BorderStroke(1.dp, colors.border)
     ) {
         Row(
             modifier = Modifier
@@ -1364,7 +1367,7 @@ private fun CompactLiveEmptyState(colors: LiveHallsThemeColors) {
             Icon(
                 imageVector = Icons.Default.VideocamOff,
                 contentDescription = null,
-                tint = colors.textSecondary.copy(alpha = 0.75f),
+                tint = colors.secondaryAccent.copy(alpha = 0.85f),
                 modifier = Modifier.size(20.dp)
             )
             MokText(
@@ -1392,7 +1395,7 @@ private fun CompactApiErrorRow(
             .testTag("live_halls_error_row"),
         shape = RoundedCornerShape(12.dp),
         color = colors.cardBackground,
-        border = BorderStroke(1.dp, LiveBadgeDangerRed.copy(alpha = 0.45f))
+        border = BorderStroke(1.dp, Color(0xFFB91C1C).copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier
@@ -1413,9 +1416,9 @@ private fun CompactApiErrorRow(
                 onClick = onRetry,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = "تلاش مجدد", tint = colors.primaryAccent, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Refresh, contentDescription = "تلاش مجدد", tint = colors.secondaryAccent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                MokText("تلاش مجدد", color = colors.primaryAccent, style = MaterialTheme.typography.labelSmall)
+                MokText("تلاش مجدد", color = colors.secondaryAccent, style = MaterialTheme.typography.labelSmall)
             }
         }
     }

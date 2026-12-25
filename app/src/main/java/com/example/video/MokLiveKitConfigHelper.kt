@@ -80,14 +80,18 @@ object MokLiveKitConfigHelper {
         val lkIceServers = if (useCustomIce) toLiveKitIceServers(iceServers) else emptyList()
         val policy = resolveLiveKitTransportPolicy(iceTransportPolicy)
 
-        // Pass `rtcConfig` with `iceTransportsType = ALL` (never forced to RELAY unless explicitly
-        // configured by the server). Only attach `iceServers` when the backend supplies them and
-        // LiveKit Server is NOT the sole ICE authority.
-        val rtcConfig = LkPeerConnection.RTCConfiguration(lkIceServers).apply {
-            iceTransportsType = policy
-            bundlePolicy = LkPeerConnection.BundlePolicy.MAXBUNDLE
-            rtcpMuxPolicy = LkPeerConnection.RtcpMuxPolicy.REQUIRE
-            continualGatheringPolicy = LkPeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        // Pass `rtcConfig` only when custom ICE servers or a non-default transport policy (e.g. relay)
+        // are required. When LiveKit Server is the sole ICE authority (`iceConfigSource == LIVEKIT_SERVER`
+        // and policy is ALL), leave `rtcConfig = null` so LiveKit's `JoinResponse.ice_servers` is untouched.
+        val rtcConfig = if (lkIceServers.isNotEmpty() || policy != LkPeerConnection.IceTransportsType.ALL) {
+            LkPeerConnection.RTCConfiguration(lkIceServers).apply {
+                iceTransportsType = policy
+                bundlePolicy = LkPeerConnection.BundlePolicy.MAXBUNDLE
+                rtcpMuxPolicy = LkPeerConnection.RtcpMuxPolicy.REQUIRE
+                continualGatheringPolicy = LkPeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+            }
+        } else {
+            null
         }
 
         return ConnectOptions(

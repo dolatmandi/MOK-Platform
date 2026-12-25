@@ -22,6 +22,7 @@ import com.example.ui.halls.MusicHallSfuInfo
 import com.example.ui.halls.MusicHallVideo
 import com.example.ui.halls.MusicHallsListPayload
 import com.example.ui.halls.toHexRgb
+import com.example.video.MokWebRtcDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -646,6 +647,13 @@ object MusicHallsApiClient {
                 val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/join", "POST", token, guestToken, JSONObject())
                 val live = parseLive(json.optJSONObject("live")) ?: error("لایو یافت نشد.")
                 val sfu = parseSfu(json.optJSONObject("sfu"))
+                MokWebRtcDiagnostics.logLiveKit(
+                    "join_response hallId=$hallId liveId=$liveId status=${live.status} " +
+                        "sfuMode=${sfu.sfuMode} join_url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} " +
+                        "room=${sfu.sfuRoomName} canPublish=${sfu.canPublish} canSubscribe=${sfu.canSubscribe} " +
+                        "hasToken=${sfu.sfuToken.isNotBlank()} iceSource=${sfu.iceConfigSource} " +
+                        "turnConfigured=${sfu.turnConfigured} iceCount=${sfu.iceServers.size}"
+                )
                 val comments = (json.optJSONArray("comments") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { parseComment(a.optJSONObject(it)) } }
                 HallLiveJoinPayload(
                     live = live,
@@ -910,10 +918,10 @@ object MusicHallsApiClient {
             listOf("stun:stun.l.google.com:19302")
         }
         return MusicHallSfuInfo(
-            sfuMode = o.optString("sfuMode", "WEBRTC_SFU_SIGNALING"),
-            sfuUrl = o.optString("sfuUrl"),
-            sfuRoomName = o.optString("sfuRoomName"),
-            sfuToken = o.optString("sfuToken"),
+            sfuMode = o.optString("sfuMode", "WEBRTC_SFU_SIGNALING").trim(),
+            sfuUrl = o.optString("sfuUrl").trim(),
+            sfuRoomName = o.optString("sfuRoomName").trim(),
+            sfuToken = o.optString("sfuToken").trim(),
             canPublish = o.optBoolean("canPublish", false),
             canSubscribe = o.optBoolean("canSubscribe", true),
             canPublishData = o.optBoolean("canPublishData", true),

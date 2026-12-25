@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -143,6 +144,10 @@ fun MusicHallCountdownCard(
         else -> "تالار موسیقی"
     }
 
+    val isLight = liveTheme.background.luminance() > 0.5f
+    val openGreen = if (isLight) Color(0xFF047857) else Color(0xFF4ADE80)
+    val openPillBg = if (isLight) Color(0xFFECFDF5) else SuccessGreen.copy(alpha = 0.25f)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -150,8 +155,8 @@ fun MusicHallCountdownCard(
             .testTag("music_hall_countdown_card"),
         shape = RoundedCornerShape(22.dp),
         color = liveTheme.background,
-        border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = 0.5f)),
-        shadowElevation = 8.dp
+        border = BorderStroke(1.dp, liveTheme.primaryAccent.copy(alpha = if (isLight) 0.55f else 0.5f)),
+        shadowElevation = if (isLight) 3.dp else 8.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (coverImageUrl.isNotBlank()) {
@@ -161,7 +166,7 @@ fun MusicHallCountdownCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .matchParentSize()
-                        .alpha(0.24f)
+                        .alpha(if (isLight) 0.10f else 0.24f)
                 )
             }
             Box(
@@ -169,10 +174,17 @@ fun MusicHallCountdownCard(
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                liveTheme.background.copy(alpha = 0.78f),
-                                liveTheme.surface.copy(alpha = 0.94f)
-                            )
+                            if (isLight) {
+                                listOf(
+                                    liveTheme.background.copy(alpha = 0.90f),
+                                    liveTheme.backgroundSecondary.copy(alpha = 0.96f)
+                                )
+                            } else {
+                                listOf(
+                                    liveTheme.background.copy(alpha = 0.78f),
+                                    liveTheme.surface.copy(alpha = 0.94f)
+                                )
+                            }
                         )
                     )
             )
@@ -186,8 +198,8 @@ fun MusicHallCountdownCard(
                 // Status pill
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (isOpen) SuccessGreen.copy(alpha = 0.25f) else liveTheme.primaryAccent.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, if (isOpen) SuccessGreen else liveTheme.primaryAccent.copy(alpha = 0.65f))
+                    color = if (isOpen) openPillBg else if (isLight) liveTheme.backgroundSecondary else liveTheme.primaryAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, if (isOpen) openGreen else liveTheme.primaryAccent.copy(alpha = 0.65f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -199,12 +211,12 @@ fun MusicHallCountdownCard(
                                 .size(8.dp)
                                 .clip(CircleShape)
                                 .alpha(pulse)
-                                .background(if (isOpen) Color(0xFF4ADE80) else liveTheme.primaryAccent)
+                                .background(if (isOpen) openGreen else liveTheme.primaryAccent)
                         )
                         MokText(
                             text = if (isOpen) "بازگشایی شد • $destinationLabel" else "شمارش معکوس بازگشایی • $destinationLabel",
                             style = MaterialTheme.typography.labelMedium,
-                            color = liveTheme.textPrimary
+                            color = if (isOpen && isLight) openGreen else liveTheme.textPrimary
                         )
                     }
                 }
@@ -224,7 +236,7 @@ fun MusicHallCountdownCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color(0xFF4ADE80))
+                        Icon(Icons.Default.LockOpen, contentDescription = null, tint = openGreen)
                         MokText(
                             text = "درِ $hallName اکنون باز است",
                             style = MaterialTheme.typography.titleMedium,
@@ -236,6 +248,7 @@ fun MusicHallCountdownCard(
                         Button(
                             onClick = onOpenNowClick,
                             colors = ButtonDefaults.buttonColors(containerColor = liveTheme.buttonBackground, contentColor = liveTheme.buttonText),
+                            border = if (isLight) BorderStroke(1.dp, liveTheme.primaryAccent) else null,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -266,7 +279,7 @@ fun MusicHallCountdownCard(
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
-                            tint = liveTheme.secondaryAccent.copy(alpha = 0.85f),
+                            tint = if (isLight) liveTheme.primaryAccent else liveTheme.secondaryAccent.copy(alpha = 0.85f),
                             modifier = Modifier.size(16.dp)
                         )
                         MokText(
@@ -288,10 +301,11 @@ private fun CountdownDigitBox(
     modifier: Modifier = Modifier
 ) {
     val liveTheme = LocalLiveHallsTheme.current
+    val isLight = liveTheme.background.luminance() > 0.5f
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(liveTheme.cardBackground.copy(alpha = 0.92f))
+            .background(if (isLight) liveTheme.backgroundSecondary else liveTheme.cardBackground.copy(alpha = 0.92f))
             .border(1.dp, liveTheme.border, RoundedCornerShape(14.dp))
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -305,7 +319,7 @@ private fun CountdownDigitBox(
         MokText(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = CreamBg.copy(alpha = 0.78f)
+            color = liveTheme.textSecondary
         )
     }
 }

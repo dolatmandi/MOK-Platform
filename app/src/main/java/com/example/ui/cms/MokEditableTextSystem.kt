@@ -113,8 +113,21 @@ fun resolveCmsScreenScope(rawRoute: String?): String {
         route.contains("form") || route.contains("request") || route.contains("register") -> "forms"
         route.contains("about") || route.contains("info") || route.contains("guide") || route.contains("rules") -> "info"
         route.contains("auth") || route.contains("login") || route.contains("welcome") || route.contains("splash") -> "auth"
-        else -> route.substringBefore('/').substringBefore('?').replace(Regex("[^a-z0-9_]+"), "_").trim('_').ifBlank { "global" }
+        else -> route.substringBefore('/').substringBefore('?').replace(CMS_ROUTE_CLEAN_REGEX, "_").trim('_').ifBlank { "global" }
     }
+}
+
+private val CMS_ROUTE_CLEAN_REGEX = Regex("[^a-z0-9_]+")
+private val CMS_SCREEN_CLEAN_REGEX = Regex("[^a-z0-9_.-]+")
+private val CMS_WHITESPACE_REGEX = Regex("\\s+")
+private val CMS_HEX_CHARS = "0123456789abcdef".toCharArray()
+private val cmsSha256 = object : ThreadLocal<MessageDigest>() {
+    override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-256")
+}
+private const val CMS_KEY_CACHE_MAX = 2048
+private val cmsKeyCache = object : LinkedHashMap<String, String>(256, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+        size > CMS_KEY_CACHE_MAX
 }
 
 /**
@@ -123,11 +136,26 @@ fun resolveCmsScreenScope(rawRoute: String?): String {
  * consistently and never break when lists reorder or scroll.
  */
 fun stableCmsTextKey(screenId: String, defaultText: String): String {
-    val cleanScreen = screenId.trim().lowercase().replace(Regex("[^a-z0-9_.-]+"), "_").trim('_').ifBlank { "global" }
-    val normalized = defaultText.trim().replace(Regex("\\s+"), " ")
-    val digest = MessageDigest.getInstance("SHA-256").digest("$cleanScreen|$normalized".toByteArray(Charsets.UTF_8))
-    val hex = digest.take(5).joinToString("") { "%02x".format(it) }
-    return "screen.$cleanScreen.txt_$hex"
+    val rawLookup = "$screenId|$defaultText"
+    synchronized(cmsKeyCache) {
+        cmsKeyCache[rawLookup]?.let { return it }
+    }
+    val cleanScreen = screenId.trim().lowercase().replace(CMS_SCREEN_CLEAN_REGEX, "_").trim('_').ifBlank { "global" }
+    val normalized = defaultText.trim().replace(CMS_WHITESPACE_REGEX, " ")
+    val md = cmsSha256.get() ?: MessageDigest.getInstance("SHA-256")
+    md.reset()
+    val digest = md.digest("$cleanScreen|$normalized".toByteArray(Charsets.UTF_8))
+    val hexChars = CharArray(10)
+    for (i in 0 until 5) {
+        val v = digest[i].toInt() and 0xFF
+        hexChars[i * 2] = CMS_HEX_CHARS[v ushr 4]
+        hexChars[i * 2 + 1] = CMS_HEX_CHARS[v and 0x0F]
+    }
+    val key = "screen.$cleanScreen.txt_${String(hexChars)}"
+    synchronized(cmsKeyCache) {
+        cmsKeyCache[rawLookup] = key
+    }
+    return key
 }
 
 /**

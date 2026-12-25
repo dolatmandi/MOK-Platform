@@ -96,6 +96,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -685,44 +686,65 @@ fun MokGuestIdentityDialog(
         }
     }
 
+    val dialogWhite = Color(0xFFFFFFFF)
+    val fieldSoftBg = Color(0xFFF7F8FA)
+    val deepNavyTitle = Color(0xFF09182B)
+    val primaryNavy = Color(0xFF102542)
+    val primaryInk = Color(0xFF171717)
+    val secondaryInk = Color(0xFF454545)
+    val subtleGold = Color(0xFFD6A83D)
+    val readableGoldText = Color(0xFF8C6209)
+
     MokSafeFormDialog(
         title = "معرفی سریع برای ارسال دیدگاه",
-        headerColor = MokDeepNavy,
+        headerColor = dialogWhite,
         onDismiss = onDismiss,
         dismissEnabled = !submitting,
         dialogTestTag = "mok_guest_identity_dialog",
-        containerColor = MokDeepNavy,
+        containerColor = dialogWhite,
+        headerTextColor = deepNavyTitle,
+        closeIconTint = primaryNavy,
+        dialogBorderBrush = SolidColor(subtleGold),
+        dialogBorderWidth = 1.dp,
+        headerBottomDividerColor = subtleGold.copy(alpha = 0.45f),
         footerContent = {
             MokFormActionFooter(
                 cancelLabel = "انصراف",
                 submitLabel = "تایید و ادامه",
-                accentColor = GoldAccent,
+                accentColor = primaryNavy,
                 isSubmitting = submitting,
                 onCancel = onDismiss,
                 onSubmit = { validateAndSubmit() },
-                submitTestTag = "guest_identity_submit_btn"
+                submitTestTag = "guest_identity_submit_btn",
+                cancelTextColor = primaryNavy,
+                submitContentColor = Color.White,
+                submitBorder = BorderStroke(1.dp, subtleGold)
             )
         }
     ) {
         MokText(
             text = "برای ارسال دیدگاه، لطفاً اطلاعات زیر را وارد کنید.",
             style = MaterialTheme.typography.titleSmall,
-            color = GoldLight,
+            color = readableGoldText,
             lineHeight = 22.sp
         )
         MokText(
             text = "شماره تماس شما محرمانه می‌ماند و در بخش عمومی نمایش داده نمی‌شود.",
             style = MaterialTheme.typography.bodySmall,
-            color = CreamBg.copy(alpha = 0.72f)
+            color = secondaryInk
         )
         val fieldColors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = GoldLight,
-            unfocusedBorderColor = GoldAccent.copy(alpha = 0.42f),
-            focusedTextColor = WarmWhite,
-            unfocusedTextColor = CreamBg,
-            focusedLabelColor = GoldLight,
-            unfocusedLabelColor = CreamBg.copy(alpha = 0.65f),
-            cursorColor = GoldLight
+            focusedContainerColor = dialogWhite,
+            unfocusedContainerColor = fieldSoftBg,
+            focusedBorderColor = primaryNavy,
+            unfocusedBorderColor = subtleGold.copy(alpha = 0.65f),
+            focusedTextColor = primaryInk,
+            unfocusedTextColor = primaryInk,
+            focusedLabelColor = primaryNavy,
+            unfocusedLabelColor = secondaryInk,
+            focusedPlaceholderColor = secondaryInk.copy(alpha = 0.78f),
+            unfocusedPlaceholderColor = secondaryInk.copy(alpha = 0.78f),
+            cursorColor = primaryNavy
         )
         OutlinedTextField(
             value = firstName,
@@ -757,14 +779,14 @@ fun MokGuestIdentityDialog(
         )
         AnimatedVisibility(visible = !errorMsg.isNullOrBlank()) {
             Surface(
-                color = ErrorRed.copy(alpha = 0.22f),
+                color = Color(0xFFFEF2F2),
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f))
+                border = BorderStroke(1.dp, Color(0xFFB91C1C).copy(alpha = 0.55f))
             ) {
                 MokText(
                     text = errorMsg.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = WarmWhite,
+                    color = Color(0xFF991B1B),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
@@ -793,7 +815,8 @@ fun MokHallCommentsBottomSheet(
     onBlockUser: (MusicHallComment) -> Unit,
     reactions: List<com.example.data.model.QuickReactionSummary> = com.example.data.model.QUICK_REACTION_EMOJIS.map { com.example.data.model.QuickReactionSummary(it) },
     onSelectReaction: (String) -> Unit = {},
-    currentAvatarUrl: String = ""
+    currentAvatarUrl: String = "",
+    darkSurface: Boolean = true
 ) {
     var replyingTo by remember { mutableStateOf<com.example.data.model.UniversalCommentItem?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -841,7 +864,7 @@ fun MokHallCommentsBottomSheet(
         isAuthenticated = true,
         currentDisplayName = currentDisplayName,
         currentAvatarUrl = currentAvatarUrl,
-        darkSurface = true,
+        darkSurface = darkSurface,
         reactions = reactions,
         replyingTo = replyingTo,
         onReplyTargetChange = { replyingTo = it; sendError = null },

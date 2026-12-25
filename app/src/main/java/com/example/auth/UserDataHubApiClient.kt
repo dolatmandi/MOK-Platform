@@ -24,6 +24,7 @@ import com.example.data.model.UserDataHubUsersPage
 import com.example.data.model.UserDataHubUsersQuery
 import com.example.data.model.UserDataHubXlsxBinary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,32 +44,46 @@ object UserDataHubApiClient {
         token: String,
         timeframe: String = "30d",
         overrideBaseUrl: String? = null
-    ): Result<UserDataHubDashboard> = withContext(Dispatchers.IO) {
-        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val qs = buildQueryString(mapOf("timeframe" to timeframe))
-        AdminAuthClient.requestJson(
-            method = "GET",
-            endpoint = "$baseUrl/api/admin/user-data-hub/dashboard?$qs",
-            payload = null,
-            token = token
-        ).map { parseDashboard(it) }
+    ): Result<UserDataHubDashboard> {
+        val rawRes = withContext(Dispatchers.IO) {
+            val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val qs = buildQueryString(mapOf("timeframe" to timeframe))
+            AdminAuthClient.requestJson(
+                method = "GET",
+                endpoint = "$baseUrl/api/admin/user-data-hub/dashboard?$qs",
+                payload = null,
+                token = token
+            )
+        }
+        val obj = rawRes.getOrElse { return Result.failure(it) }
+        return withContext(Dispatchers.Default) {
+            ensureActive()
+            Result.success(parseDashboard(obj))
+        }
     }
 
     suspend fun fetchUsers(
         token: String,
         query: UserDataHubUsersQuery,
         overrideBaseUrl: String? = null
-    ): Result<UserDataHubUsersPage> = withContext(Dispatchers.IO) {
-        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val qs = buildQueryString(queryToParams(query))
-        AdminAuthClient.requestJson(
-            method = "GET",
-            endpoint = "$baseUrl/api/admin/user-data-hub/users?$qs",
-            payload = null,
-            token = token
-        ).map { parseUsersPage(it) }
+    ): Result<UserDataHubUsersPage> {
+        val rawRes = withContext(Dispatchers.IO) {
+            val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val qs = buildQueryString(queryToParams(query))
+            AdminAuthClient.requestJson(
+                method = "GET",
+                endpoint = "$baseUrl/api/admin/user-data-hub/users?$qs",
+                payload = null,
+                token = token
+            )
+        }
+        val obj = rawRes.getOrElse { return Result.failure(it) }
+        return withContext(Dispatchers.Default) {
+            ensureActive()
+            Result.success(parseUsersPage(obj))
+        }
     }
 
     suspend fun fetchSection(
@@ -83,41 +98,55 @@ object UserDataHubApiClient {
         subCategoryId: String = "ALL",
         ageGroupKey: String = "ALL",
         overrideBaseUrl: String? = null
-    ): Result<UserDataHubSectionPage> = withContext(Dispatchers.IO) {
-        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val params = buildMap {
-            put("q", search.trim())
-            put("status", status)
-            put("page", page.toString())
-            put("pageSize", pageSize.toString())
-            if (pillarId.isNotBlank() && !pillarId.equals("ALL", ignoreCase = true)) put("pillarId", pillarId.trim())
-            if (categoryId.isNotBlank() && !categoryId.equals("ALL", ignoreCase = true)) put("categoryId", categoryId.trim())
-            if (subCategoryId.isNotBlank() && !subCategoryId.equals("ALL", ignoreCase = true)) put("subCategoryId", subCategoryId.trim())
-            if (ageGroupKey.isNotBlank() && !ageGroupKey.equals("ALL", ignoreCase = true)) put("ageGroupKey", ageGroupKey.trim())
+    ): Result<UserDataHubSectionPage> {
+        val rawRes = withContext(Dispatchers.IO) {
+            val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val params = buildMap {
+                put("q", search.trim())
+                put("status", status)
+                put("page", page.toString())
+                put("pageSize", pageSize.toString())
+                if (pillarId.isNotBlank() && !pillarId.equals("ALL", ignoreCase = true)) put("pillarId", pillarId.trim())
+                if (categoryId.isNotBlank() && !categoryId.equals("ALL", ignoreCase = true)) put("categoryId", categoryId.trim())
+                if (subCategoryId.isNotBlank() && !subCategoryId.equals("ALL", ignoreCase = true)) put("subCategoryId", subCategoryId.trim())
+                if (ageGroupKey.isNotBlank() && !ageGroupKey.equals("ALL", ignoreCase = true)) put("ageGroupKey", ageGroupKey.trim())
+            }
+            val qs = buildQueryString(params)
+            AdminAuthClient.requestJson(
+                method = "GET",
+                endpoint = "$baseUrl/api/admin/user-data-hub/sections/${Uri.encode(sectionKey)}?$qs",
+                payload = null,
+                token = token
+            )
         }
-        val qs = buildQueryString(params)
-        AdminAuthClient.requestJson(
-            method = "GET",
-            endpoint = "$baseUrl/api/admin/user-data-hub/sections/${Uri.encode(sectionKey)}?$qs",
-            payload = null,
-            token = token
-        ).map { parseSectionPage(it, sectionKey) }
+        val obj = rawRes.getOrElse { return Result.failure(it) }
+        return withContext(Dispatchers.Default) {
+            ensureActive()
+            Result.success(parseSectionPage(obj, sectionKey))
+        }
     }
 
     suspend fun fetchDossier(
         token: String,
         userId: String,
         overrideBaseUrl: String? = null
-    ): Result<UserDataHubDossier> = withContext(Dispatchers.IO) {
-        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        AdminAuthClient.requestJson(
-            method = "GET",
-            endpoint = "$baseUrl/api/admin/user-data-hub/users/${Uri.encode(userId)}/dossier",
-            payload = null,
-            token = token
-        ).map { parseDossier(it) }
+    ): Result<UserDataHubDossier> {
+        val rawRes = withContext(Dispatchers.IO) {
+            val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            AdminAuthClient.requestJson(
+                method = "GET",
+                endpoint = "$baseUrl/api/admin/user-data-hub/users/${Uri.encode(userId)}/dossier",
+                payload = null,
+                token = token
+            )
+        }
+        val obj = rawRes.getOrElse { return Result.failure(it) }
+        return withContext(Dispatchers.Default) {
+            ensureActive()
+            Result.success(parseDossier(obj))
+        }
     }
 
     suspend fun exportXlsx(
@@ -130,41 +159,48 @@ object UserDataHubApiClient {
         sectionStatus: String = "ALL",
         sectionPillarId: String = "ALL",
         overrideBaseUrl: String? = null
-    ): Result<UserDataHubXlsxBinary> = withContext(Dispatchers.IO) {
-        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val params = buildMap {
-            put("scope", scope)
-            put("format", "json")
-            if (sectionKey.isNotBlank()) put("sectionKey", sectionKey)
-            if (userId.isNotBlank()) put("userId", userId)
-            when (scope.uppercase()) {
-                "SECTION" -> {
-                    if (sectionSearch.isNotBlank()) put("q", sectionSearch.trim())
-                    if (sectionStatus.isNotBlank() && sectionStatus != "ALL") put("status", sectionStatus)
-                    if (sectionPillarId.isNotBlank() && !sectionPillarId.equals("ALL", ignoreCase = true)) put("pillarId", sectionPillarId.trim())
+    ): Result<UserDataHubXlsxBinary> {
+        val rawRes = withContext(Dispatchers.IO) {
+            val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val params = buildMap {
+                put("scope", scope)
+                put("format", "json")
+                if (sectionKey.isNotBlank()) put("sectionKey", sectionKey)
+                if (userId.isNotBlank()) put("userId", userId)
+                when (scope.uppercase()) {
+                    "SECTION" -> {
+                        if (sectionSearch.isNotBlank()) put("q", sectionSearch.trim())
+                        if (sectionStatus.isNotBlank() && sectionStatus != "ALL") put("status", sectionStatus)
+                        if (sectionPillarId.isNotBlank() && !sectionPillarId.equals("ALL", ignoreCase = true)) put("pillarId", sectionPillarId.trim())
+                    }
+                    "USERS" -> putAll(queryToParams(query.copy(page = 1, pageSize = 2000)))
                 }
-                "USERS" -> putAll(queryToParams(query.copy(page = 1, pageSize = 2000)))
             }
-        }
-        val qs = buildQueryString(params)
-        AdminAuthClient.requestJson(
-            method = "GET",
-            endpoint = "$baseUrl/api/admin/user-data-hub/export/xlsx?$qs",
-            payload = null,
-            token = token
-        ).mapCatching { obj ->
-            val b64 = obj.optString("base64", "")
-            val bytes = Base64.decode(b64, Base64.DEFAULT)
-            require(bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
-                "ساختار فایل اکسل دریافت‌شده معتبر نیست."
-            }
-            UserDataHubXlsxBinary(
-                filename = obj.optString("filename", "mok_user_data_hub.xlsx"),
-                sheetName = obj.optString("sheetName", "MOK"),
-                count = obj.optInt("count", 0),
-                bytes = bytes
+            val qs = buildQueryString(params)
+            AdminAuthClient.requestJson(
+                method = "GET",
+                endpoint = "$baseUrl/api/admin/user-data-hub/export/xlsx?$qs",
+                payload = null,
+                token = token
             )
+        }
+        val obj = rawRes.getOrElse { return Result.failure(it) }
+        return withContext(Dispatchers.Default) {
+            ensureActive()
+            runCatching {
+                val b64 = obj.optString("base64", "")
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                require(bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+                    "ساختار فایل اکسل دریافت‌شده معتبر نیست."
+                }
+                UserDataHubXlsxBinary(
+                    filename = obj.optString("filename", "mok_user_data_hub.xlsx"),
+                    sheetName = obj.optString("sheetName", "MOK"),
+                    count = obj.optInt("count", 0),
+                    bytes = bytes
+                )
+            }
         }
     }
 
@@ -178,50 +214,62 @@ object UserDataHubApiClient {
         sectionStatus: String = "ALL",
         sectionPillarId: String = "ALL",
         overrideBaseUrl: String? = null
-    ): Result<UserDataHubPdfDataset> = withContext(Dispatchers.IO) {
-        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val endpoint = if (scope.equals("DOSSIER", true) && userId.isNotBlank()) {
-            "$baseUrl/api/admin/user-data-hub/users/${Uri.encode(userId)}/dossier/export/pdf-data"
-        } else {
-            val params = buildMap {
-                put("scope", scope)
-                if (sectionKey.isNotBlank()) put("sectionKey", sectionKey)
-                if (userId.isNotBlank()) put("userId", userId)
-                when (scope.uppercase()) {
-                    "SECTION" -> {
-                        if (sectionSearch.isNotBlank()) put("q", sectionSearch.trim())
-                        if (sectionStatus.isNotBlank() && sectionStatus != "ALL") put("status", sectionStatus)
-                        if (sectionPillarId.isNotBlank() && !sectionPillarId.equals("ALL", ignoreCase = true)) put("pillarId", sectionPillarId.trim())
+    ): Result<UserDataHubPdfDataset> {
+        val rawRes = withContext(Dispatchers.IO) {
+            val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            val endpoint = if (scope.equals("DOSSIER", true) && userId.isNotBlank()) {
+                "$baseUrl/api/admin/user-data-hub/users/${Uri.encode(userId)}/dossier/export/pdf-data"
+            } else {
+                val params = buildMap {
+                    put("scope", scope)
+                    if (sectionKey.isNotBlank()) put("sectionKey", sectionKey)
+                    if (userId.isNotBlank()) put("userId", userId)
+                    when (scope.uppercase()) {
+                        "SECTION" -> {
+                            if (sectionSearch.isNotBlank()) put("q", sectionSearch.trim())
+                            if (sectionStatus.isNotBlank() && sectionStatus != "ALL") put("status", sectionStatus)
+                            if (sectionPillarId.isNotBlank() && !sectionPillarId.equals("ALL", ignoreCase = true)) put("pillarId", sectionPillarId.trim())
+                        }
+                        "USERS" -> putAll(queryToParams(query.copy(page = 1, pageSize = 2000)))
                     }
-                    "USERS" -> putAll(queryToParams(query.copy(page = 1, pageSize = 2000)))
                 }
+                "$baseUrl/api/admin/user-data-hub/export/pdf-data?${buildQueryString(params)}"
             }
-            "$baseUrl/api/admin/user-data-hub/export/pdf-data?${buildQueryString(params)}"
+            AdminAuthClient.requestJson(
+                method = "GET",
+                endpoint = endpoint,
+                payload = null,
+                token = token
+            )
         }
-        AdminAuthClient.requestJson(
-            method = "GET",
-            endpoint = endpoint,
-            payload = null,
-            token = token
-        ).map { parsePdfDataset(it) }
+        val obj = rawRes.getOrElse { return Result.failure(it) }
+        return withContext(Dispatchers.Default) {
+            ensureActive()
+            Result.success(parsePdfDataset(obj))
+        }
     }
 
     suspend fun fetchAuditLogs(
         token: String,
         limit: Int = 80,
         overrideBaseUrl: String? = null
-    ): Result<List<UserDataHubAuditItem>> = withContext(Dispatchers.IO) {
-        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        AdminAuthClient.requestJson(
-            method = "GET",
-            endpoint = "$baseUrl/api/admin/user-data-hub/audit-logs?limit=$limit",
-            payload = null,
-            token = token
-        ).map { obj ->
+    ): Result<List<UserDataHubAuditItem>> {
+        val rawRes = withContext(Dispatchers.IO) {
+            val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+                ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+            AdminAuthClient.requestJson(
+                method = "GET",
+                endpoint = "$baseUrl/api/admin/user-data-hub/audit-logs?limit=$limit",
+                payload = null,
+                token = token
+            )
+        }
+        val obj = rawRes.getOrElse { return Result.failure(it) }
+        return withContext(Dispatchers.Default) {
+            ensureActive()
             val arr = obj.optJSONArray("items") ?: JSONArray()
-            buildList {
+            val list = buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     add(
@@ -238,6 +286,7 @@ object UserDataHubApiClient {
                     )
                 }
             }
+            Result.success(list)
         }
     }
 
@@ -269,11 +318,15 @@ object UserDataHubApiClient {
         val modules = buildList {
             for (i in 0 until modulesArr.length()) {
                 val m = modulesArr.optJSONObject(i) ?: continue
+                val modKey = m.optString("key")
+                val rawTitle = m.optString("titleFa")
+                val rawSubtitle = m.optString("subtitleFa")
+                val isGoldenAngels = modKey.equals("GOLDEN_ANGELS", ignoreCase = true)
                 add(
                     UserDataHubModuleBreakdown(
-                        key = m.optString("key"),
-                        titleFa = m.optString("titleFa"),
-                        subtitleFa = m.optString("subtitleFa"),
+                        key = modKey,
+                        titleFa = if (isGoldenAngels) "Golden Angels" else normalizeGoldenAngelsLabel(rawTitle),
+                        subtitleFa = if (isGoldenAngels) normalizeGoldenAngelsLabel(rawSubtitle) else rawSubtitle,
                         iconKey = m.optString("iconKey"),
                         usersCount = m.optInt("usersCount", 0),
                         unreadCount = m.optInt("unreadCount", 0)
@@ -374,21 +427,25 @@ object UserDataHubApiClient {
 
     private fun parseSectionPage(obj: JSONObject, fallbackKey: String): UserDataHubSectionPage {
         val arr = obj.optJSONArray("items") ?: JSONArray()
+        val resolvedKey = obj.optString("sectionKey", fallbackKey)
+        val isGoldenAngelsSection = resolvedKey.equals("GOLDEN_ANGELS", ignoreCase = true)
         val items = buildList {
             for (i in 0 until arr.length()) {
                 val it = arr.optJSONObject(i) ?: continue
+                val rawTitle = it.optString("title")
+                val rawSubtitle = it.optString("subtitle")
                 add(
                     UserDataHubSectionItem(
                         id = it.optString("id"),
                         kind = it.optString("kind"),
                         userId = it.optString("userId"),
-                        title = it.optString("title"),
+                        title = if (isGoldenAngelsSection) normalizeGoldenAngelsLabel(rawTitle) else rawTitle,
                         userName = it.optString("userName"),
                         phone = it.optString("phone"),
                         city = it.optString("city"),
                         status = it.optString("status"),
                         createdAtMs = it.optLong("createdAtMs", 0L),
-                        subtitle = it.optString("subtitle"),
+                        subtitle = if (isGoldenAngelsSection) normalizeGoldenAngelsLabel(rawSubtitle) else rawSubtitle,
                         sourceType = it.optString("sourceType"),
                         pillarId = it.optString("pillarId"),
                         pillarTitle = it.optString("pillarTitle"),
@@ -407,7 +464,7 @@ object UserDataHubApiClient {
         val hierarchyObj = obj.optJSONObject("ensembleHierarchy")
         val ensembleHierarchy = hierarchyObj?.let { parseEnsembleHierarchy(it) }
         return UserDataHubSectionPage(
-            sectionKey = obj.optString("sectionKey", fallbackKey),
+            sectionKey = resolvedKey,
             items = items,
             total = obj.optInt("total", items.size),
             page = obj.optInt("page", 1),
@@ -546,7 +603,16 @@ object UserDataHubApiClient {
             atlasInstrument = atlas.optString("primaryInstrument"),
             atlasRestrictedCount = atlas.optJSONArray("restrictedFlags")?.length() ?: 0,
             goldenAngelsStatus = angels.optString("status", "NONE"),
-            goldenAngelsRecords = parseRecordList(angels.optJSONArray("records"), titleKeys = listOf("sectionTitle", "title"), detailKeys = listOf("categoryLabel")),
+            goldenAngelsRecords = parseRecordList(
+                angels.optJSONArray("records"),
+                titleKeys = listOf("sectionTitle", "title"),
+                detailKeys = listOf("categoryLabel")
+            ).map { rec ->
+                rec.copy(
+                    title = normalizeGoldenAngelsLabel(rec.title),
+                    detail = normalizeGoldenAngelsLabel(rec.detail)
+                )
+            },
             ambassadors = parseRecordList(obj.optJSONArray("ambassadors"), titleKeys = listOf("sectionTitle", "targetTitle", "requestType"), detailKeys = listOf("description", "categoryLabel")),
             organizations = parseRecordList(obj.optJSONArray("organizations"), titleKeys = listOf("sectionTitle", "title"), detailKeys = listOf("categoryLabel")),
             ensemble = parseRecordList(obj.optJSONArray("ensemble"), titleKeys = listOf("title", "name", "sectionTitle"), detailKeys = listOf("role", "genre", "description")),
@@ -619,22 +685,30 @@ object UserDataHubApiClient {
                             } else {
                                 rowArr.opt(c)?.toString().orEmpty()
                             }
-                            add(cellVal)
+                            add(normalizeGoldenAngelsLabel(cellVal))
                         }
                     }
                 )
             }
         }
         return UserDataHubPdfDataset(
-            title = obj.optString("title", "گزارش رسمی MOK"),
-            sheetName = obj.optString("sheetName"),
+            title = normalizeGoldenAngelsLabel(obj.optString("title", "گزارش رسمی MOK")),
+            sheetName = normalizeGoldenAngelsLabel(obj.optString("sheetName")),
             filename = obj.optString("filename", "mok_hub_report.pdf").replace(".xlsx", ".pdf"),
-            filterSummary = obj.optString("filterSummary"),
+            filterSummary = normalizeGoldenAngelsLabel(obj.optString("filterSummary")),
             headers = headers,
             rows = rows,
             count = obj.optInt("count", rows.size),
             generatedAtIso = obj.optString("generatedAtIso")
         )
+    }
+
+    private fun normalizeGoldenAngelsLabel(raw: String): String {
+        if (raw.isBlank()) return raw
+        return raw
+            .replace("فرشتگان طلایی", "Golden Angels")
+            .replace("فرشته طلایی", "Golden Angels")
+            .replace("فرشتگان", "Golden Angels")
     }
 
     private fun JSONObject.optStringList(key: String): List<String> {

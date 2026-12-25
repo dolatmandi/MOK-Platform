@@ -49,11 +49,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -83,6 +85,11 @@ fun MokSafeFormDialog(
     bodyTestTag: String = "mok_safe_form_body",
     containerColor: Color = WarmWhite,
     footerInsideScroll: Boolean = true,
+    headerTextColor: Color = WarmWhite,
+    closeIconTint: Color = WarmWhite,
+    dialogBorderBrush: Brush = MetallicGoldBrush,
+    dialogBorderWidth: Dp = 1.2.dp,
+    headerBottomDividerColor: Color? = null,
     footerContent: @Composable RowScope.() -> Unit,
     bodyContent: @Composable ColumnScope.() -> Unit
 ) {
@@ -98,7 +105,7 @@ fun MokSafeFormDialog(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = containerColor,
-            border = BorderStroke(1.2.dp, MetallicGoldBrush),
+            border = BorderStroke(dialogBorderWidth, dialogBorderBrush),
             shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -114,29 +121,37 @@ fun MokSafeFormDialog(
                 footerHorizontalSpacing = 12.dp,
                 bodyTestTag = bodyTestTag,
                 headerContent = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(headerColor)
-                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MokText(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = WarmWhite,
-                            fontWeight = FontWeight.Normal,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { if (dismissEnabled) onDismiss() },
-                            enabled = dismissEnabled,
-                            modifier = Modifier.testTag("${dialogTestTag}_close_btn")
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(headerColor)
+                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "بستن",
-                                tint = WarmWhite
+                            MokText(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = headerTextColor,
+                                fontWeight = FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { if (dismissEnabled) onDismiss() },
+                                enabled = dismissEnabled,
+                                modifier = Modifier.testTag("${dialogTestTag}_close_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "بستن",
+                                    tint = closeIconTint
+                                )
+                            }
+                        }
+                        if (headerBottomDividerColor != null) {
+                            HorizontalDivider(
+                                thickness = 0.8.dp,
+                                color = headerBottomDividerColor
                             )
                         }
                     }
@@ -158,7 +173,10 @@ fun RowScope.MokFormActionFooter(
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
     cancelTestTag: String = "mok_form_cancel_btn",
-    submitTestTag: String = "mok_form_submit_btn"
+    submitTestTag: String = "mok_form_submit_btn",
+    cancelTextColor: Color = DeepGold,
+    submitContentColor: Color = WarmWhite,
+    submitBorder: BorderStroke? = null
 ) {
     TextButton(
         onClick = { if (!isSubmitting) onCancel() },
@@ -170,7 +188,7 @@ fun RowScope.MokFormActionFooter(
     ) {
         MokText(
             text = cancelLabel,
-            color = DeepGold,
+            color = cancelTextColor,
             maxLines = 2
         )
     }
@@ -179,8 +197,9 @@ fun RowScope.MokFormActionFooter(
         enabled = !isSubmitting && submitEnabled,
         colors = ButtonDefaults.buttonColors(
             containerColor = accentColor,
-            contentColor = WarmWhite
+            contentColor = submitContentColor
         ),
+        border = submitBorder,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .weight(1.35f)
@@ -190,7 +209,7 @@ fun RowScope.MokFormActionFooter(
         if (isSubmitting) {
             CircularProgressIndicator(
                 strokeWidth = 2.dp,
-                color = WarmWhite,
+                color = submitContentColor,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))

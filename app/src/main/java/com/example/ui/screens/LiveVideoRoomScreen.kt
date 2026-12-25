@@ -550,10 +550,12 @@ fun LiveVideoRoomScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> m.onHostPause()
+                Lifecycle.Event.ON_STOP -> m.onHostPause()
                 Lifecycle.Event.ON_RESUME -> {
                     val perms = checkLiveMediaPermissions(context)
                     m.onHostResume(hasCameraPermission = perms.hasCamera, hasAudioPermission = perms.hasAudio)
                 }
+                Lifecycle.Event.ON_DESTROY -> m.disconnect()
                 else -> Unit
             }
         }
@@ -773,6 +775,9 @@ fun LiveVideoRoomScreen(
                                     factory = { ctx ->
                                         SurfaceViewRenderer(ctx).also { manager.attachRemoteRenderer(it) }
                                     },
+                                    update = { renderer ->
+                                        manager.attachRemoteRenderer(renderer)
+                                    },
                                     onRelease = { renderer ->
                                         manager.detachRemoteRenderer(renderer)
                                     },
@@ -840,6 +845,9 @@ fun LiveVideoRoomScreen(
                                 AndroidView(
                                     factory = { ctx ->
                                         SurfaceViewRenderer(ctx).also { manager.attachLocalRenderer(it) }
+                                    },
+                                    update = { renderer ->
+                                        manager.attachLocalRenderer(renderer)
                                     },
                                     onRelease = { renderer ->
                                         manager.detachLocalRenderer(renderer)

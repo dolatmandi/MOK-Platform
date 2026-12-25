@@ -24,9 +24,19 @@
 -keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
-# Android Entry Points, WorkManager workers, Notifications & DataStore
+# Android Entry Points, Services, Fragments, WorkManager workers, Notifications & DataStore
 -keep class com.example.MainActivity { *; }
+-keep public class * extends android.app.Application { *; }
+-keep public class * extends android.app.Activity { *; }
+-keep public class * extends android.app.Service { *; }
+-keep public class * extends androidx.fragment.app.Fragment { *; }
 -keep class com.example.notifications.** { *; }
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
@@ -34,6 +44,11 @@
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
 -keep class androidx.datastore.** { *; }
 -dontwarn androidx.datastore.**
+
+# Preserve native JNI bindings across WebRTC, LiveKit, and SDKs
+-keepclassmembers class * {
+    native <methods>;
+}
 
 # Stream WebRTC (io.getstream:stream-webrtc-android:1.3.8)
 -keepclasseswithmembernames,includedescriptorclasses class org.webrtc.** {
@@ -49,8 +64,8 @@
 -dontwarn org.webrtc.**
 
 # Official LiveKit Android SDK (io.livekit:livekit-android:2.32.0)
--keep class io.livekit.android.** { *; }
--dontwarn io.livekit.android.**
+-keep class io.livekit.** { *; }
+-dontwarn io.livekit.**
 -keep class livekit.** { *; }
 -dontwarn livekit.**
 -keepclasseswithmembernames,includedescriptorclasses class livekit.org.webrtc.** {
@@ -68,6 +83,12 @@
 -keep class javax.inject.** { *; }
 -dontwarn dagger.**
 -dontwarn javax.inject.**
+
+# JNA (bundled by LiveKit 2.32.0 UniFFI data track bindings)
+-dontwarn java.awt.*
+-keep class com.sun.jna.* { *; }
+-keep class * extends com.sun.jna.* { *; }
+-keepclassmembers class * extends com.sun.jna.* { public *; }
 
 # Protobuf Lite (used by LiveKit signaling models)
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {

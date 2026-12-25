@@ -198,25 +198,42 @@ object JalaliCalendar {
         )
     }
 
+    private val ISO_FRACTION_REGEX = Regex("(\\.\\d{3})\\d+")
+    private val ISO_OFFSET_REGEX = Regex("([+-]\\d{2}):(\\d{2})$")
+    private val ISO_PATTERNS = arrayOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS",
+        "yyyy-MM-dd'T'HH:mm:ss"
+    )
+    private val isoFormatters = object : ThreadLocal<Array<java.text.SimpleDateFormat>>() {
+        override fun initialValue(): Array<java.text.SimpleDateFormat> {
+            val utc = TimeZone.getTimeZone("UTC")
+            return Array(ISO_PATTERNS.size) { idx ->
+                java.text.SimpleDateFormat(ISO_PATTERNS[idx], java.util.Locale.US).apply {
+                    timeZone = utc
+                }
+            }
+        }
+    }
+    private const val MAX_ISO_CACHE_ENTRIES = 256
+    private val formattedIsoCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_ISO_CACHE_ENTRIES
+    }
+
     fun parseIsoEpochMs(raw: String): Long? {
         val clean = raw.trim()
         if (clean.isBlank()) return null
         val normalized = clean
-            .replace(Regex("(\\.\\d{3})\\d+"), "$1")
-            .replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
-        val patterns = listOf(
-            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
-            "yyyy-MM-dd'T'HH:mm:ssX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss.SSS",
-            "yyyy-MM-dd'T'HH:mm:ss"
-        )
-        for (pattern in patterns) {
+            .replace(ISO_FRACTION_REGEX, "$1")
+            .replace(ISO_OFFSET_REGEX, "$1$2")
+        val formatters = isoFormatters.get() ?: return null
+        for (formatter in formatters) {
             val parsed = runCatching {
-                java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }.parse(normalized)?.time
+                formatter.parse(normalized)?.time
             }.getOrNull()
             if (parsed != null && parsed > 0L) return parsed
         }
@@ -224,9 +241,18 @@ object JalaliCalendar {
     }
 
     fun formatIsoDateTimeJalali(raw: String, fallback: String = ""): String {
-        val ms = parseIsoEpochMs(raw) ?: return fallback.ifBlank { raw }
+        val clean = raw.trim()
+        if (clean.isBlank()) return fallback
+        synchronized(formattedIsoCache) {
+            formattedIsoCache[clean]?.let { return it }
+        }
+        val ms = parseIsoEpochMs(clean) ?: return fallback.ifBlank { raw }
         val parts = epochMsToJalaliParts(ms, "Asia/Tehran")
-        return "${parts.formattedDate()} • ${parts.formattedTime()}"
+        val formatted = "${parts.formattedDate()} • ${parts.formattedTime()}"
+        synchronized(formattedIsoCache) {
+            formattedIsoCache[clean] = formatted
+        }
+        return formatted
     }
 }
 

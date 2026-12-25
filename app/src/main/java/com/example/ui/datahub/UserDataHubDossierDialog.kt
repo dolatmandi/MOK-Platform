@@ -63,7 +63,9 @@ fun UserDataHubDossierDialog(
     isExporting: Boolean,
     onExportXlsx: (userId: String) -> Unit,
     onExportPdf: (userId: String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    createdAtFormatted: String? = null,
+    lastActiveFormatted: String? = null
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -79,13 +81,13 @@ fun UserDataHubDossierDialog(
                     shape = RoundedCornerShape(20.dp),
                     color = HubObsidianBlack,
                     shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, HubBorderNavy)
+                    border = BorderStroke(1.dp, HubGoldAccent)
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(HubDeepNavy)
+                                .background(HubNavySurface)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -95,13 +97,13 @@ fun UserDataHubDossierDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Person, contentDescription = null, tint = HubWhite, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Default.Person, contentDescription = null, tint = HubGoldText, modifier = Modifier.size(20.dp))
                                 Column {
                                     val headerTitle = dossier?.summary?.fullName?.ifBlank { dossier.summary.userId }
                                     if (headerTitle != null) {
                                         MokText(
                                             text = headerTitle,
-                                            color = HubWhite,
+                                            color = HubTitleNavy,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp,
                                             maxLines = 1,
@@ -111,7 +113,7 @@ fun UserDataHubDossierDialog(
                                     } else {
                                         MokText(
                                             text = "پرونده جامع کاربر",
-                                            color = HubWhite,
+                                            color = HubTitleNavy,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp,
                                             maxLines = 1,
@@ -131,7 +133,7 @@ fun UserDataHubDossierDialog(
                                 onClick = onDismiss,
                                 modifier = Modifier.testTag("dossier_close_button")
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "بستن پرونده", tint = HubWhite)
+                                Icon(Icons.Default.Close, contentDescription = "بستن پرونده", tint = HubTitleNavy)
                             }
                         }
 
@@ -139,7 +141,7 @@ fun UserDataHubDossierDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(HubNavySurface)
+                                    .background(HubDeepNavy)
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -147,41 +149,47 @@ fun UserDataHubDossierDialog(
                                     onClick = { onExportXlsx(dossier.summary.userId) },
                                     enabled = !isExporting,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = HubWhite,
-                                        contentColor = HubObsidianBlack
+                                        containerColor = HubNavyElevated,
+                                        contentColor = HubOnNavyWhite
                                     ),
-                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, HubGoldAccent),
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
                                         .testTag("dossier_export_xlsx_btn")
                                 ) {
-                                    Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.TableChart, contentDescription = null, tint = HubGoldAccent, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     MokText(
                                         text = "اکسل (XLSX)",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
+                                        color = HubOnNavyWhite,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
                                         cmsRole = MokCmsTextRole.BUTTON_LABEL
                                     )
                                 }
                                 OutlinedButton(
                                     onClick = { onExportPdf(dossier.summary.userId) },
                                     enabled = !isExporting,
-                                    border = BorderStroke(1.dp, HubWhite.copy(alpha = 0.55f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HubWhite),
-                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(0.9.dp, HubBorderNavyStrong),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = HubNavySurface,
+                                        contentColor = HubSoftWhite
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
                                         .testTag("dossier_export_pdf_btn")
                                 ) {
-                                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Description, contentDescription = null, tint = HubSoftWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     MokText(
                                         text = "گزارش PDF",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
+                                        color = HubSoftWhite,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
                                         cmsRole = MokCmsTextRole.BUTTON_LABEL
                                     )
                                 }
@@ -191,7 +199,7 @@ fun UserDataHubDossierDialog(
                         when {
                             isLoading -> {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = HubWhite)
+                                    CircularProgressIndicator(color = HubGoldAccent, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
                                 }
                             }
                             !errorMessage.isNullOrBlank() -> {
@@ -217,11 +225,11 @@ fun UserDataHubDossierDialog(
                                             DossierKvRow("تکمیل پروفایل", "${s.profileCompletionPercent}٪")
                                             DossierKvRow(
                                                 "تاریخ ثبت‌نام",
-                                                s.createdAt.takeIf { it.isNotBlank() }?.let { JalaliCalendar.formatIsoDateTimeJalali(it, it.take(10)) } ?: "—"
+                                                createdAtFormatted ?: s.createdAt.takeIf { it.isNotBlank() }?.let { JalaliCalendar.formatIsoDateTimeJalali(it, it.take(10)) } ?: "—"
                                             )
                                             DossierKvRow(
                                                 "آخرین فعالیت",
-                                                s.lastActiveAt.takeIf { it.isNotBlank() }?.let { JalaliCalendar.formatIsoDateTimeJalali(it, it.take(10)) } ?: "—"
+                                                lastActiveFormatted ?: s.lastActiveAt.takeIf { it.isNotBlank() }?.let { JalaliCalendar.formatIsoDateTimeJalali(it, it.take(10)) } ?: "—"
                                             )
                                         }
                                     }
@@ -272,10 +280,10 @@ fun UserDataHubDossierDialog(
 
                                     item {
                                         DossierSectionCard(
-                                            title = "۵. فرشتگان طلایی",
+                                            title = "۵. Golden Angels",
                                             countBadge = userDataHubStatusLabelFa(dossier.goldenAngelsStatus)
                                         ) {
-                                            DossierRecordsBlock(dossier.goldenAngelsRecords, "رکوردی در فرشتگان طلایی ثبت نشده است.")
+                                            DossierRecordsBlock(dossier.goldenAngelsRecords, "رکوردی در Golden Angels ثبت نشده است.")
                                         }
                                     }
 
@@ -352,8 +360,8 @@ private fun DossierSectionCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = HubNavySurface,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, HubBorderNavy)
+        shadowElevation = 1.dp,
+        border = BorderStroke(0.8.dp, HubBorderNavyStrong.copy(alpha = 0.22f))
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -366,7 +374,7 @@ private fun DossierSectionCard(
             ) {
                 MokText(
                     text = title,
-                    color = HubWhite,
+                    color = HubTitleNavy,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     cmsRole = MokCmsTextRole.TITLE,
@@ -375,8 +383,9 @@ private fun DossierSectionCard(
                 if (countBadge.isNotBlank()) {
                     MokText(
                         text = countBadge,
-                        color = HubMutedText,
+                        color = HubGoldText,
                         fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                         cmsEditable = false
                     )
                 }
@@ -393,7 +402,7 @@ private fun DossierKvRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         MokText(label, color = HubMutedText, fontSize = 12.sp)
-        MokText(value, color = HubWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium, cmsEditable = false)
+        MokText(value, color = HubTitleNavy, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, cmsEditable = false)
     }
 }
 
@@ -428,8 +437,8 @@ private fun DossierRecordRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
-        color = HubObsidianBlack.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, HubBorderSubtle)
+        color = HubDeepNavy,
+        border = BorderStroke(0.8.dp, HubBorderSubtle)
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
@@ -439,7 +448,7 @@ private fun DossierRecordRow(
             ) {
                 MokText(
                     text = title,
-                    color = HubWhite,
+                    color = HubTitleNavy,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

@@ -61,6 +61,33 @@ data class MokCandidatePairSummary(
  */
 object MokWebRtcDiagnostics {
     const val TAG = "MokRtcDiag"
+    const val LIVEKIT_TAG = "LIVEKIT"
+
+    fun logLiveKit(event: String) {
+        val clean = sanitizeSensitiveText(event)
+        runCatching { Log.i(LIVEKIT_TAG, "[LIVEKIT] $clean") }
+    }
+
+    fun logLiveKitWarn(event: String) {
+        val clean = sanitizeSensitiveText(event)
+        runCatching { Log.w(LIVEKIT_TAG, "[LIVEKIT] $clean") }
+    }
+
+    fun logLiveKitError(event: String, error: Throwable? = null) {
+        val errDetail = if (error != null) {
+            " err=${error.javaClass.simpleName} msg=${sanitizeSensitiveText(error.message.orEmpty())}"
+        } else ""
+        val clean = sanitizeSensitiveText(event)
+        runCatching { Log.e(LIVEKIT_TAG, "[LIVEKIT] $clean$errDetail", null) }
+    }
+
+    private fun sanitizeSensitiveText(raw: String): String {
+        if (raw.isEmpty()) return ""
+        return raw
+            .replace(Regex("""(access_token|token|credential|password|authorization|secret)=([^&\s,]+)""", RegexOption.IGNORE_CASE), "$1=<redacted>")
+            .replace(Regex("""Bearer\s+[A-Za-z0-9\-._~+/]+=*""", RegexOption.IGNORE_CASE), "Bearer <redacted>")
+            .replace(Regex("""eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"""), "<jwt-redacted>")
+    }
 
     fun sanitizeEndpointHost(rawUrl: String): String {
         val clean = rawUrl.trim()
@@ -106,11 +133,16 @@ object MokWebRtcDiagnostics {
     ) {
         val expiredFlag = MokLiveKitConfigHelper.isTurnCredentialExpired(turnExpiresAtSec)
         val summary = summarizeIceServers(iceServers)
+        val endpoint = sanitizeEndpointHost(sfuUrl)
         safeLogI(
-            "[$component] connectStart mode=$mode endpoint=${sanitizeEndpointHost(sfuUrl)} " +
+            "[$component] connectStart mode=$mode endpoint=$endpoint " +
                 "iceSource=${iceConfigSource.ifBlank { "default" }} policy=$iceTransportPolicy " +
                 "turnConfigured=$turnConfigured turnExpired=$expiredFlag " +
                 "iceCount=${iceServers.size} iceServers=[$summary]"
+        )
+        logLiveKit(
+            "join_url=$endpoint mode=$mode iceSource=${iceConfigSource.ifBlank { "default" }} " +
+                "policy=$iceTransportPolicy turnConfigured=$turnConfigured turnExpired=$expiredFlag iceCount=${iceServers.size}"
         )
     }
 
@@ -127,6 +159,7 @@ object MokWebRtcDiagnostics {
             "[$component] failure stage=$stage kind=${kind.name} err=$errClass " +
                 "cause=\"${kind.probableCause}\"$hintText"
         )
+        logLiveKitError("connect_error=${kind.name} component=$component stage=$stage$hintText", error)
     }
 
     fun classifyError(error: Throwable?): MokRtcErrorKind {

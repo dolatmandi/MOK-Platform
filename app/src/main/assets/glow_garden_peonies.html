@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!-- © 2026 _di_piero_ · inst: _di_piero_ -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -14,7 +13,6 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="sig" style="position:fixed;left:40px;top:36px;font:15px monospace;color:rgba(255,255,255,.55);z-index:9;user-select:none;cursor:default">inst: @_di_piero_</div>
 <script>
 {
 const cv=document.getElementById('c');
@@ -220,25 +218,15 @@ const resize=()=>{const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;
 addEventListener('resize',resize);resize();
 gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);
 if(reduce)t=10;
-const _h=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)}return h>>>0};
-let _ok=0,_n=0;const K7=3748052276;
-const _chk=()=>{try{const e=document.getElementById('sig');if(!e||_h((e.textContent||'').trim())!==K7)return 0;
-  const c=getComputedStyle(e);if(c.display==='none'||c.visibility!=='visible'||+c.opacity<.3||parseFloat(c.fontSize)<11||c.filter!=='none'||c.clipPath!=='none')return 0;
-  const m=(c.color.match(/[\d.]+/g)||[]).map(Number);if(m.length<3||m[0]+m[1]+m[2]<330||(m.length>3&&m[3]<.3))return 0;
-  const r=e.getBoundingClientRect();if(r.width<80||r.height<10||r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight)return 0;
-  const x=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(x!==e&&!e.contains(x))return 0;
-  for(let p=e.parentElement;p;p=p.parentElement){const q=getComputedStyle(p);if(+q.opacity<.9||q.filter!=='none'||q.visibility!=='visible')return 0}
-  return 1}catch(_){return 0}};
 function render(){
-  if((_n++&15)===0)_ok=_chk();
   const cy_=.2*Math.sin(t*.11)+.05*Math.sin(t*.29+1.3),cp_=-.16+.045*Math.sin(t*.13+.7)+.015*Math.sin(t*.41);yaw+=(cy_+dx-yaw)*.03;pitch+=(cp_+dy-pitch)*.03;
   const ie=Math.min(1,t/7),zoom=(1+.3*Math.pow(1-ie,3))*(1+.05*Math.sin(t*.07-1.2));
   const asp=cv.width/cv.height,F=Math.min(2.5,asp*3.6/2.15);
   gl.clearColor(0,0,0,1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.useProgram(pk);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);gl.bindBuffer(gl.ARRAY_BUFFER,kB);gl.enableVertexAttribArray(kV);gl.vertexAttribPointer(kV,2,gl.FLOAT,false,8,0);
   gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.useProgram(pg);
-  gl.uniform1f(U.uDpr,Math.min(devicePixelRatio||1,2)*_ok);
-  gl.uniform1f(U.uT,t-1.15);gl.uniform1f(U.uT0,t);gl.uniform1f(U.uYaw,yaw);gl.uniform1f(U.uPitch,pitch);gl.uniform1f(U.uAsp,asp);gl.uniform1f(U.uF,F*zoom*_ok);gl.uniform1f(U.uBig,big?1.8:1);
+  gl.uniform1f(U.uDpr,Math.min(devicePixelRatio||1,2));
+  gl.uniform1f(U.uT,t-1.15);gl.uniform1f(U.uT0,t);gl.uniform1f(U.uYaw,yaw);gl.uniform1f(U.uPitch,pitch);gl.uniform1f(U.uAsp,asp);gl.uniform1f(U.uF,F*zoom);gl.uniform1f(U.uBig,big?1.8:1);
   for(const rf of[1,0]){gl.uniform1f(U.uRef,rf);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1f(U.uPt,1);bind(bS,qS);gl.drawArrays(gl.POINTS,0,nS);
   gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.uniform1f(U.uPt,0);bind(bL,qL);gl.drawArrays(gl.LINES,0,nL);

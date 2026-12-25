@@ -464,14 +464,33 @@ fun BetmoRootApp(
     val preferencesRepo = remember(context) { PreferencesRepository(context.applicationContext) }
     val reduceMotion by preferencesRepo.reduceMotion.collectAsStateWithLifecycle(initialValue = false)
     val savedThemeJson by preferencesRepo.savedCardThemeConfigJson.collectAsStateWithLifecycle(initialValue = "")
-    val rootCardThemeConfig = remember(savedThemeJson) {
-        MokCardThemeConfig.fromRawJson(savedThemeJson) ?: MokCardThemeConfig()
+    val rootCardThemeConfig by androidx.compose.runtime.produceState(
+        initialValue = MokCardThemeConfig(),
+        key1 = savedThemeJson
+    ) {
+        value = if (savedThemeJson.isBlank()) {
+            MokCardThemeConfig()
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                MokCardThemeConfig.fromRawJson(savedThemeJson) ?: MokCardThemeConfig()
+            }
+        }
     }
     val savedCmsJson by preferencesRepo.savedCmsConfigJson.collectAsStateWithLifecycle(initialValue = "")
     var liveCmsConfig by remember { mutableStateOf<MokCmsConfig?>(null) }
-    val rootCmsConfig = liveCmsConfig ?: remember(savedCmsJson) {
-        MokCmsConfig.fromRawJson(savedCmsJson) ?: MokCmsConfig()
+    val cachedCmsConfig by androidx.compose.runtime.produceState(
+        initialValue = MokCmsConfig(),
+        key1 = savedCmsJson
+    ) {
+        value = if (savedCmsJson.isBlank()) {
+            MokCmsConfig()
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                MokCmsConfig.fromRawJson(savedCmsJson) ?: MokCmsConfig()
+            }
+        }
     }
+    val rootCmsConfig = liveCmsConfig ?: cachedCmsConfig
 
     var showAuthScreen by rememberSaveable { mutableStateOf(false) }
     var authInitialRegisterMode by rememberSaveable { mutableStateOf(false) }

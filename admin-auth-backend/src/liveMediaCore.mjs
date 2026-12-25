@@ -319,6 +319,8 @@ export function mintLiveKitAccessToken({
   canSubscribe = true,
   canPublishData = true,
   canPublishSources = null,
+  roomAdmin = false,
+  roomCreate = false,
   ttlSeconds = 3600,
   nowMs = Date.now(),
 }) {
@@ -329,20 +331,23 @@ export function mintLiveKitAccessToken({
     : canPublish
       ? ["microphone"]
       : [];
+  const videoGrant = {
+    room: roomName,
+    roomJoin: true,
+    canPublish: Boolean(canPublish),
+    canSubscribe: Boolean(canSubscribe),
+    canPublishData: Boolean(canPublishData),
+    canPublishSources: resolvedSources,
+  };
+  if (roomAdmin) videoGrant.roomAdmin = true;
+  if (roomCreate) videoGrant.roomCreate = true;
   const payload = {
     iss: apiKey,
     sub: identity,
     nbf: nowSec - 10,
     exp: nowSec + ttlSeconds,
     name: name || identity,
-    video: {
-      room: roomName,
-      roomJoin: true,
-      canPublish: Boolean(canPublish),
-      canSubscribe: Boolean(canSubscribe),
-      canPublishData: Boolean(canPublishData),
-      canPublishSources: resolvedSources,
-    },
+    video: videoGrant,
   };
   const headerB64 = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" }), "utf8").toString("base64url");
   const bodyB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -364,6 +369,8 @@ export async function syncLiveKitParticipantPermissions({
 }) {
   const cleanUrl = String(livekitUrl || "").trim().replace(/^wss:/i, "https:").replace(/^ws:/i, "http:").replace(/\/+$/, "");
   if (!cleanUrl || !apiKey || !apiSecret || !roomName) return { configured: false };
+  // Backend-only controller token: LiveKit RoomService (DeleteRoom, RemoveParticipant,
+  // UpdateParticipant) requires roomAdmin/roomCreate grants. Never expose these on client tokens.
   const token = mintLiveKitAccessToken({
     apiKey,
     apiSecret,
@@ -371,36 +378,42 @@ export async function syncLiveKitParticipantPermissions({
     identity: "btmo-backend-controller",
     canPublish: false,
     canSubscribe: false,
+    canPublishData: false,
+    canPublishSources: [],
+    roomAdmin: true,
+    roomCreate: true,
+    ttlSeconds: 120,
   });
   const headers = {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
   };
   try {
+    let res = null;
+    let rpcName = "";
     if (endRoom) {
-      await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/DeleteRoom`, {
+      rpcName = "DeleteRoom";
+      res = await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/DeleteRoom`, {
         method: "POST",
         headers,
         body: JSON.stringify({ room: roomName }),
       });
-      return { configured: true, ok: true };
-    }
-    if (kick && identity) {
-      await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/RemoveParticipant`, {
+    } else if (kick && identity) {
+      rpcName = "RemoveParticipant";
+      res = await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/RemoveParticipant`, {
         method: "POST",
         headers,
         body: JSON.stringify({ room: roomName, identity }),
       });
-      return { configured: true, ok: true };
-    }
-    if (identity) {
+    } else if (identity) {
+      rpcName = "UpdateParticipant";
       const effectiveSourceNames = Array.isArray(canPublishSources)
         ? canPublishSources
         : canPublish
           ? ["microphone"]
           : [];
       const sourceCodes = mapPublishSourcesToLiveKitCodes(effectiveSourceNames);
-      await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/UpdateParticipant`, {
+      res = await fetchImpl(`${cleanUrl}/twirp/livekit.RoomService/UpdateParticipant`, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -415,8 +428,14 @@ export async function syncLiveKitParticipantPermissions({
         }),
       });
     }
-    return { configured: true, ok: true };
-  } catch {
+    if (res && typeof res.ok === "boolean" && !res.ok) {
+      const status = typeof res.status === "number" ? res.status : 0;
+      console.warn(`[liveMediaCore] RoomService.${rpcName} rejected room=${roomName} status=${status}`);
+      return { configured: true, ok: false, status };
+    }
+    return { configured: true, ok: true, status: res && typeof res.status === "number" ? res.status : 200 };
+  } catch (err) {
+    console.warn(`[liveMediaCore] RoomService error room=${roomName} err=${err?.name || "Error"}`);
     return { configured: true, ok: false };
   }
 }

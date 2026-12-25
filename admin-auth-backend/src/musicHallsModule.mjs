@@ -485,13 +485,19 @@ function buildHallLiveSfuCredentials({ live, participant, isBroadcaster = false,
 function safelyEndLiveKitRoom(roomName) {
   if (!roomName) return;
   const lkUrl = resolvePublicLiveKitUrl(process.env);
+  const twirpUrl = String(process.env.LIVEKIT_URL || "").trim() || lkUrl;
   const lkKey = String(process.env.LIVEKIT_API_KEY || "").trim();
   const lkSecret = String(process.env.LIVEKIT_API_SECRET || "").trim();
-  if (!lkUrl || !lkKey || !lkSecret) return;
+  if (!twirpUrl || !lkKey || !lkSecret) return;
   Promise.resolve()
-    .then(() => syncLiveKitParticipantPermissions({ roomName, endRoom: true }))
-    .catch(() => {
-      // Do not fail lifecycle transition when LiveKit server is temporarily unreachable
+    .then(() => syncLiveKitParticipantPermissions({ livekitUrl: twirpUrl, roomName, endRoom: true }))
+    .then((result) => {
+      if (result && result.configured && result.ok === false) {
+        console.warn(`[musicHalls] safelyEndLiveKitRoom failed room=${roomName} status=${result.status || 0}`);
+      }
+    })
+    .catch((err) => {
+      console.warn(`[musicHalls] safelyEndLiveKitRoom error room=${roomName} err=${err?.name || "Error"}`);
     });
 }
 

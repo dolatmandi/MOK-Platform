@@ -611,17 +611,20 @@ object MusicHallsApiClient {
                     put("title", title)
                     put("comments_enabled", commentsEnabled)
                 }
+                MokWebRtcDiagnostics.logBackend("api=startLive request hallId=$hallId commentsEnabled=$commentsEnabled")
                 val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/start", "POST", token, body = body)
                 val live = parseLive(optSafeObject(json, "live")) ?: error("شروع لایو ناموفق بود.")
                 val sfu = parseSfu(optSafeObject(json, "sfu"))
-                MokWebRtcDiagnostics.logLiveKit(
-                    "start_live_response hallId=$hallId liveId=${live.liveId} status=${live.status} " +
-                        "sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} " +
-                        "room=${sfu.sfuRoomName.ifBlank { "<missing>" }} canPublish=${sfu.canPublish} " +
+                MokWebRtcDiagnostics.logBackend(
+                    "api=startLive result=ok hallId=$hallId liveId=${live.liveId} status=${live.status} " +
+                        "room=${sfu.sfuRoomName.ifBlank { "<missing>" }} sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} " +
+                        "url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} canPublish=${sfu.canPublish} " +
                         "canSubscribe=${sfu.canSubscribe} canPublishData=${sfu.canPublishData} " +
                         "sources=${sfu.canPublishSources} hasToken=${sfu.sfuToken.isNotBlank()}"
                 )
                 HallLiveJoinPayload(live, sfu, emptyList(), 0, false, System.currentTimeMillis())
+            }.onFailure { err ->
+                MokWebRtcDiagnostics.logBackendError("api=startLive result=fail hallId=$hallId", err)
             }
         }
 
@@ -643,43 +646,49 @@ object MusicHallsApiClient {
                     put("recorded_video_url", recordedVideoUrl)
                 }
             }
+            MokWebRtcDiagnostics.logBackend("api=controlLive request hallId=$hallId liveId=$liveId action=$action")
             val json = execJson("/api/admin/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/control", "POST", token, body = body)
-            parseLive(optSafeObject(json, "live")) ?: error("به‌روزرسانی وضعیت لایو ناموفق بود.")
+            val parsed = parseLive(optSafeObject(json, "live")) ?: error("به‌روزرسانی وضعیت لایو ناموفق بود.")
+            MokWebRtcDiagnostics.logBackend("api=controlLive result=ok hallId=$hallId liveId=$liveId action=$action status=${parsed.status}")
+            parsed
+        }.onFailure { err ->
+            MokWebRtcDiagnostics.logBackendError("api=controlLive result=fail hallId=$hallId liveId=$liveId action=$action", err)
         }
     }
 
     suspend fun joinLive(hallId: String, liveId: String, token: String = "", guestToken: String = ""): Result<HallLiveJoinPayload> =
         withContext(Dispatchers.IO) {
             runCatching {
+                MokWebRtcDiagnostics.logBackend("api=joinLive request hallId=$hallId liveId=$liveId hasAuth=${token.isNotBlank()} hasGuest=${guestToken.isNotBlank()}")
                 val json = execJson("/api/portal/halls/${URLEncoder.encode(hallId, "UTF-8")}/live/${URLEncoder.encode(liveId, "UTF-8")}/join", "POST", token, guestToken, JSONObject())
                 val live = parseLive(optSafeObject(json, "live")) ?: error("لایو یافت نشد.")
                 val directSfuObj = optSafeObject(json, "sfu")
                 val dataObj = if (directSfuObj == null) optSafeObject(json, "data") else null
                 val sfuObj = directSfuObj ?: optSafeObject(dataObj, "sfu")
                 if (directSfuObj == null && sfuObj != null) {
-                    MokWebRtcDiagnostics.logLiveKitWarn(
-                        "join_response_used_nested_data_sfu hallId=$hallId liveId=$liveId"
+                    MokWebRtcDiagnostics.logBackendWarn(
+                        "api=joinLive used_nested_data_sfu hallId=$hallId liveId=$liveId"
                     )
                 }
                 if (sfuObj == null) {
                     val topKeys = json.keys().asSequence().toList().sorted().joinToString(",")
-                    MokWebRtcDiagnostics.logLiveKitWarn(
-                        "join_response_missing_sfu_object hallId=$hallId liveId=$liveId topKeys=[$topKeys]"
+                    MokWebRtcDiagnostics.logBackendWarn(
+                        "api=joinLive missing_sfu_object hallId=$hallId liveId=$liveId topKeys=[$topKeys]"
                     )
                 }
                 val sfu = parseSfu(sfuObj)
                 if (!sfu.sfuMode.equals("LIVEKIT_SFU", ignoreCase = true) && sfuObj != null) {
                     val topKeys = json.keys().asSequence().toList().sorted().joinToString(",")
                     val sfuKeys = sfuObj.keys().asSequence().toList().sorted().joinToString(",")
-                    MokWebRtcDiagnostics.logLiveKitWarn(
-                        "join_response_unexpected_sfu_mode hallId=$hallId liveId=$liveId " +
+                    MokWebRtcDiagnostics.logBackendWarn(
+                        "api=joinLive unexpected_sfu_mode hallId=$hallId liveId=$liveId " +
                             "sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} topKeys=[$topKeys] sfuKeys=[$sfuKeys]"
                     )
                 }
-                MokWebRtcDiagnostics.logLiveKit(
-                    "join_response hallId=$hallId liveId=$liveId status=${live.status} " +
-                        "sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} join_url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} " +
-                        "room=${sfu.sfuRoomName.ifBlank { "<missing>" }} canPublish=${sfu.canPublish} " +
+                MokWebRtcDiagnostics.logBackend(
+                    "api=joinLive result=ok hallId=$hallId liveId=$liveId status=${live.status} " +
+                        "room=${sfu.sfuRoomName.ifBlank { "<missing>" }} sfuMode=${sfu.sfuMode.ifBlank { "<missing>" }} " +
+                        "url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfu.sfuUrl)} canPublish=${sfu.canPublish} " +
                         "canSubscribe=${sfu.canSubscribe} canPublishData=${sfu.canPublishData} " +
                         "sources=${sfu.canPublishSources} signalingPath=${sfu.signalingPath} " +
                         "hasToken=${sfu.sfuToken.isNotBlank()} iceSource=${sfu.iceConfigSource} " +

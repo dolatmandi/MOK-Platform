@@ -164,17 +164,23 @@ fun MusicHallLiveScreen(
         )
     }
     val hasMediaPermissions = hasCameraPermission && hasMicPermission
+    var awaitingPermissionResult by remember(hallId, liveId, isHost) { mutableStateOf(false) }
     var activeEngineCallbackRef by remember { mutableStateOf<((Boolean, Boolean) -> Unit)?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        awaitingPermissionResult = false
         val camOk = grants[Manifest.permission.CAMERA] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val micOk = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         hasCameraPermission = !isHost || camOk
         hasMicPermission = !isHost || micOk
+        MokWebRtcDiagnostics.logPermission(
+            "permission_result hallId=$hallId liveId=$liveId role=${if (isHost) "host" else "viewer"} " +
+                "camGranted=$camOk micGranted=$micOk"
+        )
         if (isHost) {
             activeEngineCallbackRef?.invoke(camOk, micOk)
         }
@@ -182,6 +188,10 @@ fun MusicHallLiveScreen(
 
     LaunchedEffect(isHost) {
         if (isHost && (!hasCameraPermission || !hasMicPermission)) {
+            awaitingPermissionResult = true
+            MokWebRtcDiagnostics.logPermission(
+                "permission_request_initial hallId=$hallId liveId=$liveId cam=$hasCameraPermission mic=$hasMicPermission"
+            )
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
         }
     }
@@ -492,6 +502,10 @@ fun MusicHallLiveScreen(
                 Lifecycle.Event.ON_PAUSE -> {
                     if (activity?.isFinishing == true) {
                         safeLeaveLiveHall("ON_PAUSE_FINISHING", navigateBack = false)
+                    } else if (awaitingPermissionResult) {
+                        MokWebRtcDiagnostics.logPermission(
+                            "on_pause_skipped_for_permission_dialog hallId=$hallId liveId=$liveId"
+                        )
                     } else {
                         engine?.pauseForLifecycle("ON_PAUSE")
                     }
@@ -499,15 +513,20 @@ fun MusicHallLiveScreen(
                 Lifecycle.Event.ON_STOP -> {
                     if (activity?.isFinishing == true || activity?.isDestroyed == true) {
                         safeLeaveLiveHall("ON_STOP_FINISHING", navigateBack = false)
-                    } else {
+                    } else if (!awaitingPermissionResult) {
                         engine?.pauseForLifecycle("ON_STOP")
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    awaitingPermissionResult = false
                     val camOk = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                         PackageManager.PERMISSION_GRANTED
                     val micOk = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
+                    MokWebRtcDiagnostics.logPermission(
+                        "on_resume_check hallId=$hallId liveId=$liveId role=${if (isHost) "host" else "viewer"} " +
+                            "camGranted=$camOk micGranted=$micOk"
+                    )
                     if (isHost) {
                         hasCameraPermission = camOk
                         hasMicPermission = micOk
@@ -562,7 +581,7 @@ fun MusicHallLiveScreen(
                 HallLiveConnState.LIVE, HallLiveConnState.PAUSED -> HallLiveJoinPhase.CONNECTED
                 HallLiveConnState.RECONNECTING -> HallLiveJoinPhase.RECONNECTING
                 HallLiveConnState.DISCONNECTED -> HallLiveJoinPhase.DISCONNECTED
-                HallLiveConnState.ERROR -> HallLiveJoinPhase.CONNECT_ERROR
+                HallLiveConnState.ERROR, HallLiveConnState.TERMINAL_FAILURE -> HallLiveJoinPhase.CONNECT_ERROR
                 HallLiveConnState.ENDED -> HallLiveJoinPhase.ENDED
             }
         }
@@ -586,12 +605,14 @@ fun MusicHallLiveScreen(
             connState == HallLiveConnState.LIVE ||
             connState == HallLiveConnState.PAUSED
         )
+    val isTerminalState = connState == HallLiveConnState.ERROR ||
+        connState == HallLiveConnState.TERMINAL_FAILURE
     val hasEntryError = loadError != null ||
         joinPhase == HallLiveJoinPhase.JOIN_FAILED ||
         joinPhase == HallLiveJoinPhase.CONFIG_ERROR ||
         joinPhase == HallLiveJoinPhase.CONNECT_ERROR ||
         joinPhase == HallLiveJoinPhase.DISCONNECTED ||
-        connState == HallLiveConnState.ERROR ||
+        isTerminalState ||
         connState == HallLiveConnState.DISCONNECTED
 
     fun sendCommentNow() {
@@ -619,7 +640,7 @@ fun MusicHallLiveScreen(
     val liveGold = Color(0xFFD6A83D)
     val liveGoldText = Color(0xFF8C6209)
     val showVideoActive = engine != null &&
-        connState != HallLiveConnState.ERROR &&
+        !isTerminalState &&
         connState != HallLiveConnState.DISCONNECTED &&
         loadError == null &&
         (isHost || remoteVideoAvailable)
@@ -653,9 +674,9 @@ fun MusicHallLiveScreen(
                 return@Box
             }
 
-            // Real One-Way LiveKit SFU Video Surface (stays mounted during RECONNECTING)
+            // Real One-Way LiveKit SFU Video Surface (stays mounted during CONNECTING and RECONNECTING)
             val showTerminalError = loadError != null ||
-                connState == HallLiveConnState.ERROR ||
+                isTerminalState ||
                 connState == HallLiveConnState.DISCONNECTED
             if (engine != null && engine.usesLiveKitSfu && !showTerminalError) {
                 key(engine) {
@@ -677,7 +698,40 @@ fun MusicHallLiveScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                if (!isHost && !remoteVideoAvailable) {
+                if (isHost && (connState == HallLiveConnState.CONNECTING || connState == HallLiveConnState.RECONNECTING)) {
+                    Surface(
+                        color = liveWhite.copy(alpha = 0.94f),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, liveGold.copy(alpha = 0.65f)),
+                        shadowElevation = 3.dp,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .testTag("live_connecting_indicator")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = liveNavy,
+                                trackColor = liveSoftBg,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            MokText(
+                                text = if (connState == HallLiveConnState.RECONNECTING) {
+                                    "در حال بازیابی اتصال..."
+                                } else {
+                                    "در حال اتصال به اتاق پخش زنده..."
+                                },
+                                color = liveDeepNavy,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                } else if (!isHost && !remoteVideoAvailable) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -689,7 +743,9 @@ fun MusicHallLiveScreen(
                             shape = RoundedCornerShape(20.dp),
                             border = BorderStroke(1.dp, liveGold.copy(alpha = 0.55f)),
                             shadowElevation = 2.dp,
-                            modifier = Modifier.padding(28.dp)
+                            modifier = Modifier
+                                .padding(28.dp)
+                                .testTag("live_connecting_indicator")
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),
@@ -965,17 +1021,17 @@ fun MusicHallLiveScreen(
                                 }
                                 val badgeBg = when (effectiveBadgeState) {
                                     HallLiveConnState.LIVE -> LiveBadgeDangerRed
-                                    HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed.copy(alpha = 0.14f)
+                                    HallLiveConnState.ERROR, HallLiveConnState.TERMINAL_FAILURE, HallLiveConnState.DISCONNECTED -> ErrorRed.copy(alpha = 0.14f)
                                     else -> liveSoftBg
                                 }
                                 val badgeDot = when (effectiveBadgeState) {
                                     HallLiveConnState.LIVE -> Color.White
-                                    HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed
+                                    HallLiveConnState.ERROR, HallLiveConnState.TERMINAL_FAILURE, HallLiveConnState.DISCONNECTED -> ErrorRed
                                     else -> liveGold
                                 }
                                 val badgeTextColor = when (effectiveBadgeState) {
                                     HallLiveConnState.LIVE -> Color.White
-                                    HallLiveConnState.ERROR, HallLiveConnState.DISCONNECTED -> ErrorRed
+                                    HallLiveConnState.ERROR, HallLiveConnState.TERMINAL_FAILURE, HallLiveConnState.DISCONNECTED -> ErrorRed
                                     else -> liveNavy
                                 }
                                 Surface(
@@ -1078,7 +1134,7 @@ fun MusicHallLiveScreen(
             }
 
             // Non-blocking Host permission banner so SFU errors and connections are never stalled
-            if (isHost && !hasMediaPermissions && connState != HallLiveConnState.ERROR && loadError == null) {
+            if (isHost && !hasMediaPermissions && !isTerminalState && loadError == null) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -1108,6 +1164,10 @@ fun MusicHallLiveScreen(
                         )
                         Button(
                             onClick = {
+                                awaitingPermissionResult = true
+                                MokWebRtcDiagnostics.logPermission(
+                                    "permission_request_banner hallId=$hallId liveId=$liveId cam=$hasCameraPermission mic=$hasMicPermission"
+                                )
                                 permissionLauncher.launch(
                                     arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
                                 )
@@ -1125,7 +1185,7 @@ fun MusicHallLiveScreen(
             }
 
             val topBannerOffset = when {
-                isHost && !hasMediaPermissions && connState != HallLiveConnState.ERROR && loadError == null -> 150.dp
+                isHost && !hasMediaPermissions && !isTerminalState && loadError == null -> 150.dp
                 else -> 84.dp
             }
 

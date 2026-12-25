@@ -62,15 +62,44 @@ data class MokCandidatePairSummary(
 object MokWebRtcDiagnostics {
     const val TAG = "MokRtcDiag"
     const val LIVEKIT_TAG = "LIVEKIT"
+    const val TAG_LIVEKIT = "MOK_LIVEKIT"
+    const val TAG_MEDIA = "MOK_LIVE_MEDIA"
+    const val TAG_STATE = "MOK_LIVE_STATE"
+    const val TAG_PERMISSION = "MOK_LIVE_PERMISSION"
+    const val TAG_BACKEND = "MOK_LIVE_BACKEND"
+
+    private fun utcTimestamp(): String {
+        val ms = System.currentTimeMillis()
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+        sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        return sdf.format(java.util.Date(ms))
+    }
+
+    private fun logTagged(tag: String, level: Int, event: String, error: Throwable? = null) {
+        val errDetail = if (error != null) {
+            " err=${error.javaClass.simpleName} msg=${sanitizeSensitiveText(error.message.orEmpty())}"
+        } else ""
+        val clean = sanitizeSensitiveText(event)
+        val line = "ts=${utcTimestamp()} $clean$errDetail"
+        runCatching {
+            when (level) {
+                Log.ERROR -> Log.e(tag, line, null)
+                Log.WARN -> Log.w(tag, line)
+                else -> Log.i(tag, line)
+            }
+        }
+    }
 
     fun logLiveKit(event: String) {
         val clean = sanitizeSensitiveText(event)
         runCatching { Log.i(LIVEKIT_TAG, "[LIVEKIT] $clean") }
+        logTagged(TAG_LIVEKIT, Log.INFO, clean)
     }
 
     fun logLiveKitWarn(event: String) {
         val clean = sanitizeSensitiveText(event)
         runCatching { Log.w(LIVEKIT_TAG, "[LIVEKIT] $clean") }
+        logTagged(TAG_LIVEKIT, Log.WARN, clean)
     }
 
     fun logLiveKitError(event: String, error: Throwable? = null) {
@@ -79,12 +108,28 @@ object MokWebRtcDiagnostics {
         } else ""
         val clean = sanitizeSensitiveText(event)
         runCatching { Log.e(LIVEKIT_TAG, "[LIVEKIT] $clean$errDetail", null) }
+        logTagged(TAG_LIVEKIT, Log.ERROR, clean, error)
     }
+
+    fun logMedia(event: String) = logTagged(TAG_MEDIA, Log.INFO, event)
+    fun logMediaWarn(event: String) = logTagged(TAG_MEDIA, Log.WARN, event)
+    fun logMediaError(event: String, error: Throwable? = null) = logTagged(TAG_MEDIA, Log.ERROR, event, error)
+
+    fun logLiveState(event: String) = logTagged(TAG_STATE, Log.INFO, event)
+    fun logLiveStateWarn(event: String) = logTagged(TAG_STATE, Log.WARN, event)
+    fun logLiveStateError(event: String, error: Throwable? = null) = logTagged(TAG_STATE, Log.ERROR, event, error)
+
+    fun logPermission(event: String) = logTagged(TAG_PERMISSION, Log.INFO, event)
+    fun logPermissionWarn(event: String) = logTagged(TAG_PERMISSION, Log.WARN, event)
+
+    fun logBackend(event: String) = logTagged(TAG_BACKEND, Log.INFO, event)
+    fun logBackendWarn(event: String) = logTagged(TAG_BACKEND, Log.WARN, event)
+    fun logBackendError(event: String, error: Throwable? = null) = logTagged(TAG_BACKEND, Log.ERROR, event, error)
 
     private fun sanitizeSensitiveText(raw: String): String {
         if (raw.isEmpty()) return ""
         return raw
-            .replace(Regex("""(access_token|token|credential|password|authorization|secret)=([^&\s,]+)""", RegexOption.IGNORE_CASE), "$1=<redacted>")
+            .replace(Regex("""(access_token|sfuToken|authToken|guestToken|token|credential|password|authorization|apiSecret|secret)=([^&\s,]+)""", RegexOption.IGNORE_CASE), "$1=<redacted>")
             .replace(Regex("""Bearer\s+[A-Za-z0-9\-._~+/]+=*""", RegexOption.IGNORE_CASE), "Bearer <redacted>")
             .replace(Regex("""eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"""), "<jwt-redacted>")
     }

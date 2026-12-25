@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -35,6 +38,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import livekit.org.webrtc.RendererCommon as LkRendererCommon
@@ -82,14 +87,39 @@ enum class HallLiveConnState(val labelFa: String) {
     RECONNECTING("در حال بازیابی اتصال..."),
     DISCONNECTED("قطع شده"),
     ENDED("پخش زنده پایان یافت"),
+    TERMINAL_FAILURE("خطا در اتصال"),
     ERROR("خطا در اتصال")
+}
+
+enum class HallLiveDisconnectReason {
+    USER_LEAVE,
+    HOST_END_BROADCAST,
+    ADMIN_END_STREAM,
+    SESSION_DISPOSE,
+    CONNECT_TIMEOUT,
+    CONNECT_STATE_TIMEOUT,
+    RETRY_REPLACE,
+    MAX_RETRIES_EXHAUSTED,
+    FAILED_TO_CONNECT,
+    AUTH_FORBIDDEN,
+    NETWORK_LOST,
+    SERVER_DISCONNECTED,
+    INVALID_SFU_CONFIG,
+    UNKNOWN
 }
 
 private class OwnedLiveKitRoom(val room: Room) {
     val disconnected = AtomicBoolean(false)
     val released = AtomicBoolean(false)
+    @Volatile var connectedResult: Boolean? = null
+    @Volatile var terminalConnectError: Throwable? = null
+    @Volatile var disconnectReason: HallLiveDisconnectReason? = null
 
-    fun disconnectOnce(onError: (Throwable) -> Unit) {
+    fun disconnectOnce(
+        reason: HallLiveDisconnectReason = HallLiveDisconnectReason.UNKNOWN,
+        onError: (Throwable) -> Unit
+    ) {
+        if (disconnectReason == null) disconnectReason = reason
         if (disconnected.compareAndSet(false, true)) {
             runCatching { room.disconnect() }.onFailure(onError)
         }
@@ -131,6 +161,13 @@ class HallLiveVideoEngine(
     companion object {
         private val engineSeq = AtomicInteger(0)
         private const val MAX_SIGNALING_RECONNECT_ATTEMPTS = 8
+        const val CONNECT_TIMEOUT_MS = 25_000L
+        const val CONNECT_STATE_GRACE_MS = 15_000L
+        const val RECONNECT_GRACE_MS = 25_000L
+        const val MAX_CONNECT_RETRIES = 3
+        const val RETRY_BASE_BACKOFF_MS = 2_000L
+        private const val MEDIA_PUBLISH_MAX_ATTEMPTS = 3
+        private val MEDIA_RETRY_DELAYS_MS = longArrayOf(0L, 600L, 1_500L)
     }
 
     val engineId: String =
@@ -138,6 +175,10 @@ class HallLiveVideoEngine(
     private val roleLabel: String = if (isHost) "host" else "viewer"
     private val connectionAttemptSeq = AtomicInteger(0)
     @Volatile private var currentAttemptId: Int = 0
+    @Volatile private var currentRetryCount: Int = 0
+    @Volatile private var connectLoopActive: Boolean = false
+    @Volatile private var localParticipantIdentity: String = "unknown"
+    @Volatile private var lastNetworkAvailable: Boolean = true
 
     private val tag = "HallLiveEngine"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -147,9 +188,13 @@ class HallLiveVideoEngine(
     private val audioFocusCleaned = AtomicBoolean(false)
     private val firstFrameLogged = AtomicBoolean(false)
     private val lifecyclePaused = AtomicBoolean(false)
-    private val publishInFlight = AtomicBoolean(false)
+    private val pendingPermissionPublish = AtomicBoolean(false)
+    private val connectionMutex = Mutex()
+    private val mediaMutex = Mutex()
     private var connectJob: Job? = null
+    private var reconnectGraceJob: Job? = null
     private var statsJob: Job? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val stateLock = Any()
 
     val sfuValidation: HallSfuConfigValidation = sfuInfo.validateForLiveKit()
@@ -162,7 +207,19 @@ class HallLiveVideoEngine(
     val canPublishDataFlag: Boolean = sfuInfo.canPublishData
 
     private fun diagCtx(attemptId: Int = currentAttemptId): String =
-        "engineId=$engineId hallId=$hallId liveId=$liveId role=$roleLabel attempt=$attemptId"
+        "engineId=$engineId room=${sfuInfo.sfuRoomName.ifBlank { "<missing>" }} " +
+            "identity=$localParticipantIdentity hallId=$hallId liveId=$liveId " +
+            "role=$roleLabel attempt=$attemptId retry=$currentRetryCount"
+
+    private fun transitionConnState(next: HallLiveConnState, reason: String) {
+        val prev = _connState.value
+        _connState.value = next
+        if (prev != next) {
+            MokWebRtcDiagnostics.logLiveState(
+                "state_transition prev=${prev.name} next=${next.name} reason=$reason ${diagCtx()}"
+            )
+        }
+    }
 
     private val okHttp = OkHttpClient.Builder()
         .pingInterval(15, TimeUnit.SECONDS)
@@ -756,12 +813,103 @@ class HallLiveVideoEngine(
                 "invalid_sfu_config_abort ${diagCtx(attemptId)} code=${validation.code.name} reason=${validation.diagnosticReason}"
             )
             _connectionError.value = validation.userMessageFa
-            _connState.value = HallLiveConnState.ERROR
+            transitionConnState(HallLiveConnState.ERROR, HallLiveDisconnectReason.INVALID_SFU_CONFIG.name)
             return
         }
 
+        registerNetworkMonitor()
         connectSignaling(attemptId)
         startLiveKitSfu(attemptId)
+    }
+
+    private fun registerNetworkMonitor() {
+        if (networkCallback != null || disposed.get()) return
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (disposed.get() || _connState.value == HallLiveConnState.ENDED) return
+                val wasLost = !lastNetworkAvailable
+                lastNetworkAvailable = true
+                MokWebRtcDiagnostics.logLiveState("network=available wasLost=$wasLost ${diagCtx()}")
+                // Do not interrupt LiveKit SDK's own ICE restart; only verify media tracks if already CONNECTED.
+                val room = activeOwnedRoom?.room
+                if (wasLost && room != null && room.state == Room.State.CONNECTED) {
+                    scope.launch {
+                        if (disposed.get()) return@launch
+                        if (allowPublish && !lifecyclePaused.get()) {
+                            publishHostMedia(room, trigger = "network_available")
+                        } else if (!allowPublish && canSubscribeMedia) {
+                            refreshRemoteTrackState(room)
+                            bindFirstRemoteVideoTrack(room)
+                        }
+                    }
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (disposed.get()) return
+                val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (hasInternet && !lastNetworkAvailable) {
+                    lastNetworkAvailable = true
+                    MokWebRtcDiagnostics.logLiveState("network=capabilities_restored validated=$validated ${diagCtx()}")
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (disposed.get() || _connState.value == HallLiveConnState.ENDED) return
+                lastNetworkAvailable = false
+                MokWebRtcDiagnostics.logLiveStateWarn("network=lost ${diagCtx()}")
+            }
+        }
+        networkCallback = cb
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+            .onFailure { err ->
+                networkCallback = null
+                MokWebRtcDiagnostics.logLiveStateWarn("network_monitor_register_failed err=${err.javaClass.simpleName} ${diagCtx()}")
+            }
+    }
+
+    private fun unregisterNetworkMonitor() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        runCatching {
+            appContext.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+        }
+    }
+
+    private fun cancelReconnectGraceTimer() {
+        reconnectGraceJob?.cancel()
+        reconnectGraceJob = null
+    }
+
+    private fun startReconnectGraceTimer(owned: OwnedLiveKitRoom, attemptId: Int) {
+        reconnectGraceJob?.cancel()
+        reconnectGraceJob = scope.launch {
+            delay(RECONNECT_GRACE_MS)
+            if (disposed.get() || activeOwnedRoom !== owned) return@launch
+            if (_connState.value == HallLiveConnState.ENDED || _connState.value == HallLiveConnState.LIVE) return@launch
+            if (owned.room.state == Room.State.CONNECTED) {
+                transitionConnState(HallLiveConnState.LIVE, "reconnect_grace_already_connected")
+                return@launch
+            }
+            MokWebRtcDiagnostics.logLiveStateError(
+                "reconnect_grace_expired roomState=${owned.room.state.name} graceMs=$RECONNECT_GRACE_MS ${diagCtx(attemptId)}"
+            )
+            owned.disconnectOnce(HallLiveDisconnectReason.CONNECT_TIMEOUT) {
+                MokWebRtcDiagnostics.logLiveKitError("grace_disconnect_err ${diagCtx(attemptId)}", it)
+            }
+            owned.releaseOnce {
+                MokWebRtcDiagnostics.logLiveKitError("grace_release_err ${diagCtx(attemptId)}", it)
+            }
+            synchronized(stateLock) {
+                if (activeOwnedRoom === owned) activeOwnedRoom = null
+            }
+            if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
+                _connectionError.value = "اتصال پس از چند تلاش بازیابی نشد. لطفاً دوباره تلاش کنید."
+                transitionConnState(HallLiveConnState.TERMINAL_FAILURE, HallLiveDisconnectReason.CONNECT_TIMEOUT.name)
+            }
+        }
     }
 
     /**
@@ -769,22 +917,41 @@ class HallLiveVideoEngine(
      * avoiding engine recreation and duplicate signaling connections.
      */
     fun onMediaPermissionsUpdated(hasCamPerm: Boolean, hasMicPerm: Boolean) {
+        MokWebRtcDiagnostics.logPermission(
+            "permissions_updated camGranted=$hasCamPerm micGranted=$hasMicPerm " +
+                "lifecyclePaused=${lifecyclePaused.get()} allowCam=$allowPublishCamera allowMic=$allowPublishMic ${diagCtx()}"
+        )
         if (disposed.get() || !usesLiveKitSfu || !allowPublish) return
-        val owned = activeOwnedRoom ?: return
+        val owned = activeOwnedRoom ?: run {
+            if (hasCamPerm || hasMicPerm) pendingPermissionPublish.set(true)
+            return
+        }
         if (owned.room.state != Room.State.CONNECTED) {
-            MokWebRtcDiagnostics.logLiveKit(
-                "permissions_updated_waiting_room ${diagCtx()} hasCam=$hasCamPerm hasMic=$hasMicPerm roomState=${owned.room.state.name}"
+            if (hasCamPerm || hasMicPerm) pendingPermissionPublish.set(true)
+            MokWebRtcDiagnostics.logMedia(
+                "permissions_updated_waiting_room hasCam=$hasCamPerm hasMic=$hasMicPerm roomState=${owned.room.state.name} ${diagCtx()}"
             )
             return
         }
-        if (lifecyclePaused.get()) return
+        if (lifecyclePaused.get()) {
+            // Android 16 permission dialogs trigger ON_PAUSE before returning grant results.
+            // Queue the publish so resumeFromLifecycle immediately finishes it.
+            if (hasCamPerm || hasMicPerm) pendingPermissionPublish.set(true)
+            MokWebRtcDiagnostics.logMedia(
+                "permissions_updated_queued_until_resume hasCam=$hasCamPerm hasMic=$hasMicPerm ${diagCtx()}"
+            )
+            return
+        }
         if (hasCamPerm || hasMicPerm) {
+            pendingPermissionPublish.set(false)
             scope.launch {
                 if (disposed.get() || activeOwnedRoom !== owned) return@launch
-                MokWebRtcDiagnostics.logLiveKit(
-                    "permissions_updated_publish ${diagCtx()} hasCam=$hasCamPerm hasMic=$hasMicPerm"
+                publishHostMedia(
+                    owned.room,
+                    hasCamPermOverride = hasCamPerm,
+                    hasMicPermOverride = hasMicPerm,
+                    trigger = "permission_updated"
                 )
-                publishHostMedia(owned.room, hasCamPermOverride = hasCamPerm, hasMicPermOverride = hasMicPerm)
             }
         }
     }
@@ -792,38 +959,141 @@ class HallLiveVideoEngine(
     private fun startLiveKitSfu(attemptId: Int) {
         if (disposed.get()) return
         _connectionError.value = null
-        _connState.value = HallLiveConnState.CONNECTING
+        currentRetryCount = 0
+        transitionConnState(HallLiveConnState.CONNECTING, "start_livekit_sfu")
         connectJob?.cancel()
         connectJob = scope.launch {
+            connectionMutex.withLock {
+                connectLoopActive = true
+                try {
+                    runLiveKitConnectWithRetries(attemptId)
+                } finally {
+                    connectLoopActive = false
+                }
+            }
+        }
+    }
+
+    private fun isRetryableConnectError(err: Throwable?): Boolean {
+        val kind = MokWebRtcDiagnostics.classifyError(err)
+        return when (kind) {
+            MokRtcErrorKind.AUTH_FORBIDDEN,
+            MokRtcErrorKind.TURN_AUTH_ERROR -> false
+            MokRtcErrorKind.TIMEOUT,
+            MokRtcErrorKind.DNS_ERROR,
+            MokRtcErrorKind.WS_DISCONNECTED,
+            MokRtcErrorKind.NETWORK_ERROR,
+            MokRtcErrorKind.UNKNOWN -> true
+        }
+    }
+
+    private suspend fun disposeOwnedRoom(
+        owned: OwnedLiveKitRoom?,
+        reason: HallLiveDisconnectReason,
+        attemptId: Int
+    ) {
+        if (owned == null) return
+        synchronized(stateLock) {
+            if (activeOwnedRoom === owned) activeOwnedRoom = null
+        }
+        runOnMain {
+            owned.disconnectOnce(reason) {
+                MokWebRtcDiagnostics.logLiveKitError("room_disconnect_err reason=${reason.name} ${diagCtx(attemptId)}", it)
+            }
+            owned.releaseOnce {
+                MokWebRtcDiagnostics.logLiveKitError("room_release_err reason=${reason.name} ${diagCtx(attemptId)}", it)
+            }
+        }
+    }
+
+    /**
+     * Waits for LiveKit SDK to settle into Room.State.CONNECTED after room.connect() returns.
+     * In LiveKit Android SDK 2.32.0, room.connect() may return while room.state is briefly
+     * CONNECTING or RECONNECTING; treating CONNECTING as a fatal error caused false disconnects.
+     */
+    private suspend fun awaitRoomConnected(
+        owned: OwnedLiveKitRoom,
+        attemptId: Int
+    ): Boolean {
+        val room = owned.room
+        if (room.state == Room.State.CONNECTED) return true
+        MokWebRtcDiagnostics.logLiveKit(
+            "awaiting_room_connected initialState=${room.state.name} graceMs=$CONNECT_STATE_GRACE_MS ${diagCtx(attemptId)}"
+        )
+        val deadlineMs = System.currentTimeMillis() + CONNECT_STATE_GRACE_MS
+        while (!disposed.get() && activeOwnedRoom === owned && System.currentTimeMillis() < deadlineMs) {
+            if (room.state == Room.State.CONNECTED) return true
+            val signal = owned.connectedResult
+            if (signal != null) {
+                if (signal && room.state == Room.State.CONNECTED) return true
+                if (!signal) return false
+            }
+            if (room.state == Room.State.DISCONNECTED && owned.terminalConnectError != null) {
+                return false
+            }
+            delay(150L)
+        }
+        return room.state == Room.State.CONNECTED
+    }
+
+    private suspend fun runLiveKitConnectWithRetries(attemptId: Int) {
+        val sfuUrl = sfuInfo.sfuUrl.trim()
+        val sfuToken = sfuInfo.sfuToken.trim()
+
+        val validation = sfuInfo.validateForLiveKit()
+        if (validation is HallSfuConfigValidation.Invalid) {
+            MokWebRtcDiagnostics.logFailure(tag, "livekit.precheck", null, "${diagCtx(attemptId)} ${validation.diagnosticReason}")
+            if (!disposed.get()) {
+                _connectionError.value = validation.userMessageFa
+                transitionConnState(HallLiveConnState.ERROR, HallLiveDisconnectReason.INVALID_SFU_CONFIG.name)
+            }
+            return
+        }
+
+        // Viewers and non-camera hosts never scan camera hardware.
+        val resolvedStartPosition = if (allowPublishCamera) {
+            resolveInitialCameraPosition()
+        } else {
+            CameraPosition.BACK
+        }
+
+        val maxAttempts = 1 + MAX_CONNECT_RETRIES
+        var lastError: Throwable? = null
+        var lastDisconnectReason = HallLiveDisconnectReason.UNKNOWN
+
+        for (retryIndex in 0 until maxAttempts) {
+            if (disposed.get() || _connState.value == HallLiveConnState.ENDED) return
+            currentRetryCount = retryIndex
+
+            if (retryIndex > 0) {
+                val backoffMs = RETRY_BASE_BACKOFF_MS * (1L shl (retryIndex - 1))
+                transitionConnState(HallLiveConnState.RECONNECTING, "connect_retry_$retryIndex")
+                MokWebRtcDiagnostics.logLiveKit(
+                    "connect_retry_backoff retry=$retryIndex/$MAX_CONNECT_RETRIES delayMs=$backoffMs ${diagCtx(attemptId)}"
+                )
+                delay(backoffMs)
+                if (disposed.get() || _connState.value == HallLiveConnState.ENDED) return
+            } else {
+                transitionConnState(HallLiveConnState.CONNECTING, "initial_connect")
+            }
+
+            // Idempotency guard: if an existing room is already CONNECTED, reuse it.
+            val existingRoom = activeOwnedRoom?.room
+            if (existingRoom != null && existingRoom.state == Room.State.CONNECTED) {
+                MokWebRtcDiagnostics.logLiveKit("connect_skipped_already_connected ${diagCtx(attemptId)}")
+                transitionConnState(HallLiveConnState.LIVE, "already_connected")
+                return
+            }
+
             var createdOwned: OwnedLiveKitRoom? = null
             try {
-                val sfuUrl = sfuInfo.sfuUrl.trim()
-                val sfuToken = sfuInfo.sfuToken.trim()
                 MokWebRtcDiagnostics.logLiveKit(
-                    "prepare_connect ${diagCtx(attemptId)} " +
+                    "prepare_connect retry=$retryIndex/$MAX_CONNECT_RETRIES ${diagCtx(attemptId)} " +
                         "sfuMode=${sfuInfo.sfuMode} canPublish=${sfuInfo.canPublish} " +
                         "allowPublish=$allowPublish allowCam=$allowPublishCamera allowMic=$allowPublishMic " +
                         "canSubscribe=$canSubscribeMedia canPublishData=$canPublishDataFlag " +
                         "hasToken=${sfuToken.isNotBlank()} url=${MokWebRtcDiagnostics.sanitizeEndpointHost(sfuUrl)}"
                 )
-
-                val validation = sfuInfo.validateForLiveKit()
-                if (validation is HallSfuConfigValidation.Invalid) {
-                    MokWebRtcDiagnostics.logFailure(tag, "livekit.precheck", null, "${diagCtx(attemptId)} ${validation.diagnosticReason}")
-                    if (!disposed.get()) {
-                        _connectionError.value = validation.userMessageFa
-                        _connState.value = HallLiveConnState.ERROR
-                    }
-                    return@launch
-                }
-
-                // Viewers and non-camera hosts never scan camera hardware.
-                val resolvedStartPosition = if (allowPublishCamera) {
-                    resolveInitialCameraPosition()
-                } else {
-                    CameraPosition.BACK
-                }
-                if (disposed.get()) return@launch
 
                 // Create Room on Main Thread so internal AudioSwitchHandler, BroadcastReceivers, and EGL bind cleanly.
                 val room = withContext(Dispatchers.Main) {
@@ -842,13 +1112,16 @@ class HallLiveVideoEngine(
                     } catch (t: Throwable) {
                         if (t is CancellationException) throw t
                         MokWebRtcDiagnostics.logFailure(tag, "livekit.create", t, diagCtx(attemptId))
-                        if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
-                            _connectionError.value = "راه‌اندازی موتور پخش زنده (LiveKit) ناموفق بود: ${t.message ?: t.javaClass.simpleName}"
-                            _connState.value = HallLiveConnState.ERROR
-                        }
                         null
                     }
-                } ?: return@launch
+                }
+                if (room == null) {
+                    if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
+                        _connectionError.value = "راه‌اندازی موتور پخش زنده (LiveKit) ناموفق بود."
+                        transitionConnState(HallLiveConnState.TERMINAL_FAILURE, "livekit_create_failed")
+                    }
+                    return
+                }
 
                 val owned = OwnedLiveKitRoom(room)
                 createdOwned = owned
@@ -868,13 +1141,10 @@ class HallLiveVideoEngine(
                     runOnMain {
                         owned.releaseOnce { MokWebRtcDiagnostics.logLiveKitError("room_release_unassigned_err ${diagCtx(attemptId)}", it) }
                     }
-                    return@launch
+                    return
                 }
                 if (previousOwned != null && previousOwned !== owned) {
-                    runOnMain {
-                        previousOwned.disconnectOnce { MokWebRtcDiagnostics.logLiveKitError("prev_room_disconnect_err ${diagCtx(attemptId)}", it) }
-                        previousOwned.releaseOnce { MokWebRtcDiagnostics.logLiveKitError("prev_room_release_err ${diagCtx(attemptId)}", it) }
-                    }
+                    disposeOwnedRoom(previousOwned, HallLiveDisconnectReason.RETRY_REPLACE, attemptId)
                 }
 
                 observeLiveKitEvents(owned, attemptId)
@@ -897,8 +1167,10 @@ class HallLiveVideoEngine(
                     iceTransportPolicy = sfuInfo.iceTransportPolicy
                 )
 
-                MokWebRtcDiagnostics.logLiveKit("livekit_connecting ${diagCtx(attemptId)} autoSubscribe=$canSubscribeMedia")
-                withTimeout(MokLiveKitConfigHelper.DEFAULT_CONNECT_TIMEOUT_MS) {
+                MokWebRtcDiagnostics.logLiveKit(
+                    "livekit_connecting timeoutMs=$CONNECT_TIMEOUT_MS autoSubscribe=$canSubscribeMedia ${diagCtx(attemptId)}"
+                )
+                withTimeout(CONNECT_TIMEOUT_MS) {
                     withContext(Dispatchers.Main) {
                         if (disposed.get() || activeOwnedRoom !== owned) return@withContext
                         if (allowPublishCamera) {
@@ -916,104 +1188,138 @@ class HallLiveVideoEngine(
                 }
 
                 if (disposed.get() || activeOwnedRoom !== owned) {
-                    runOnMain {
-                        owned.disconnectOnce { MokWebRtcDiagnostics.logLiveKitError("stale_room_disconnect_err ${diagCtx(attemptId)}", it) }
-                        owned.releaseOnce { MokWebRtcDiagnostics.logLiveKitError("stale_room_release_err ${diagCtx(attemptId)}", it) }
-                    }
-                    return@launch
+                    disposeOwnedRoom(owned, HallLiveDisconnectReason.SESSION_DISPOSE, attemptId)
+                    return
                 }
 
-                if (room.state != Room.State.CONNECTED) {
-                    MokWebRtcDiagnostics.logFailure(
-                        tag,
-                        "livekit.connect.state_verify",
-                        null,
-                        "${diagCtx(attemptId)} roomState=${room.state.name}"
+                // Wait for CONNECTED transition if SDK returned while briefly CONNECTING/RECONNECTING.
+                val reachedConnected = awaitRoomConnected(owned, attemptId)
+                if (disposed.get() || activeOwnedRoom !== owned) {
+                    disposeOwnedRoom(owned, HallLiveDisconnectReason.SESSION_DISPOSE, attemptId)
+                    return
+                }
+
+                if (!reachedConnected) {
+                    val termErr = owned.terminalConnectError
+                    lastError = termErr
+                    lastDisconnectReason = if (termErr != null) {
+                        if (MokWebRtcDiagnostics.classifyError(termErr) == MokRtcErrorKind.AUTH_FORBIDDEN) {
+                            HallLiveDisconnectReason.AUTH_FORBIDDEN
+                        } else {
+                            HallLiveDisconnectReason.FAILED_TO_CONNECT
+                        }
+                    } else {
+                        HallLiveDisconnectReason.CONNECT_STATE_TIMEOUT
+                    }
+                    MokWebRtcDiagnostics.logLiveKitWarn(
+                        "livekit_connect_not_settled roomState=${room.state.name} reason=${lastDisconnectReason.name} " +
+                            "retry=$retryIndex/$MAX_CONNECT_RETRIES ${diagCtx(attemptId)}"
                     )
-                    if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
-                        _connectionError.value = "اتصال به اتاق پخش زنده تکمیل نشد (وضعیت: ${room.state.name})."
-                        _connState.value = HallLiveConnState.ERROR
+                    disposeOwnedRoom(owned, lastDisconnectReason, attemptId)
+                    if (!isRetryableConnectError(termErr) && termErr != null) {
+                        break
                     }
-                    return@launch
+                    continue
                 }
 
+                // Confirmed Room.State.CONNECTED!
+                cancelReconnectGraceTimer()
                 hasLiveKitConnectedOnce = true
-                MokWebRtcDiagnostics.logLiveKit("livekit_connected ${diagCtx(attemptId)} roomState=${room.state.name}")
+                localParticipantIdentity = room.localParticipant.identity?.value ?: localParticipantIdentity
+                _connectionError.value = null
+                transitionConnState(HallLiveConnState.LIVE, "livekit_connected")
+                MokWebRtcDiagnostics.logLiveKit("livekit_connected roomState=${room.state.name} ${diagCtx(attemptId)}")
 
                 if (allowPublish) {
-                    publishHostMedia(room)
+                    publishHostMedia(room, trigger = "connect_confirmed")
+                } else if (canSubscribeMedia) {
+                    refreshRemoteTrackState(room)
+                    bindFirstRemoteVideoTrack(room)
                 } else {
-                    // Strictly one-way: viewers NEVER initialize or publish camera/microphone media.
-                    if (canSubscribeMedia) {
-                        refreshRemoteTrackState(room)
-                        bindFirstRemoteVideoTrack(room)
-                    } else {
-                        MokWebRtcDiagnostics.logLiveKitWarn("viewer_subscribe_disabled ${diagCtx(attemptId)}")
-                    }
+                    MokWebRtcDiagnostics.logLiveKitWarn("viewer_subscribe_disabled ${diagCtx(attemptId)}")
                 }
-                if (disposed.get() || activeOwnedRoom !== owned) return@launch
-                _connectionError.value = null
-                _connState.value = HallLiveConnState.LIVE
-                MokWebRtcDiagnostics.logState(tag, "livekit", "LIVE", diagCtx(attemptId))
                 scheduleLiveKitIceStatsLog(room)
+                return
             } catch (te: TimeoutCancellationException) {
+                lastError = te
+                lastDisconnectReason = HallLiveDisconnectReason.CONNECT_TIMEOUT
                 MokWebRtcDiagnostics.logFailure(tag, "livekit.connect.timeout", te, diagCtx(attemptId))
-                if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
-                    _connectionError.value = MokRtcErrorKind.TIMEOUT.userMessageFa
-                    _connState.value = HallLiveConnState.ERROR
-                }
-                createdOwned?.let { owned ->
-                    runOnMain {
-                        owned.disconnectOnce {}
-                        owned.releaseOnce {}
-                    }
-                    synchronized(stateLock) {
-                        if (activeOwnedRoom === owned) activeOwnedRoom = null
-                    }
-                }
+                disposeOwnedRoom(createdOwned, lastDisconnectReason, attemptId)
             } catch (ce: CancellationException) {
-                MokWebRtcDiagnostics.logLiveKit("livekit_connect_cancelled ${diagCtx(attemptId)} disposed=${disposed.get()}")
+                MokWebRtcDiagnostics.logLiveKit("livekit_connect_cancelled disposed=${disposed.get()} ${diagCtx(attemptId)}")
+                disposeOwnedRoom(createdOwned, HallLiveDisconnectReason.SESSION_DISPOSE, attemptId)
                 throw ce
             } catch (err: Throwable) {
-                if (disposed.get()) return@launch
-                val kind = MokWebRtcDiagnostics.classifyError(err)
-                MokWebRtcDiagnostics.logFailure(tag, "livekit.connect", err, diagCtx(attemptId))
-                if (_connState.value != HallLiveConnState.ENDED) {
-                    _connectionError.value = kind.userMessageFa
-                    _connState.value = HallLiveConnState.ERROR
+                if (disposed.get()) {
+                    disposeOwnedRoom(createdOwned, HallLiveDisconnectReason.SESSION_DISPOSE, attemptId)
+                    return
                 }
-                createdOwned?.let { owned ->
-                    runOnMain {
-                        owned.disconnectOnce {}
-                        owned.releaseOnce {}
-                    }
-                    synchronized(stateLock) {
-                        if (activeOwnedRoom === owned) activeOwnedRoom = null
-                    }
+                lastError = err
+                val kind = MokWebRtcDiagnostics.classifyError(err)
+                lastDisconnectReason = if (kind == MokRtcErrorKind.AUTH_FORBIDDEN) {
+                    HallLiveDisconnectReason.AUTH_FORBIDDEN
+                } else {
+                    HallLiveDisconnectReason.FAILED_TO_CONNECT
+                }
+                MokWebRtcDiagnostics.logFailure(tag, "livekit.connect", err, diagCtx(attemptId))
+                disposeOwnedRoom(createdOwned, lastDisconnectReason, attemptId)
+                if (!isRetryableConnectError(err)) {
+                    break
                 }
             }
         }
+
+        if (disposed.get() || _connState.value == HallLiveConnState.ENDED) return
+        val kind = MokWebRtcDiagnostics.classifyError(lastError)
+        val finalReason = if (lastDisconnectReason == HallLiveDisconnectReason.AUTH_FORBIDDEN) {
+            HallLiveDisconnectReason.AUTH_FORBIDDEN
+        } else {
+            HallLiveDisconnectReason.MAX_RETRIES_EXHAUSTED
+        }
+        MokWebRtcDiagnostics.logLiveStateError(
+            "connect_terminal_failure reason=${finalReason.name} kind=${kind.name} ${diagCtx(attemptId)}",
+            lastError
+        )
+        _connectionError.value = kind.userMessageFa
+        transitionConnState(HallLiveConnState.TERMINAL_FAILURE, finalReason.name)
     }
 
+    /**
+     * Publishes Host microphone and camera independently using LiveKit Android SDK 2.32.0.
+     * - Never tears down the LiveKit room if camera/mic permission is missing, busy, or fails.
+     * - Verifies actual LocalTrackPublication state (sid, muted, track != null) after each attempt.
+     * - Safe and idempotent to call from connect confirmation, RoomEvent.Connected, RoomEvent.Reconnected,
+     *   permission updates, and lifecycle resume.
+     */
     private suspend fun publishHostMedia(
         room: Room,
         hasCamPermOverride: Boolean? = null,
-        hasMicPermOverride: Boolean? = null
+        hasMicPermOverride: Boolean? = null,
+        trigger: String = "manual"
     ) {
-        if (disposed.get() || lifecyclePaused.get()) return
+        if (disposed.get()) return
         if (!allowPublish) {
-            MokWebRtcDiagnostics.logLiveKitWarn("publish_denied_by_permission ${diagCtx()}")
+            MokWebRtcDiagnostics.logMediaWarn("publish_denied_by_permission trigger=$trigger ${diagCtx()}")
             return
         }
         if (room.state != Room.State.CONNECTED) {
-            MokWebRtcDiagnostics.logLiveKitWarn("publish_skipped ${diagCtx()} roomState=${room.state.name}")
+            pendingPermissionPublish.set(true)
+            MokWebRtcDiagnostics.logMediaWarn(
+                "publish_deferred_not_connected trigger=$trigger roomState=${room.state.name} ${diagCtx()}"
+            )
             return
         }
-        if (!publishInFlight.compareAndSet(false, true)) {
-            MokWebRtcDiagnostics.logLiveKit("publish_already_in_flight ${diagCtx()}")
+        if (lifecyclePaused.get()) {
+            pendingPermissionPublish.set(true)
+            MokWebRtcDiagnostics.logMedia(
+                "publish_deferred_lifecycle_paused trigger=$trigger ${diagCtx()}"
+            )
             return
         }
-        try {
+
+        mediaMutex.withLock {
+            if (disposed.get() || lifecyclePaused.get() || room.state != Room.State.CONNECTED) return@withLock
+
             val hasCamPerm = hasCamPermOverride ?: (
                 ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) ==
                     PackageManager.PERMISSION_GRANTED
@@ -1023,77 +1329,122 @@ class HallLiveVideoEngine(
                     PackageManager.PERMISSION_GRANTED
                 )
 
+            MokWebRtcDiagnostics.logPermission(
+                "publish_permission_check trigger=$trigger allowCam=$allowPublishCamera allowMic=$allowPublishMic " +
+                    "camGranted=$hasCamPerm micGranted=$hasMicPerm ${diagCtx()}"
+            )
+
+            // 1. Microphone publish (independent — failure never blocks camera or disconnects room)
             if (allowPublishMic) {
-                val existingMic = room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)?.track
-                if (hasMicPerm && existingMic == null) {
-                    runCatching {
-                        val micOk = room.localParticipant.setMicrophoneEnabled(true)
-                        MokWebRtcDiagnostics.logLiveKit("local_mic_enabled=$micOk ${diagCtx()}")
-                    }.onFailure { err ->
-                        MokWebRtcDiagnostics.logLiveKitError("local_mic_enable_failed ${diagCtx()}", err)
+                if (!hasMicPerm) {
+                    MokWebRtcDiagnostics.logPermissionWarn("mic_permission_missing trigger=$trigger ${diagCtx()}")
+                } else {
+                    val existingMicPub = room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)
+                    if (existingMicPub?.track != null) {
+                        MokWebRtcDiagnostics.logMedia(
+                            "mic_already_published sid=${existingMicPub.sid} muted=${existingMicPub.muted} trigger=$trigger ${diagCtx()}"
+                        )
+                    } else {
+                        var micVerified = false
+                        for (attempt in 1..MEDIA_PUBLISH_MAX_ATTEMPTS) {
+                            if (disposed.get() || lifecyclePaused.get() || room.state != Room.State.CONNECTED) break
+                            val waitMs = MEDIA_RETRY_DELAYS_MS.getOrElse(attempt - 1) { 1_500L }
+                            if (waitMs > 0L) delay(waitMs)
+                            val callResult = runCatching { room.localParticipant.setMicrophoneEnabled(true) }
+                            callResult.onFailure { err ->
+                                MokWebRtcDiagnostics.logMediaError(
+                                    "mic_enable_failed attempt=$attempt/$MEDIA_PUBLISH_MAX_ATTEMPTS trigger=$trigger ${diagCtx()}",
+                                    err
+                                )
+                            }
+                            val pub = room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)
+                            if (pub?.track != null) {
+                                micVerified = true
+                                MokWebRtcDiagnostics.logMedia(
+                                    "mic_published sid=${pub.sid} muted=${pub.muted} attempt=$attempt trigger=$trigger ${diagCtx()}"
+                                )
+                                break
+                            }
+                            MokWebRtcDiagnostics.logMediaWarn(
+                                "mic_publish_unverified attempt=$attempt/$MEDIA_PUBLISH_MAX_ATTEMPTS " +
+                                    "ret=${callResult.getOrNull()} hasPub=${pub != null} trigger=$trigger ${diagCtx()}"
+                            )
+                        }
+                        if (!micVerified) {
+                            MokWebRtcDiagnostics.logMediaError("mic_publish_exhausted trigger=$trigger ${diagCtx()}")
+                        }
                     }
-                } else if (!hasMicPerm) {
-                    MokWebRtcDiagnostics.logLiveKitWarn("local_mic_permission_missing ${diagCtx()}")
                 }
             } else {
-                MokWebRtcDiagnostics.logLiveKit("local_mic_not_allowed_by_sources ${diagCtx()}")
+                MokWebRtcDiagnostics.logMedia("mic_not_allowed_by_sources trigger=$trigger ${diagCtx()}")
             }
 
+            // 2. Camera publish (independent — failure never disconnects room)
             if (!allowPublishCamera) {
-                MokWebRtcDiagnostics.logLiveKit("local_camera_not_allowed_by_sources ${diagCtx()}")
-                return
+                MokWebRtcDiagnostics.logMedia("camera_not_allowed_by_sources trigger=$trigger ${diagCtx()}")
+                return@withLock
             }
-
             if (!hasCamPerm) {
-                MokWebRtcDiagnostics.logLiveKitError("local_video_permission_missing ${diagCtx()}")
+                MokWebRtcDiagnostics.logPermissionWarn("camera_permission_missing trigger=$trigger ${diagCtx()}")
                 _cameraNotice.value = "دسترسی دوربین فعال نیست؛ امکان پخش تصویر وجود ندارد."
-                return
+                return@withLock
             }
 
-            val existingCam = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LkVideoTrack
-            if (existingCam != null) {
+            val existingCamPub = room.localParticipant.getTrackPublication(Track.Source.CAMERA)
+            val existingCamTrack = existingCamPub?.track as? LkVideoTrack
+            if (existingCamTrack != null) {
                 withContext(Dispatchers.Main) {
                     if (disposed.get()) return@withContext
-                    lkLocalVideoTrack = existingCam
+                    lkLocalVideoTrack = existingCamTrack
                     lkLocalRenderer?.let { r -> initAndBindLiveKitLocalRenderer(room, r) }
                     _cameraNotice.value = null
                 }
-                return
+                MokWebRtcDiagnostics.logMedia(
+                    "camera_already_published sid=${existingCamPub.sid} muted=${existingCamPub.muted} " +
+                        "enabled=${existingCamTrack.enabled} trigger=$trigger ${diagCtx()}"
+                )
+                return@withLock
             }
 
             var publishedTrack: LkVideoTrack? = null
-            for (attempt in 1..2) {
-                if (disposed.get() || lifecyclePaused.get()) return
-                runCatching {
-                    val camOk = room.localParticipant.setCameraEnabled(true)
-                    MokWebRtcDiagnostics.logLiveKit("local_camera_enable_attempt=$attempt result=$camOk ${diagCtx()}")
-                }.onFailure { err ->
-                    MokWebRtcDiagnostics.logLiveKitError("local_camera_enable_failed attempt=$attempt ${diagCtx()}", err)
-                    if (attempt == 2) {
-                        _cameraNotice.value = "راه‌اندازی دوربین با خطا مواجه شد: ${err.message ?: "خطای ناشناخته"}"
-                    }
+            var lastCamErr: Throwable? = null
+            for (attempt in 1..MEDIA_PUBLISH_MAX_ATTEMPTS) {
+                if (disposed.get() || lifecyclePaused.get() || room.state != Room.State.CONNECTED) return@withLock
+                val waitMs = MEDIA_RETRY_DELAYS_MS.getOrElse(attempt - 1) { 1_500L }
+                if (waitMs > 0L) delay(waitMs)
+                val callResult = runCatching { room.localParticipant.setCameraEnabled(true) }
+                callResult.onFailure { err ->
+                    lastCamErr = err
+                    MokWebRtcDiagnostics.logMediaError(
+                        "camera_enable_failed attempt=$attempt/$MEDIA_PUBLISH_MAX_ATTEMPTS trigger=$trigger ${diagCtx()}",
+                        err
+                    )
                 }
                 val pub = room.localParticipant.getTrackPublication(Track.Source.CAMERA)
                 val tr = pub?.track as? LkVideoTrack
                 if (tr != null) {
                     publishedTrack = tr
-                    MokWebRtcDiagnostics.logLiveKit(
-                        "local_video_published sid=${pub.sid} enabled=${tr.enabled} muted=${pub.muted} ${diagCtx()}"
+                    MokWebRtcDiagnostics.logMedia(
+                        "camera_published sid=${pub.sid} enabled=${tr.enabled} muted=${pub.muted} " +
+                            "attempt=$attempt trigger=$trigger ${diagCtx()}"
                     )
                     break
                 }
-                if (attempt == 1) {
-                    MokWebRtcDiagnostics.logLiveKitWarn("local_video_track_missing_retrying ${diagCtx()}")
-                    delay(350L)
-                }
+                MokWebRtcDiagnostics.logMediaWarn(
+                    "camera_publish_unverified attempt=$attempt/$MEDIA_PUBLISH_MAX_ATTEMPTS " +
+                        "ret=${callResult.getOrNull()} hasPub=${pub != null} trigger=$trigger ${diagCtx()}"
+                )
             }
 
             if (publishedTrack == null) {
-                MokWebRtcDiagnostics.logLiveKitError("local_video_publish_unverified ${diagCtx()}")
-                if (_cameraNotice.value == null) {
-                    _cameraNotice.value = "انتشار تصویر دوربین تأیید نشد؛ لطفاً دسترسی دوربین را بررسی کنید."
+                MokWebRtcDiagnostics.logMediaError("camera_publish_exhausted trigger=$trigger ${diagCtx()}", lastCamErr)
+                val noticeMsg = if (lastCamErr != null) {
+                    "راه‌اندازی دوربین با خطا مواجه شد: ${lastCamErr.message ?: "خطای ناشناخته"}"
+                } else {
+                    "انتشار تصویر دوربین تأیید نشد؛ لطفاً دسترسی دوربین را بررسی کنید."
                 }
-                return
+                _cameraNotice.value = noticeMsg
+                return@withLock
             }
 
             withContext(Dispatchers.Main) {
@@ -1103,8 +1454,6 @@ class HallLiveVideoEngine(
                 lkLocalRenderer?.let { r -> initAndBindLiveKitLocalRenderer(room, r) }
                 MokWebRtcDiagnostics.logState(tag, "trackPublished", "LOCAL_CAMERA", diagCtx())
             }
-        } finally {
-            publishInFlight.set(false)
         }
     }
 
@@ -1151,9 +1500,18 @@ class HallLiveVideoEngine(
                 when (event) {
                     is RoomEvent.Connected -> {
                         hasLiveKitConnectedOnce = true
+                        localParticipantIdentity = room.localParticipant.identity?.value ?: localParticipantIdentity
+                        cancelReconnectGraceTimer()
+                        owned.connectedResult = true
                         MokWebRtcDiagnostics.logState(tag, "roomEvent", "CONNECTED", diagCtx(attemptId))
                         MokWebRtcDiagnostics.logLiveKit("ice_state=CONNECTED room_event=Connected ${diagCtx(attemptId)}")
-                        if (!allowPublish && canSubscribeMedia) {
+                        if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
+                            _connectionError.value = null
+                            transitionConnState(HallLiveConnState.LIVE, "room_event_connected")
+                        }
+                        if (allowPublish) {
+                            scope.launch { publishHostMedia(room, trigger = "room_event_connected") }
+                        } else if (canSubscribeMedia) {
                             refreshRemoteTrackState(room)
                             bindFirstRemoteVideoTrack(room)
                         }
@@ -1175,8 +1533,8 @@ class HallLiveVideoEngine(
                             event.publication.kind.name,
                             "${diagCtx(attemptId)} source=${event.publication.source.name}"
                         )
-                        MokWebRtcDiagnostics.logLiveKit(
-                            "remote_track_published kind=${event.publication.kind.name} " +
+                        MokWebRtcDiagnostics.logMedia(
+                            "remote_track_published sid=${event.publication.sid} kind=${event.publication.kind.name} " +
                                 "source=${event.publication.source.name} subscribed=${event.publication.subscribed} " +
                                 "muted=${event.publication.muted} ${diagCtx(attemptId)}"
                         )
@@ -1186,13 +1544,14 @@ class HallLiveVideoEngine(
                         }
                     }
                     is RoomEvent.TrackPublicationFailed -> {
-                        MokWebRtcDiagnostics.logLiveKitError(
+                        MokWebRtcDiagnostics.logMediaError(
                             "local_track_publish_failed kind=${event.track.kind.name} " +
+                                "name=${event.track.name} enabled=${event.track.enabled} " +
                                 "participant=${event.participant.identity?.value ?: "local"} ${diagCtx(attemptId)}"
                         )
                     }
                     is RoomEvent.LocalTrackSubscribed -> {
-                        MokWebRtcDiagnostics.logLiveKit(
+                        MokWebRtcDiagnostics.logMedia(
                             "local_track_subscribed sid=${event.publication.sid} kind=${event.publication.kind.name} ${diagCtx(attemptId)}"
                         )
                     }
@@ -1278,14 +1637,29 @@ class HallLiveVideoEngine(
                     is RoomEvent.Reconnecting -> {
                         MokWebRtcDiagnostics.logState(tag, "roomEvent", "RECONNECTING", diagCtx(attemptId))
                         MokWebRtcDiagnostics.logLiveKit("ice_state=RECONNECTING ${diagCtx(attemptId)}")
-                        if (!disposed.get() && _connState.value != HallLiveConnState.ENDED && _connState.value != HallLiveConnState.ERROR) {
-                            _connState.value = HallLiveConnState.RECONNECTING
+                        if (!disposed.get() &&
+                            _connState.value != HallLiveConnState.ENDED &&
+                            _connState.value != HallLiveConnState.ERROR &&
+                            _connState.value != HallLiveConnState.TERMINAL_FAILURE
+                        ) {
+                            transitionConnState(HallLiveConnState.RECONNECTING, "room_event_reconnecting")
+                            startReconnectGraceTimer(owned, attemptId)
                         }
                     }
                     is RoomEvent.Disconnected -> {
-                        val reasonName = event.reason?.name ?: "unknown"
-                        MokWebRtcDiagnostics.logState(tag, "roomEvent", "DISCONNECTED", "${diagCtx(attemptId)} reason=$reasonName")
-                        MokWebRtcDiagnostics.logLiveKit("ice_state=DISCONNECTED reason=$reasonName ${diagCtx(attemptId)}")
+                        cancelReconnectGraceTimer()
+                        val reasonName = event.reason.name
+                        val mappedReason = owned.disconnectReason ?: HallLiveDisconnectReason.SERVER_DISCONNECTED
+                        if (owned.connectedResult == null) owned.connectedResult = false
+                        MokWebRtcDiagnostics.logState(
+                            tag,
+                            "roomEvent",
+                            "DISCONNECTED",
+                            "${diagCtx(attemptId)} lkReason=$reasonName mapped=${mappedReason.name}"
+                        )
+                        MokWebRtcDiagnostics.logLiveKit(
+                            "ice_state=DISCONNECTED lkReason=$reasonName mapped=${mappedReason.name} ${diagCtx(attemptId)}"
+                        )
                         val prevTrack = lkRemoteVideoTrack
                         val rendererSnap = synchronized(rendererLock) {
                             val r = lkRemoteRenderer
@@ -1305,19 +1679,24 @@ class HallLiveVideoEngine(
                         _remoteVideoAvailable.value = false
                         _hasRemoteAudioTrack.value = false
                         if (!disposed.get() &&
+                            !connectLoopActive &&
                             _connState.value != HallLiveConnState.ENDED &&
-                            _connState.value != HallLiveConnState.ERROR
+                            _connState.value != HallLiveConnState.ERROR &&
+                            _connState.value != HallLiveConnState.TERMINAL_FAILURE
                         ) {
-                            _connState.value = HallLiveConnState.DISCONNECTED
+                            transitionConnState(HallLiveConnState.DISCONNECTED, "room_event_disconnected_$reasonName")
                         }
                     }
                     is RoomEvent.Reconnected -> {
+                        cancelReconnectGraceTimer()
                         MokWebRtcDiagnostics.logState(tag, "roomEvent", "RECONNECTED", diagCtx(attemptId))
                         MokWebRtcDiagnostics.logLiveKit("ice_state=RECONNECTED roomState=${room.state.name} ${diagCtx(attemptId)}")
                         if (!disposed.get() && _connState.value != HallLiveConnState.ENDED && room.state == Room.State.CONNECTED) {
                             _connectionError.value = null
-                            _connState.value = HallLiveConnState.LIVE
-                            if (!allowPublish && canSubscribeMedia) {
+                            transitionConnState(HallLiveConnState.LIVE, "room_event_reconnected")
+                            if (allowPublish && !lifecyclePaused.get()) {
+                                scope.launch { publishHostMedia(room, trigger = "room_event_reconnected") }
+                            } else if (!allowPublish && canSubscribeMedia) {
                                 refreshRemoteTrackState(room)
                                 bindFirstRemoteVideoTrack(room)
                             }
@@ -1325,12 +1704,15 @@ class HallLiveVideoEngine(
                         }
                     }
                     is RoomEvent.FailedToConnect -> {
+                        cancelReconnectGraceTimer()
+                        owned.terminalConnectError = event.error
+                        if (owned.connectedResult == null) owned.connectedResult = false
                         val kind = MokWebRtcDiagnostics.classifyError(event.error)
                         MokWebRtcDiagnostics.logFailure(tag, "roomEvent.FailedToConnect", event.error, diagCtx(attemptId))
-                        MokWebRtcDiagnostics.logLiveKit("ice_state=FAILED ${diagCtx(attemptId)}")
-                        if (!disposed.get() && _connState.value != HallLiveConnState.ENDED) {
+                        MokWebRtcDiagnostics.logLiveKit("ice_state=FAILED kind=${kind.name} connectLoopActive=$connectLoopActive ${diagCtx(attemptId)}")
+                        if (!disposed.get() && !connectLoopActive && _connState.value != HallLiveConnState.ENDED) {
                             _connectionError.value = kind.userMessageFa
-                            _connState.value = HallLiveConnState.ERROR
+                            transitionConnState(HallLiveConnState.TERMINAL_FAILURE, HallLiveDisconnectReason.FAILED_TO_CONNECT.name)
                         }
                     }
                     else -> Unit
@@ -1926,8 +2308,8 @@ class HallLiveVideoEngine(
     }
 
     fun stopForEnd() {
-        _connState.value = HallLiveConnState.ENDED
-        release("SERVER_END")
+        transitionConnState(HallLiveConnState.ENDED, HallLiveDisconnectReason.HOST_END_BROADCAST.name)
+        release(HallLiveDisconnectReason.HOST_END_BROADCAST.name)
     }
 
     /**
@@ -1937,17 +2319,18 @@ class HallLiveVideoEngine(
     fun pauseForLifecycle(reason: String) {
         if (disposed.get()) return
         if (!lifecyclePaused.compareAndSet(false, true)) return
-        MokWebRtcDiagnostics.logLiveKit("lifecycle_pause reason=$reason ${diagCtx()}")
+        MokWebRtcDiagnostics.logLiveState("lifecycle_pause reason=$reason ${diagCtx()}")
         if (usesLiveKitSfu && allowPublish) {
             val room = activeOwnedRoom?.room
             if (room != null) {
                 scope.launch {
                     if (allowPublishCamera) {
                         runCatching { (room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack)?.stopCapture() }
-                            .onFailure { MokWebRtcDiagnostics.logLiveKitWarn("pause_stop_capture_err=${it.message} ${diagCtx()}") }
+                            .onFailure { MokWebRtcDiagnostics.logMediaWarn("pause_stop_capture_err=${it.message} ${diagCtx()}") }
                     }
                     if (allowPublishMic) {
                         runCatching { room.localParticipant.setMicrophoneEnabled(false) }
+                            .onFailure { MokWebRtcDiagnostics.logMediaWarn("pause_mic_err=${it.message} ${diagCtx()}") }
                     }
                 }
             }
@@ -1957,28 +2340,39 @@ class HallLiveVideoEngine(
 
     fun resumeFromLifecycle(hasCamPerm: Boolean, hasMicPerm: Boolean) {
         if (disposed.get()) return
-        if (!lifecyclePaused.compareAndSet(true, false)) return
-        MokWebRtcDiagnostics.logLiveKit("lifecycle_resume hasCam=$hasCamPerm hasMic=$hasMicPerm ${diagCtx()}")
+        val resumedFromPause = lifecyclePaused.compareAndSet(true, false)
+        val hasPendingPublish = pendingPermissionPublish.getAndSet(false)
+        if (!resumedFromPause && !hasPendingPublish) return
+        MokWebRtcDiagnostics.logLiveState(
+            "lifecycle_resume resumed=$resumedFromPause pendingPublish=$hasPendingPublish hasCam=$hasCamPerm hasMic=$hasMicPerm ${diagCtx()}"
+        )
         if (usesLiveKitSfu) {
             val room = activeOwnedRoom?.room ?: return
             if (allowPublish && room.state == Room.State.CONNECTED) {
                 scope.launch {
-                    if (allowPublishCamera && hasCamPerm) {
+                    val existingCamTrack = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                    if (allowPublishCamera && hasCamPerm && existingCamTrack != null && !hasPendingPublish) {
                         runCatching {
-                            val localTr = room.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
-                            if (localTr != null) {
-                                localTr.startCapture()
-                                withContext(Dispatchers.Main) {
-                                    lkLocalVideoTrack = localTr
-                                    lkLocalRenderer?.let { initAndBindLiveKitLocalRenderer(room, it) }
-                                }
-                            } else {
-                                publishHostMedia(room, hasCamPermOverride = hasCamPerm, hasMicPermOverride = hasMicPerm)
+                            existingCamTrack.startCapture()
+                            withContext(Dispatchers.Main) {
+                                lkLocalVideoTrack = existingCamTrack
+                                lkLocalRenderer?.let { initAndBindLiveKitLocalRenderer(room, it) }
                             }
-                        }.onFailure { MokWebRtcDiagnostics.logLiveKitError("resume_camera_err ${diagCtx()}", it) }
-                    }
-                    if (allowPublishMic && hasMicPerm) {
-                        runCatching { room.localParticipant.setMicrophoneEnabled(true) }
+                            MokWebRtcDiagnostics.logMedia("resume_camera_capture_restarted ${diagCtx()}")
+                        }.onFailure { err ->
+                            MokWebRtcDiagnostics.logMediaError("resume_camera_err ${diagCtx()}", err)
+                        }
+                        if (allowPublishMic && hasMicPerm) {
+                            runCatching { room.localParticipant.setMicrophoneEnabled(true) }
+                                .onFailure { MokWebRtcDiagnostics.logMediaError("resume_mic_err ${diagCtx()}", it) }
+                        }
+                    } else if (hasCamPerm || hasMicPerm) {
+                        publishHostMedia(
+                            room,
+                            hasCamPermOverride = hasCamPerm,
+                            hasMicPermOverride = hasMicPerm,
+                            trigger = "lifecycle_resume"
+                        )
                     }
                 }
             } else if (!allowPublish && canSubscribeMedia) {
@@ -2012,11 +2406,13 @@ class HallLiveVideoEngine(
      */
     fun release(reason: String = "LEAVE") {
         val claimed = disposed.compareAndSet(false, true)
-        MokWebRtcDiagnostics.logLiveKit("engine_dispose reason=$reason atomic_claimed=$claimed ${diagCtx()}")
+        MokWebRtcDiagnostics.logLiveState("engine_dispose reason=$reason atomic_claimed=$claimed ${diagCtx()}")
         if (!claimed) return
 
-        // Step 1: Stop active coroutines, timers, observers, and signaling socket
+        // Step 1: Stop active coroutines, timers, network callbacks, observers, and signaling socket
         MokWebRtcDiagnostics.logState(tag, "lifecycle", "RELEASING", diagCtx())
+        unregisterNetworkMonitor()
+        cancelReconnectGraceTimer()
         connectJob?.cancel()
         connectJob = null
         statsJob?.cancel()
@@ -2127,8 +2523,13 @@ class HallLiveVideoEngine(
             runCatching { (lkLocalTrackSnap as? LocalVideoTrack)?.stopCapture() }
 
             // Step 3: Disconnect & release owned LiveKit Room once each in protected try/catch blocks
+            val disconnectReason = when {
+                reason.contains("END", ignoreCase = true) -> HallLiveDisconnectReason.HOST_END_BROADCAST
+                reason.contains("DISPOSE", ignoreCase = true) -> HallLiveDisconnectReason.SESSION_DISPOSE
+                else -> HallLiveDisconnectReason.USER_LEAVE
+            }
             ownedRoomSnapshot?.let { owned ->
-                owned.disconnectOnce { MokWebRtcDiagnostics.logLiveKitError("room_disconnect_err ${diagCtx()}", it) }
+                owned.disconnectOnce(disconnectReason) { MokWebRtcDiagnostics.logLiveKitError("room_disconnect_err ${diagCtx()}", it) }
                 owned.releaseOnce { MokWebRtcDiagnostics.logLiveKitError("room_release_err ${diagCtx()}", it) }
             }
 
